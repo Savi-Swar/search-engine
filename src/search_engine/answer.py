@@ -36,7 +36,8 @@ Rules:
 """
 
 CITATION = re.compile(r"\[(\d+)\]")
-SENTENCE_END = re.compile(r"(?<=[.!?])(?:(?:\[\d+\])*)\s+(?=[A-Z\"'(\[])")
+SENTENCE_END = re.compile(r"(?<=[.!?\]])\s+(?=[A-Z\"'(])")
+ONLY_CITATIONS = re.compile(r"^(?:\[\d+\]\s*)+$")
 
 
 @dataclass
@@ -197,7 +198,17 @@ def split_sentences(text: str) -> list[str]:
     text = " ".join(text.split())
     if not text:
         return []
-    return [s.strip() for s in SENTENCE_END.split(text) if s.strip()]
+    out: list[str] = []
+    for part in SENTENCE_END.split(text):
+        part = part.strip()
+        if not part:
+            continue
+        # "Sentence. [1]" splits into a bare citation; it belongs to the sentence before.
+        if out and ONLY_CITATIONS.match(part):
+            out[-1] = f"{out[-1]} {part}"
+        else:
+            out.append(part)
+    return out
 
 
 def parse_answer(question: str, raw: str, passages: Sequence[Passage]) -> Answer:

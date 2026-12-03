@@ -47,3 +47,14 @@ def test_answer_builds_prompt_and_handles_empty() -> None:
     assert user.endswith("Question: Do statins lower LDL?")
     assert a.sentences[0].citations == [1]
     assert answer("q", [], llm).abstained
+
+
+def test_trailing_citation_attaches_to_previous_sentence():
+    from search_engine.answer import split_sentences
+
+    assert split_sentences("A thing. [1] Second thing [2].") == [
+        "A thing. [1]",
+        "Second thing [2].",
+    ]
+    assert split_sentences("Alpha.[1] Beta.[2]") == ["Alpha.[1]", "Beta.[2]"]
+    assert split_sentences("Only one, with 2.5 inside [1].") == ["Only one, with 2.5 inside [1]."]

@@ -1,0 +1,184 @@
+"""Citation precision of the answer layer over the arXiv CS corpus.
+
+    uv run python -m search_engine.bench.answer_eval --n 200
+
+Pipeline: BM25 over the 100k arXiv abstracts (title + abstract) -> top-5
+passages -> answer layer -> every (sentence, cited passage) pair is judged for
+support. Judging is done by the same local model with a yes/no entailment
+prompt, so the headline number is *model-judged* citation precision; the
+pairs are also written to ``eval/answers/judgements_todo.jsonl`` for human
+labelling, and the README says which number is which.
+
+Questions come from ``eval/answers/questions.jsonl`` (one ``{"id", "question"}``
+per line). If that file is missing, ``--generate`` writes it by asking the
+model for one question per sampled abstract (and records that provenance).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import random
+import time
+from pathlib import Path
+
+from search_engine import InvertedIndex
+from search_engine.answer import LLM, Passage, answer, default_llm, to_json
+from search_engine.bench.util import machine, save
+
+ROOT = Path(__file__).resolve().parents[3]
+DATA = ROOT / "data"
+EVAL_DIR = ROOT / "eval" / "answers"
+JUDGE_SYSTEM = (
+    "You check whether a passage supports a sentence. Reply with exactly one word: "
+    "yes if the passage states or directly implies everything the sentence claims, "
+    "otherwise no."
+)
+GEN_SYSTEM = (
+    "Write one specific question that this abstract answers, as a researcher would type "
+    "it into a search box. Output only the question."
+)
+
+
+def load_corpus(limit: int) -> tuple[dict[str, str], dict[str, str]]:
+    from search_engine.bench.embed import _iter_rows
+
+    titles: dict[str, str] = {}
+    texts: dict[str, str] = {}
+    for i, primary, text in _iter_rows():
+        if not primary.startswith("cs."):
+            continue
+        title, _, abstract = text.partition(". ")
+        titles[i] = title
+        texts[i] = abstract or text
+        if len(texts) >= limit:
+            break
+    return titles, texts
+
+
+def build_index(texts: dict[str, str], titles: dict[str, str], cache: Path) -> InvertedIndex:
+    if cache.exists():
+        return InvertedIndex.load(str(cache))
+    ix = InvertedIndex()
+    for i, t in texts.items():
+        ix.add(i, f"{titles[i]} {t}")
+    ix.build()
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    ix.save(str(cache))
+    return ix
+
+
+def generate_questions(
+    llm: LLM, texts: dict[str, str], titles: dict[str, str], n: int, seed: int
+) -> list[dict]:
+    rng = random.Random(seed)
+    ids = rng.sample(sorted(texts), n)
+    out = []
+    for k, i in enumerate(ids):
+        q = llm.complete(
+            GEN_SYSTEM, f"Title: {titles[i]}\n\nAbstract: {texts[i][:1500]}", max_tokens=80
+        )
+        q = q.strip().splitlines()[0].strip().strip('"')
+        out.append({"id": f"q{k:03d}", "question": q, "source_doc": i, "provenance": llm.name})
+    return out
+
+
+def judge(llm: LLM, sentence: str, passage: Passage) -> bool:
+    reply = llm.complete(
+        JUDGE_SYSTEM,
+        f"Passage:\n{passage.title}\n{passage.text[:1500]}\n\nSentence:\n{sentence}",
+        max_tokens=3,
+    )
+    return reply.strip().lower().startswith("yes")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--n", type=int, default=200)
+    ap.add_argument("--corpus", type=int, default=100_000)
+    ap.add_argument("--k", type=int, default=5, help="passages given to the answer model")
+    ap.add_argument("--generate", action="store_true", help="(re)generate questions.jsonl")
+    ap.add_argument("--seed", type=int, default=7)
+    args = ap.parse_args()
+
+    llm = default_llm()
+    titles, texts = load_corpus(args.corpus)
+    ix = build_index(texts, titles, DATA / "indexes" / f"arxiv_cs_{args.corpus}.idx")
+    EVAL_DIR.mkdir(parents=True, exist_ok=True)
+    qpath = EVAL_DIR / "questions.jsonl"
+    if args.generate or not qpath.exists():
+        qs = generate_questions(llm, texts, titles, args.n, args.seed)
+        qpath.write_text("".join(json.dumps(q) + "\n" for q in qs))
+    questions = [json.loads(line) for line in qpath.read_text().splitlines() if line.strip()][
+        : args.n
+    ]
+
+    records = []
+    pairs_total = pairs_supported = 0
+    abstained = 0
+    todo = []
+    t0 = time.perf_counter()
+    for q in questions:
+        hits = ix.search(q["question"], k=args.k)
+        passages = [Passage(d, texts[d], titles[d]) for d, _ in hits]
+        a = answer(q["question"], passages, llm)
+        if a.abstained:
+            abstained += 1
+        judged = []
+        for s in a.sentences:
+            for c in s.citations:
+                ok = judge(llm, s.text, passages[c - 1])
+                pairs_total += 1
+                pairs_supported += ok
+                judged.append(
+                    {"sentence": s.text, "doc_id": passages[c - 1].doc_id, "model_supported": ok}
+                )
+                todo.append(
+                    {
+                        "qid": q["id"],
+                        "sentence": s.text,
+                        "doc_id": passages[c - 1].doc_id,
+                        "passage": passages[c - 1].text[:1500],
+                        "model_supported": ok,
+                        "human_supported": None,
+                    }
+                )
+        records.append(
+            {**to_json(a), "qid": q["id"], "retrieved": [d for d, _ in hits], "judged": judged}
+        )
+    elapsed = time.perf_counter() - t0
+
+    (EVAL_DIR / "judgements_todo.jsonl").write_text("".join(json.dumps(t) + "\n" for t in todo))
+    precision = pairs_supported / pairs_total if pairs_total else 0.0
+    source_hit = sum(
+        1 for q, r in zip(questions, records, strict=True) if q.get("source_doc") in r["retrieved"]
+    )
+    payload = {
+        "machine": machine(),
+        "llm": llm.name,
+        "judge": llm.name,
+        "judge_kind": "model",
+        "corpus": f"arXiv cs.* abstracts, first {args.corpus:,} of the 2021 snapshot",
+        "retrieval": f"BM25 top-{args.k}",
+        "num_questions": len(questions),
+        "abstained": abstained,
+        "cited_pairs": pairs_total,
+        "citation_precision_model_judged": precision,
+        "sentences_dropped_uncited": sum(len(r["dropped_uncited"]) for r in records),
+        "retrieval_hit_rate_source_doc_in_top_k": source_hit / len(questions)
+        if questions
+        else None,
+        "seconds": elapsed,
+        "answers": records,
+    }
+    path = save("answer_eval", payload)
+    print(
+        f"{len(questions)} questions, {abstained} abstentions, {pairs_total} cited pairs, "
+        f"model-judged citation precision {precision:.3f}, "
+        f"source doc in top-{args.k}: {source_hit}/{len(questions)}, {elapsed:.0f}s"
+    )
+    print(f"wrote {path}")
+
+
+if __name__ == "__main__":
+    main()
