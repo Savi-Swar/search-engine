@@ -28,7 +28,11 @@ cd "$(dirname "$0")/.."
 command -v cloudflared >/dev/null || { echo "install cloudflared: brew install cloudflared" >&2; exit 1; }
 [[ -f "$DIR/bm25.idx" ]] || { echo "no $DIR/bm25.idx; run: uv run python -m search_engine.bench.build_demo --out $DIR" >&2; exit 1; }
 
-export SE_LEXICAL_INDEX="$DIR/bm25.idx"
+# The prebuilt index is the read-only base of a live index; the crawler adds
+# new arXiv CS papers on top every SE_CRAWL_INTERVAL seconds (0 turns it off).
+export SE_LIVE_INDEX="$DIR/live" SE_LIVE_BASE="$DIR/bm25.idx"
+CRAWL="${SE_CRAWL_INTERVAL:-300}"
+if [[ "$CRAWL" != 0 ]]; then export SE_CRAWL_INTERVAL="$CRAWL"; else unset SE_CRAWL_INTERVAL; fi
 export SE_DOCS="$DIR/docs.jsonl"
 [[ -f "$DIR/speller.bin" ]] && export SE_SPELLER="$DIR/speller.bin"
 [[ -f "$DIR/autocomplete.bin" ]] && export SE_AUTOCOMPLETE="$DIR/autocomplete.bin"

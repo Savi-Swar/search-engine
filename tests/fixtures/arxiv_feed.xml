@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:arxiv="http://arxiv.org/schemas/atom">
+  <title type="html">ArXiv Query: search_query=cat:cs.*</title>
+  <entry>
+    <id>http://arxiv.org/abs/2412.00001v2</id>
+    <updated>2024-12-02T10:00:00Z</updated>
+    <published>2024-11-30T18:00:00Z</published>
+    <title>Sparse Retrieval with
+      Learned Term Weights</title>
+    <summary>  We train a sparse retriever
+  that expands queries and documents.  </summary>
+    <category term="cs.IR" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.CL" scheme="http://arxiv.org/schemas/atom"/>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2412.00002v1</id>
+    <updated>2024-12-01T09:00:00Z</updated>
+    <published>2024-12-01T09:00:00Z</published>
+    <title>Graph Neural Networks for Molecular Property Prediction</title>
+    <summary>Message passing over molecular graphs.</summary>
+    <category term="cs.LG" scheme="http://arxiv.org/schemas/atom"/>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/api/errors#incorrect_id_format</id>
+    <title>Error</title>
+    <summary>malformed id</summary>
+  </entry>
+</feed>

@@ -15,6 +15,12 @@ Freshness is the refresh interval: a document is visible to the next search
 after the refresh that follows its add. The directory layout is
 ``seg-<n>.idx``, ``seg-<n>.jsonl``, ``seg-<n>.deleted`` (one id per line) and
 ``manifest.json``.
+
+A live index can sit on top of a prebuilt index (``base``), such as the
+2M-document demo build: the base is a read-only first segment whose deletes go
+to ``base.deleted`` in the live directory, and a merge rewrites only the
+segments added since. That is how the demo picks up new arXiv papers from the
+crawler (``search_engine.crawl``) without rebuilding the whole corpus.
 """
 
 from __future__ import annotations
@@ -46,12 +52,27 @@ class LiveIndex:
     pending: dict[str, str] = field(default_factory=dict)
     _where: dict[str, str] = field(default_factory=dict)  # doc id -> segment name
     _next: int = 0
+    base: Segment | None = None
 
     @classmethod
-    def open(cls, directory: str | Path, k1: float = 0.9, b: float = 0.4) -> LiveIndex:
+    def open(
+        cls,
+        directory: str | Path,
+        k1: float = 0.9,
+        b: float = 0.4,
+        base: str | Path | None = None,
+    ) -> LiveIndex:
         d = Path(directory)
         d.mkdir(parents=True, exist_ok=True)
         li = cls(d, k1, b)
+        if base is not None:
+            ix = InvertedIndex.load(str(base), k1, b)
+            deleted_path = d / "base.deleted"
+            if deleted_path.exists():
+                for doc_id in deleted_path.read_text().split():
+                    ix.delete(doc_id)
+            li.base = Segment("base", ix, ix.num_docs - ix.num_deleted)
+            li.segments.append(li.base)
         manifest = d / "manifest.json"
         if manifest.exists():
             m = json.loads(manifest.read_text())
@@ -74,7 +95,8 @@ class LiveIndex:
         self.segments.append(Segment(name, ix, ix.num_docs - ix.num_deleted))
 
     def _write_manifest(self) -> None:
-        payload = {"next": self._next, "segments": [s.name for s in self.segments]}
+        names = [s.name for s in self.segments if s is not self.base]
+        payload = {"next": self._next, "segments": names}
         tmp = self.directory / "manifest.json.tmp"
         tmp.write_text(json.dumps(payload))
         tmp.replace(self.directory / "manifest.json")
@@ -84,17 +106,27 @@ class LiveIndex:
     def add(self, doc_id: str, text: str) -> None:
         """Buffer a document; visible after the next refresh. Replaces an
         existing document with the same id."""
-        if doc_id in self._where:
+        if doc_id in self._where or self._in_base(doc_id):
             self.delete(doc_id)
         self.pending[doc_id] = text
+
+    def _in_base(self, doc_id: str) -> bool:
+        return (
+            self.base is not None
+            and self.base.index.contains(doc_id)
+            and not self.base.index.is_deleted(doc_id)
+        )
 
     def delete(self, doc_id: str) -> bool:
         if self.pending.pop(doc_id, None) is not None:
             return True
         name = self._where.pop(doc_id, None)
         if name is None:
-            return False
-        seg = next(s for s in self.segments if s.name == name)
+            if not self._in_base(doc_id):
+                return False
+            name = "base"
+        seg = self.base if name == "base" else next(s for s in self.segments if s.name == name)
+        assert seg is not None
         if seg.index.delete(doc_id):
             seg.live_docs -= 1
             with (self.directory / f"{name}.deleted").open("a") as f:
@@ -139,7 +171,7 @@ class LiveIndex:
         is built first and published with one assignment, so searches during a
         merge keep seeing the old segments rather than an empty index."""
         t0 = time.perf_counter()
-        old_segments = self.segments
+        old_segments = [s for s in self.segments if s is not self.base]
         docs: dict[str, str] = {}
         for seg in old_segments:
             with (self.directory / f"{seg.name}.jsonl").open() as f:
@@ -149,7 +181,7 @@ class LiveIndex:
                         docs[d["_id"]] = d["text"]
         docs.update(self.pending)
         merged = self._write_segment(docs)
-        self.segments = [merged]
+        self.segments = [self.base, merged] if self.base is not None else [merged]
         self._where = dict.fromkeys(docs, merged.name)
         self.pending = {}
         self._write_manifest()
@@ -165,7 +197,7 @@ class LiveIndex:
         return sum(s.live_docs for s in self.segments)
 
     def contains(self, doc_id: str) -> bool:
-        return doc_id in self._where or doc_id in self.pending
+        return doc_id in self._where or doc_id in self.pending or self._in_base(doc_id)
 
     def global_stats(
         self, query: str, segments: list[Segment] | None = None

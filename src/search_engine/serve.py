@@ -12,6 +12,10 @@ from ``Speller.save`` / ``Autocomplete.save``) for ``/correct`` and ``/suggest``
 ``SE_LIVE_INDEX`` (a :class:`search_engine.live.LiveIndex` directory) for an
 updatable lexical index with ``POST /index``, ``POST /refresh`` and
 ``DELETE /index/{doc_id}``; it replaces ``SE_LEXICAL_INDEX`` for ``bm25``.
+``SE_LIVE_BASE`` (a saved ``InvertedIndex``) puts the live index on top of a
+prebuilt index, and ``SE_CRAWL_INTERVAL`` (seconds) starts the arXiv crawler
+(:mod:`search_engine.crawl`) feeding new papers into it; ``/health`` then
+reports the crawler's last poll.
 ``SE_CLICK_LOG`` (JSONL path) enables ``/search?interleave=bm25,hybrid`` and
 ``POST /click`` for team-draft interleaving experiments; ``SE_INTERLEAVE``
 (e.g. ``bm25,hybrid``) advertises one experiment in ``/health`` so the demo
@@ -79,6 +83,8 @@ class Engine:
         self.clicks = clicks
         self.interleave = interleave
         self.rng = random.Random()
+        self.crawler: Any | None = None
+        self.crawl_errors = 0
 
     @property
     def llm(self) -> Any:
@@ -95,7 +101,7 @@ class Engine:
         ids: list[str] = []
         docs: dict[str, dict[str, str]] = {}
         if p := os.environ.get("SE_LIVE_INDEX"):
-            lexical = LiveIndex.open(p)
+            lexical = LiveIndex.open(p, base=os.environ.get("SE_LIVE_BASE") or None)
         elif p := os.environ.get("SE_LEXICAL_INDEX"):
             lexical = InvertedIndex.load(p)
         if p := os.environ.get("SE_DENSE_INDEX"):
@@ -105,10 +111,9 @@ class Engine:
 
             encoder = Encoder(os.environ.get("SE_DENSE_MODEL", "BAAI/bge-small-en-v1.5"))
         if p := os.environ.get("SE_DOCS"):
-            with open(p) as f:
-                for line in f:
-                    d = json.loads(line)
-                    docs[d["_id"]] = {"title": d.get("title", ""), "text": d.get("text", "")}
+            from search_engine.docstore import DocStore
+
+            docs = DocStore(p)  # type: ignore[assignment]
         speller = Speller.load(p) if (p := os.environ.get("SE_SPELLER")) else None
         ac = Autocomplete.load(p) if (p := os.environ.get("SE_AUTOCOMPLETE")) else None
         clicks = ClickLog(p) if (p := os.environ.get("SE_CLICK_LOG")) else None
@@ -281,6 +286,33 @@ class PublicLimits:
             return True
 
 
+def start_crawler(e: Engine, interval_s: float, source: Any = None) -> None:
+    """Poll arXiv (or ``source``) every ``interval_s`` seconds into the live index."""
+    from search_engine.crawl import ArxivSource, Crawler, run_in_background
+
+    assert e.live is not None
+    state = e.live.directory / "crawl_seen.json"
+    e.crawler = Crawler(e.live, source or ArxivSource(), docs=e.docs, state=state)
+
+    def on_error(exc: Exception) -> None:
+        e.crawl_errors += 1
+
+    run_in_background(e.crawler, interval_s, on_error)
+
+
+def crawler_status(e: Engine) -> dict[str, Any] | None:
+    if e.crawler is None:
+        return None
+    last = e.crawler.history[-1] if e.crawler.history else None
+    return {
+        "polls": len(e.crawler.history),
+        "errors": e.crawl_errors,
+        "added": sum(s.new + s.revised for s in e.crawler.history),
+        "last_poll_at": last.visible_at if last else None,
+        "last_fetch_to_visible_s": last.fetch_to_visible_s if last else None,
+    }
+
+
 def create_app(engine: Engine | None = None, public: PublicLimits | None = None) -> FastAPI:
     public = public if public is not None else PublicLimits.from_env()
     app = FastAPI(
@@ -330,7 +362,10 @@ def create_app(engine: Engine | None = None, public: PublicLimits | None = None)
 
     def get_engine() -> Engine:
         if "engine" not in state:
-            state["engine"] = engine or Engine.from_env()
+            e = state["engine"] = engine or Engine.from_env()
+            interval = os.environ.get("SE_CRAWL_INTERVAL")
+            if engine is None and interval and e.live is not None:
+                start_crawler(e, float(interval))
         return state["engine"]
 
     @app.get("/health")
@@ -342,6 +377,7 @@ def create_app(engine: Engine | None = None, public: PublicLimits | None = None)
             "answers": public is None or public.answers,
             "lexical_docs": e.lexical.num_docs if e.lexical else 0,
             "dense_vectors": len(e.dense) if e.dense else 0,
+            "crawler": crawler_status(e),
             # The advertised experiment, only when it can run (click log and both modes).
             "interleave": e.interleave
             if e.interleave
