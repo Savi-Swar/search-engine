@@ -18,6 +18,7 @@ from pathlib import Path
 
 from search_engine import InvertedIndex
 from search_engine.beir import download, iter_corpus, judged_queries
+from search_engine.bench.beir_bm25 import remove_query
 from search_engine.bench.util import machine, save
 from search_engine.dense import DEFAULT_MODEL, DenseIndex, Encoder, encode_corpus_cached
 from search_engine.evaluation import ndcg_at_k, recall_at_k
@@ -50,7 +51,7 @@ def run_dataset(name: str, enc: Encoder, reranker, k: int = 100) -> dict:
     for doc_id, text in docs.items():
         ix.add(doc_id, text)
     ix.build()
-    bm25 = dict(zip(qids, ix.search_batch(texts, k=k), strict=True))
+    bm25 = remove_query(dict(zip(qids, ix.search_batch(texts, k=k + 1), strict=True)))
 
     t0 = time.perf_counter()
     emb = encode_corpus_cached(
@@ -59,7 +60,7 @@ def run_dataset(name: str, enc: Encoder, reranker, k: int = 100) -> dict:
     encode_s = time.perf_counter() - t0
     dense_ix = DenseIndex(list(docs), emb)
     qemb = enc.encode(texts, query=True)
-    dense = dict(zip(qids, dense_ix.search_batch(qemb, k=k, ef=256), strict=True))
+    dense = remove_query(dict(zip(qids, dense_ix.search_batch(qemb, k=k + 1, ef=256), strict=True)))
 
     fused = {q: rrf([bm25[q], dense[q]], k=60)[:k] for q in qids}
 

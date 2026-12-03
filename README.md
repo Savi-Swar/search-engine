@@ -26,18 +26,37 @@ Reference: Pyserini's Lucene BM25 (`k1 = 0.9`, `b = 0.4`, prebuilt `beir-v1.0.0-
 
 | Dataset | Docs | Queries | Pyserini (Lucene) BM25 | Ours, exact lengths | Delta | Ours, Lucene 1-byte norms | Delta | Ours R@100 / Pyserini R@100 | Build s (median, min-max of 5) | p50 / p99 ms |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| scifact | 5,183 | 300 | 0.6789 | 0.6777 | -0.12 | 0.6789 | +0.00 | 0.9253 / 0.9253 | 0.33 (0.26-0.34) | 0.08 / 0.22 |
-| nfcorpus | 3,633 | 323 | 0.3218 | 0.3206 | -0.12 | 0.3217 | -0.01 | 0.2456 / 0.2457 | 0.20 (0.18-0.22) | 0.01 / 0.06 |
-| fiqa | 57,638 | 648 | 0.2361 | 0.2353 | -0.08 | 0.2356 | -0.05 | 0.5400 / 0.5395 | 1.42 (1.37-1.81) | 0.50 / 1.49 |
+| scifact | 5,183 | 300 | 0.6789 | 0.6777 | -0.12 | 0.6789 | +0.00 | 0.9253 / 0.9253 | 0.25 (0.23-0.30) | 0.07 / 0.17 |
+| nfcorpus | 3,633 | 323 | 0.3218 | 0.3206 | -0.12 | 0.3217 | -0.01 | 0.2456 / 0.2457 | 0.17 (0.17-0.21) | 0.01 / 0.06 |
+| fiqa | 57,638 | 648 | 0.2361 | 0.2353 | -0.08 | 0.2356 | -0.05 | 0.5400 / 0.5395 | 1.33 (1.32-1.33) | 0.48 / 1.46 |
+| arguana | 8,674 | 1406 | 0.3970 | 0.4032 | +0.62 | 0.3995 | +0.25 | 0.9324 / 0.9324 | 0.30 (0.30-0.30) | 1.22 / 2.96 |
+| scidocs | 25,657 | 1000 | 0.1490 | 0.1498 | +0.08 | 0.1491 | +0.01 | 0.3473 / 0.3477 | 1.26 (1.26-1.33) | 0.20 / 0.67 |
 
-Mean gap to Lucene: -0.10 nDCG@10 points with exact document lengths, -0.02 with Lucene's norm quantisation. Target was within 1.0 point on 5 datasets; 3 of 5 done.
+Mean gap to Lucene over the five datasets: +0.08 nDCG@10 points with exact document lengths, +0.04 with Lucene's norm quantisation; the largest single gap is 0.62 (ArguAna, in our favour). **The quarter's target, within 1.0 point of Lucene on 5 BEIR datasets, is met.** This run used one Rayon thread (load average 2.1 at start, the machine was shared); the earlier all-core run gave identical quality numbers and 1-2x lower latency.
 
 **Where the gap comes from.** Two things differ from Lucene, both deliberate and both measured:
 
 1. Lucene stores each document's length in one byte (`SmallFloat.intToByte4`: exact below 40 tokens, 4 significant bits above, rounded down). Our index keeps exact lengths. Switching the quantisation on (`InvertedIndex(lucene_norms=True)`, same index, no rebuild) closes the gap to 0.00 on SciFact and 0.01 on NFCorpus, so the 0.12-point difference there is entirely Lucene's lossy norms, not the index or the scorer.
-2. The analyzer. Ours produces an identical token stream to Lucene's `EnglishAnalyzer` on 99.6% of 2,000 SciFact documents (same 33 stop words, possessive stripping, the original Porter stemmer run on every token as Lucene does). The remaining 0.4% is Lucene emitting symbol tokens such as `©`, `®` and `™`, which never match a query. This accounts for the residual 0.05 on FiQA, whose user-written text has more such edge cases.
+2. ArguAna's queries are themselves corpus documents, so like Pyserini's `--remove-query` the harness drops a hit whose id equals the query id; without that step we score 0.30 instead of 0.40, which is the whole of the first number we saw.
+3. The analyzer. Ours produces an identical token stream to Lucene's `EnglishAnalyzer` on 99.6% of 2,000 SciFact documents (same 33 stop words, possessive stripping, the original Porter stemmer run on every token as Lucene does). The remaining 0.4% is Lucene emitting symbol tokens such as `©`, `®` and `™`, which never match a query. This accounts for the residual 0.05 on FiQA, whose user-written text has more such edge cases.
 
 Scripts: `results/pyserini_bm25.json` records the reference command; `uv run python -m search_engine.bench.beir_bm25 scifact nfcorpus fiqa --reference results/pyserini_bm25.json` reproduces the table and writes `results/beir_bm25.json`.
+
+### Hybrid fusion and reranking on BEIR (nDCG@10)
+
+Dense retrieval: `BAAI/bge-small-en-v1.5` (384-d) encoded on MPS, served from our HNSW (`M = 16`, `ef_construction = 200`, `ef = 256`, k = 100). Fusion: reciprocal rank fusion, `k = 60`, over the BM25 and dense top-100. Reranker: zero-shot `cross-encoder/ms-marco-MiniLM-L-6-v2` over the top-100 of the list named. Deltas are nDCG@10 points over our BM25. Quality numbers are deterministic given the model weights; no timing is claimed here.
+
+| Dataset | BM25 (ours) | Dense | RRF (delta) | BM25 + rerank (delta) | RRF + rerank (delta) |
+|---|---:|---:|---:|---:|---:|
+| scifact | 0.6777 | 0.7005 | 0.7247 (+4.70) | 0.6870 (+0.94) | 0.6888 (+1.11) |
+| nfcorpus | 0.3206 | 0.3433 | 0.3620 (+4.14) | 0.3516 (+3.10) | 0.3526 (+3.20) |
+| fiqa | 0.2353 | 0.3881 | 0.3580 (+12.26) | 0.3478 (+11.24) | 0.3696 (+13.43) |
+
+Mean over the three datasets: RRF +7.03, BM25 + rerank +5.09, RRF + rerank +5.91. The roadmap target of +5 over BM25 is met by RRF alone on the three-dataset mean, driven by FiQA; on SciFact and NFCorpus RRF gives +4.7 and +4.1.
+
+**Negative result.** The zero-shot MS MARCO cross-encoder makes the fused list *worse* on SciFact (0.7247 to 0.6888) and NFCorpus (0.3620 to 0.3526): a 6-layer reranker trained on web passages does not transfer to scientific claims and nutrition questions as well as the bi-encoder it is reranking. It helps on FiQA (+1.2 over RRF). This is why the roadmap item is a *fine-tuned* reranker; the fine-tuning on MS MARCO with our own hard negatives is the next step, and the zero-shot numbers stay here as the baseline it has to beat.
+
+Script: `uv run python -m search_engine.bench.beir_hybrid scifact nfcorpus fiqa` writes `results/beir_hybrid.json`.
 
 ### HNSW recall and throughput
 

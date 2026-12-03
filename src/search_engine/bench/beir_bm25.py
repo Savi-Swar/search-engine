@@ -23,6 +23,12 @@ from search_engine.bench.util import load_flag, machine, percentiles, repeat, sa
 from search_engine.evaluation import ndcg_at_k, recall_at_k, write_trec_run
 
 
+def remove_query(run: dict[str, list[tuple[str, float]]]) -> dict[str, list[tuple[str, float]]]:
+    """Drop a hit whose document id equals the query id. ArguAna's queries are
+    corpus documents; Pyserini's ``--remove-query`` does the same."""
+    return {qid: [(d, s) for d, s in hits if d != qid] for qid, hits in run.items()}
+
+
 def run_dataset(name: str, k: int = 100, repeats: int = 5, runs_dir: Path | None = None) -> dict:
     d = download(name)
     queries, qrels = judged_queries(d, split_for(name))
@@ -42,9 +48,9 @@ def run_dataset(name: str, k: int = 100, repeats: int = 5, runs_dir: Path | None
     texts = [queries[q] for q in qids]
     # Throughput: batch, all cores.
     t0 = time.perf_counter()
-    hits = ix.search_batch(texts, k=k)
+    hits = ix.search_batch(texts, k=k + 1)
     batch_s = time.perf_counter() - t0
-    run = dict(zip(qids, hits, strict=True))
+    run = remove_query(dict(zip(qids, hits, strict=True)))
     # Latency: single query at a time.
     lat = []
     for text in texts:
@@ -58,7 +64,7 @@ def run_dataset(name: str, k: int = 100, repeats: int = 5, runs_dir: Path | None
 
     # Same index, Lucene's lossy one-byte length norms switched on.
     ix.lucene_norms = True
-    run_lucene_norms = dict(zip(qids, ix.search_batch(texts, k=k), strict=True))
+    run_lucene_norms = remove_query(dict(zip(qids, ix.search_batch(texts, k=k + 1), strict=True)))
     ix.lucene_norms = False
 
     return {

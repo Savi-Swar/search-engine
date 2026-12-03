@@ -1,13 +1,19 @@
 {
-  "generated_at": "2026-12-03T03:57:43+00:00",
+  "generated_at": "2026-12-03T13:27:37+00:00",
   "machine": {
     "platform": "macOS-27.2.1-arm64-arm-64bit",
     "python": "3.12.16",
     "machine": "arm64",
+    "loadavg_at_start": [
+      2.6904296875,
+      2.1455078125,
+      1.78515625
+    ],
     "cpu": "Apple M4",
     "cores": 10,
     "memory_gb": 16.0
   },
+  "rayon_threads": "1",
   "bm25": {
     "k1": 0.9,
     "b": 0.4
@@ -15,7 +21,7 @@
   "reference": {
     "reference": "Pyserini Lucene BM25, k1=0.9, b=0.4, prebuilt index beir-v1.0.0-<dataset>.flat, run locally on Apple M4 (macOS 27, OpenJDK 21, pyserini from PyPI on 2026-12-02)",
     "command": "python -m pyserini.search.lucene --index beir-v1.0.0-{d}.flat --topics topics.{d}.tsv --output run.{d}.txt --output-format trec --batch-size 36 --threads 8 --hits 1000 --bm25 --remove-query && python -m pyserini.eval.trec_eval -c -m ndcg_cut.10 -m recall.100 qrels.{d}.txt run.{d}.txt",
-    "note": "Topics and qrels were converted from the BEIR distribution's queries.jsonl and qrels/test.tsv because the anserini-tools raw URLs Pyserini fetches by name returned 404. The numbers match Pyserini's published BEIR reproduction table to four decimals.",
+    "note": "Topics and qrels were converted from the BEIR distribution's queries.jsonl and qrels/test.tsv because the anserini-tools raw URLs Pyserini fetches by name returned 404. The numbers match Pyserini's published BEIR reproduction table to four decimals. ArguAna and SCIDOCS were run with --threads 1 on 2026-12-03.",
     "scifact": {
       "ndcg@10": 0.6789,
       "recall@100": 0.9253,
@@ -30,6 +36,16 @@
       "ndcg@10": 0.2361,
       "recall@100": 0.5395,
       "num_queries": 648
+    },
+    "arguana": {
+      "ndcg@10": 0.397,
+      "recall@100": 0.9324,
+      "num_queries": 1406
+    },
+    "scidocs": {
+      "ndcg@10": 0.149,
+      "recall@100": 0.3477,
+      "num_queries": 1000
     }
   },
   "results": [
@@ -43,17 +59,17 @@
       "ndcg@10_lucene_norms": 0.6789094274508305,
       "recall@100_lucene_norms": 0.9253333333333335,
       "build_seconds": {
-        "median": 0.330298082990339,
-        "min": 0.25592016699374653,
-        "max": 0.34163125000486616,
+        "median": 0.2525440419994993,
+        "min": 0.23446195799624547,
+        "max": 0.2953759169904515,
         "runs": 5
       },
-      "batch_qps": 27256.31156232091,
+      "batch_qps": 11115.262046295653,
       "latency_ms": {
-        "p50": 0.0754160137148574,
-        "p90": 0.13991699961479753,
-        "p99": 0.21683301019947976,
-        "max": 0.6566249940078706,
+        "p50": 0.07354200351983309,
+        "p90": 0.13800000306218863,
+        "p99": 0.17383300291839987,
+        "max": 0.18775000353343785,
         "n": 300
       }
     },
@@ -67,17 +83,17 @@
       "ndcg@10_lucene_norms": 0.32169396142511736,
       "recall@100_lucene_norms": 0.24556260442955294,
       "build_seconds": {
-        "median": 0.1990178330015624,
-        "min": 0.1828409999870928,
-        "max": 0.22098337499483023,
+        "median": 0.17206679099763278,
+        "min": 0.17183600000862498,
+        "max": 0.21096308299456723,
         "runs": 5
       },
-      "batch_qps": 113237.29996734358,
+      "batch_qps": 57441.36943766731,
       "latency_ms": {
-        "p50": 0.012958000297658145,
-        "p90": 0.034958997275680304,
-        "p99": 0.05950000195298344,
-        "max": 0.08516699017491192,
+        "p50": 0.012874996173195541,
+        "p90": 0.03362499410286546,
+        "p99": 0.05879100353922695,
+        "max": 0.08279099711216986,
         "n": 323
       }
     },
@@ -91,21 +107,69 @@
       "ndcg@10_lucene_norms": 0.23564752804471936,
       "recall@100_lucene_norms": 0.5374651797105497,
       "build_seconds": {
-        "median": 1.4224761660007061,
-        "min": 1.3731161250034347,
-        "max": 1.811124458006816,
+        "median": 1.3304143749992363,
+        "min": 1.315289667007164,
+        "max": 1.3328525830002036,
         "runs": 5
       },
-      "batch_qps": 10247.888030167387,
+      "batch_qps": 1824.8590615055534,
       "latency_ms": {
-        "p50": 0.49879100697580725,
-        "p90": 1.0698749974835664,
-        "p99": 1.492624985985458,
-        "max": 2.0595000096363947,
+        "p50": 0.47908398846630007,
+        "p90": 1.0055000020656735,
+        "p99": 1.4644999901065603,
+        "max": 2.0204580068821087,
         "n": 648
+      }
+    },
+    {
+      "dataset": "arguana",
+      "num_docs": 8674,
+      "num_terms": 23895,
+      "num_queries": 1406,
+      "ndcg@10": 0.4032136411612813,
+      "recall@100": 0.9324324324324325,
+      "ndcg@10_lucene_norms": 0.39954528883621904,
+      "recall@100_lucene_norms": 0.9324324324324325,
+      "build_seconds": {
+        "median": 0.3016781250044005,
+        "min": 0.2988642909913324,
+        "max": 0.30488904198864475,
+        "runs": 5
+      },
+      "batch_qps": 763.1071524670887,
+      "latency_ms": {
+        "p50": 1.2182499922346324,
+        "p90": 1.94358300359454,
+        "p99": 2.9636669933097437,
+        "max": 4.946500004734844,
+        "n": 1406
+      }
+    },
+    {
+      "dataset": "scidocs",
+      "num_docs": 25657,
+      "num_terms": 63653,
+      "num_queries": 1000,
+      "ndcg@10": 0.1498242879768623,
+      "recall@100": 0.34733333333333233,
+      "ndcg@10_lucene_norms": 0.14906916684041216,
+      "recall@100_lucene_norms": 0.34733333333333233,
+      "build_seconds": {
+        "median": 1.2621464580006432,
+        "min": 1.2607727499998873,
+        "max": 1.3269577079918236,
+        "runs": 5
+      },
+      "batch_qps": 4092.652880949298,
+      "latency_ms": {
+        "p50": 0.19791700469795614,
+        "p90": 0.3767500020330772,
+        "p99": 0.6680410006083548,
+        "max": 0.9761660039657727,
+        "n": 1000
       }
     }
   ],
-  "mean_delta_ndcg10_points": -0.10478433757202994,
-  "mean_delta_ndcg10_points_lucene_norms": -0.018302769311090428
+  "mean_delta_ndcg10_points": 0.0778879802196536,
+  "mean_delta_ndcg10_points_lucene_norms": 0.04130745194596941
 }
