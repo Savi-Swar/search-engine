@@ -147,12 +147,58 @@ def evaluate(rows: list[dict], records: list[dict], kind: str) -> dict:
     return out
 
 
+def load_set(kind: str, limit: int | None) -> list[dict]:
+    path = EVAL_DIR / SETS[kind]
+    rows = [json.loads(x) for x in path.read_text().splitlines() if x.strip()]
+    return rows[:limit] if limit else rows
+
+
+def rejudge(name: str, judge_model: str, titles: dict, texts: dict) -> None:
+    """Judge (or re-judge) the stored answers of ``results/<name>.json`` with
+    ``judge_model`` and write the verdicts and per-set metrics back into it."""
+    from search_engine.bench.util import RESULTS_DIR
+
+    path = RESULTS_DIR / f"{name}.json"
+    payload = json.loads(path.read_text())
+    judge_llm = ollama(judge_model)
+    report = {}
+    for kind, records in payload["answers"].items():
+        for r in records:
+            for s in r["sentences"]:
+                s["judged"] = [
+                    {
+                        "doc_id": d,
+                        "supported": supports(
+                            judge_llm, s["text"], Passage(d, texts[d], titles[d])
+                        ),
+                    }
+                    for d in s["citations"]
+                ]
+        by_id = {row["id"]: row for row in load_set(kind, None)}
+        rows = [by_id[r["id"]] for r in records]
+        report[kind] = evaluate(rows, records, kind)
+        print(kind, json.dumps(report[kind]))
+    payload["sets"] = report
+    payload["judge"] = judge_llm.name
+    payload["judge_kind"] = "model"
+    payload.setdefault("digests", {})[judge_llm.name] = judge_llm.digest()
+    payload["judged_machine"] = machine()
+    path.write_text(json.dumps(payload, indent=2) + "\n")
+    print(f"wrote {path}")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--layer", choices=["v1", "v2"], default="v2")
     ap.add_argument("--model", default="qwen2.5:7b-instruct", help="drafting model")
     ap.add_argument("--verifier", default=None, help="v2 verifier; default the drafting model")
-    ap.add_argument("--judge", default="qwen2.5:7b-instruct")
+    ap.add_argument(
+        "--judge",
+        default="none",
+        help="judge model, or none to store unjudged answers for --rejudge (one Ollama model "
+        "loaded at a time: draft with one model, unload it, then judge with another)",
+    )
+    ap.add_argument("--rejudge", metavar="RESULTS", help="judge the answers in results/<name>.json")
     ap.add_argument("--corpus", type=int, default=100_000)
     ap.add_argument("--k", type=int, default=5)
     ap.add_argument("--sets", nargs="+", default=list(SETS), choices=list(SETS))
@@ -165,6 +211,9 @@ def main() -> None:
     args = ap.parse_args()
 
     titles, texts = load_corpus(args.corpus)
+    if args.rejudge:
+        rejudge(args.rejudge, args.judge, titles, texts)
+        return
     ix = build_index(texts, titles, DATA / "indexes" / f"arxiv_cs_{args.corpus}.idx")
     llm = ollama(args.model)
     if args.generate:
@@ -176,7 +225,9 @@ def main() -> None:
         return
 
     verifier = ollama(args.verifier) if args.verifier else llm
-    judge_llm = llm if args.judge == args.model else ollama(args.judge)
+    judge_llm = (
+        None if args.judge == "none" else llm if args.judge == args.model else ollama(args.judge)
+    )
     os.environ["SE_LLM_MODEL"] = args.model
 
     def retrieve(q: str, k: int) -> list[Passage]:
@@ -187,9 +238,7 @@ def main() -> None:
     report: dict = {}
     all_records: dict = {}
     for kind in args.sets:
-        path = EVAL_DIR / SETS[kind]
-        rows = [json.loads(x) for x in path.read_text().splitlines() if x.strip()]
-        rows = rows[: args.limit] if args.limit else rows
+        rows = load_set(kind, args.limit)
         records = []
         for row in rows:
             q = row["question"]
@@ -206,13 +255,17 @@ def main() -> None:
                 }
             sentences = []
             for s in a.sentences:
-                judged = [
-                    {
-                        "doc_id": a.passages[c - 1].doc_id,
-                        "supported": supports(judge_llm, s.text, a.passages[c - 1]),
-                    }
-                    for c in s.citations
-                ]
+                judged = (
+                    [
+                        {
+                            "doc_id": a.passages[c - 1].doc_id,
+                            "supported": supports(judge_llm, s.text, a.passages[c - 1]),
+                        }
+                        for c in s.citations
+                    ]
+                    if judge_llm is not None
+                    else None
+                )
                 sentences.append(
                     {
                         "text": s.text,
@@ -231,7 +284,7 @@ def main() -> None:
                     **extra,
                 }
             )
-        report[kind] = evaluate(rows, records, kind)
+        report[kind] = evaluate(rows, records, kind) if judge_llm else None
         all_records[kind] = records
         print(kind, json.dumps(report[kind]))
 
@@ -240,11 +293,14 @@ def main() -> None:
         "layer": args.layer,
         "llm": llm.name,
         "verifier": verifier.name if args.layer == "v2" else None,
-        "judge": judge_llm.name,
+        "judge": judge_llm.name if judge_llm else None,
         "judge_kind": "model",  # a language model, not a human label
         "digests": {
-            m.name: getattr(m, "digest", lambda: None)() for m in {llm, verifier, judge_llm}
+            m.name: getattr(m, "digest", lambda: None)()
+            for m in {llm, verifier, judge_llm}
+            if m is not None
         },
+        "question_limit": args.limit,
         "corpus": f"first {args.corpus:,} arXiv cs.* abstracts",
         "retrieval": f"BM25 top-{args.k} per query",
         "sets": report,
