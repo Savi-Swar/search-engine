@@ -58,7 +58,7 @@ impl Analyzer {
     }
 }
 
-fn strip_possessive(s: &str) -> &str {
+pub fn strip_possessive(s: &str) -> &str {
     // EnglishPossessiveFilter removes a trailing 's or ’s.
     if let Some(stripped) = s.strip_suffix("'s") {
         stripped

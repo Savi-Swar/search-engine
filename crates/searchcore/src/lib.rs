@@ -5,3 +5,4 @@ pub mod hnsw;
 pub mod inverted_index;
 pub mod io;
 pub mod porter;
+pub mod query;

@@ -7,6 +7,8 @@ use rayon::prelude::*;
 
 use searchcore::hnsw::{Hnsw as RsHnsw, HnswParams, Metric};
 use searchcore::inverted_index::{Bm25Params, IndexBuilder, InvertedIndex as RsIndex};
+use searchcore::query::{Autocomplete as RsAutocomplete, Speller as RsSpeller};
+use std::collections::HashMap;
 
 enum IndexState {
     Building(IndexBuilder),
@@ -351,10 +353,178 @@ impl PyHnsw {
     }
 }
 
+/// Surface words (lowercased, possessive stripped, not stemmed) for building
+/// the speller and autocomplete vocabularies.
+#[pyfunction]
+fn surface_words(text: &str) -> Vec<String> {
+    searchcore::query::surface_words(text)
+}
+
+/// Symmetric-delete spelling corrector over a corpus vocabulary.
+/// `add_text` documents (or `add_word` counts), `build`, then `suggest` / `correct`.
+#[pyclass(name = "Speller")]
+struct PySpeller {
+    counts: HashMap<String, u32>,
+    built: Option<RsSpeller>,
+    max_distance: usize,
+    min_count: u32,
+}
+
+#[pymethods]
+impl PySpeller {
+    #[new]
+    #[pyo3(signature = (max_distance = 2, min_count = 1))]
+    fn new(max_distance: usize, min_count: u32) -> Self {
+        PySpeller {
+            counts: HashMap::new(),
+            built: None,
+            max_distance,
+            min_count,
+        }
+    }
+
+    fn add_text(&mut self, text: &str) {
+        for w in searchcore::query::surface_words(text) {
+            *self.counts.entry(w).or_insert(0) += 1;
+        }
+    }
+
+    #[pyo3(signature = (word, count = 1))]
+    fn add_word(&mut self, word: &str, count: u32) {
+        *self.counts.entry(word.to_lowercase()).or_insert(0) += count;
+    }
+
+    fn build(&mut self, py: Python<'_>) {
+        let counts = std::mem::take(&mut self.counts);
+        let (md, mc) = (self.max_distance, self.min_count);
+        self.built = Some(py.detach(|| RsSpeller::build(counts, md, mc)));
+    }
+
+    fn __len__(&self) -> PyResult<usize> {
+        Ok(self.speller()?.len())
+    }
+
+    fn count(&self, word: &str) -> PyResult<u32> {
+        Ok(self.speller()?.count(word))
+    }
+
+    /// `[(word, distance, count)]` ordered by distance, then frequency.
+    #[pyo3(signature = (word, k = 5))]
+    fn suggest(&self, word: &str, k: usize) -> PyResult<Vec<(String, u8, u32)>> {
+        Ok(self
+            .speller()?
+            .suggest(word, k)
+            .into_iter()
+            .map(|s| (s.word, s.distance, s.count))
+            .collect())
+    }
+
+    fn correct(&self, query: &str) -> PyResult<String> {
+        Ok(self.speller()?.correct(query))
+    }
+
+    fn save(&self, path: &str) -> PyResult<()> {
+        self.speller()?
+            .save(std::path::Path::new(path))
+            .map_err(|e| PyValueError::new_err(e.to_string()))
+    }
+
+    #[staticmethod]
+    fn load(py: Python<'_>, path: &str) -> PyResult<Self> {
+        let sp = py
+            .detach(|| RsSpeller::load(std::path::Path::new(path)))
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(PySpeller {
+            counts: HashMap::new(),
+            max_distance: sp.max_distance(),
+            min_count: 1,
+            built: Some(sp),
+        })
+    }
+}
+
+impl PySpeller {
+    fn speller(&self) -> PyResult<&RsSpeller> {
+        self.built
+            .as_ref()
+            .ok_or_else(|| PyValueError::new_err("call build() first"))
+    }
+}
+
+/// Weighted prefix completion. `add(completion, weight)`, `build`, `complete(prefix, k)`.
+#[pyclass(name = "Autocomplete")]
+struct PyAutocomplete {
+    items: Vec<(String, u32)>,
+    built: Option<RsAutocomplete>,
+    precomputed_k: usize,
+}
+
+#[pymethods]
+impl PyAutocomplete {
+    #[new]
+    #[pyo3(signature = (precomputed_k = 10))]
+    fn new(precomputed_k: usize) -> Self {
+        PyAutocomplete {
+            items: Vec::new(),
+            built: None,
+            precomputed_k,
+        }
+    }
+
+    #[pyo3(signature = (completion, weight = 1))]
+    fn add(&mut self, completion: &str, weight: u32) {
+        self.items.push((completion.to_string(), weight));
+    }
+
+    fn build(&mut self, py: Python<'_>) {
+        let items = std::mem::take(&mut self.items);
+        let k = self.precomputed_k;
+        self.built = Some(py.detach(|| RsAutocomplete::build(items, k)));
+    }
+
+    fn __len__(&self) -> PyResult<usize> {
+        Ok(self.ac()?.len())
+    }
+
+    #[pyo3(signature = (prefix, k = 10))]
+    fn complete(&self, prefix: &str, k: usize) -> PyResult<Vec<(String, u32)>> {
+        Ok(self.ac()?.complete(prefix, k))
+    }
+
+    fn save(&self, path: &str) -> PyResult<()> {
+        self.ac()?
+            .save(std::path::Path::new(path))
+            .map_err(|e| PyValueError::new_err(e.to_string()))
+    }
+
+    #[staticmethod]
+    fn load(py: Python<'_>, path: &str) -> PyResult<Self> {
+        let ac = py
+            .detach(|| RsAutocomplete::load(std::path::Path::new(path)))
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(PyAutocomplete {
+            items: Vec::new(),
+            precomputed_k: 10,
+            built: Some(ac),
+        })
+    }
+}
+
+impl PyAutocomplete {
+    fn ac(&self) -> PyResult<&RsAutocomplete> {
+        self.built
+            .as_ref()
+            .ok_or_else(|| PyValueError::new_err("call build() first"))
+    }
+}
+
 #[pymodule]
 fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyInvertedIndex>()?;
     m.add_class::<PyHnsw>()?;
+    m.add_class::<PySpeller>()?;
+    m.add_class::<PyAutocomplete>()?;
     m.add_function(wrap_pyfunction!(analyze, m)?)?;
+    m.add_function(wrap_pyfunction!(surface_words, m)?)?;
     Ok(())
 }

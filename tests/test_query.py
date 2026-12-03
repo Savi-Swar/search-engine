@@ -1,0 +1,43 @@
+from pathlib import Path
+
+from search_engine import Autocomplete, Speller, surface_words
+
+
+def test_surface_words_keep_stop_words():
+    assert surface_words("The Student's networks ©") == ["the", "student", "networks"]
+
+
+def test_speller_suggest_and_correct(tmp_path: Path):
+    sp = Speller(max_distance=2)
+    for _ in range(5):
+        sp.add_text("neural network learning")
+    sp.add_text("natural language")
+    sp.build()
+    assert len(sp) == 5 and sp.count("neural") == 5
+    word, dist, count = sp.suggest("netwrok", k=1)[0]
+    assert (word, dist, count) == ("network", 1, 5)
+    assert sp.correct("Nueral netwrok") == "neural network"
+    assert sp.correct("neural zzzz") == "neural zzzz"
+    sp.save(str(tmp_path / "sp.bin"))
+    back = Speller.load(str(tmp_path / "sp.bin"))
+    assert back.suggest("natral", 1)[0][0] == "natural"
+
+
+def test_autocomplete_orders_by_weight(tmp_path: Path):
+    ac = Autocomplete(precomputed_k=3)
+    ac.add("neural networks", 50)
+    ac.add("neural machine translation", 80)
+    ac.add("nearest neighbor search", 30)
+    ac.add("network pruning", 10)
+    ac.build()
+    top2 = [s for s, _ in ac.complete("neu", 2)]
+    assert top2 == ["neural machine translation", "neural networks"]
+    assert [s for s, _ in ac.complete("n", 3)] == [
+        "neural machine translation",
+        "neural networks",
+        "nearest neighbor search",
+    ]
+    assert ac.complete("zz", 3) == []
+    ac.save(str(tmp_path / "ac.bin"))
+    back = Autocomplete.load(str(tmp_path / "ac.bin"))
+    assert back.complete("net", 1) == [("network pruning", 10)]

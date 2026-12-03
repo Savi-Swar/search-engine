@@ -4,6 +4,6 @@ The hot path lives in the Rust extension ``search_engine._core``; this package
 adds dataset loading, evaluation and benchmarks around it.
 """
 
-from search_engine._core import Hnsw, InvertedIndex, analyze
+from search_engine._core import Autocomplete, Hnsw, InvertedIndex, Speller, analyze, surface_words
 
-__all__ = ["Hnsw", "InvertedIndex", "analyze"]
+__all__ = ["Autocomplete", "Hnsw", "InvertedIndex", "Speller", "analyze", "surface_words"]
