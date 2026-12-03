@@ -58,3 +58,18 @@ def test_trailing_citation_attaches_to_previous_sentence():
     ]
     assert split_sentences("Alpha.[1] Beta.[2]") == ["Alpha.[1]", "Beta.[2]"]
     assert split_sentences("Only one, with 2.5 inside [1].") == ["Only one, with 2.5 inside [1]."]
+
+
+def test_leading_citations_attach_to_following_sentence():
+    from search_engine.answer import split_sentences
+
+    assert split_sentences("[1] Alpha. [2] Beta.") == ["[1] Alpha.", "[2] Beta."]
+    assert split_sentences("Alpha [1]. [2] Beta.") == ["Alpha [1].", "[2] Beta."]
+    assert split_sentences("Alpha [1]. [2]") == ["Alpha [1]. [2]"]
+
+
+def test_citation_only_output_is_not_an_answer():
+    from search_engine.answer import Passage, parse_answer
+
+    a = parse_answer("q", "[1] [2]", [Passage("a", "x"), Passage("b", "y")])
+    assert a.sentences == [] and a.dropped == ["[1] [2]"]

@@ -92,6 +92,33 @@ def judge(llm: LLM, sentence: str, passage: Passage) -> bool:
     return reply.strip().lower().startswith("yes")
 
 
+def calibrate_judge(
+    llm: LLM, ix: InvertedIndex, texts: dict[str, str], titles: dict[str, str], n: int, seed: int
+) -> dict:
+    """How good is the model judge? For n sampled abstracts, take a sentence from
+    the middle and judge it against (a) its own abstract, which contains it, so the
+    answer must be yes; (b) a random other abstract, which must be no; (c) the
+    abstract's nearest BM25 neighbour, a topically related hard negative. A judge
+    that fails (a) or (b) is broken; (c) is where a lenient judge shows."""
+    rng = random.Random(seed + 1)
+    ids = [i for i in rng.sample(sorted(texts), 8 * n) if texts[i].count(". ") >= 2][:n]
+    others = rng.sample(sorted(texts), n)
+    pos = neg = hard = 0
+    for i, o in zip(ids, others, strict=True):
+        sents = texts[i].split(". ")
+        sentence = sents[len(sents) // 2].strip().rstrip(".") + "."
+        pos += judge(llm, sentence, Passage(i, texts[i], titles[i]))
+        neg += not judge(llm, sentence, Passage(o, texts[o], titles[o]))
+        nn = next((d for d, _ in ix.search(f"{titles[i]} {texts[i]}", k=2) if d != i), o)
+        hard += not judge(llm, sentence, Passage(nn, texts[nn], titles[nn]))
+    return {
+        "n": n,
+        "true_positive_rate_contained": pos / n,
+        "true_negative_rate_random": neg / n,
+        "true_negative_rate_bm25_neighbour": hard / n,
+    }
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--n", type=int, default=200)
@@ -99,6 +126,7 @@ def main() -> None:
     ap.add_argument("--k", type=int, default=5, help="passages given to the answer model")
     ap.add_argument("--generate", action="store_true", help="(re)generate questions.jsonl")
     ap.add_argument("--seed", type=int, default=7)
+    ap.add_argument("--calibrate", type=int, default=50, help="judge calibration pairs (0 = skip)")
     args = ap.parse_args()
 
     llm = default_llm()
@@ -112,6 +140,14 @@ def main() -> None:
     questions = [json.loads(line) for line in qpath.read_text().splitlines() if line.strip()][
         : args.n
     ]
+
+    calibration = (
+        calibrate_judge(llm, ix, texts, titles, args.calibrate, args.seed)
+        if args.calibrate
+        else None
+    )
+    if calibration:
+        print(f"judge calibration: {calibration}")
 
     records = []
     pairs_total = pairs_supported = 0
@@ -150,6 +186,17 @@ def main() -> None:
 
     (EVAL_DIR / "judgements_todo.jsonl").write_text("".join(json.dumps(t) + "\n" for t in todo))
     precision = pairs_supported / pairs_total if pairs_total else 0.0
+    first_ok = first_n = 0
+    sentences_any = sentences_n = 0
+    for r in records:
+        for s in r["sentences"]:
+            js = [j for j in r["judged"] if j["sentence"] == s["text"]]
+            if not js:
+                continue
+            sentences_n += 1
+            sentences_any += any(j["model_supported"] for j in js)
+            first_n += 1
+            first_ok += js[0]["model_supported"]
     source_hit = sum(
         1 for q, r in zip(questions, records, strict=True) if q.get("source_doc") in r["retrieved"]
     )
@@ -158,12 +205,17 @@ def main() -> None:
         "llm": llm.name,
         "judge": llm.name,
         "judge_kind": "model",
+        "judge_calibration": calibration,
+        "answer_prompt": answer.__module__ + ".SYSTEM",
         "corpus": f"arXiv cs.* abstracts, first {args.corpus:,} of the 2021 snapshot",
         "retrieval": f"BM25 top-{args.k}",
         "num_questions": len(questions),
         "abstained": abstained,
         "cited_pairs": pairs_total,
         "citation_precision_model_judged": precision,
+        "first_citation_precision_model_judged": first_ok / first_n if first_n else None,
+        "sentences_with_a_supported_citation": sentences_any / sentences_n if sentences_n else None,
+        "sentences_kept": sentences_n,
         "sentences_dropped_uncited": sum(len(r["dropped_uncited"]) for r in records),
         "retrieval_hit_rate_source_doc_in_top_k": source_hit / len(questions)
         if questions

@@ -29,14 +29,16 @@ from typing import Protocol
 SYSTEM = """You answer questions using only the numbered passages provided.
 Rules:
 - Write at most {max_sentences} sentences of plain prose, no headings or lists.
-- End every sentence with the citation(s) that support it, like [2] or [1][3].
+- End every sentence with the number of the passage that supports it, in square
+  brackets. Cite one passage per sentence; add a second only if it states the
+  same fact.
 - Cite only passage numbers that appear in the provided passages.
 - Do not state anything the passages do not support. If the passages do not
   answer the question, reply with exactly: I don't know based on these passages.
 """
 
 CITATION = re.compile(r"\[(\d+)\]")
-SENTENCE_END = re.compile(r"(?<=[.!?\]])\s+(?=[A-Z\"'(])")
+SENTENCE_END = re.compile(r"(?<=[.!?])\s+|(?<=\])\s+(?=[A-Z\"'(])")
 ONLY_CITATIONS = re.compile(r"^(?:\[\d+\]\s*)+$")
 
 
@@ -195,19 +197,33 @@ def format_passages(passages: Sequence[Passage], max_chars: int = 1500) -> str:
 
 
 def split_sentences(text: str) -> list[str]:
+    """Split prose into sentences, keeping each citation with the sentence it
+    belongs to. Models put citations after the full stop ("A. [1] B. [2]") or in
+    front of the sentence ("[1] A. [2] B."); a bare citation chunk goes to the
+    previous sentence unless that sentence is already cited, in which case it
+    prefixes the next one."""
     text = " ".join(text.split())
     if not text:
         return []
     out: list[str] = []
+    pending = ""
     for part in SENTENCE_END.split(text):
         part = part.strip()
         if not part:
             continue
-        # "Sentence. [1]" splits into a bare citation; it belongs to the sentence before.
-        if out and ONLY_CITATIONS.match(part):
-            out[-1] = f"{out[-1]} {part}"
+        if ONLY_CITATIONS.match(part):
+            if out and not CITATION.search(out[-1]):
+                out[-1] = f"{out[-1]} {part}"
+            else:
+                pending = f"{pending} {part}".strip()
+            continue
+        out.append(f"{pending} {part}".strip() if pending else part)
+        pending = ""
+    if pending:
+        if out:
+            out[-1] = f"{out[-1]} {pending}"
         else:
-            out.append(part)
+            out.append(pending)
     return out
 
 
@@ -221,7 +237,7 @@ def parse_answer(question: str, raw: str, passages: Sequence[Passage]) -> Answer
     dropped: list[str] = []
     for s in split_sentences(raw):
         cites = [int(c) for c in CITATION.findall(s)]
-        if cites and all(1 <= c <= n for c in cites):
+        if cites and all(1 <= c <= n for c in cites) and not ONLY_CITATIONS.match(s):
             kept.append(Sentence(s, sorted(set(cites))))
         else:
             dropped.append(s)
@@ -240,6 +256,7 @@ def to_json(a: Answer) -> dict:
     return {
         "question": a.question,
         "answer": a.text,
+        "raw": a.raw,
         "abstained": a.abstained,
         "sentences": [
             {"text": s.text, "citations": [a.passages[c - 1].doc_id for c in s.citations]}
