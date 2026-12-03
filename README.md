@@ -35,7 +35,7 @@ Reference: Pyserini's Lucene BM25 (`k1 = 0.9`, `b = 0.4`, prebuilt `beir-v1.0.0-
 | quora | 522,931 | 10000 | 0.7886 | 0.7888 | +0.02 | 0.7888 | +0.02 | 0.9733 / 0.9733 | 1.69 (1.55-1.85) | 1.99 / 8.22 |
 | touche2020 | 382,545 | 49 | 0.4422 | 0.4364 | -0.58 | 0.4394 | -0.28 | 0.5915 / 0.5822 | 27.62 (21.44-37.90) | 1.84 / 6.00 |
 
-Mean gap to Lucene over the eight datasets: -0.02 nDCG@10 points with exact document lengths, -0.03 with Lucene's norm quantisation; the largest single gaps are 0.62 (ArguAna, in our favour) and 0.58 (Touché-2020, against). **The quarter's target, within 1.0 point of Lucene on 5 BEIR datasets, is met, and holds on all 8 of the 13 BEIR datasets run so far.** These runs used one Rayon thread (load average 2-5 at start, the machine was shared); the earlier all-core run gave identical quality numbers and 1-2x lower latency. The five remaining datasets (NQ, DBpedia, HotpotQA, FEVER, Climate-FEVER) have 2.7M to 5.4M documents each and are queued for a quiet-machine slot.
+Mean gap to Lucene over the eight datasets: -0.02 nDCG@10 points with exact document lengths, -0.03 with Lucene's norm quantisation; the largest single gaps are 0.62 (ArguAna, in our favour) and 0.58 (Touché-2020, against). **The quarter's target, within 1.0 point of Lucene on 5 BEIR datasets, is met, and holds on all 8 of the 13 BEIR datasets run so far.** These runs used one Rayon thread (load average 2-5 at start, the machine was shared); the earlier all-core run gave identical quality numbers and 1-2x lower latency. The five remaining datasets (NQ, DBpedia, HotpotQA, FEVER, Climate-FEVER) have 2.7M to 5.4M documents each; their Pyserini reference numbers are already in `results/pyserini_bm25.json` (all match the published table) and our index builds on them are queued for a quiet-machine slot.
 
 **Where the gap comes from.** Two things differ from Lucene, both deliberate and both measured:
 
@@ -137,6 +137,25 @@ The lexical index can be updated while serving (`search_engine.live.LiveIndex`, 
 | Search p50 / p99 after the merge | 0.66 / 2.30 ms |
 
 The roadmap's "updates visible within 60 s" is met by three orders of magnitude at this scale: an update is visible as soon as its refresh returns, and a 1,000-document refresh is 40 ms. The cost of freshness is the extra segments (about +2.5% p50 per segment here, from one more dictionary lookup and heap merge per query), paid back by a merge. Not measured yet: concurrent reads during a refresh (the Python layer swaps the segment list in one assignment, there is no lock) and the 2M-document scale. Script: `uv run python -m search_engine.bench.live` writes `results/live_index.json`.
+
+### Distributed index: shards, replicas, coordinator
+
+`search_engine.coordinator` fronts any number of shard groups, each a plain `search_engine.serve` process over a slice of the corpus with one or more replicas (`SE_SHARDS="http://a;http://b1,http://b2"`). A query is two round trips: `GET /stats?q=` on one replica per group, summed into the collection statistics of the whole corpus (documents, total length, per-term document frequency), then `GET /search?q=&stats=` on one replica per group so every shard scores with the global statistics, as Lucene does per segment. The coordinator merges by score. Replicas rotate; one that fails is skipped for a cooldown and the next tried; a group with no reachable replica fails the query with 503 instead of returning a silently partial list.
+
+Verified in-process (tests/test_coordinator.py): two shards over a split corpus return the same documents in the same order as one index over the whole corpus with scores equal to 1e-5; a dead replica listed first is failed over and then skipped while cooling down; a group with only dead replicas yields 503. Not measured yet: the cross-process cost of the second round trip and the QPS of a 2M-document, 4-shard layout on this machine (queued for a quiet-machine slot with the load generator). The 50M-document, 10k-QPS cluster target in the roadmap needs more than one machine and is not claimed.
+
+### Click logging and interleaving
+
+Online evaluation infrastructure for the learning-to-rank row: `/search?interleave=bm25,hybrid` merges two rankers' lists by team draft and tags each result with its team, `POST /click` records clicks against the returned `query_id`, and `/interleaving` reports wins per ranker with a 95% interval (`SE_CLICK_LOG` turns it on; the log is JSONL, no user identifiers). Before any real traffic exists, the harness is checked with simulated users on SciFact: ranker A is our BM25, ranker B is the same index with length normalisation off (`b = 0`), a known 1.2-point worse ranker (nDCG@10 0.6777 vs 0.6655). Users follow a cascade click model over the qrels (click a relevant result with p = 0.7, stop after a click with p = 0.5, never click a non-relevant one); impressions and clicks go through the same `ClickLog` the server writes.
+
+| Simulated queries | Decided (not tied) | Win rate of A | 95% CI |
+|---:|---:|---:|---:|
+| 100 | 58 | 0.603 | 0.478-0.729 |
+| 500 | 301 | 0.528 | 0.472-0.585 |
+| 1,000 | 599 | 0.541 | 0.501-0.581 |
+| 5,000 | 2,916 | 0.530 | 0.512-0.548 |
+
+Reading: the harness detects the better ranker (the interval excludes 0.5 from about 1,000 queries), and a 1.2-point nDCG gap shows up as only a 53% team-draft win rate under this click model. The roadmap's 55%-wins target for the click-trained ranker therefore asks for a ranker clearly better than a one-point improvement, and a live test of it needs on the order of a thousand decided queries; the roadmap's real-user numbers (5,000 daily searches, retention) cannot be produced on this machine and are not claimed. Script: `uv run python -m search_engine.bench.interleaving_sim scifact --users 5000` writes `results/interleaving_sim.json`.
 
 ## How to run
 

@@ -125,3 +125,38 @@ def test_live_index_endpoints(tmp_path: Path) -> None:
     assert client.get("/search", params={"q": "fox"}).json()["hits"] == []
     assert client.delete("/index/x1").status_code == 404
     assert client.get("/health").json()["lexical_docs"] == 1
+
+
+def test_interleaving_and_click_endpoints(beir_tiny: Path, tmp_path: Path) -> None:
+    from search_engine.clicks import ClickLog
+
+    ix = InvertedIndex()
+    docs = {}
+    for d, t in iter_corpus(beir_tiny):
+        ix.add(d, t)
+        docs[d] = {"title": "", "text": t}
+    ix.build()
+    # the second "ranker" is the same index with no length normalisation
+    log = ClickLog(tmp_path / "clicks.jsonl")
+    engine = Engine(lexical=ix, docs=docs, clicks=log)
+    client = TestClient(create_app(engine))
+    r = client.get(
+        "/search", params={"q": "statin breast cancer", "k": 3, "interleave": "bm25,bm25"}
+    )
+    assert r.status_code == 200
+    body = r.json()
+    assert body["query_id"] and body["interleave"] == ["bm25", "bm25"]
+    # the tiny corpus has one document matching all three terms; both lists are the same
+    assert {h["team"] for h in body["hits"]} <= {"a", "b"} and 1 <= len(body["hits"]) <= 3
+    assert len({h["doc_id"] for h in body["hits"]}) == len(body["hits"])
+    top = body["hits"][0]
+    assert client.post(
+        "/click", json={"query_id": body["query_id"], "doc_id": top["doc_id"], "rank": 1}
+    ).json() == {"logged": True}
+    out = client.get("/interleaving").json()
+    assert out["queries"] == 1 and out["decided"] == 1 and out["clicks"] == 1
+    assert (out["wins_a"], out["wins_b"]) == ((1, 0) if top["team"] == "a" else (0, 1))
+    assert client.get("/search", params={"q": "x", "interleave": "bm25,dense"}).status_code == 400
+    plain = TestClient(create_app(Engine(lexical=ix)))
+    assert plain.get("/search", params={"q": "x", "interleave": "bm25,bm25"}).status_code == 400
+    assert plain.post("/click", json={"query_id": "a", "doc_id": "b"}).status_code == 400

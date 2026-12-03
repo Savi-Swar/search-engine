@@ -1,0 +1,109 @@
+{
+  "generated_at": "2026-12-03T21:04:55+00:00",
+  "machine": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "python": "3.12.16",
+    "machine": "arm64",
+    "loadavg_at_start": [
+      2.048828125,
+      2.15087890625,
+      1.896484375
+    ],
+    "cpu": "Apple M4",
+    "cores": 10,
+    "memory_gb": 16.0
+  },
+  "dataset": "scifact",
+  "ranker_a": {
+    "name": "bm25 k1=0.9 b=0.4",
+    "ndcg@10": 0.6776773829324201
+  },
+  "ranker_b": {
+    "name": "bm25 k1=0.9 b=0",
+    "ndcg@10": 0.6655133788162918
+  },
+  "click_model": {
+    "cascade": true,
+    "p_click_relevant": 0.7,
+    "p_stop": 0.5
+  },
+  "curve": [
+    {
+      "queries": 50,
+      "decided": 30,
+      "wins_a": 21,
+      "wins_b": 9,
+      "ties": 20,
+      "clicks": 30,
+      "win_rate_a": 0.7,
+      "ci95_low": 0.5360146347993211,
+      "ci95_high": 0.8639853652006788
+    },
+    {
+      "queries": 100,
+      "decided": 58,
+      "wins_a": 35,
+      "wins_b": 23,
+      "ties": 42,
+      "clicks": 60,
+      "win_rate_a": 0.603448275862069,
+      "ci95_low": 0.4775522499506989,
+      "ci95_high": 0.729344301773439
+    },
+    {
+      "queries": 200,
+      "decided": 114,
+      "wins_a": 63,
+      "wins_b": 51,
+      "ties": 86,
+      "clicks": 118,
+      "win_rate_a": 0.5526315789473685,
+      "ci95_low": 0.46135609229980423,
+      "ci95_high": 0.6439070655949327
+    },
+    {
+      "queries": 500,
+      "decided": 301,
+      "wins_a": 159,
+      "wins_b": 142,
+      "ties": 199,
+      "clicks": 309,
+      "win_rate_a": 0.5282392026578073,
+      "ci95_low": 0.471843103907824,
+      "ci95_high": 0.5846353014077906
+    },
+    {
+      "queries": 1000,
+      "decided": 599,
+      "wins_a": 324,
+      "wins_b": 275,
+      "ties": 401,
+      "clicks": 614,
+      "win_rate_a": 0.5409015025041736,
+      "ci95_low": 0.5009939871148672,
+      "ci95_high": 0.5808090178934799
+    },
+    {
+      "queries": 2000,
+      "decided": 1170,
+      "wins_a": 604,
+      "wins_b": 566,
+      "ties": 830,
+      "clicks": 1207,
+      "win_rate_a": 0.5162393162393163,
+      "ci95_low": 0.48760386945079703,
+      "ci95_high": 0.5448747630278356
+    },
+    {
+      "queries": 5000,
+      "decided": 2916,
+      "wins_a": 1545,
+      "wins_b": 1371,
+      "ties": 2084,
+      "clicks": 3014,
+      "win_rate_a": 0.529835390946502,
+      "ci95_low": 0.511719580777911,
+      "ci95_high": 0.547951201115093
+    }
+  ]
+}

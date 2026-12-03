@@ -12,6 +12,8 @@ from ``Speller.save`` / ``Autocomplete.save``) for ``/correct`` and ``/suggest``
 ``SE_LIVE_INDEX`` (a :class:`search_engine.live.LiveIndex` directory) for an
 updatable lexical index with ``POST /index``, ``POST /refresh`` and
 ``DELETE /index/{doc_id}``; it replaces ``SE_LEXICAL_INDEX`` for ``bm25``.
+``SE_CLICK_LOG`` (JSONL path) enables ``/search?interleave=bm25,hybrid`` and
+``POST /click`` for team-draft interleaving experiments.
 Any subset may be set; ``/search`` offers the modes the loaded indexes allow.
 Latency is measured in the handler and returned with each response so the
 externally measured number can be compared to it.
@@ -21,6 +23,7 @@ from __future__ import annotations
 
 import json
 import os
+import random
 import time
 from pathlib import Path
 from typing import Any, Literal
@@ -30,6 +33,7 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
 from search_engine import Autocomplete, Hnsw, InvertedIndex, Speller
+from search_engine.clicks import ClickLog, team_draft
 from search_engine.fusion import rrf
 from search_engine.live import LiveIndex
 
@@ -50,6 +54,7 @@ class Engine:
         llm: Any | None = None,
         speller: Speller | None = None,
         autocomplete: Autocomplete | None = None,
+        clicks: ClickLog | None = None,
     ) -> None:
         self.lexical = lexical
         self.dense = dense
@@ -59,6 +64,8 @@ class Engine:
         self._llm = llm
         self.speller = speller
         self.autocomplete = autocomplete
+        self.clicks = clicks
+        self.rng = random.Random()
 
     @property
     def llm(self) -> Any:
@@ -91,7 +98,10 @@ class Engine:
                     docs[d["_id"]] = {"title": d.get("title", ""), "text": d.get("text", "")}
         speller = Speller.load(p) if (p := os.environ.get("SE_SPELLER")) else None
         ac = Autocomplete.load(p) if (p := os.environ.get("SE_AUTOCOMPLETE")) else None
-        return cls(lexical, dense, ids, encoder, docs, speller=speller, autocomplete=ac)
+        clicks = ClickLog(p) if (p := os.environ.get("SE_CLICK_LOG")) else None
+        return cls(
+            lexical, dense, ids, encoder, docs, speller=speller, autocomplete=ac, clicks=clicks
+        )
 
     @staticmethod
     def speller_words(q: str) -> list[str]:
@@ -152,6 +162,7 @@ class Hit(BaseModel):
     score: float
     title: str = ""
     snippet: str = ""
+    team: str | None = None  # "a" / "b" in an interleaved response
 
 
 class SearchResponse(BaseModel):
@@ -159,6 +170,14 @@ class SearchResponse(BaseModel):
     mode: Mode
     hits: list[Hit]
     took_ms: float
+    query_id: str | None = None  # set for interleaved responses; send it back with clicks
+    interleave: list[Mode] | None = None
+
+
+class ClickRequest(BaseModel):
+    query_id: str
+    doc_id: str
+    rank: int | None = None
 
 
 class CitedSentence(BaseModel):
@@ -283,6 +302,23 @@ def create_app(engine: Engine | None = None) -> FastAPI:
         n, total_len, df = e.term_stats(q)
         return {"num_docs": n, "total_len": total_len, "df": df}
 
+    @app.post("/click")
+    def click(req: ClickRequest) -> dict[str, Any]:
+        """Record a click on a result of an interleaved search."""
+        e = get_engine()
+        if e.clicks is None:
+            raise HTTPException(400, "click logging is off (SE_CLICK_LOG)")
+        e.clicks.log_click(req.query_id, req.doc_id, req.rank)
+        return {"logged": True}
+
+    @app.get("/interleaving")
+    def interleaving(ranker_a: str | None = None, ranker_b: str | None = None) -> dict[str, Any]:
+        """Team-draft outcome so far: wins per ranker and the win rate of A."""
+        e = get_engine()
+        if e.clicks is None:
+            raise HTTPException(400, "click logging is off (SE_CLICK_LOG)")
+        return e.clicks.evaluate(ranker_a, ranker_b).to_json()
+
     @app.get("/search", response_model=SearchResponse)
     def search(
         q: str,
@@ -290,6 +326,7 @@ def create_app(engine: Engine | None = None) -> FastAPI:
         k: int = 10,
         correct: bool = False,
         stats: str | None = None,
+        interleave: str | None = None,
     ) -> SearchResponse:
         e = get_engine()
         if mode not in e.modes():
@@ -299,6 +336,35 @@ def create_app(engine: Engine | None = None) -> FastAPI:
         t0 = time.perf_counter()
         if correct and e.speller is not None:
             q = e.speller.correct(q)
+        if interleave:
+            if e.clicks is None:
+                raise HTTPException(400, "interleaving needs click logging (SE_CLICK_LOG)")
+            pair = [m.strip() for m in interleave.split(",")]
+            if len(pair) != 2 or any(m not in e.modes() for m in pair):
+                raise HTTPException(400, f"interleave needs two of {e.modes()}")
+            a = [d for d, _ in e.search(q, pair[0], k)]  # type: ignore[arg-type]
+            b = [d for d, _ in e.search(q, pair[1], k)]  # type: ignore[arg-type]
+            docs, teams = team_draft(a, b, k, e.rng)
+            qid = e.clicks.log_impression(q, pair[0], pair[1], docs, teams)
+            took = (time.perf_counter() - t0) * 1e3
+            hits = [
+                Hit(
+                    doc_id=d,
+                    score=float(k - i),
+                    title=e.docs.get(d, {}).get("title", ""),
+                    snippet=e.docs.get(d, {}).get("text", "")[:300],
+                    team=t,
+                )
+                for i, (d, t) in enumerate(zip(docs, teams, strict=True))
+            ]
+            return SearchResponse(
+                query=q,
+                mode=mode,
+                hits=hits,
+                took_ms=took,
+                query_id=qid,
+                interleave=pair,  # type: ignore[arg-type]
+            )
         global_stats: Stats | None = None
         if stats:
             try:
