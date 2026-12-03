@@ -108,6 +108,20 @@ Reading: the 7B model is on track for the 90% target and the 3B model is not, an
 
 Script: `uv run python -m search_engine.bench.answer_eval --n 200 --model qwen2.5:7b-instruct` writes `results/answer_eval.json` (partial files every 10 questions) and `eval/answers/judgements_todo.jsonl`; `--rejudge <file> --judge-model <m>` re-scores a run's pairs with another judge.
 
+### Query understanding: spelling correction and autocomplete
+
+Both are in the Rust core and work on surface words, not stems. The speller is SymSpell-style (symmetric deletes, Damerau-Levenshtein verification, maximum distance 2) over the vocabulary of the first 100,000 arXiv CS abstracts (110,979 words). Accuracy is measured on synthetic typos: 2,000 vocabulary words with count >= 5 and length >= 4, each given one random edit (delete, insert, substitute or adjacent transpose) and, separately, two. Autocomplete is a sorted table over the 99,802 titles with the top-10 of every one- and two-character prefix precomputed; prefixes are cut from real titles. Single thread, release build, load average 2.8 at start.
+
+| Component | Measurement | Result | p50 / p99 latency |
+|---|---|---:|---:|
+| Speller | top-1 recovers the word, 1 edit | 0.809 (2,000 typos) | 0.017 / 0.44 ms |
+| Speller | top-1 recovers the word, 2 edits | 0.600 (1,953 typos) | 0.015 / 0.40 ms |
+| Autocomplete | k = 10, prefix length 1-2 (precomputed) | 9.9 / 8.0 results on average | 0.0006 / 0.004 ms |
+| Autocomplete | k = 10, prefix length 3 (range scan) | 4.7 results on average | 0.0007 / 0.038 ms |
+| Autocomplete | k = 10, prefix length 4-8 | 1.3-2.9 results | < 0.001 / < 0.02 ms |
+
+The roadmap's autocomplete target (p99 under 10 ms) is met by three orders of magnitude at this scale; the table is 100k titles, and the scan for a three-character prefix grows with the corpus, so the number will be re-measured on the 2M-title demo. The speller's misses are mostly typos that land on, or one edit from, another real word that is more frequent (`model` with one substitution becomes `models` or `modal`); the number is what a frequency-ranked corrector does without a language model and is the baseline a context-aware corrector has to beat. Served as `/correct?q=` and `/suggest?q=&k=`, and `/search?...&correct=true` corrects before ranking. Script: `uv run python -m search_engine.bench.query_understanding` writes `results/query_understanding.json`.
+
 ## How to run
 
 ```bash
