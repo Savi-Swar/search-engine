@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import random
 import time
 from pathlib import Path
@@ -119,6 +120,35 @@ def calibrate_judge(
     }
 
 
+def rejudge(path: Path, judge_llm: LLM, out: str) -> None:
+    """Judge the (sentence, passage) pairs of an earlier run again with another
+    model and report agreement with the recorded verdicts. This is how the
+    README's judge-sensitivity numbers are produced."""
+    rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+    agree = supported = 0
+    for r in rows:
+        ok = judge(judge_llm, r["sentence"], Passage(r["doc_id"], r["passage"]))
+        r["rejudged_supported"] = ok
+        agree += ok == r["model_supported"]
+        supported += ok
+    payload = {
+        "machine": machine(),
+        "judge": judge_llm.name,
+        "judge_kind": "model",
+        "source": str(path),
+        "cited_pairs": len(rows),
+        "citation_precision_model_judged": supported / len(rows) if rows else None,
+        "agreement_with_source_judge": agree / len(rows) if rows else None,
+        "pairs": rows,
+    }
+    print(
+        f"{len(rows)} pairs rejudged by {judge_llm.name}: precision "
+        f"{payload['citation_precision_model_judged']:.3f}, agreement with the original "
+        f"judge {payload['agreement_with_source_judge']:.3f}"
+    )
+    print(f"wrote {save(out, payload)}")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--n", type=int, default=200)
@@ -127,9 +157,29 @@ def main() -> None:
     ap.add_argument("--generate", action="store_true", help="(re)generate questions.jsonl")
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--calibrate", type=int, default=50, help="judge calibration pairs (0 = skip)")
+    ap.add_argument("--model", help="answer model (SE_LLM_MODEL), e.g. qwen2.5:7b-instruct")
+    ap.add_argument("--judge-model", help="judge model; default: same as the answer model")
+    ap.add_argument("--out", default="answer_eval", help="results/<out>.json")
+    ap.add_argument(
+        "--rejudge", type=Path, help="judge the pairs in this judgements file with --judge-model"
+    )
     args = ap.parse_args()
 
+    if args.rejudge:
+        os.environ["SE_LLM_MODEL"] = args.judge_model or args.model or ""
+        if not os.environ["SE_LLM_MODEL"]:
+            del os.environ["SE_LLM_MODEL"]
+        rejudge(args.rejudge, default_llm(), args.out)
+        return
+
+    if args.model:
+        os.environ["SE_LLM_MODEL"] = args.model
     llm = default_llm()
+    if args.judge_model:
+        os.environ["SE_LLM_MODEL"] = args.judge_model
+        judge_llm = default_llm()
+    else:
+        judge_llm = llm
     titles, texts = load_corpus(args.corpus)
     ix = build_index(texts, titles, DATA / "indexes" / f"arxiv_cs_{args.corpus}.idx")
     EVAL_DIR.mkdir(parents=True, exist_ok=True)
@@ -142,7 +192,7 @@ def main() -> None:
     ]
 
     calibration = (
-        calibrate_judge(llm, ix, texts, titles, args.calibrate, args.seed)
+        calibrate_judge(judge_llm, ix, texts, titles, args.calibrate, args.seed)
         if args.calibrate
         else None
     )
@@ -163,7 +213,7 @@ def main() -> None:
         judged = []
         for s in a.sentences:
             for c in s.citations:
-                ok = judge(llm, s.text, passages[c - 1])
+                ok = judge(judge_llm, s.text, passages[c - 1])
                 pairs_total += 1
                 pairs_supported += ok
                 judged.append(
@@ -184,7 +234,8 @@ def main() -> None:
         )
     elapsed = time.perf_counter() - t0
 
-    (EVAL_DIR / "judgements_todo.jsonl").write_text("".join(json.dumps(t) + "\n" for t in todo))
+    jname = "judgements_todo.jsonl" if args.out == "answer_eval" else f"judgements_{args.out}.jsonl"
+    (EVAL_DIR / jname).write_text("".join(json.dumps(t) + "\n" for t in todo))
     precision = pairs_supported / pairs_total if pairs_total else 0.0
     first_ok = first_n = 0
     sentences_any = sentences_n = 0
@@ -203,7 +254,7 @@ def main() -> None:
     payload = {
         "machine": machine(),
         "llm": llm.name,
-        "judge": llm.name,
+        "judge": judge_llm.name,
         "judge_kind": "model",
         "judge_calibration": calibration,
         "answer_prompt": answer.__module__ + ".SYSTEM",
@@ -223,7 +274,7 @@ def main() -> None:
         "seconds": elapsed,
         "answers": records,
     }
-    path = save("answer_eval", payload)
+    path = save(args.out, payload)
     print(
         f"{len(questions)} questions, {abstained} abstentions, {pairs_total} cited pairs, "
         f"model-judged citation precision {precision:.3f}, "

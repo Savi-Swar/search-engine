@@ -19,7 +19,15 @@ from pathlib import Path
 
 from search_engine import InvertedIndex
 from search_engine.beir import download, iter_corpus, judged_queries, split_for
-from search_engine.bench.util import load_flag, machine, percentiles, repeat, save, wait_for_quiet
+from search_engine.bench.util import (
+    RESULTS_DIR,
+    load_flag,
+    machine,
+    percentiles,
+    repeat,
+    save,
+    wait_for_quiet,
+)
 from search_engine.evaluation import ndcg_at_k, recall_at_k, write_trec_run
 
 
@@ -123,6 +131,14 @@ def main() -> None:
     reference = json.loads(args.reference.read_text()) if args.reference else None
     wait_for_quiet()
     results = [run_dataset(n, repeats=args.repeats, runs_dir=args.runs_dir) for n in args.datasets]
+    # Merge into the existing results file: each dataset is one row, re-running a
+    # subset replaces those rows and keeps the rest.
+    previous = RESULTS_DIR / "beir_bm25.json"
+    if previous.exists():
+        old = json.loads(previous.read_text())
+        reference = {**(old.get("reference") or {}), **(reference or {})} or None
+        done = {r["dataset"] for r in results}
+        results = [r for r in old.get("results", []) if r["dataset"] not in done] + results
     deltas = [
         (r["ndcg@10"] - reference[r["dataset"]]["ndcg@10"]) * 100
         for r in results

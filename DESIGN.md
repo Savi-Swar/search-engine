@@ -62,7 +62,9 @@ Cross-encoder over `(query, passage)` pairs. Start from an open checkpoint (`cro
 
 ### 2.6 Answer layer
 
-Given the top-n reranked passages, an LLM writes an answer where every sentence carries one or more passage ids as citations; sentences with no supporting passage are dropped by a post-filter that re-checks entailment with the cross-encoder. Metric is citation precision: of the cited (sentence, passage) pairs, the fraction a human judge marks as supported. The 200-question set is written by hand over the arXiv CS demo corpus and checked into the repo with judgements.
+Given the top-n reranked passages, an LLM writes an answer where every sentence carries one or more passage ids as citations; sentences with no citation, or citing a passage that was not provided, are dropped by the parser. Metric is citation precision: of the cited (sentence, passage) pairs, the fraction a judge marks as supported. The 200-question set is generated over the arXiv CS demo corpus (one question per sampled abstract, provenance recorded) and checked into the repo in `eval/answers/`, with every judged pair in a file that a human can label.
+
+The model is pluggable and the default costs nothing: a local open model through Ollama. Two things were learnt building this and are kept as rules. First, the judge is part of the measurement and has to be calibrated: every run judges a sample of sentences against the abstract that contains them (must be yes), against a random abstract (must be no) and against the abstract's nearest BM25 neighbour (a topically related hard negative), and the three rates are stored next to the precision number. An NLI cross-encoder (`cross-encoder/nli-deberta-v3-base`) was tried as a deterministic judge and rejected: it accepted only 22% of sentences literally contained in the passage, because abstract-length premises are far from its training distribution. Second, a small model copies whatever citation example the prompt shows; a literal `[1][3]` in the instructions produced `[1][3]` on two thirds of all sentences regardless of content. The prompt describes the format without a concrete example.
 
 ### 2.7 Serving
 

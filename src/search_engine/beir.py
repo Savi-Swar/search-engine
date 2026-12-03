@@ -41,8 +41,12 @@ DATASETS: dict[str, tuple[str, int]] = {
 EXTRA_DATASETS: dict[str, tuple[str, int]] = {"msmarco": ("dev", 8_841_823)}
 
 
+# BEIR's archive names where they differ from the dataset name.
+ZIP_NAMES = {"touche2020": "webis-touche2020"}
+
+
 def dataset_dir(name: str, root: Path = DATA_DIR) -> Path:
-    return root / name
+    return root / ZIP_NAMES.get(name, name)
 
 
 def download(name: str, root: Path = DATA_DIR) -> Path:
@@ -51,9 +55,9 @@ def download(name: str, root: Path = DATA_DIR) -> Path:
     if (d / "corpus.jsonl").exists():
         return d
     root.mkdir(parents=True, exist_ok=True)
-    zip_path = root / f"{name}.zip"
+    zip_path = root / f"{ZIP_NAMES.get(name, name)}.zip"
     if not zip_path.exists():
-        urllib.request.urlretrieve(BEIR_URL.format(name=name), zip_path)
+        urllib.request.urlretrieve(BEIR_URL.format(name=ZIP_NAMES.get(name, name)), zip_path)
     with zipfile.ZipFile(zip_path) as z:
         z.extractall(root)
     return d
