@@ -80,7 +80,7 @@ FastAPI process holding the Rust indexes in memory (`search_engine.serve`, confi
 
 `search_engine.coordinator` serves the same `/search` over shard groups. Latency is measured in-process at the handler and externally with a load generator (`bench/load.py`); both are reported. CORS is open (`SE_CORS_ORIGINS` narrows it) because the demo frontend is a static page on another origin and the API exposes only public read-only search plus anonymous click logging.
 
-The public demo is a static page on GitHub Pages and this API on the Mac behind a free Cloudflare quick tunnel (`scripts/demo-tunnel.sh`). Nothing is hosted or paid for; the trade-off is that the demo is up only while the laptop runs it.
+The public demo is a static page on GitHub Pages and this API on the Mac behind a free Cloudflare quick tunnel (`scripts/demo-tunnel.sh`). Nothing is hosted or paid for; the trade-off is that the demo is up only while the laptop runs it. The page therefore has an offline state: when no API answers its health check it shows recorded searches (`results/demo_examples.json`) labelled as recorded, and in every state it renders the measured-results tables from the committed `results/*.json` at load time, so the site never carries a number the results files do not (`tests/test_site.py`).
 
 ## 3. Corpus plan
 

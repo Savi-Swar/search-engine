@@ -36,3 +36,6 @@ target/
 .idea/
 .vscode/
 .megapowers/
+
+# pages build output
+_site/

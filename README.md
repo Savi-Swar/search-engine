@@ -193,7 +193,9 @@ Reading: the harness detects the better ranker, but slowly. The 95% interval exc
 
 ## Demo
 
-`docs/index.html` is a static page (GitHub Pages serves `docs/` from `main`) with search, autocomplete, spelling correction, cited answers and click logging, calling the API over HTTPS. The API runs on this Mac behind a free Cloudflare quick tunnel: no account, no domain, no hosting bill, up when the laptop is, and the page says so plainly when it is not. The page finds the API through `?api=https://...`, else `docs/api.json`, else `http://127.0.0.1:8000`.
+Live page: **https://saviturswarup.com/search-engine/** (GitHub Pages, built by `.github/workflows/pages.yml` from `docs/` plus the committed `results/*.json`; `scripts/build_site.py` assembles it).
+
+`docs/index.html` is a static page with search, autocomplete, spelling correction, cited answers and click logging, calling the API over HTTPS. The API runs on this Mac behind a free Cloudflare quick tunnel: no account, no domain, no hosting bill, up only when the laptop is and the tunnel is running. The page finds the API through `?api=https://...`, else `docs/api.json` (empty on `main`). When no API is configured or the configured one does not answer its health check, the page shows a "Live demo offline" notice and searches recorded from the BM25 index over the first 100k arXiv `cs.*` abstracts (`results/demo_examples.json`, written by `uv run python -m search_engine.bench.demo_examples`), labelled as recorded. Below the search box it renders the measured-results tables at load time from the same `results/*.json` files as the README, each with a link to its file; `tests/test_site.py` fails if the page's HTML carries any number or its script any numeric literal outside a short list of UI constants.
 
 The arXiv snapshot used here has far fewer `cs.*`-primary papers than the demo's target size, so the demo corpus puts every `cs.*`-primary paper first and fills up to the target size with the rest of arXiv (`--fill-other`); the benchmarks above use `cs.*` papers only.
 
@@ -203,7 +205,7 @@ scripts/demo-tunnel.sh --dir data/demo            # API + tunnel; prints the pub
 scripts/demo-tunnel.sh --dir data/demo --publish  # same, and pushes docs/api.json so the Pages site follows
 ```
 
-A dense index (`dense.hnsw` + `dense_ids.json` in the same directory) adds the dense and hybrid modes and turns on the `bm25,hybrid` interleaving experiment. Verified locally in a browser on a small build: search with spelling correction, autocomplete, interleaved results with a click recorded and counted by `/interleaving`, the cited-answer box (with a scripted stand-in model) and the "not reachable" message. Not done yet: the full demo build and its embeddings (queued for a quiet slot), the demo latency measurement, turning on Pages and a public tunnel run (`HANDOFF.md`).
+A dense index (`dense.hnsw` + `dense_ids.json` in the same directory) adds the dense and hybrid modes and turns on the `bm25,hybrid` interleaving experiment. Verified locally in a browser on a small build: search with spelling correction, autocomplete, interleaved results with a click recorded and counted by `/interleaving`, the cited-answer box (with a scripted stand-in model) and the "not reachable" message. The published page was checked the same way in offline mode and against a local API. Not done yet: the full demo build and its embeddings (queued for a quiet slot), the demo latency measurement, and a public tunnel run, which exposes a server on this laptop and is left to the owner (`HANDOFF.md`).
 
 ## How to run
 

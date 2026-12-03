@@ -63,7 +63,7 @@ done
 
 printf '{"api": "%s"}\n' "$URL" >docs/api.json
 echo "tunnel: $URL"
-echo "page:   https://savi-swar.github.io/search-engine/?api=$URL"
+echo "page:   https://saviturswarup.com/search-engine/?api=$URL"
 if [[ $PUBLISH == 1 ]]; then
   git add docs/api.json
   git commit -m "chore(demo): point the Pages frontend at the current tunnel" -- docs/api.json

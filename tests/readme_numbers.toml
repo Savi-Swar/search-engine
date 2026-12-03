@@ -607,3 +607,10 @@ reason = "model sizes"
 near = "the full 200-question 7B run has not happened yet"
 kind = "definition"
 reason = "size and model of the planned run"
+
+# -- Demo ----------------------------------------------------------------------
+
+[[n]]
+near = "searches recorded from the BM25 index over the first 100k arXiv"
+text = "100"
+expr = "nums(J('demo_examples')['corpus'])[0] // 1000"

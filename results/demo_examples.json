@@ -1,0 +1,319 @@
+{
+  "generated_at": "2026-12-03T21:29:59+00:00",
+  "machine": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "python": "3.12.16",
+    "machine": "arm64",
+    "loadavg_at_start": [
+      2.701171875,
+      2.58203125,
+      2.419921875
+    ],
+    "rayon_threads": "1",
+    "extension_build": "release",
+    "cpu": "Apple M4",
+    "cores": 10,
+    "memory_gb": 16.0
+  },
+  "corpus": "first 100,000 arXiv cs.* abstracts",
+  "ranker": "bm25 k1=0.9 b=0.4 over title + abstract",
+  "k": 5,
+  "examples": [
+    {
+      "query": "graph neural networks for molecules",
+      "corrected": null,
+      "took_ms": 0.3031249998457497,
+      "hits": [
+        {
+          "doc_id": "1701.01329",
+          "score": 16.104833602905273,
+          "title": "Generating Focussed Molecule Libraries for Drug Discovery with Recurrent Neural Networks",
+          "snippet": "In de novo drug design, computational strategies are used to generate novel molecules with good affinity to the desired biological target. In this work, we show that recurrent neural networks can be trained as generative models for molecular structures, similar to statistical language models in natu"
+        },
+        {
+          "doc_id": "1611.03199",
+          "score": 16.103652954101562,
+          "title": "Low Data Drug Discovery with One-shot Learning",
+          "snippet": "Recent advances in machine learning have made significant contributions to drug discovery. Deep neural networks in particular have been demonstrated to provide significant boosts in predictive power when inferring the properties and activities of small-molecule compounds. However, the applicability "
+        },
+        {
+          "doc_id": "1702.00020",
+          "score": 14.553930282592773,
+          "title": "Towards \"AlphaChem\": Chemical Synthesis Planning with Tree Search and Deep Neural Network Policies",
+          "snippet": "Retrosynthesis is a technique to plan the chemical synthesis of organic molecules, for example drugs, agro- and fine chemicals. In retrosynthesis, a search tree is built by analysing molecules recursively and dissecting them into simpler molecular building blocks until one obtains a set of known bui"
+        },
+        {
+          "doc_id": "1610.02415",
+          "score": 14.518879890441895,
+          "title": "Automatic chemical design using a data-driven continuous representation of molecules",
+          "snippet": "We report a method to convert discrete representations of molecules to and from a multidimensional continuous representation. This model allows us to generate new molecules for efficient exploration and optimization through open-ended spaces of chemical compounds. A deep neural network was trained o"
+        },
+        {
+          "doc_id": "1510.02855",
+          "score": 14.42788314819336,
+          "title": "AtomNet: A Deep Convolutional Neural Network for Bioactivity Prediction in Structure-based Drug Discovery",
+          "snippet": "Deep convolutional neural networks comprise a subclass of deep neural networks (DNN) with a constrained architecture that leverages the spatial and temporal structure of the domain they model. Convolutional networks achieve the best predictive performance in areas such as speech and image recognitio"
+        }
+      ]
+    },
+    {
+      "query": "differential privacy in federated learning",
+      "corrected": null,
+      "took_ms": 0.1339999998890562,
+      "hits": [
+        {
+          "doc_id": "1412.7584",
+          "score": 16.71822738647461,
+          "title": "Differential Privacy and Machine Learning: a Survey and Review",
+          "snippet": "The objective of machine learning is to extract useful information from data, while privacy is preserved by concealing information. Thus it seems hard to reconcile these competing interests. However, they frequently must be balanced when mining sensitive data. For example, medical research represent"
+        },
+        {
+          "doc_id": "1402.6278",
+          "score": 16.58440589904785,
+          "title": "Sample Complexity Bounds on Differentially Private Learning via Communication Complexity",
+          "snippet": "In this work we analyze the sample complexity of classification by differentially private algorithms. Differential privacy is a strong and well-studied notion of privacy introduced by Dwork et al. (2006) that ensures that the output of an algorithm leaks little information about the data point provi"
+        },
+        {
+          "doc_id": "1407.2674",
+          "score": 16.250946044921875,
+          "title": "Private Learning and Sanitization: Pure vs",
+          "snippet": "Approximate Differential Privacy. We compare the sample complexity of private learning [Kasiviswanathan et al. 2008] and sanitization~[Blum et al. 2008] under pure $\\epsilon$-differential privacy [Dwork et al. TCC 2006] and approximate $(\\epsilon,\\delta)$-differential privacy [Dwork et al. Eurocrypt"
+        },
+        {
+          "doc_id": "1601.03466",
+          "score": 16.05760955810547,
+          "title": "Dynamic Privacy For Distributed Machine Learning Over Network",
+          "snippet": "Privacy-preserving distributed machine learning becomes increasingly important due to the recent rapid growth of data. This paper focuses on a class of regularized empirical risk minimization (ERM) machine learning problems, and develops two methods to provide differential privacy to distributed lea"
+        },
+        {
+          "doc_id": "1109.0105",
+          "score": 15.870611190795898,
+          "title": "Differentially Private Online Learning",
+          "snippet": "In this paper, we consider the problem of preserving privacy in the online learning setting. We study the problem in the online convex programming (OCP) framework---a popular online learning setting with several interesting theoretical and practical implications---while using differential privacy as"
+        }
+      ]
+    },
+    {
+      "query": "reinforcement learning for robot manipulation",
+      "corrected": null,
+      "took_ms": 0.12641700050153304,
+      "hits": [
+        {
+          "doc_id": "1610.00633",
+          "score": 23.645984649658203,
+          "title": "Deep Reinforcement Learning for Robotic Manipulation with Asynchronous Off-Policy Updates",
+          "snippet": "Reinforcement learning holds the promise of enabling autonomous robots to learn large repertoires of behavioral skills with minimal human intervention. However, robotic applications of reinforcement learning often compromise the autonomy of the learning process in favor of achieving training times t"
+        },
+        {
+          "doc_id": "1509.06113",
+          "score": 21.9345703125,
+          "title": "Deep Spatial Autoencoders for Visuomotor Learning",
+          "snippet": "Reinforcement learning provides a powerful and flexible framework for automated acquisition of robotic motion skills. However, applying reinforcement learning requires a sufficiently detailed representation of the state, including the configuration of task-relevant objects. We present an approach th"
+        },
+        {
+          "doc_id": "1511.03791",
+          "score": 21.735637664794922,
+          "title": "Towards Vision-Based Deep Reinforcement Learning for Robotic Motion Control",
+          "snippet": "This paper introduces a machine learning based system for controlling a robotic manipulator with visual perception only. The capability to autonomously learn robot controllers solely from raw-pixel images and without any prior knowledge of configuration is shown for the first time. We build upon the"
+        },
+        {
+          "doc_id": "1612.07139",
+          "score": 21.44709014892578,
+          "title": "A Survey of Deep Network Solutions for Learning Control in Robotics: From Reinforcement to Imitation",
+          "snippet": "Deep learning techniques have been widely applied, achieving state-of-the-art results in various fields of study. This survey focuses on deep learning solutions that target learning control policies for robotics applications. We carry out our discussions on the two main paradigms for learning contro"
+        },
+        {
+          "doc_id": "1509.06841",
+          "score": 21.397830963134766,
+          "title": "One-Shot Learning of Manipulation Skills with Online Dynamics Adaptation and Neural Network Priors",
+          "snippet": "One of the key challenges in applying reinforcement learning to complex robotic control tasks is the need to gather large amounts of experience in order to find an effective policy for the task at hand. Model-based reinforcement learning can achieve good sample efficiency, but requires the ability t"
+        }
+      ]
+    },
+    {
+      "query": "byzantine fault tolerant consensus",
+      "corrected": null,
+      "took_ms": 0.044458000047598034,
+      "hits": [
+        {
+          "doc_id": "1608.07923",
+          "score": 32.07114028930664,
+          "title": "Recent Results on Fault-Tolerant Consensus in Message-Passing Networks",
+          "snippet": "Fault-tolerant consensus has been studied extensively in the literature, because it is one of the most important distributed primitives and has wide applications in practice. This paper surveys important results on fault-tolerant consensus in message-passing networks, and the focus is on results fro"
+        },
+        {
+          "doc_id": "1307.1332",
+          "score": 28.84142303466797,
+          "title": "Byzantine Convex Consensus: An Optimal Algorithm",
+          "snippet": "Much of the past work on asynchronous approximate Byzantine consensus has assumed scalar inputs at the nodes [4, 8]. Recent work has yielded approximate Byzantine consensus algorithms for the case when the input at each node is a d-dimensional vector, and the nodes must reach consensus on a vector i"
+        },
+        {
+          "doc_id": "1307.1051",
+          "score": 28.773399353027344,
+          "title": "Byzantine Convex Consensus: Preliminary Version",
+          "snippet": "Much of the past work on asynchronous approximate Byzantine consensus has assumed scalar inputs at the nodes [3, 7]. Recent work has yielded approximate Byzantine consensus algorithms for the case when the input at each node is a d-dimensional vector, and the nodes must reach consensus on a vector i"
+        },
+        {
+          "doc_id": "1006.3465",
+          "score": 28.7326602935791,
+          "title": "Hosting Byzantine Fault Tolerant Services on a Chord Ring",
+          "snippet": "In this paper we demonstrate how stateful Byzantine Fault Tolerant services may be hosted on a Chord ring. The strategy presented is fourfold: firstly a replication scheme that dissociates the maintenance of replicated service state from ring recovery is developed. Secondly, clients of the ring base"
+        },
+        {
+          "doc_id": "1203.1888",
+          "score": 26.729907989501953,
+          "title": "Matrix Representation of Iterative Approximate Byzantine Consensus in Directed Graphs",
+          "snippet": "This paper presents a proof of correctness of an iterative approximate Byzantine consensus (IABC) algorithm for directed graphs. The iterative algorithm allows fault- free nodes to reach approximate conensus despite the presence of up to f Byzantine faults. Necessary conditions on the underlying net"
+        }
+      ]
+    },
+    {
+      "query": "approximate nearest neighbor search",
+      "corrected": null,
+      "took_ms": 0.15425000037794234,
+      "hits": [
+        {
+          "doc_id": "1609.07228",
+          "score": 23.53734016418457,
+          "title": "EFANNA : An Extremely Fast Approximate Nearest Neighbor Search Algorithm Based on kNN Graph",
+          "snippet": "Approximate nearest neighbor (ANN) search is a fundamental problem in many areas of data mining, machine learning and computer vision. The performance of traditional hierarchical structure (tree) based methods decreases as the dimensionality of data grows, while hashing based methods usually lack ef"
+        },
+        {
+          "doc_id": "1512.01775",
+          "score": 21.76762580871582,
+          "title": "Approximate nearest neighbor search for $\\ell_p$-spaces ($2 < p < \\infty$) via embeddings",
+          "snippet": "While the problem of approximate nearest neighbor search has been well-studied for Euclidean space and $\\ell_1$, few non-trivial algorithms are known for $\\ell_p$ when ($2 < p < \\infty$). In this paper, we revisit this fundamental problem and present approximate nearest-neighbor search algorithms wh"
+        },
+        {
+          "doc_id": "1206.6411",
+          "score": 21.64236068725586,
+          "title": "On the Difficulty of Nearest Neighbor Search",
+          "snippet": "Fast approximate nearest neighbor (NN) search in large databases is becoming popular. Several powerful learning-based formulations have been proposed recently. However, not much attention has been paid to a more fundamental question: how difficult is (approximate) nearest neighbor search in a given "
+        },
+        {
+          "doc_id": "1511.07210",
+          "score": 21.435094833374023,
+          "title": "Nearest Neighbor search in Complex Network for Community Detection",
+          "snippet": "Nearest neighbor search is a basic computational tool used extensively in almost research domains of computer science specially when dealing with large amount of data. However, the use of nearest neighbor search is restricted for the purpose of algorithmic development by the existence of the notion "
+        },
+        {
+          "doc_id": "1602.04421",
+          "score": 21.12642478942871,
+          "title": "Randomized approximate nearest neighbor search with limited adaptivity",
+          "snippet": "We study the fundamental problem of approximate nearest neighbor search in $d$-dimensional Hamming space $\\{0,1\\}^d$. We study the complexity of the problem in the famous cell-probe model, a classic model for data structures. We consider algorithms in the cell-probe model with limited adaptivity, wh"
+        }
+      ]
+    },
+    {
+      "query": "quantum error correcting codes",
+      "corrected": null,
+      "took_ms": 0.21308299983502366,
+      "hits": [
+        {
+          "doc_id": "1602.01545",
+          "score": 20.881980895996094,
+          "title": "Correction of Data and Syndrome Errors by Stabilizer Codes",
+          "snippet": "Performing active quantum error correction to protect fragile quantum states highly depends on the correctness of error information--error syndromes. To obtain reliable error syndromes using imperfect physical circuits, we propose the idea of quantum data-syndrome (DS) codes that are capable of corr"
+        },
+        {
+          "doc_id": "1007.1778",
+          "score": 20.28672981262207,
+          "title": "Quantum Error Correction beyond the Bounded Distance Decoding Limit",
+          "snippet": "In this paper, we consider quantum error correction over depolarizing channels with non-binary low-density parity-check codes defined over Galois field of size $2^p$ . The proposed quantum error correcting codes are based on the binary quasi-cyclic CSS (Calderbank, Shor and Steane) codes. The result"
+        },
+        {
+          "doc_id": "1008.4747",
+          "score": 19.962677001953125,
+          "title": "Entanglement-assisted quantum low-density parity-check codes",
+          "snippet": "This paper develops a general method for constructing entanglement-assisted quantum low-density parity-check (LDPC) codes, which is based on combinatorial design theory. Explicit constructions are given for entanglement-assisted quantum error-correcting codes (EAQECCs) with many desirable properties"
+        },
+        {
+          "doc_id": "1403.6192",
+          "score": 19.820659637451172,
+          "title": "Quantum Synchronizable Codes From Quadratic Residue Codes and Their Supercodes",
+          "snippet": "Quantum synchronizable codes are quantum error-correcting codes designed to correct the effects of both quantum noise and block synchronization errors. While it is known that quantum synchronizable codes can be constructed from cyclic codes that satisfy special properties, only a few classes of cycl"
+        },
+        {
+          "doc_id": "1312.6064",
+          "score": 19.81089210510254,
+          "title": "Extending Construction X for Quantum Error-Correcting Codes",
+          "snippet": "In this paper we extend the work of Lisonek and Singh on construction X for quantum error-correcting codes to finite fields of order $p^2^ where p is prime. The results obtained are applied to the dual of Hermitian repeated root cyclic codes to generate new quantum error-correcting codes."
+        }
+      ]
+    },
+    {
+      "query": "adversarial examples for image classifiers",
+      "corrected": null,
+      "took_ms": 0.1944999994520913,
+      "hits": [
+        {
+          "doc_id": "1607.02533",
+          "score": 19.54993438720703,
+          "title": "Adversarial examples in the physical world",
+          "snippet": "Most existing machine learning classifiers are highly vulnerable to adversarial examples. An adversarial example is a sample of input data which has been modified very slightly in a way that is intended to cause a machine learning classifier to misclassify it. In many cases, these modifications can "
+        },
+        {
+          "doc_id": "1510.05328",
+          "score": 19.330598831176758,
+          "title": "Exploring the Space of Adversarial Images",
+          "snippet": "Adversarial examples have raised questions regarding the robustness and security of deep neural networks. In this work we formalize the problem of adversarial images given a pretrained classifier, showing that even in the linear case the resulting optimization problem is nonconvex. We generate adver"
+        },
+        {
+          "doc_id": "1612.07767",
+          "score": 19.163619995117188,
+          "title": "Adversarial Examples Detection in Deep Networks with Convolutional Filter Statistics",
+          "snippet": "Deep learning has greatly improved visual recognition in recent years. However, recent research has shown that there exist many adversarial examples that can negatively impact the performance of such an architecture. This paper focuses on detecting those adversarial examples by analyzing whether the"
+        },
+        {
+          "doc_id": "1610.04256",
+          "score": 18.347946166992188,
+          "title": "Assessing Threat of Adversarial Examples on Deep Neural Networks",
+          "snippet": "Deep neural networks are facing a potential security threat from adversarial examples, inputs that look normal but cause an incorrect classification by the deep neural network. For example, the proposed threat could result in hand-written digits on a scanned check being incorrectly classified but lo"
+        },
+        {
+          "doc_id": "1605.05411",
+          "score": 17.72600746154785,
+          "title": "Are Facial Attributes Adversarially Robust?",
+          "snippet": "Facial attributes are emerging soft biometrics that have the potential to reject non-matches, for example, based on mismatching gender. To be usable in stand-alone systems, facial attributes must be extracted from images automatically and reliably. In this paper, we propose a simple yet effective so"
+        }
+      ]
+    },
+    {
+      "query": "reinforcment lerning",
+      "corrected": "reinforcement learning",
+      "took_ms": 0.05133299964654725,
+      "hits": [
+        {
+          "doc_id": "1012.1552",
+          "score": 11.394739151000977,
+          "title": "Bridging the Gap between Reinforcement Learning and Knowledge Representation: A Logical Off- and On-Policy Framework",
+          "snippet": "Knowledge Representation is important issue in reinforcement learning. In this paper, we bridge the gap between reinforcement learning and knowledge representation, by providing a rich knowledge representation framework, based on normal logic programs with answer set semantics, that is capable of so"
+        },
+        {
+          "doc_id": "1606.03476",
+          "score": 11.17047119140625,
+          "title": "Generative Adversarial Imitation Learning",
+          "snippet": "Consider learning a policy from example expert behavior, without interaction with the expert or access to reinforcement signal. One approach is to recover the expert's cost function with inverse reinforcement learning, then extract a policy from that cost function with reinforcement learning. This a"
+        },
+        {
+          "doc_id": "1011.5951",
+          "score": 11.157066345214844,
+          "title": "Reinforcement Learning in Partially Observable Markov Decision Processes using Hybrid Probabilistic Logic Programs",
+          "snippet": "We present a probabilistic logic programming framework to reinforcement learning, by integrating reinforce-ment learning, in POMDP environments, with normal hybrid probabilistic logic programs with probabilistic answer set seman-tics, that is capable of representing domain-specific knowledge. We for"
+        },
+        {
+          "doc_id": "1604.07704",
+          "score": 11.138050079345703,
+          "title": "Tournament selection in zeroth-level classifier systems based on average reward reinforcement learning",
+          "snippet": "As a genetics-based machine learning technique, zeroth-level classifier system (ZCS) is based on a discounted reward reinforcement learning algorithm, bucket-brigade algorithm, which optimizes the discounted total reward received by an agent but is not suitable for all multi-step problems, especiall"
+        },
+        {
+          "doc_id": "1610.00633",
+          "score": 11.125253677368164,
+          "title": "Deep Reinforcement Learning for Robotic Manipulation with Asynchronous Off-Policy Updates",
+          "snippet": "Reinforcement learning holds the promise of enabling autonomous robots to learn large repertoires of behavioral skills with minimal human intervention. However, robotic applications of reinforcement learning often compromise the autonomy of the learning process in favor of achieving training times t"
+        }
+      ]
+    }
+  ]
+}

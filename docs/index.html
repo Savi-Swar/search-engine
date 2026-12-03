@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>search-engine demo: arXiv CS</title>
+    <title>search-engine: arXiv search, built from the inverted index up</title>
     <style>
       :root {
         --fg: #1a1a1a;
@@ -11,7 +11,9 @@
         --line: #ddd;
         --accent: #0b57d0;
         --bg: #fff;
-        --card: #f7f7f7;
+        --card: #f6f7f9;
+        --warn-bg: #fff6e0;
+        --warn-fg: #6b4e00;
       }
       @media (prefers-color-scheme: dark) {
         :root {
@@ -20,7 +22,9 @@
           --line: #333;
           --accent: #8ab4f8;
           --bg: #121212;
-          --card: #1e1e1e;
+          --card: #1d1f23;
+          --warn-bg: #2f2814;
+          --warn-fg: #f2d483;
         }
       }
       * {
@@ -38,13 +42,24 @@
         background: var(--bg);
       }
       main {
-        max-width: 860px;
+        max-width: 900px;
         margin: 0 auto;
         padding: 24px 16px 64px;
       }
       h1 {
         font-size: 22px;
         margin: 0 0 4px;
+      }
+      h2 {
+        font-size: 18px;
+        margin: 36px 0 8px;
+      }
+      h3 {
+        font-size: 15px;
+        margin: 20px 0 6px;
+      }
+      a {
+        color: var(--accent);
       }
       .sub {
         color: var(--muted);
@@ -58,6 +73,7 @@
       }
       input[type="search"] {
         flex: 1;
+        min-width: 0;
         font-size: 18px;
         padding: 10px 12px;
         border: 1px solid var(--line);
@@ -106,8 +122,25 @@
         font-size: 13px;
         margin: 12px 0;
       }
-      .meta a {
-        color: var(--accent);
+      .banner {
+        background: var(--warn-bg);
+        color: var(--warn-fg);
+        border-radius: 8px;
+        padding: 10px 14px;
+        margin: 14px 0;
+        font-size: 14px;
+      }
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin: 10px 0;
+      }
+      .chips button {
+        font-size: 13px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        cursor: pointer;
       }
       .answer {
         background: var(--card);
@@ -117,7 +150,6 @@
         margin: 12px 0 20px;
       }
       .answer .cite {
-        color: var(--accent);
         font-weight: 600;
       }
       .answer .abstain {
@@ -134,7 +166,6 @@
         border-top: 1px solid var(--line);
       }
       ol.hits a {
-        color: var(--accent);
         text-decoration: none;
         font-size: 17px;
       }
@@ -143,7 +174,6 @@
       }
       .snippet {
         margin: 4px 0 0;
-        color: var(--fg);
         font-size: 15px;
       }
       .tag {
@@ -158,10 +188,34 @@
       }
       .err {
         color: #b3261e;
-        background: var(--card);
-        padding: 10px 12px;
-        border-radius: 6px;
-        margin-top: 12px;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        font-size: 14px;
+        margin: 6px 0 4px;
+      }
+      th,
+      td {
+        border-bottom: 1px solid var(--line);
+        padding: 5px 8px;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      th:first-child,
+      td:first-child {
+        text-align: left;
+      }
+      th {
+        font-weight: 600;
+        color: var(--muted);
+      }
+      .scroll {
+        overflow-x: auto;
+      }
+      .src {
+        color: var(--muted);
+        font-size: 12px;
       }
       details {
         margin-top: 28px;
@@ -176,15 +230,13 @@
   </head>
   <body>
     <main>
-      <h1>search-engine demo</h1>
+      <h1>search-engine</h1>
       <p class="sub">
-        arXiv CS abstracts. Inverted index, BM25, HNSW, fusion and the
-        cited-answer layer are all written from scratch and served from one
-        laptop; see
-        <a href="https://github.com/Savi-Swar/search-engine" id="repo"
-          >the repository</a
-        >
-        for the numbers.
+        Search over arXiv computer-science abstracts. The inverted index, BM25,
+        HNSW vector index, fusion and the cited-answer layer are written from
+        scratch and measured against Lucene and hnswlib; source, method and
+        limits are in
+        <a href="https://github.com/Savi-Swar/search-engine">the repository</a>.
       </p>
 
       <form id="f" autocomplete="off">
@@ -203,49 +255,58 @@
         <button class="primary" type="submit">Search</button>
         <div id="suggest" role="listbox"></div>
       </form>
-      <label class="meta"
+      <label class="meta" id="answer-label"
         ><input type="checkbox" id="answer" /> Also write a cited answer from
         the top passages (slower: a local language model runs on the
         laptop)</label
       >
 
-      <div id="status" class="meta"></div>
+      <div id="status" class="meta">Connecting…</div>
+      <div id="examples"></div>
       <div id="out"></div>
+
+      <h2>Measured results</h2>
+      <p class="meta">
+        Loaded from the committed results files in the repository (each table
+        names its file); the same files generate the README tables. Machine:
+        <span id="machine">…</span>.
+      </p>
+      <div id="results"><p class="meta">Loading…</p></div>
 
       <details>
         <summary>About this page</summary>
         <p>
-          The page is static (GitHub Pages) and talks to the API over HTTPS. The
-          API runs on a Mac behind a free Cloudflare quick tunnel, so it is up
-          when the laptop is; when it is not, this page says so and nothing else
-          happens. Set another API with <code>?api=https://host</code>.
+          The page is static (GitHub Pages). The live search API runs on a
+          laptop behind a free Cloudflare tunnel, so it is up only when the
+          laptop is; otherwise the page says so and shows searches recorded from
+          the same index. Point it at another API with
+          <code>?api=https://host</code>.
         </p>
         <p>
-          When an interleaving experiment is running (the default ranking when
-          the server offers one), each result list mixes two rankers and
-          clicking a result sends <code>{query_id, doc_id, rank}</code> to the
-          API; no cookies, no user identifiers. Spelling is corrected before ranking
-          (<code>/correct</code>); suggestions come from <code>/suggest</code>.
+          When an interleaving experiment is running, each result list mixes two
+          rankers and clicking a result sends
+          <code>{query_id, doc_id, rank}</code> to the API; no cookies, no user
+          identifiers.
         </p>
       </details>
     </main>
     <script>
       (() => {
-        // API base: ?api=... wins, then docs/api.json (rewritten by
-        // scripts/demo-tunnel.sh when the tunnel starts), then a local server.
         const params = new URLSearchParams(location.search);
-        let API = "http://127.0.0.1:8000";
         const $ = (id) => document.getElementById(id);
         const q = $("q"),
           out = $("out"),
           status = $("status"),
           sug = $("suggest");
-        let modes = [],
+        let API = "",
+          live = false,
+          modes = [],
           experiment = null,
           lastQueryId = null,
           debounce = null,
           suggestSeq = 0,
-          active = -1;
+          active = -1,
+          recorded = null;
 
         const esc = (s) =>
           String(s ?? "").replace(
@@ -260,45 +321,95 @@
               })[c],
           );
         const arxiv = (id) => `https://arxiv.org/abs/${encodeURIComponent(id)}`;
+        const fx = (x, d) => Number(x).toFixed(d);
+        const int = (x) => Math.round(x).toLocaleString("en-US");
+        const signed = (x, d) => (x >= 0 ? "+" : "") + fx(x, d);
+        const day = (iso) => (iso || "").slice(0, 10);
 
         async function api(path, opts) {
           const r = await fetch(API + path, opts);
           if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
           return r.json();
         }
+        const cache = {};
+        async function results(name) {
+          if (!cache[name])
+            cache[name] = fetch(`results/${name}.json`).then((r) => {
+              if (!r.ok) throw new Error(`results/${name}.json: ${r.status}`);
+              return r.json();
+            });
+          return cache[name];
+        }
 
-        async function health() {
+        // ---- live API ---------------------------------------------------
+
+        async function connect() {
+          if (params.get("api")) API = params.get("api");
+          else {
+            try {
+              const r = await fetch("api.json", { cache: "no-store" });
+              if (r.ok) API = (await r.json()).api || "";
+            } catch {}
+          }
+          API = API.replace(/\/$/, "");
+          if (!API) return offline("no live API is configured for this page");
           try {
-            const h = await api("/health");
+            const ctl = new AbortController();
+            const timer = setTimeout(() => ctl.abort(), 4000);
+            const h = await api("/health", { signal: ctl.signal });
+            clearTimeout(timer);
+            live = true;
             modes = h.modes || [];
             for (const o of $("mode").options)
               o.disabled = !modes.includes(o.value);
             if (!modes.includes($("mode").value))
               $("mode").value = modes[0] || "bm25";
-            // A running interleaving experiment is the default ranking: each
-            // result list mixes two rankers and clicks decide which is better.
             experiment = h.interleave || null;
             if (experiment) {
-              const o = new Option("Experiment (interleaved)", "experiment");
-              $("mode").add(o, 0);
+              $("mode").add(
+                new Option("Experiment (interleaved)", "experiment"),
+                0,
+              );
               $("mode").value = "experiment";
             }
-            status.textContent = `API ${API}: ${h.lexical_docs.toLocaleString()} documents, modes ${modes.join(", ")}${experiment ? "; interleaving experiment running" : ""}.`;
+            status.textContent = `Live: ${h.lexical_docs.toLocaleString("en-US")} documents, modes ${modes.join(", ")}${experiment ? "; interleaving experiment running" : ""}.`;
           } catch (e) {
-            status.innerHTML = `<span class="err">The API at ${esc(API)} is not reachable (${esc(e.message)}). The demo runs from a laptop and is up when it is.</span>`;
+            offline(`the API at ${API} did not answer`);
           }
         }
 
-        function render(data, corrected) {
-          lastQueryId = data.query_id || null;
-          let html = `<div class="meta">${data.hits.length} results in ${data.took_ms.toFixed(1)} ms on the server`;
-          if (corrected) html += `, searched for <b>${esc(data.query)}</b>`;
-          if (data.interleave)
-            html += `, interleaved from two rankers (which one placed each result is not shown, so it cannot bias your click)`;
-          html += `</div>`;
-          html +=
+        async function offline(why) {
+          live = false;
+          $("mode").disabled = true;
+          $("answer-label").style.display = "none";
+          status.innerHTML = `<div class="banner"><b>Live demo offline.</b> The search API runs on a laptop and is not reachable right now (${esc(why)}). Below are searches recorded from the same BM25 index; pick one, or read the measured results further down.</div>`;
+          try {
+            recorded = await results("demo_examples");
+            $("examples").innerHTML =
+              `<div class="chips">` +
+              recorded.examples
+                .map(
+                  (e, i) =>
+                    `<button type="button" data-i="${i}">${esc(e.query)}</button>`,
+                )
+                .join("") +
+              `</div>`;
+            $("examples").onclick = (ev) => {
+              const b = ev.target.closest("button[data-i]");
+              if (!b) return;
+              q.value = recorded.examples[Number(b.dataset.i)].query;
+              showRecorded(recorded.examples[Number(b.dataset.i)]);
+            };
+          } catch (e) {
+            $("examples").innerHTML =
+              `<p class="meta err">Recorded searches could not be loaded (${esc(e.message)}).</p>`;
+          }
+        }
+
+        function hitsHtml(hits) {
+          return (
             `<ol class="hits">` +
-            data.hits
+            hits
               .map(
                 (h, i) => `
       <li><a href="${arxiv(h.doc_id)}" target="_blank" rel="noopener" data-doc="${esc(h.doc_id)}" data-rank="${i + 1}">${esc(h.title || h.doc_id)}</a>
@@ -306,8 +417,24 @@
         <p class="snippet">${esc(h.snippet)}</p></li>`,
               )
               .join("") +
-            `</ol>`;
-          out.innerHTML = html;
+            `</ol>`
+          );
+        }
+
+        function showRecorded(e) {
+          let meta = `Recorded ${esc(day(recorded.generated_at))} with ${esc(recorded.ranker)}, ${esc(recorded.corpus)}: top ${e.hits.length} in ${fx(e.took_ms, 2)} ms`;
+          if (e.corrected)
+            meta += `; spelling corrected to <b>${esc(e.corrected)}</b>`;
+          out.innerHTML = `<div class="meta">${meta}.</div>` + hitsHtml(e.hits);
+        }
+
+        function render(data, corrected) {
+          lastQueryId = data.query_id || null;
+          let html = `<div class="meta">${data.hits.length} results in ${fx(data.took_ms, 1)} ms on the server`;
+          if (corrected) html += `, searched for <b>${esc(data.query)}</b>`;
+          if (data.interleave)
+            html += `, interleaved from two rankers (which one placed each result is not shown, so it cannot bias your click)`;
+          out.innerHTML = html + `</div>` + hitsHtml(data.hits);
         }
 
         function renderAnswer(a) {
@@ -319,35 +446,44 @@
             box.innerHTML =
               a.sentences
                 .map((s) =>
-                  esc(s.text).replace(/\[(\d+)\]/g, (_, n) => {
+                  esc(s.text).replace(/\[(\d+)\]/g, (m, n) => {
                     const p = a.passages[Number(n) - 1];
                     return p
-                      ? `<a class="cite" href="${arxiv(p.doc_id)}" target="_blank" rel="noopener" title="${esc(p.title)}">[${n}]</a>`
-                      : `[${n}]`;
+                      ? `<a class="cite" href="${arxiv(p.doc_id)}" target="_blank" rel="noopener" title="${esc(p.title)}">${m}</a>`
+                      : m;
                   }),
                 )
                 .join(" ") +
-              `<div class="meta">${esc(a.llm)}, ${a.took_ms.toFixed(0)} ms; sentences without a supporting citation were dropped: ${a.dropped_uncited.length}</div>`;
+              `<div class="meta">${esc(a.llm)}, ${fx(a.took_ms, 0)} ms; sentences without a supporting citation dropped: ${a.dropped_uncited.length}</div>`;
           }
           out.prepend(box);
         }
 
         $("f").addEventListener("submit", async (ev) => {
           ev.preventDefault();
-          // Drop any pending or in-flight suggestion request for the old text.
           clearTimeout(debounce);
           suggestSeq++;
           sug.style.display = "none";
           const text = q.value.trim();
           if (!text) return;
+          if (!live) {
+            const e = recorded?.examples.find(
+              (x) => x.query.toLowerCase() === text.toLowerCase(),
+            );
+            if (e) showRecorded(e);
+            else
+              out.innerHTML = `<p class="meta">The live API is offline, so only the recorded searches above can be shown.</p>`;
+            return;
+          }
           const choice = $("mode").value;
           const exp = choice === "experiment" && experiment;
-          // Answers are grounded in the experiment's first ranker.
           const mode = exp ? experiment[0] : choice;
           status.textContent = "Searching…";
           out.innerHTML = "";
           try {
-            const extra = exp ? `&interleave=${encodeURIComponent(experiment.join(","))}` : "";
+            const extra = exp
+              ? `&interleave=${encodeURIComponent(experiment.join(","))}`
+              : "";
             const data = await api(
               `/search?q=${encodeURIComponent(text)}&mode=${mode}&k=10&correct=true${extra}`,
             );
@@ -355,10 +491,11 @@
             status.textContent = "";
             if ($("answer").checked) {
               status.textContent = "Writing an answer…";
-              const a = await api(
-                `/answer?q=${encodeURIComponent(text)}&mode=${mode}&k=5`,
+              renderAnswer(
+                await api(
+                  `/answer?q=${encodeURIComponent(text)}&mode=${mode}&k=5`,
+                ),
               );
-              renderAnswer(a);
               status.textContent = "";
             }
           } catch (e) {
@@ -368,7 +505,7 @@
 
         out.addEventListener("click", (ev) => {
           const a = ev.target.closest("a[data-doc]");
-          if (!a || !lastQueryId) return;
+          if (!a || !lastQueryId || !live) return;
           fetch(API + "/click", {
             method: "POST",
             headers: { "content-type": "application/json" },
@@ -384,7 +521,7 @@
         q.addEventListener("input", () => {
           clearTimeout(debounce);
           const text = q.value;
-          if (text.trim().length < 2) {
+          if (!live || text.trim().length < 2) {
             sug.style.display = "none";
             return;
           }
@@ -422,6 +559,7 @@
             items.forEach((d, i) => d.classList.toggle("active", i === active));
             q.value = items[active].textContent;
           } else if (ev.key === "Escape") {
+            ev.preventDefault();
             sug.style.display = "none";
           }
         });
@@ -429,18 +567,222 @@
           if (!ev.target.closest("#f")) sug.style.display = "none";
         });
 
-        (async () => {
-          if (params.get("api")) {
-            API = params.get("api");
-          } else {
-            try {
-              const r = await fetch("api.json", { cache: "no-store" });
-              if (r.ok) API = (await r.json()).api || API;
-            } catch {}
+        // ---- measured results, from committed results files -----------
+
+        const table = (head, rows) =>
+          `<div class="scroll"><table><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr>` +
+          rows
+            .map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`)
+            .join("") +
+          `</table></div>`;
+        const src = (name, d) =>
+          `<div class="src">Source: <a href="https://github.com/Savi-Swar/search-engine/blob/main/results/${name}.json"><code>results/${name}.json</code></a>, run ${esc(day(d.generated_at))}.</div>`;
+        const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
+
+        const sections = [
+          [
+            "BM25 against Lucene on BEIR (nDCG@10)",
+            async () => {
+              const [d, ref] = await Promise.all([
+                results("beir_bm25"),
+                results("pyserini_bm25"),
+              ]);
+              const rows = d.results.map((r) => {
+                const p = ref[r.dataset]["ndcg@10"];
+                return [
+                  esc(r.dataset),
+                  int(r.num_docs),
+                  fx(p, 4),
+                  fx(r["ndcg@10"], 4),
+                  signed((r["ndcg@10"] - p) * 100, 2),
+                  `${fx(r.latency_ms.p50, 2)} / ${fx(r.latency_ms.p99, 2)}`,
+                ];
+              });
+              const gap = mean(
+                d.results.map(
+                  (r) => (r["ndcg@10"] - ref[r.dataset]["ndcg@10"]) * 100,
+                ),
+              );
+              return (
+                table(
+                  [
+                    "Dataset",
+                    "Docs",
+                    "Lucene (Pyserini)",
+                    "Ours",
+                    "Gap, points",
+                    "p50 / p99 ms, one thread",
+                  ],
+                  rows,
+                ) +
+                `<div class="meta">Mean gap over ${d.results.length} datasets: ${signed(gap, 2)} nDCG@10 points.</div>` +
+                src("beir_bm25", d)
+              );
+            },
+          ],
+          [
+            "Hybrid fusion (nDCG@10)",
+            async () => {
+              const d = await results("beir_hybrid");
+              const rows = d.results.map((r) => {
+                const n = r["ndcg@10"];
+                return [
+                  esc(r.dataset),
+                  fx(n.bm25, 4),
+                  fx(n.dense, 4),
+                  `${fx(n.rrf, 4)} (${signed((n.rrf - n.bm25) * 100, 2)})`,
+                  `${fx(n["rrf+rerank"], 4)} (${signed((n["rrf+rerank"] - n.bm25) * 100, 2)})`,
+                ];
+              });
+              return (
+                table(
+                  [
+                    "Dataset",
+                    "BM25",
+                    "Dense",
+                    "RRF (delta)",
+                    "RRF + zero-shot rerank (delta)",
+                  ],
+                  rows,
+                ) + src("beir_hybrid", d)
+              );
+            },
+          ],
+          [
+            "HNSW against hnswlib",
+            async () => {
+              const d = await results("hnsw_100000");
+              const libs = ["ours", "hnswlib"];
+              const rows = d.ours.points.map((p, i) => [
+                String(p.ef),
+                ...libs.flatMap((l) => {
+                  const x = d[l].points[i];
+                  return [fx(x["recall@10"], 4), int(x.qps.median)];
+                }),
+              ]);
+              return (
+                table(
+                  [
+                    "ef",
+                    "Ours recall@10",
+                    "Ours QPS",
+                    "hnswlib recall@10",
+                    "hnswlib QPS",
+                  ],
+                  rows,
+                ) +
+                `<div class="meta">${int(d.n)} vectors of ${d.dim} dimensions. This run overlapped a heavy benchmark from another project on the same machine: recall is unaffected, QPS is pessimistic for both libraries, and the hnswlib arm64 build has no NEON distance kernels. A quiet re-run is queued.</div>` +
+                src("hnsw_100000", d)
+              );
+            },
+          ],
+          [
+            "Cited answers (model-judged citation precision)",
+            async () => {
+              const names = [
+                "answer_eval_3b_v1_prompt_with_example",
+                "answer_eval_3b",
+                "answer_eval_probe20_3b_judge7b",
+                "answer_eval_probe20_7b",
+              ];
+              const ds = await Promise.all(names.map(results));
+              const model = (s) =>
+                (s.match(/qwen[\d.]+:(\d+)b/) || [])[1] + "B";
+              const rows = ds.map((d) => [
+                esc(model(d.llm)),
+                esc(model(d.judge)),
+                String(d.num_questions),
+                String(d.abstained),
+                String(d.cited_pairs),
+                fx(d.citation_precision_model_judged, 3),
+              ]);
+              return (
+                table(
+                  [
+                    "Answer model",
+                    "Judge",
+                    "Questions",
+                    "Abstained",
+                    "Cited pairs",
+                    "Precision",
+                  ],
+                  rows,
+                ) +
+                `<div class="meta">The first row's prompt contained a literal citation example that the model copied; the roadmap metric is human-judged and these are not.</div>` +
+                names.map((n, i) => src(n, ds[i])).join("")
+              );
+            },
+          ],
+          [
+            "Spelling correction, autocomplete, live updates",
+            async () => {
+              const [qu, li] = await Promise.all([
+                results("query_understanding"),
+                results("live_index"),
+              ]);
+              const s = li.search_latency_ms_k10;
+              const ac = qu.autocomplete;
+              const lens = Object.keys(ac).filter((k) =>
+                k.startsWith("prefix_len_"),
+              );
+              const worst = Math.max(...lens.map((k) => ac[k].latency_ms.p99));
+              const segs = Object.keys(s).filter((k) => k.endsWith("segments"));
+              const most = segs[segs.length - 1];
+              const rows = [
+                [
+                  "Speller top-1, one edit",
+                  fx(qu.speller["1_edit"].top1_accuracy, 3),
+                ],
+                [
+                  "Speller top-1, two edits",
+                  fx(qu.speller["2_edit"].top1_accuracy, 3),
+                ],
+                ["Autocomplete p99, worst prefix length", `${fx(worst, 3)} ms`],
+                [
+                  "Live index refresh p50 (batch of new documents)",
+                  `${fx(li.batch_refresh_s.p50 * 1000, 0)} ms`,
+                ],
+                ["Search p50, one segment", `${fx(s["1_segment"].p50, 2)} ms`],
+                [
+                  `Search p50, ${esc(most.replace("_", " "))}`,
+                  `${fx(s[most].p50, 2)} ms`,
+                ],
+                ["Search p50, after merge", `${fx(s.after_merge.p50, 2)} ms`],
+              ];
+              return (
+                table(["Measurement", "Result"], rows) +
+                src("query_understanding", qu) +
+                src("live_index", li)
+              );
+            },
+          ],
+        ];
+
+        async function showResults() {
+          const box = $("results");
+          box.innerHTML = "";
+          for (const [title, fn] of sections) {
+            const div = document.createElement("div");
+            div.innerHTML = `<h3>${title}</h3><p class="meta">Loading…</p>`;
+            box.append(div);
+            fn()
+              .then((html) => (div.innerHTML = `<h3>${title}</h3>` + html))
+              .catch(
+                (e) =>
+                  (div.innerHTML = `<h3>${title}</h3><p class="meta err">Could not load (${esc(e.message)}).</p>`),
+              );
           }
-          API = API.replace(/\/$/, "");
-          health();
-        })();
+          try {
+            const m = (await results("beir_bm25")).results[0].machine;
+            $("machine").textContent =
+              `${m.cpu}, ${m.cores} cores, ${fx(m.memory_gb, 0)} GB, ${m.platform.split("-").slice(0, 2).join(" ")}`;
+          } catch {
+            $("machine").textContent = "not available";
+          }
+        }
+
+        connect();
+        showResults();
       })();
     </script>
   </body>
