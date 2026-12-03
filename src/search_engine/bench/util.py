@@ -37,7 +37,51 @@ def machine() -> dict[str, Any]:
         info["memory_gb"] = int(mem) / 2**30
     except (OSError, subprocess.CalledProcessError, ValueError):
         pass
+    info.update(box())
     return info
+
+
+def box() -> dict[str, Any]:
+    """The shared-machine check from the benchmark protocol: swap in use and
+    every other process above 50% CPU or 1 GB resident when the run started."""
+    out: dict[str, Any] = {}
+    try:
+        swap = subprocess.check_output(["sysctl", "-n", "vm.swapusage"], text=True)
+        # "total = 2048.00M  used = 512.25M  free = 1535.75M  (encrypted)"
+        used = swap.split("used = ")[1].split()[0]
+        out["swap_used_gb"] = _mb(used) / 1024
+    except (OSError, subprocess.CalledProcessError, IndexError, ValueError):
+        pass
+    try:
+        ps = subprocess.check_output(["ps", "-axo", "pid=,pcpu=,rss=,comm="], text=True)
+        out["heavy_processes"] = heavy_processes(ps, own_pid=os.getpid())
+    except (OSError, subprocess.CalledProcessError):
+        pass
+    return out
+
+
+def _mb(x: str) -> float:
+    unit = x[-1].upper()
+    v = float(x[:-1]) if unit in "KMG" else float(x)
+    return {"K": v / 1024, "M": v, "G": v * 1024}.get(unit, v)
+
+
+def heavy_processes(ps: str, own_pid: int, cpu_pct: float = 50.0, rss_gb: float = 1.0) -> list:
+    """Rows of ``ps -axo pid=,pcpu=,rss=,comm=`` other than ``own_pid`` above
+    either threshold, heaviest first."""
+    rows = []
+    for line in ps.splitlines():
+        parts = line.split(None, 3)
+        if len(parts) < 4:
+            continue
+        try:
+            pid, cpu, rss_kb = int(parts[0]), float(parts[1]), int(parts[2])
+        except ValueError:
+            continue
+        gb = rss_kb / 2**20
+        if pid != own_pid and (cpu > cpu_pct or gb > rss_gb):
+            rows.append({"command": Path(parts[3]).name, "cpu_pct": cpu, "rss_gb": round(gb, 2)})
+    return sorted(rows, key=lambda r: (r["cpu_pct"], r["rss_gb"]), reverse=True)
 
 
 def extension_build() -> str:
