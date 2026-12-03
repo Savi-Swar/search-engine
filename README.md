@@ -91,6 +91,23 @@ Reading: at `ef = 40` our index reaches recall@10 of 0.984 at 12k QPS; the roadm
 
 The 1M-vector run is in progress; its table goes here with the same columns.
 
+### Answer layer: citation precision (model-judged, in progress)
+
+Corpus: the first 100,000 arXiv `cs.*` abstracts, BM25 top-5 passages per question. Questions: 200, one per sampled abstract, written by the local model from the abstract (`eval/answers/questions.jsonl`, provenance recorded); the source abstract is in the top-5 for all 200. Answer model and judge are both free local models through Ollama. The metric is citation precision: of the (sentence, cited passage) pairs, the fraction the judge marks as supported. **The roadmap metric is human-judged; every number here is model-judged** and the judged pairs are in `eval/answers/` for labelling (HANDOFF item 2). Each run also calibrates its judge: a sentence against the abstract that contains it (must be yes), against a random abstract (must be no), against the abstract's nearest BM25 neighbour (hard negative).
+
+| Answer model | Judge | Questions | Abstained | Cited pairs | Precision | Judge calibration (contained / random / neighbour) | Note |
+|---|---|---:|---:|---:|---:|---|---|
+| qwen2.5 3B | qwen2.5 3B | 200 | 6 | 353 | 0.334 | not run | prompt showed a literal `[1][3]` example; the model copied it on 143 of 210 sentences, so passage 3 was cited 124 times and supported once |
+| qwen2.5 3B | qwen2.5 3B | 200 | 85 | 130 | 0.238 | 0.14* / 1.00 / - | example removed; the 3B model now abstains on 42% of questions it could answer |
+| qwen2.5 3B | qwen2.5 7B | 20 | 9 | 13 | 0.769 | - | same answers, larger judge |
+| qwen2.5 7B | qwen2.5 7B | 20 | 2 | 25 | **0.960** | 1.00 / 1.00 / 0.95 | the configuration the full run will use |
+
+\* The first calibration used the first sentence of an abstract against the rest of it as the positive; first sentences are background that the rest does not entail, so this measured the test set, not the judge. The 3B judge accepts 100% of contained sentences and rejects 100% of random pairs on the current set (40 pairs each, `results/`); it is strict, not broken.
+
+Reading: the 7B model is on track for the 90% target and the 3B model is not, and the judge matters as much as the answerer (0.238 vs 0.769 for the same 3B answers). The full 200-question run with the 7B model needs about 5 GB of unified memory and an hour of GPU time, and is scheduled for a quiet slot on this shared machine; the two 20-question probes above are too small to claim more than the direction. Negative results kept: the parroted example, and an NLI cross-encoder (`cross-encoder/nli-deberta-v3-base`) tried as a deterministic judge, which accepted only 22% of literally contained sentences.
+
+Script: `uv run python -m search_engine.bench.answer_eval --n 200 --model qwen2.5:7b-instruct` writes `results/answer_eval.json` (partial files every 10 questions) and `eval/answers/judgements_todo.jsonl`; `--rejudge <file> --judge-model <m>` re-scores a run's pairs with another judge.
+
 ## How to run
 
 ```bash

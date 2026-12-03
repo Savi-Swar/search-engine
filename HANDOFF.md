@@ -10,4 +10,4 @@ Paid option, for when answer quality matters more than cost: the Messages API vi
 
 ## 2. Human judgements for citation precision (open, 2026-12-03)
 
-The 200-question set over the arXiv CS corpus is in `eval/answers/questions.jsonl` with model-judged support labels in `results/answer_eval.json`. The roadmap metric is *human*-judged citation precision; the model-judged number is labelled as such in the README until you spend the hour or two labelling `eval/answers/judgements_todo.jsonl` (one line per cited sentence: `supported` yes/no).
+The 200-question set over the arXiv CS corpus is in `eval/answers/questions.jsonl` with model-judged support labels in `results/answer_eval_3b.json` (3B model) and the probe files `results/answer_eval_probe20_*.json`. The roadmap metric is *human*-judged citation precision; the model-judged number is labelled as such in the README until you spend the hour or two labelling `eval/answers/judgements_todo.jsonl` (one line per cited sentence: `supported` yes/no).

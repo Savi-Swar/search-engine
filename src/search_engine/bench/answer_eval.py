@@ -200,22 +200,29 @@ def main() -> None:
         print(f"judge calibration: {calibration}")
 
     records = []
-    pairs_total = pairs_supported = 0
-    abstained = 0
     todo = []
     t0 = time.perf_counter()
-    for q in questions:
+
+    def write(partial: bool) -> Path:
+        elapsed = time.perf_counter() - t0
+        jname = (
+            "judgements_todo.jsonl" if args.out == "answer_eval" else f"judgements_{args.out}.jsonl"
+        )
+        (EVAL_DIR / jname).write_text("".join(json.dumps(t) + "\n" for t in todo))
+        payload = summarize(
+            questions[: len(records)], records, llm, judge_llm, calibration, args, elapsed
+        )
+        payload["partial"] = partial
+        return save(args.out, payload)
+
+    for n_done, q in enumerate(questions, 1):
         hits = ix.search(q["question"], k=args.k)
         passages = [Passage(d, texts[d], titles[d]) for d, _ in hits]
         a = answer(q["question"], passages, llm)
-        if a.abstained:
-            abstained += 1
         judged = []
         for s in a.sentences:
             for c in s.citations:
                 ok = judge(judge_llm, s.text, passages[c - 1])
-                pairs_total += 1
-                pairs_supported += ok
                 judged.append(
                     {"sentence": s.text, "doc_id": passages[c - 1].doc_id, "model_supported": ok}
                 )
@@ -232,10 +239,33 @@ def main() -> None:
         records.append(
             {**to_json(a), "qid": q["id"], "retrieved": [d for d, _ in hits], "judged": judged}
         )
-    elapsed = time.perf_counter() - t0
+        if n_done % 10 == 0 and n_done < len(questions):
+            write(partial=True)
+    path = write(partial=False)
+    payload = json.loads(path.read_text())
+    print(
+        f"{len(questions)} questions, {payload['abstained']} abstentions, "
+        f"{payload['cited_pairs']} cited pairs, model-judged citation precision "
+        f"{payload['citation_precision_model_judged']:.3f}, source doc in top-{args.k}: "
+        f"{payload['retrieval_hit_rate_source_doc_in_top_k']:.3f}, {payload['seconds']:.0f}s"
+    )
+    print(f"wrote {path}")
 
-    jname = "judgements_todo.jsonl" if args.out == "answer_eval" else f"judgements_{args.out}.jsonl"
-    (EVAL_DIR / jname).write_text("".join(json.dumps(t) + "\n" for t in todo))
+
+def summarize(
+    questions: list[dict],
+    records: list[dict],
+    llm: LLM,
+    judge_llm: LLM,
+    calibration: dict | None,
+    args: argparse.Namespace,
+    elapsed: float,
+) -> dict:
+    pairs = [j for r in records for j in r["judged"]]
+    pairs_total = len(pairs)
+    pairs_supported = sum(j["model_supported"] for j in pairs)
+    abstained = sum(r["abstained"] for r in records)
+
     precision = pairs_supported / pairs_total if pairs_total else 0.0
     first_ok = first_n = 0
     sentences_any = sentences_n = 0
@@ -274,13 +304,7 @@ def main() -> None:
         "seconds": elapsed,
         "answers": records,
     }
-    path = save(args.out, payload)
-    print(
-        f"{len(questions)} questions, {abstained} abstentions, {pairs_total} cited pairs, "
-        f"model-judged citation precision {precision:.3f}, "
-        f"source doc in top-{args.k}: {source_hit}/{len(questions)}, {elapsed:.0f}s"
-    )
-    print(f"wrote {path}")
+    return payload
 
 
 if __name__ == "__main__":

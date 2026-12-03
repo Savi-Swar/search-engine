@@ -1,0 +1,1231 @@
+{
+  "generated_at": "2026-12-03T14:57:24+00:00",
+  "machine": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "python": "3.12.16",
+    "machine": "arm64",
+    "loadavg_at_start": [
+      2.654296875,
+      3.14404296875,
+      3.98779296875
+    ],
+    "cpu": "Apple M4",
+    "cores": 10,
+    "memory_gb": 16.0
+  },
+  "llm": "ollama:qwen2.5:7b-instruct",
+  "judge": "ollama:qwen2.5:7b-instruct",
+  "judge_kind": "model",
+  "judge_calibration": {
+    "n": 20,
+    "true_positive_rate_contained": 1.0,
+    "true_negative_rate_random": 1.0,
+    "true_negative_rate_bm25_neighbour": 0.95
+  },
+  "answer_prompt": "search_engine.answer.SYSTEM",
+  "corpus": "arXiv cs.* abstracts, first 100,000 of the 2021 snapshot",
+  "retrieval": "BM25 top-5",
+  "num_questions": 20,
+  "abstained": 2,
+  "cited_pairs": 25,
+  "citation_precision_model_judged": 0.96,
+  "first_citation_precision_model_judged": 0.96,
+  "sentences_with_a_supported_citation": 0.96,
+  "sentences_kept": 25,
+  "sentences_dropped_uncited": 0,
+  "retrieval_hit_rate_source_doc_in_top_k": 1.0,
+  "seconds": 195.6991575830034,
+  "answers": [
+    {
+      "question": "What are the key factors that determine whether the problem of finding an induced subdivision of a digraph in a given digraph is polynomial or NP-complete?",
+      "answer": "The complexity of the problem of finding an induced subdivision of a digraph in a given digraph depends on the prescribed digraph \\( D \\) and whether the given digraph \\( G \\) must be an oriented graph or is allowed to contain 2-cycles [1].",
+      "raw": "The complexity of the problem of finding an induced subdivision of a digraph in a given digraph depends on the prescribed digraph \\( D \\) and whether the given digraph \\( G \\) must be an oriented graph or is allowed to contain 2-cycles [1].",
+      "abstained": false,
+      "sentences": [
+        {
+          "text": "The complexity of the problem of finding an induced subdivision of a digraph in a given digraph depends on the prescribed digraph \\( D \\) and whether the given digraph \\( G \\) must be an oriented graph or is allowed to contain 2-cycles [1].",
+          "citations": [
+            "1309.1553"
+          ]
+        }
+      ],
+      "dropped_uncited": [],
+      "passages": [
+        {
+          "n": 1,
+          "doc_id": "1309.1553",
+          "title": "Finding an induced subdivision of a digraph"
+        },
+        {
+          "n": 2,
+          "doc_id": "1610.05115",
+          "title": "Tropical Vertex-Disjoint Cycles of a Vertex-Colored Digraph: Barter Exchange with Multiple Items Per Agent"
+        },
+        {
+          "n": 3,
+          "doc_id": "1004.2908",
+          "title": "The Dichotomy of List Homomorphisms for Digraphs"
+        },
+        {
+          "n": 4,
+          "doc_id": "0801.1979",
+          "title": "Minimum Leaf Out-branching and Related Problems"
+        },
+        {
+          "n": 5,
+          "doc_id": "1207.7184",
+          "title": "Set graphs"
+        }
+      ],
+      "qid": "q000",
+      "retrieved": [
+        "1309.1553",
+        "1610.05115",
+        "1004.2908",
+        "0801.1979",
+        "1207.7184"
+      ],
+      "judged": [
+        {
+          "sentence": "The complexity of the problem of finding an induced subdivision of a digraph in a given digraph depends on the prescribed digraph \\( D \\) and whether the given digraph \\( G \\) must be an oriented graph or is allowed to contain 2-cycles [1].",
+          "doc_id": "1309.1553",
+          "model_supported": true
+        }
+      ]
+    },
+    {
+      "question": "What specific parameters are identified as main sources of error in the navigation algorithm based on optical-flow and Digital Terrain Map?",
+      "answer": "The main sources of error identified are optical-flow evaluation and computation, the quality of the information about the terrain, the structure of the observed terrain, and the trajectory of the camera [1].",
+      "raw": "The main sources of error identified are optical-flow evaluation and computation, the quality of the information about the terrain, the structure of the observed terrain, and the trajectory of the camera [1].",
+      "abstained": false,
+      "sentences": [
+        {
+          "text": "The main sources of error identified are optical-flow evaluation and computation, the quality of the information about the terrain, the structure of the observed terrain, and the trajectory of the camera [1].",
+          "citations": [
+            "1304.7217"
+          ]
+        }
+      ],
+      "dropped_uncited": [],
+      "passages": [
+        {
+          "n": 1,
+          "doc_id": "1304.7217",
+          "title": "Correction of inertial navigation system's errors by the help of video-based navigator based on Digital Terrarium Map"
+        },
+        {
+          "n": 2,
+          "doc_id": "1107.1470",
+          "title": "Vision-Based Navigation II: Error Analysis for a Navigation Algorithm based on Optical-Flow and a Digital Terrain Map"
+        },
+        {
+          "n": 3,
+          "doc_id": "1106.6341",
+          "title": "Vision-Based Navigation III: Pose and Motion from Omnidirectional Optical Flow and a Digital Terrain Map"
+        },
+        {
+          "n": 4,
+          "doc_id": "1107.0399",
+          "title": "Vision-Based Navigation I: A navigation filter for fusing DTM/correspondence updates"
+        },
+        {
+          "n": 5,
+          "doc_id": "0912.0265",
+          "title": "Mapping the spatiotemporal dynamics of calcium signaling in cellular neural networks using optical flow"
+        }
+      ],
+      "qid": "q001",
+      "retrieved": [
+        "1304.7217",
+        "1107.1470",
+        "1106.6341",
+        "1107.0399",
+        "0912.0265"
+      ],
+      "judged": [
+        {
+          "sentence": "The main sources of error identified are optical-flow evaluation and computation, the quality of the information about the terrain, the structure of the observed terrain, and the trajectory of the camera [1].",
+          "doc_id": "1304.7217",
+          "model_supported": true
+        }
+      ]
+    },
+    {
+      "question": "What specific concerns did the international female students express regarding the perceived negative reputation and lack of face-to-face interaction in e-learning programs?",
+      "answer": "The international female students expressed concerns over the perceived negative reputation and lack of face-to-face interaction in e-learning programs, particularly noting these issues as key barriers [1].",
+      "raw": "The international female students expressed concerns over the perceived negative reputation and lack of face-to-face interaction in e-learning programs, particularly noting these issues as key barriers [1].",
+      "abstained": false,
+      "sentences": [
+        {
+          "text": "The international female students expressed concerns over the perceived negative reputation and lack of face-to-face interaction in e-learning programs, particularly noting these issues as key barriers [1].",
+          "citations": [
+            "1405.3377"
+          ]
+        }
+      ],
+      "dropped_uncited": [],
+      "passages": [
+        {
+          "n": 1,
+          "doc_id": "1405.3377",
+          "title": "Perceptions of International Female Students Towards E-learning in Resolving High Education and Family Role Strain"
+        },
+        {
+          "n": 2,
+          "doc_id": "1405.3381",
+          "title": "Can Online MBA Programs Allow Professional Working Mothers to Balance Work, Family, and Career Progression? A Case Study in China"
+        },
+        {
+          "n": 3,
+          "doc_id": "1402.4211",
+          "title": "Exploring gender differences on general and specific computer self-efficacy in mobile learning adoption"
+        },
+        {
+          "n": 4,
+          "doc_id": "1205.2670",
+          "title": "Intelligent learning environments within blended learning for ensuring effective C programming course"
+        },
+        {
+          "n": 5,
+          "doc_id": "1404.5521",
+          "title": "Together we stand, Together we fall, Together we win: Dynamic Team Formation in Massive Open Online Courses"
+        }
+      ],
+      "qid": "q002",
+      "retrieved": [
+        "1405.3377",
+        "1405.3381",
+        "1402.4211",
+        "1205.2670",
+        "1404.5521"
+      ],
+      "judged": [
+        {
+          "sentence": "The international female students expressed concerns over the perceived negative reputation and lack of face-to-face interaction in e-learning programs, particularly noting these issues as key barriers [1].",
+          "doc_id": "1405.3377",
+          "model_supported": true
+        }
+      ]
+    },
+    {
+      "question": "How does IDNet's multi-stage decision making framework improve upon previous gait recognition techniques?",
+      "answer": "IDNet's multi-stage decision making framework improves upon previous gait recognition techniques by integrating classification results from subsequent walking cycles, leading to more accurate authentication [1].",
+      "raw": "IDNet's multi-stage decision making framework improves upon previous gait recognition techniques by integrating classification results from subsequent walking cycles, leading to more accurate authentication [1].",
+      "abstained": false,
+      "sentences": [
+        {
+          "text": "IDNet's multi-stage decision making framework improves upon previous gait recognition techniques by integrating classification results from subsequent walking cycles, leading to more accurate authentication [1].",
+          "citations": [
+            "1606.03238"
+          ]
+        }
+      ],
+      "dropped_uncited": [],
+      "passages": [
+        {
+          "n": 1,
+          "doc_id": "1606.03238",
+          "title": "IDNet: Smartphone-based Gait Recognition with Convolutional Neural Networks"
+        },
+        {
+          "n": 2,
+          "doc_id": "1611.06683",
+          "title": "Covariate conscious approach for Gait recognition based upon Zernike moment invariants"
+        },
+        {
+          "n": 3,
+          "doc_id": "1604.05085",
+          "title": "Mastering 2048 with Delayed Temporal Coherence Learning, Multi-Stage Weight Promotion, Redundant Encoding and Carousel Shaping"
+        },
+        {
+          "n": 4,
+          "doc_id": "1406.2895",
+          "title": "Acoustic Gait-based Person Identification using Hidden Markov Models"
+        },
+        {
+          "n": 5,
+          "doc_id": "1608.00944",
+          "title": "Distributed or Monolithic? A Computational Architecture Decision Framework"
+        }
+      ],
+      "qid": "q003",
+      "retrieved": [
+        "1606.03238",
+        "1611.06683",
+        "1604.05085",
+        "1406.2895",
+        "1608.00944"
+      ],
+      "judged": [
+        {
+          "sentence": "IDNet's multi-stage decision making framework improves upon previous gait recognition techniques by integrating classification results from subsequent walking cycles, leading to more accurate authentication [1].",
+          "doc_id": "1606.03238",
+          "model_supported": true
+        }
+      ]
+    },
+    {
+      "question": "What sufficient conditions for a fixed point on partial randomness are demonstrated for different optimal computers in the statistical mechanical interpretation of algorithmic information theory?",
+      "answer": "The computability of the value of partition function Z(T) gives a sufficient condition for T in (0,1) to be a fixed point on partial randomness [2]. Moreover, the computability of each of all the thermodynamic quantities above gives the sufficient condition also [2].",
+      "raw": "The computability of the value of partition function Z(T) gives a sufficient condition for T in (0,1) to be a fixed point on partial randomness [2]. Moreover, the computability of each of all the thermodynamic quantities above gives the sufficient condition also [2].",
+      "abstained": false,
+      "sentences": [
+        {
+          "text": "The computability of the value of partition function Z(T) gives a sufficient condition for T in (0,1) to be a fixed point on partial randomness [2].",
+          "citations": [
+            "0903.3433"
+          ]
+        },
+        {
+          "text": "Moreover, the computability of each of all the thermodynamic quantities above gives the sufficient condition also [2].",
+          "citations": [
+            "0903.3433"
+          ]
+        }
+      ],
+      "dropped_uncited": [],
+      "passages": [
+        {
+          "n": 1,
+          "doc_id": "0904.0973",
+          "title": "A statistical mechanical interpretation of algorithmic information theory III: Composite systems and fixed points"
+        },
+        {
+          "n": 2,
+          "doc_id": "0903.3433",
+          "title": "Fixed point theorems on partial randomness"
+        },
+        {
+          "n": 3,
+          "doc_id": "0801.4194",
+          "title": "A statistical mechanical interpretation of algorithmic information theory"
+        },
+        {
+          "n": 4,
+          "doc_id": "1701.01010",
+          "title": "Divergence and Sufficiency for Convex Optimization"
+        },
+        {
+          "n": 5,
+          "doc_id": "1506.09210",
+          "title": "A Dynamic Game Model of Collective Choice in Multi-Agent Systems"
+        }
+      ],
+      "qid": "q004",
+      "retrieved": [
+        "0904.0973",
+        "0903.3433",
+        "0801.4194",
+        "1701.01010",
+        "1506.09210"
+      ],
+      "judged": [
+        {
+          "sentence": "The computability of the value of partition function Z(T) gives a sufficient condition for T in (0,1) to be a fixed point on partial randomness [2].",
+          "doc_id": "0903.3433",
+          "model_supported": true
+        },
+        {
+          "sentence": "Moreover, the computability of each of all the thermodynamic quantities above gives the sufficient condition also [2].",
+          "doc_id": "0903.3433",
+          "model_supported": true
+        }
+      ]
+    },
+    {
+      "question": "What is the asymptotically tight upper bound for the Gaussian surface area of a degree-d polynomial threshold function as the noise rate approaches zero?",
+      "answer": "The asymptotically tight upper bound for the Gaussian surface area of a degree-d polynomial threshold function as the noise rate approaches zero is at most \\(\\frac{d}{\\sqrt{2\\pi}}\\) [1].",
+      "raw": "The asymptotically tight upper bound for the Gaussian surface area of a degree-d polynomial threshold function as the noise rate approaches zero is at most \\(\\frac{d}{\\sqrt{2\\pi}}\\) [1].",
+      "abstained": false,
+      "sentences": [
+        {
+          "text": "The asymptotically tight upper bound for the Gaussian surface area of a degree-d polynomial threshold function as the noise rate approaches zero is at most \\(\\frac{d}{\\sqrt{2\\pi}}\\) [1].",
+          "citations": [
+            "0912.2709"
+          ]
+        }
+      ],
+      "dropped_uncited": [],
+      "passages": [
+        {
+          "n": 1,
+          "doc_id": "0912.2709",
+          "title": "The Gaussian Surface Area and Noise Sensitivity of Degree-$d$ Polynomials"
+        },
+        {
+          "n": 2,
+          "doc_id": "0909.5011",
+          "title": "Average sensitivity and noise sensitivity of polynomial threshold functions"
+        },
+        {
+          "n": 3,
+          "doc_id": "0909.5175",
+          "title": "Bounding the Sensitivity of Polynomial Threshold Functions"
+        },
+        {
+          "n": 4,
+          "doc_id": "1001.4181",
+          "title": "Improved Upper Bounds to the Causal Quadratic Rate-Distortion Function for Gaussian Stationary Sources"
+        },
+        {
+          "n": 5,
+          "doc_id": "1701.06368",
+          "title": "An Upper Bound to Zero-Delay Rate Distortion via Kalman Filtering for Vector Gaussian Sources"
+        }
+      ],
+      "qid": "q005",
+      "retrieved": [
+        "0912.2709",
+        "0909.5011",
+        "0909.5175",
+        "1001.4181",
+        "1701.06368"
+      ],
+      "judged": [
+        {
+          "sentence": "The asymptotically tight upper bound for the Gaussian surface area of a degree-d polynomial threshold function as the noise rate approaches zero is at most \\(\\frac{d}{\\sqrt{2\\pi}}\\) [1].",
+          "doc_id": "0912.2709",
+          "model_supported": true
+        }
+      ]
+    },
+    {
+      "question": "What types of robustness were found for the known worst-case lower bounds in the three standard dynamic network problems studied: random walks, flooding, and aggregation, when subjected to smoothing analysis?",
+      "answer": "Some of the known worst-case lower bounds for random walks and flooding are extremely or moderately fragile when subjected to smoothing analysis, [1]. In contrast, the bounds for aggregation are extremely robust, [1].",
+      "raw": "Some of the known worst-case lower bounds for random walks and flooding are extremely or moderately fragile when subjected to smoothing analysis, [1]. In contrast, the bounds for aggregation are extremely robust, [1].",
+      "abstained": false,
+      "sentences": [
+        {
+          "text": "Some of the known worst-case lower bounds for random walks and flooding are extremely or moderately fragile when subjected to smoothing analysis, [1].",
+          "citations": [
+            "1508.03579"
+          ]
+        },
+        {
+          "text": "In contrast, the bounds for aggregation are extremely robust, [1].",
+          "citations": [
+            "1508.03579"
+          ]
+        }
+      ],
+      "dropped_uncited": [],
+      "passages": [
+        {
+          "n": 1,
+          "doc_id": "1508.03579",
+          "title": "Smoothed Analysis of Dynamic Networks"
+        },
+        {
+          "n": 2,
+          "doc_id": "1105.2686",
+          "title": "Smoothed Performance Guarantees for Local Search"
+        },
+        {
+          "n": 3,
+          "doc_id": "1501.05493",
+          "title": "Smoothed Analysis of the Successive Shortest Path Algorithm"
+        },
+        {
+          "n": 4,
+          "doc_id": "1101.5308",
+          "title": "Parsimonious Flooding in Geometric Random-Walks"
+        },
+        {
+          "n": 5,
+          "doc_id": "0904.3898",
+          "title": "On Smoothed Analysis of Quicksort and Hoare's Find"
+        }
+      ],
+      "qid": "q006",
+      "retrieved": [
+        "1508.03579",
+        "1105.2686",
+        "1501.05493",
+        "1101.5308",
+        "0904.3898"
+      ],
+      "judged": [
+        {
+          "sentence": "Some of the known worst-case lower bounds for random walks and flooding are extremely or moderately fragile when subjected to smoothing analysis, [1].",
+          "doc_id": "1508.03579",
+          "model_supported": true
+        },
+        {
+          "sentence": "In contrast, the bounds for aggregation are extremely robust, [1].",
+          "doc_id": "1508.03579",
+          "model_supported": true
+        }
+      ]
+    },
+    {
+      "question": "What specific control scenarios are Bucklin voting resistant to, compared to fallback voting?",
+      "answer": "Bucklin voting is shown to perform at least almost as well as fallback voting in terms of control resistance [3]. As Bucklin voting is a special case of fallback voting, all resistances shown for Bucklin voting strengthen the corresponding resistance for fallback voting [1].",
+      "raw": "Bucklin voting is shown to perform at least almost as well as fallback voting in terms of control resistance [3]. As Bucklin voting is a special case of fallback voting, all resistances shown for Bucklin voting strengthen the corresponding resistance for fallback voting [1].",
+      "abstained": false,
+      "sentences": [
+        {
+          "text": "Bucklin voting is shown to perform at least almost as well as fallback voting in terms of control resistance [3].",
+          "citations": [
+            "1103.2230"
+          ]
+        },
+        {
+          "text": "As Bucklin voting is a special case of fallback voting, all resistances shown for Bucklin voting strengthen the corresponding resistance for fallback voting [1].",
+          "citations": [
+            "1005.4115"
+          ]
+        }
+      ],
+      "dropped_uncited": [],
+      "passages": [
+        {
+          "n": 1,
+          "doc_id": "1005.4115",
+          "title": "Bucklin Voting is Broadly Resistant to Control"
+        },
+        {
+          "n": 2,
+          "doc_id": "1307.7322",
+          "title": "Complexity of Manipulation, Bribery, and Campaign Management in Bucklin and Fallback Voting"
+        },
+        {
+          "n": 3,
+          "doc_id": "1103.2230",
+          "title": "Control Complexity in Bucklin and Fallback Voting"
+        },
+        {
+          "n": 4,
+          "doc_id": "1203.3967",
+          "title": "Control Complexity in Bucklin, Fallback, and Plurality Voting: An Experimental Approach"
+        },
+        {
+          "n": 5,
+          "doc_id": "1004.3398",
+          "title": "Control Complexity in Fallback Voting"
+        }
+      ],
+      "qid": "q007",
+      "retrieved": [
+        "1005.4115",
+        "1307.7322",
+        "1103.2230",
+        "1203.3967",
+        "1004.3398"
+      ],
+      "judged": [
+        {
+          "sentence": "Bucklin voting is shown to perform at least almost as well as fallback voting in terms of control resistance [3].",
+          "doc_id": "1103.2230",
+          "model_supported": true
+        },
+        {
+          "sentence": "As Bucklin voting is a special case of fallback voting, all resistances shown for Bucklin voting strengthen the corresponding resistance for fallback voting [1].",
+          "doc_id": "1005.4115",
+          "model_supported": true
+        }
+      ]
+    },
+    {
+      "question": "What specific plasticity rule does the proposed model employ to evaluate cause-effect relationships in ambiguous information flows?",
+      "answer": "The model proposed in passage [1] employs a plasticity rule that uses short and long-term changes to evaluate hypotheses on cause-effect relationships. [1]",
+      "raw": "The model proposed in passage [1] employs a plasticity rule that uses short and long-term changes to evaluate hypotheses on cause-effect relationships. [1]",
+      "abstained": false,
+      "sentences": [
+        {
+          "text": "The model proposed in passage [1] employs a plasticity rule that uses short and long-term changes to evaluate hypotheses on cause-effect relationships. [1]",
+          "citations": [
+            "1402.0710"
+          ]
+        }
+      ],
+      "dropped_uncited": [],
+      "passages": [
+        {
+          "n": 1,
+          "doc_id": "1402.0710",
+          "title": "Short-term plasticity as cause-effect hypothesis testing in distal reward learning"
+        },
+        {
+          "n": 2,
+          "doc_id": "1103.2431",
+          "title": "The Embedding Capacity of Information Flows Under Renewal Traffic"
+        },
+        {
+          "n": 3,
+          "doc_id": "1512.01314",
+          "title": "An Online Unsupervised Structural Plasticity Algorithm for Spiking Neural Networks"
+        },
+        {
+          "n": 4,
+          "doc_id": "0805.3802",
+          "title": "Feature Selection for Bayesian Evaluation of Trauma Death Risk"
+        },
+        {
+          "n": 5,
+          "doc_id": "1611.06937",
+          "title": "Using inspiration from synaptic plasticity rules to optimize traffic flow in distributed engineered networks"
+        }
+      ],
+      "qid": "q008",
+      "retrieved": [
+        "1402.0710",
+        "1103.2431",
+        "1512.01314",
+        "0805.3802",
+        "1611.06937"
+      ],
+      "judged": [
+        {
+          "sentence": "The model proposed in passage [1] employs a plasticity rule that uses short and long-term changes to evaluate hypotheses on cause-effect relationships. [1]",
+          "doc_id": "1402.0710",
+          "model_supported": true
+        }
+      ]
+    },
+    {
+      "question": "What specific computational techniques were developed and tested in the experiments conducted within the DARPA COMPOEX Program?",
+      "answer": "",
+      "raw": "I don't know based on these passages.",
+      "abstained": true,
+      "sentences": [],
+      "dropped_uncited": [],
+      "passages": [
+        {
+          "n": 1,
+          "doc_id": "1512.07941",
+          "title": "An Experimental Evaluation of Computational Techniques for Planning and Assessment of International Interventions"
+        },
+        {
+          "n": 2,
+          "doc_id": "1607.06759",
+          "title": "Predicting Enemy's Actions Improves Commander Decision-Making"
+        },
+        {
+          "n": 3,
+          "doc_id": "1601.05140",
+          "title": "The DARPA Twitter Bot Challenge"
+        },
+        {
+          "n": 4,
+          "doc_id": "1610.06936",
+          "title": "Attack Analysis Results for Adversarial Engagement 1 of the DARPA Transparent Computing Program"
+        },
+        {
+          "n": 5,
+          "doc_id": "1504.01693",
+          "title": "Security Toolbox for Detecting Novel and Sophisticated Android Malware"
+        }
+      ],
+      "qid": "q009",
+      "retrieved": [
+        "1512.07941",
+        "1607.06759",
+        "1601.05140",
+        "1610.06936",
+        "1504.01693"
+      ],
+      "judged": []
+    },
+    {
+      "question": "What specific features or challenges were addressed when developing a fully abstract semantics for a language with nominal general references using nominal games?",
+      "answer": "Nominal games were developed to model functional languages with names, addressing the challenge of fully abstract semantics for such languages [1].",
+      "raw": "Nominal games were developed to model functional languages with names, addressing the challenge of fully abstract semantics for such languages [1].",
+      "abstained": false,
+      "sentences": [
+        {
+          "text": "Nominal games were developed to model functional languages with names, addressing the challenge of fully abstract semantics for such languages [1].",
+          "citations": [
+            "0907.4477"
+          ]
+        }
+      ],
+      "dropped_uncited": [],
+      "passages": [
+        {
+          "n": 1,
+          "doc_id": "0907.4477",
+          "title": "Full abstraction for nominal general references"
+        },
+        {
+          "n": 2,
+          "doc_id": "1602.08406",
+          "title": "Trace semantics for polymorphic references"
+        },
+        {
+          "n": 3,
+          "doc_id": "1003.5447",
+          "title": "Relating Nominal and Higher-order Abstract Syntax Specifications"
+        },
+        {
+          "n": 4,
+          "doc_id": "1601.06298",
+          "title": "Syntax and Semantics of Abstract Binding Trees"
+        },
+        {
+          "n": 5,
+          "doc_id": "1606.03809",
+          "title": "Why Nominal-Typing Matters in OOP"
+        }
+      ],
+      "qid": "q010",
+      "retrieved": [
+        "0907.4477",
+        "1602.08406",
+        "1003.5447",
+        "1601.06298",
+        "1606.03809"
+      ],
+      "judged": [
+        {
+          "sentence": "Nominal games were developed to model functional languages with names, addressing the challenge of fully abstract semantics for such languages [1].",
+          "doc_id": "0907.4477",
+          "model_supported": true
+        }
+      ]
+    },
+    {
+      "question": "How does pilot sequence hopping at each transmission slot, combined with a modified Kalman filter, effectively suppress pilot contamination in massive MIMO systems without requiring coordination among cells?",
+      "answer": "Pilot sequence hopping at each transmission slot, which provides a randomization of the pilot contamination, combined with a modified Kalman filter, significantly suppresses such contamination [1]. This approach does not require coordination among cells [1].",
+      "raw": "Pilot sequence hopping at each transmission slot, which provides a randomization of the pilot contamination, combined with a modified Kalman filter, significantly suppresses such contamination [1]. This approach does not require coordination among cells [1].",
+      "abstained": false,
+      "sentences": [
+        {
+          "text": "Pilot sequence hopping at each transmission slot, which provides a randomization of the pilot contamination, combined with a modified Kalman filter, significantly suppresses such contamination [1].",
+          "citations": [
+            "1505.05717"
+          ]
+        },
+        {
+          "text": "This approach does not require coordination among cells [1].",
+          "citations": [
+            "1505.05717"
+          ]
+        }
+      ],
+      "dropped_uncited": [],
+      "passages": [
+        {
+          "n": 1,
+          "doc_id": "1505.05717",
+          "title": "Pilot Decontamination Through Pilot Sequence Hopping in Massive MIMO Systems"
+        },
+        {
+          "n": 2,
+          "doc_id": "1411.0076",
+          "title": "User Capacity of Pilot-Contaminated TDD Massive MIMO Systems"
+        },
+        {
+          "n": 3,
+          "doc_id": "1503.07321",
+          "title": "Fractional Pilot Reuse in Massive MIMO Systems"
+        },
+        {
+          "n": 4,
+          "doc_id": "1507.04204",
+          "title": "Smart Pilot Assignment for Massive MIMO"
+        },
+        {
+          "n": 5,
+          "doc_id": "1610.02512",
+          "title": "Location-Aided Pilot Contamination Avoidance for Massive MIMO Systems"
+        }
+      ],
+      "qid": "q011",
+      "retrieved": [
+        "1505.05717",
+        "1411.0076",
+        "1503.07321",
+        "1507.04204",
+        "1610.02512"
+      ],
+      "judged": [
+        {
+          "sentence": "Pilot sequence hopping at each transmission slot, which provides a randomization of the pilot contamination, combined with a modified Kalman filter, significantly suppresses such contamination [1].",
+          "doc_id": "1505.05717",
+          "model_supported": true
+        },
+        {
+          "sentence": "This approach does not require coordination among cells [1].",
+          "doc_id": "1505.05717",
+          "model_supported": true
+        }
+      ]
+    },
+    {
+      "question": "What specific active learning strategies are developed in the paper for matching problems, and how do they differ from previous approaches?",
+      "answer": "The paper introduces several new active learning strategies for matching problems that are sensitive to the specific matching objective, differing from previous approaches which may not be as tailored to the matching task [1].",
+      "raw": "The paper introduces several new active learning strategies for matching problems that are sensitive to the specific matching objective, differing from previous approaches which may not be as tailored to the matching task [1].",
+      "abstained": false,
+      "sentences": [
+        {
+          "text": "The paper introduces several new active learning strategies for matching problems that are sensitive to the specific matching objective, differing from previous approaches which may not be as tailored to the matching task [1].",
+          "citations": [
+            "1206.4647"
+          ]
+        }
+      ],
+      "dropped_uncited": [],
+      "passages": [
+        {
+          "n": 1,
+          "doc_id": "1206.4647",
+          "title": "Active Learning for Matching Problems"
+        },
+        {
+          "n": 2,
+          "doc_id": "1609.02995",
+          "title": "Knowledge management and measurement in Public Sector Organizations"
+        },
+        {
+          "n": 3,
+          "doc_id": "1211.4246",
+          "title": "What Regularized Auto-Encoders Learn from the Data Generating Distribution"
+        },
+        {
+          "n": 4,
+          "doc_id": "1611.10336",
+          "title": "An Artificial Agent for Robust Image Registration"
+        },
+        {
+          "n": 5,
+          "doc_id": "1511.07543",
+          "title": "Convergent Learning: Do different neural networks learn the same representations?"
+        }
+      ],
+      "qid": "q012",
+      "retrieved": [
+        "1206.4647",
+        "1609.02995",
+        "1211.4246",
+        "1611.10336",
+        "1511.07543"
+      ],
+      "judged": [
+        {
+          "sentence": "The paper introduces several new active learning strategies for matching problems that are sensitive to the specific matching objective, differing from previous approaches which may not be as tailored to the matching task [1].",
+          "doc_id": "1206.4647",
+          "model_supported": true
+        }
+      ]
+    },
+    {
+      "question": "What new robust operators for action theory contraction are introduced in the work and how do they differ from previous approaches?",
+      "answer": "The work introduces more robust operators for action theory contraction that express minimal change based on a notion of distance between Kripke-models [1]. This differs from previous approaches by providing a semantics for contraction that is revisited and made more robust [2].",
+      "raw": "The work introduces more robust operators for action theory contraction that express minimal change based on a notion of distance between Kripke-models [1]. This differs from previous approaches by providing a semantics for contraction that is revisited and made more robust [2].",
+      "abstained": false,
+      "sentences": [
+        {
+          "text": "The work introduces more robust operators for action theory contraction that express minimal change based on a notion of distance between Kripke-models [1].",
+          "citations": [
+            "1401.3835"
+          ]
+        },
+        {
+          "text": "This differs from previous approaches by providing a semantics for contraction that is revisited and made more robust [2].",
+          "citations": [
+            "0811.1878"
+          ]
+        }
+      ],
+      "dropped_uncited": [],
+      "passages": [
+        {
+          "n": 1,
+          "doc_id": "1401.3835",
+          "title": "On Action Theory Change"
+        },
+        {
+          "n": 2,
+          "doc_id": "0811.1878",
+          "title": "Action Theory Evolution"
+        },
+        {
+          "n": 3,
+          "doc_id": "1602.00148",
+          "title": "Towards Synthesis from Assume-Guarantee Contracts involving Infinite Theories: A Preliminary Report"
+        },
+        {
+          "n": 4,
+          "doc_id": "1211.4246",
+          "title": "What Regularized Auto-Encoders Learn from the Data Generating Distribution"
+        },
+        {
+          "n": 5,
+          "doc_id": "1412.6621",
+          "title": "Why does Deep Learning work? - A perspective from Group Theory"
+        }
+      ],
+      "qid": "q013",
+      "retrieved": [
+        "1401.3835",
+        "0811.1878",
+        "1602.00148",
+        "1211.4246",
+        "1412.6621"
+      ],
+      "judged": [
+        {
+          "sentence": "The work introduces more robust operators for action theory contraction that express minimal change based on a notion of distance between Kripke-models [1].",
+          "doc_id": "1401.3835",
+          "model_supported": true
+        },
+        {
+          "sentence": "This differs from previous approaches by providing a semantics for contraction that is revisited and made more robust [2].",
+          "doc_id": "0811.1878",
+          "model_supported": true
+        }
+      ]
+    },
+    {
+      "question": "What specific mechanisms does the proposed m-learning system use for both bulk SMS and interactive SMS delivery modes?",
+      "answer": "The proposed m-learning system uses SMS for short and timely information delivery in bulk SMS mode [1]. For interactive SMS delivery mode, it employs a pull mechanism where information is sent as SMS upon request by the end user [1].",
+      "raw": "The proposed m-learning system uses SMS for short and timely information delivery in bulk SMS mode [1]. For interactive SMS delivery mode, it employs a pull mechanism where information is sent as SMS upon request by the end user [1].",
+      "abstained": false,
+      "sentences": [
+        {
+          "text": "The proposed m-learning system uses SMS for short and timely information delivery in bulk SMS mode [1].",
+          "citations": [
+            "1003.5631"
+          ]
+        },
+        {
+          "text": "For interactive SMS delivery mode, it employs a pull mechanism where information is sent as SMS upon request by the end user [1].",
+          "citations": [
+            "1003.5631"
+          ]
+        }
+      ],
+      "dropped_uncited": [],
+      "passages": [
+        {
+          "n": 1,
+          "doc_id": "1003.5631",
+          "title": "A Mobile Message Scheduling and Delivery System using m-Learning framework"
+        },
+        {
+          "n": 2,
+          "doc_id": "1612.06302",
+          "title": "Hybrid Transactional Replication: State-Machine and Deferred-Update Replication Combined"
+        },
+        {
+          "n": 3,
+          "doc_id": "1702.03248",
+          "title": "A Novel Hybrid Approach Using SMS and ROCOF for Islanding Detection of Inverter-Based DGs"
+        },
+        {
+          "n": 4,
+          "doc_id": "1301.2714",
+          "title": "A Sliding Mode-Multimodel Control with Sliding Mode Observer for a Sensorless Pumping System"
+        },
+        {
+          "n": 5,
+          "doc_id": "1002.3171",
+          "title": "SSMS - A Secure SMS Messaging Protocol for the M-payment Systems"
+        }
+      ],
+      "qid": "q014",
+      "retrieved": [
+        "1003.5631",
+        "1612.06302",
+        "1702.03248",
+        "1301.2714",
+        "1002.3171"
+      ],
+      "judged": [
+        {
+          "sentence": "The proposed m-learning system uses SMS for short and timely information delivery in bulk SMS mode [1].",
+          "doc_id": "1003.5631",
+          "model_supported": true
+        },
+        {
+          "sentence": "For interactive SMS delivery mode, it employs a pull mechanism where information is sent as SMS upon request by the end user [1].",
+          "doc_id": "1003.5631",
+          "model_supported": true
+        }
+      ]
+    },
+    {
+      "question": "What specific analysis projects are described for the Hebrew Bible using LAF-Fabric, and who are the researchers behind these projects?",
+      "answer": "Three analytic projects/workflows that benefit from the new LAF representation are described: 1) the study of linguistic variation: extract cooccurrence data of common nouns between the books of the Bible (Martijn Naaijer); 2) the study of the grammar of Hebrew poetry in the Psalms: extract clause typology (Gino Kalkman); 3) construction of a parser of classical Hebrew by Data Oriented Parsing: generate tree structures from the database (Andreas van Cranenburgh). [1]",
+      "raw": "Three analytic projects/workflows that benefit from the new LAF representation are described: 1) the study of linguistic variation: extract cooccurrence data of common nouns between the books of the Bible (Martijn Naaijer); 2) the study of the grammar of Hebrew poetry in the Psalms: extract clause typology (Gino Kalkman); 3) construction of a parser of classical Hebrew by Data Oriented Parsing: generate tree structures from the database (Andreas van Cranenburgh). [1]",
+      "abstained": false,
+      "sentences": [
+        {
+          "text": "Three analytic projects/workflows that benefit from the new LAF representation are described: 1) the study of linguistic variation: extract cooccurrence data of common nouns between the books of the Bible (Martijn Naaijer); 2) the study of the grammar of Hebrew poetry in the Psalms: extract clause typology (Gino Kalkman); 3) construction of a parser of classical Hebrew by Data Oriented Parsing: generate tree structures from the database (Andreas van Cranenburgh). [1]",
+          "citations": [
+            "1410.0286"
+          ]
+        }
+      ],
+      "dropped_uncited": [],
+      "passages": [
+        {
+          "n": 1,
+          "doc_id": "1410.0286",
+          "title": "LAF-Fabric: a data analysis tool for Linguistic Annotation Framework with an application to the Hebrew Bible"
+        },
+        {
+          "n": 2,
+          "doc_id": "1501.01866",
+          "title": "The Hebrew Bible as Data: Laboratory - Sharing - Experiences"
+        },
+        {
+          "n": 3,
+          "doc_id": "1412.6069",
+          "title": "Annotation as a New Paradigm in Research Archiving"
+        },
+        {
+          "n": 4,
+          "doc_id": "1603.04236",
+          "title": "Interactive Tools and Tasks for the Hebrew Bible"
+        },
+        {
+          "n": 5,
+          "doc_id": "1603.01541",
+          "title": "Parallel Texts in the Hebrew Bible, New Methods and Visualizations"
+        }
+      ],
+      "qid": "q015",
+      "retrieved": [
+        "1410.0286",
+        "1501.01866",
+        "1412.6069",
+        "1603.04236",
+        "1603.01541"
+      ],
+      "judged": [
+        {
+          "sentence": "Three analytic projects/workflows that benefit from the new LAF representation are described: 1) the study of linguistic variation: extract cooccurrence data of common nouns between the books of the Bible (Martijn Naaijer); 2) the study of the grammar of Hebrew poetry in the Psalms: extract clause typology (Gino Kalkman); 3) construction of a parser of classical Hebrew by Data Oriented Parsing: generate tree structures from the database (Andreas van Cranenburgh). [1]",
+          "doc_id": "1410.0286",
+          "model_supported": true
+        }
+      ]
+    },
+    {
+      "question": "What computational software is developed in this research for calculating the nonasymptotic forms of analytical solutions to acoustic scattering by spheroids and disks, and where is it freely available?",
+      "answer": "The computational software developed for calculating the nonasymptotic forms of analytical solutions to acoustic scattering by spheroids and disks is freely available from the webpage mentioned in passage [1].",
+      "raw": "The computational software developed for calculating the nonasymptotic forms of analytical solutions to acoustic scattering by spheroids and disks is freely available from the webpage mentioned in passage [1].",
+      "abstained": false,
+      "sentences": [
+        {
+          "text": "The computational software developed for calculating the nonasymptotic forms of analytical solutions to acoustic scattering by spheroids and disks is freely available from the webpage mentioned in passage [1].",
+          "citations": [
+            "1408.0854"
+          ]
+        }
+      ],
+      "dropped_uncited": [],
+      "passages": [
+        {
+          "n": 1,
+          "doc_id": "1408.0854",
+          "title": "Semi-Analytical Computation of Acoustic Scattering by Spheroids and Disks"
+        },
+        {
+          "n": 2,
+          "doc_id": "1408.0074",
+          "title": "Software for Computing the Spheroidal Wave Functions Using Arbitrary Precision Arithmetic"
+        },
+        {
+          "n": 3,
+          "doc_id": "1312.2243",
+          "title": "Business and technical requirements of Software-as-a-Service: Implications in portuguese enterprise business context"
+        },
+        {
+          "n": 4,
+          "doc_id": "1409.7286",
+          "title": "Reliability of Erasure Coded Storage Systems: A Geometric Approach"
+        },
+        {
+          "n": 5,
+          "doc_id": "1511.04109",
+          "title": "Software Analytics to Software Domains: A Systematic Literature Review"
+        }
+      ],
+      "qid": "q016",
+      "retrieved": [
+        "1408.0854",
+        "1408.0074",
+        "1312.2243",
+        "1409.7286",
+        "1511.04109"
+      ],
+      "judged": [
+        {
+          "sentence": "The computational software developed for calculating the nonasymptotic forms of analytical solutions to acoustic scattering by spheroids and disks is freely available from the webpage mentioned in passage [1].",
+          "doc_id": "1408.0854",
+          "model_supported": true
+        }
+      ]
+    },
+    {
+      "question": "What are the new bounds derived in the analysis for the splitting-based multiple access selection algorithm for finding the best relay?",
+      "answer": "",
+      "raw": "I don't know based on these passages.",
+      "abstained": true,
+      "sentences": [],
+      "dropped_uncited": [],
+      "passages": [
+        {
+          "n": 1,
+          "doc_id": "0911.4357",
+          "title": "Splitting Algorithms for Fast Relay Selection: Generalizations, Analysis, and a Unified View"
+        },
+        {
+          "n": 2,
+          "doc_id": "1305.2112",
+          "title": "Intercept Probability Analysis of Cooperative Wireless Networks with Best Relay Selection in the Presence of Eavesdropping Attack"
+        },
+        {
+          "n": 3,
+          "doc_id": "1203.4764",
+          "title": "On the Design of a Novel Joint Network-Channel Coding Scheme for the Multiple Access Relay Channel"
+        },
+        {
+          "n": 4,
+          "doc_id": "1505.07725",
+          "title": "Performance-Complexity Analysis for MAC ML-based Decoding with User Selection"
+        },
+        {
+          "n": 5,
+          "doc_id": "1702.02174",
+          "title": "Resource Allocation and Relay Selection In Full-Duplex Cooperative Orthogonal Frequency Division Multiple Access Networks"
+        }
+      ],
+      "qid": "q017",
+      "retrieved": [
+        "0911.4357",
+        "1305.2112",
+        "1203.4764",
+        "1505.07725",
+        "1702.02174"
+      ],
+      "judged": []
+    },
+    {
+      "question": "How does the adaptive algorithm's performance degrade under quantized measurements compared to continuous measurements, and what factors influence this degradation?",
+      "answer": "The loss of performance due to quantization depends approximately on the ratio of the Fisher information for quantized and continuous measurements [3].",
+      "raw": "The loss of performance due to quantization depends approximately on the ratio of the Fisher information for quantized and continuous measurements [3].",
+      "abstained": false,
+      "sentences": [
+        {
+          "text": "The loss of performance due to quantization depends approximately on the ratio of the Fisher information for quantized and continuous measurements [3].",
+          "citations": [
+            "1210.3583"
+          ]
+        }
+      ],
+      "dropped_uncited": [],
+      "passages": [
+        {
+          "n": 1,
+          "doc_id": "1206.2959",
+          "title": "Collaborative High Accuracy Localization in Mobile Multipath Environments"
+        },
+        {
+          "n": 2,
+          "doc_id": "1410.7895",
+          "title": "Effect of Degradation in Molecular Communication: Impairment or Enhancement?"
+        },
+        {
+          "n": 3,
+          "doc_id": "1210.3583",
+          "title": "Adaptive Quantizers for Estimation"
+        },
+        {
+          "n": 4,
+          "doc_id": "1002.3985",
+          "title": "Supervised Learning of Digital image restoration based on Quantization Nearest Neighbor algorithm"
+        },
+        {
+          "n": 5,
+          "doc_id": "1412.3964",
+          "title": "Asymptotic Parameter Tracking Performance with Measurement Data of 1-bit Resolution"
+        }
+      ],
+      "qid": "q018",
+      "retrieved": [
+        "1206.2959",
+        "1410.7895",
+        "1210.3583",
+        "1002.3985",
+        "1412.3964"
+      ],
+      "judged": [
+        {
+          "sentence": "The loss of performance due to quantization depends approximately on the ratio of the Fisher information for quantized and continuous measurements [3].",
+          "doc_id": "1210.3583",
+          "model_supported": true
+        }
+      ]
+    },
+    {
+      "question": "What is the time complexity of the one-pass streaming algorithm for graph sparsification presented in the paper, and how does it compare to the Benczur-Karger result in terms of edge count?",
+      "answer": "The one-pass streaming algorithm for graph sparsification presented in the paper takes O(log log n) time per edge [1]. It outputs an \u03b5-sparsifier with O(n log^3 n/\u03b5^2) edges, which matches the Benczur-Karger result in terms of edge count but operates more efficiently in time complexity [1].",
+      "raw": "The one-pass streaming algorithm for graph sparsification presented in the paper takes O(log log n) time per edge [1]. It outputs an \u03b5-sparsifier with O(n log^3 n/\u03b5^2) edges, which matches the Benczur-Karger result in terms of edge count but operates more efficiently in time complexity [1].",
+      "abstained": false,
+      "sentences": [
+        {
+          "text": "The one-pass streaming algorithm for graph sparsification presented in the paper takes O(log log n) time per edge [1].",
+          "citations": [
+            "1004.4915"
+          ]
+        },
+        {
+          "text": "It outputs an \u03b5-sparsifier with O(n log^3 n/\u03b5^2) edges, which matches the Benczur-Karger result in terms of edge count but operates more efficiently in time complexity [1].",
+          "citations": [
+            "1004.4915"
+          ]
+        }
+      ],
+      "dropped_uncited": [],
+      "passages": [
+        {
+          "n": 1,
+          "doc_id": "1004.4915",
+          "title": "Graph Sparsification via Refinement Sampling"
+        },
+        {
+          "n": 2,
+          "doc_id": "1004.4080",
+          "title": "A General Framework for Graph Sparsification"
+        },
+        {
+          "n": 3,
+          "doc_id": "1203.4900",
+          "title": "Single pass sparsification in the streaming model with edge deletions"
+        },
+        {
+          "n": 4,
+          "doc_id": "1611.06940",
+          "title": "A Framework for Analyzing Resparsification Algorithms"
+        },
+        {
+          "n": 5,
+          "doc_id": "1404.4696",
+          "title": "Triangle counting in dynamic graph streams"
+        }
+      ],
+      "qid": "q019",
+      "retrieved": [
+        "1004.4915",
+        "1004.4080",
+        "1203.4900",
+        "1611.06940",
+        "1404.4696"
+      ],
+      "judged": [
+        {
+          "sentence": "The one-pass streaming algorithm for graph sparsification presented in the paper takes O(log log n) time per edge [1].",
+          "doc_id": "1004.4915",
+          "model_supported": true
+        },
+        {
+          "sentence": "It outputs an \u03b5-sparsifier with O(n log^3 n/\u03b5^2) edges, which matches the Benczur-Karger result in terms of edge count but operates more efficiently in time complexity [1].",
+          "doc_id": "1004.4915",
+          "model_supported": false
+        }
+      ]
+    }
+  ]
+}
