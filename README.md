@@ -31,8 +31,11 @@ Reference: Pyserini's Lucene BM25 (`k1 = 0.9`, `b = 0.4`, prebuilt `beir-v1.0.0-
 | fiqa | 57,638 | 648 | 0.2361 | 0.2353 | -0.08 | 0.2356 | -0.05 | 0.5400 / 0.5395 | 1.33 (1.32-1.33) | 0.48 / 1.46 |
 | arguana | 8,674 | 1406 | 0.3970 | 0.4032 | +0.62 | 0.3995 | +0.25 | 0.9324 / 0.9324 | 0.30 (0.30-0.30) | 1.22 / 2.96 |
 | scidocs | 25,657 | 1000 | 0.1490 | 0.1498 | +0.08 | 0.1491 | +0.01 | 0.3473 / 0.3477 | 1.26 (1.26-1.33) | 0.20 / 0.67 |
+| trec-covid | 171,332 | 50 | 0.5947 | 0.5946 | -0.01 | 0.5930 | -0.17 | 0.1090 / 0.1091 | 6.53 (6.26-6.83) | 1.57 / 5.50 |
+| quora | 522,931 | 10000 | 0.7886 | 0.7888 | +0.02 | 0.7888 | +0.02 | 0.9733 / 0.9733 | 1.69 (1.55-1.85) | 1.99 / 8.22 |
+| touche2020 | 382,545 | 49 | 0.4422 | 0.4364 | -0.58 | 0.4394 | -0.28 | 0.5915 / 0.5822 | 27.62 (21.44-37.90) | 1.84 / 6.00 |
 
-Mean gap to Lucene over the five datasets: +0.08 nDCG@10 points with exact document lengths, +0.04 with Lucene's norm quantisation; the largest single gap is 0.62 (ArguAna, in our favour). **The quarter's target, within 1.0 point of Lucene on 5 BEIR datasets, is met.** This run used one Rayon thread (load average 2.1 at start, the machine was shared); the earlier all-core run gave identical quality numbers and 1-2x lower latency.
+Mean gap to Lucene over the eight datasets: -0.02 nDCG@10 points with exact document lengths, -0.03 with Lucene's norm quantisation; the largest single gaps are 0.62 (ArguAna, in our favour) and 0.58 (Touché-2020, against). **The quarter's target, within 1.0 point of Lucene on 5 BEIR datasets, is met, and holds on all 8 of the 13 BEIR datasets run so far.** These runs used one Rayon thread (load average 2-5 at start, the machine was shared); the earlier all-core run gave identical quality numbers and 1-2x lower latency. The five remaining datasets (NQ, DBpedia, HotpotQA, FEVER, Climate-FEVER) have 2.7M to 5.4M documents each and are queued for a quiet-machine slot.
 
 **Where the gap comes from.** Two things differ from Lucene, both deliberate and both measured:
 
@@ -40,7 +43,7 @@ Mean gap to Lucene over the five datasets: +0.08 nDCG@10 points with exact docum
 2. ArguAna's queries are themselves corpus documents, so like Pyserini's `--remove-query` the harness drops a hit whose id equals the query id; without that step we score 0.30 instead of 0.40, which is the whole of the first number we saw.
 3. The analyzer. Ours produces an identical token stream to Lucene's `EnglishAnalyzer` on 99.6% of 2,000 SciFact documents (same 33 stop words, possessive stripping, the original Porter stemmer run on every token as Lucene does). The remaining 0.4% is Lucene emitting symbol tokens such as `©`, `®` and `™`, which never match a query. This accounts for the residual 0.05 on FiQA, whose user-written text has more such edge cases.
 
-Scripts: `results/pyserini_bm25.json` records the reference command; `uv run python -m search_engine.bench.beir_bm25 scifact nfcorpus fiqa --reference results/pyserini_bm25.json` reproduces the table and writes `results/beir_bm25.json`.
+Scripts: `results/pyserini_bm25.json` records the reference command; `uv run python -m search_engine.bench.beir_bm25 scifact nfcorpus fiqa --reference results/pyserini_bm25.json` measures the datasets named and merges them into `results/beir_bm25.json` (`--table-only` re-renders the table).
 
 ### Hybrid fusion and reranking on BEIR (nDCG@10)
 
@@ -100,13 +103,29 @@ cargo test              # Rust unit tests
 Benchmarks download datasets into the gitignored `data/` directory and write JSON into `results/`:
 
 ```bash
-uv run python -m search_engine.bench.beir_bm25 scifact nfcorpus fiqa
-uv run python -m search_engine.bench.hnsw --n 100000
+uv run python -m search_engine.bench.beir_bm25 scifact nfcorpus fiqa --reference results/pyserini_bm25.json
+uv run python -m search_engine.bench.beir_hybrid scifact nfcorpus fiqa
+uv run python -m search_engine.bench.embed --n 100000 --queries 1000
+uv run python -m search_engine.bench.hnsw --vectors data/vectors/arxiv_cs_100000.npy
+uv run python -m search_engine.bench.answer_eval --n 200
 ```
+
+Serving (`/health`, `/search?q=&mode=bm25|dense|hybrid&k=`, `/answer?q=&k=`), configured by environment variables documented at the top of `src/search_engine/serve.py`:
+
+```bash
+SE_LEXICAL_INDEX=data/indexes/arxiv_cs_100000.idx SE_DOCS=data/arxiv/docs.jsonl uv run uvicorn search_engine.serve:app --port 8000
+```
+
+The answer layer needs a language model. The default is a free local one through [Ollama](https://ollama.com) (`brew install ollama`, `ollama pull qwen2.5:3b-instruct`); set `ANTHROPIC_API_KEY` to use Claude instead (costs are in `HANDOFF.md`). Nothing in this repository calls a paid service unless that key is set.
 
 ## Limits
 
-To be written as results land. Known at the start: single machine, `f32` vectors only, no incremental updates, benchmarks run locally and not in CI.
+- One machine, one process. No sharding, replication or incremental updates; indexes are rebuilt from scratch. Those are later-quarter items in the roadmap and are not claimed here.
+- `f32` vectors only, held in RAM. 1M MiniLM vectors are 1.5 GB plus the graph; the 100M-vector study in the roadmap is scaled to what this 16 GB machine holds and will be documented as such.
+- Benchmarks run locally and the machine is shared. Every results JSON records the 1-minute load average at start, and tables taken under load say so.
+- The reranker is zero-shot and hurts two of three datasets after fusion (see the negative result above); the fine-tuned reranker is not built yet.
+- Citation precision is judged by a 3B local model, not by a human, until the judgement file in `eval/answers/` is labelled. The README names which number is which.
+- The analyzer is English only and matches Lucene's `EnglishAnalyzer`, not a multilingual one.
 
 ## License
 

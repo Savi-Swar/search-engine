@@ -123,14 +123,23 @@ def markdown_table(results: list[dict], reference: dict | None) -> str:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("datasets", nargs="+")
+    ap.add_argument("datasets", nargs="*")
     ap.add_argument("--reference", type=Path, help="JSON of Pyserini numbers per dataset")
     ap.add_argument("--repeats", type=int, default=5)
     ap.add_argument("--runs-dir", type=Path, default=None, help="write TREC run files here")
+    ap.add_argument(
+        "--table-only",
+        action="store_true",
+        help="re-render results/beir_bm25.json against --reference without measuring",
+    )
     args = ap.parse_args()
     reference = json.loads(args.reference.read_text()) if args.reference else None
-    wait_for_quiet()
-    results = [run_dataset(n, repeats=args.repeats, runs_dir=args.runs_dir) for n in args.datasets]
+    results: list[dict] = []
+    if not args.table_only:
+        wait_for_quiet()
+        results = [
+            run_dataset(n, repeats=args.repeats, runs_dir=args.runs_dir) for n in args.datasets
+        ]
     # Merge into the existing results file: each dataset is one row, re-running a
     # subset replaces those rows and keeps the rest.
     previous = RESULTS_DIR / "beir_bm25.json"
@@ -150,7 +159,7 @@ def main() -> None:
         if reference and r["dataset"] in reference
     ]
     payload = {
-        "machine": machine(),
+        "machine": old["machine"] if args.table_only and previous.exists() else machine(),
         "rayon_threads": os.environ.get("RAYON_NUM_THREADS", "all"),
         "bm25": {"k1": 0.9, "b": 0.4},
         "reference": reference,
