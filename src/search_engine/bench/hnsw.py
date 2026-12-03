@@ -21,7 +21,7 @@ from pathlib import Path
 
 import numpy as np
 
-from search_engine.bench.util import machine, percentiles, repeat, save
+from search_engine.bench.util import load_flag, machine, percentiles, repeat, save, wait_for_quiet
 from search_engine.evaluation import recall_at_k_ann
 
 K = 10
@@ -189,7 +189,9 @@ def main() -> None:
     ap.add_argument("--repeats", type=int, default=5)
     ap.add_argument("--skip-hnswlib", action="store_true")
     ap.add_argument("--name", default=None)
+    ap.add_argument("--max-load", type=float, default=6.0, help="wait until load1 is below this")
     args = ap.parse_args()
+    wait_for_quiet(args.max_load)
 
     x = np.load(args.vectors)
     qpath = args.queries or args.vectors.with_name(args.vectors.stem + ".queries.npy")
@@ -214,6 +216,8 @@ def main() -> None:
     name = args.name or f"hnsw_{len(x)}"
     path = save(name, res)
     print(markdown(res))
+    if flag := load_flag(res["machine"]):
+        print(flag)
     print(f"\nwrote {path}")
 
 

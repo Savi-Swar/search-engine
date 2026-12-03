@@ -18,7 +18,7 @@ from pathlib import Path
 
 from search_engine import InvertedIndex
 from search_engine.beir import download, iter_corpus, judged_queries
-from search_engine.bench.util import machine, percentiles, repeat, save
+from search_engine.bench.util import load_flag, machine, percentiles, repeat, save, wait_for_quiet
 from search_engine.evaluation import ndcg_at_k, recall_at_k, write_trec_run
 
 
@@ -114,6 +114,7 @@ def main() -> None:
     ap.add_argument("--runs-dir", type=Path, default=None, help="write TREC run files here")
     args = ap.parse_args()
     reference = json.loads(args.reference.read_text()) if args.reference else None
+    wait_for_quiet()
     results = [run_dataset(n, repeats=args.repeats, runs_dir=args.runs_dir) for n in args.datasets]
     deltas = [
         (r["ndcg@10"] - reference[r["dataset"]]["ndcg@10"]) * 100
@@ -138,6 +139,8 @@ def main() -> None:
     if deltas:
         print(f"\nmean delta vs Pyserini: {statistics.mean(deltas):+.2f} nDCG@10 points")
         print(f"mean delta with Lucene norms: {statistics.mean(deltas_ln):+.2f} nDCG@10 points")
+    if flag := load_flag(payload["machine"]):
+        print(flag)
     print(f"\nwrote {path}")
 
 

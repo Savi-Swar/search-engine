@@ -35,6 +35,28 @@ def machine() -> dict[str, Any]:
     return info
 
 
+def wait_for_quiet(max_load1: float = 6.0, timeout_s: float = 1800, poll_s: float = 15) -> float:
+    """Block until the 1-minute load average drops below ``max_load1`` (or the
+    timeout passes), so throughput and latency are not measured against other
+    work on the machine. Returns the load average when it returned."""
+    deadline = time.monotonic() + timeout_s
+    load1 = os.getloadavg()[0]
+    while load1 >= max_load1 and time.monotonic() < deadline:
+        print(f"load1 = {load1:.1f} >= {max_load1}; waiting for a quiet machine", flush=True)
+        time.sleep(poll_s)
+        load1 = os.getloadavg()[0]
+    return load1
+
+
+def load_flag(info: dict[str, Any]) -> str:
+    """A one-line warning when the benchmark started on a loaded machine."""
+    load1 = info.get("loadavg_at_start", (0.0,))[0]
+    cores = info.get("cores", 0)
+    if cores and load1 > cores:
+        return f"WARNING: 1-minute load average {load1:.1f} exceeded {cores} cores at start."
+    return ""
+
+
 def timed(fn: Callable[[], Any]) -> tuple[Any, float]:
     t0 = time.perf_counter()
     out = fn()
