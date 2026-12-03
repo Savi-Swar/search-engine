@@ -205,6 +205,8 @@ scripts/demo-tunnel.sh --dir data/demo            # API + tunnel; prints the pub
 scripts/demo-tunnel.sh --dir data/demo --publish  # same, and pushes docs/api.json so the Pages site follows
 ```
 
+The tunnel script runs the API in public mode (`SE_PUBLIC=1`): only health, search, autocomplete, spelling correction and click logging answer; index writes, `/answer` (it would load a language model on the laptop), `/stats`, `/interleaving` and the API docs are not found; query length and `k` are capped, each client (by Cloudflare's `CF-Connecting-IP`) is rate-limited, the click log has a size cap, and only the advertised interleaving pair runs (`tests/test_serve.py`). The page hides the answer option when `/health` reports answers off.
+
 A dense index (`dense.hnsw` + `dense_ids.json` in the same directory) adds the dense and hybrid modes and turns on the `bm25,hybrid` interleaving experiment. Verified locally in a browser on a small build: search with spelling correction, autocomplete, interleaved results with a click recorded and counted by `/interleaving`, the cited-answer box (with a scripted stand-in model) and the "not reachable" message. The published page was checked the same way in offline mode and against a local API. Not done yet: the full demo build and its embeddings (queued for a quiet slot), the demo latency measurement, and a public tunnel run, which exposes a server on this laptop and is left to the owner (`HANDOFF.md`).
 
 ## How to run

@@ -16,6 +16,11 @@ updatable lexical index with ``POST /index``, ``POST /refresh`` and
 ``POST /click`` for team-draft interleaving experiments; ``SE_INTERLEAVE``
 (e.g. ``bm25,hybrid``) advertises one experiment in ``/health`` so the demo
 page runs it by default.
+``SE_PUBLIC=1`` is for exposing the API to the internet (the demo tunnel sets
+it): only ``/health``, ``/search``, ``/suggest``, ``/correct`` and ``POST /click``
+answer, with capped query length and ``k``, a per-client rate limit, a size cap
+on the click log, and only the advertised interleaving pair. ``/answer`` (which
+loads a local language model) stays off unless ``SE_PUBLIC_ANSWERS=1``.
 Any subset may be set; ``/search`` offers the modes the loaded indexes allow.
 Latency is measured in the handler and returned with each response so the
 externally measured number can be compared to it.
@@ -26,13 +31,16 @@ from __future__ import annotations
 import json
 import os
 import random
+import threading
 import time
+from collections import deque
 from pathlib import Path
 from typing import Any, Literal
 
 import numpy as np
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from search_engine import Autocomplete, Hnsw, InvertedIndex, Speller
@@ -213,8 +221,102 @@ class AnswerResponse(BaseModel):
     took_ms: float
 
 
-def create_app(engine: Engine | None = None) -> FastAPI:
-    app = FastAPI(title="search-engine", version="0.1.0")
+class PublicLimits:
+    """Limits for an internet-facing deployment (``SE_PUBLIC=1``)."""
+
+    def __init__(
+        self,
+        answers: bool = False,
+        max_query_chars: int = 200,
+        max_k: int = 50,
+        requests_per_window: int = 60,
+        window_s: float = 10.0,
+        max_click_log_bytes: int = 50_000_000,
+    ) -> None:
+        self.answers = answers
+        self.max_query_chars = max_query_chars
+        self.max_k = max_k
+        self.requests_per_window = requests_per_window
+        self.window_s = window_s
+        self.max_click_log_bytes = max_click_log_bytes
+        self._hits: dict[str, deque[float]] = {}
+        self._lock = threading.Lock()
+
+    @classmethod
+    def from_env(cls) -> PublicLimits | None:
+        if os.environ.get("SE_PUBLIC") != "1":
+            return None
+        return cls(answers=os.environ.get("SE_PUBLIC_ANSWERS") == "1")
+
+    def paths(self) -> set[tuple[str, str]]:
+        allowed = {
+            ("GET", "/health"),
+            ("GET", "/search"),
+            ("GET", "/suggest"),
+            ("GET", "/correct"),
+            ("POST", "/click"),
+            ("OPTIONS", "/search"),
+            ("OPTIONS", "/suggest"),
+            ("OPTIONS", "/correct"),
+            ("OPTIONS", "/click"),
+            ("OPTIONS", "/health"),
+        }
+        if self.answers:
+            allowed |= {("GET", "/answer"), ("OPTIONS", "/answer")}
+        return allowed
+
+    def allow(self, client: str, now: float | None = None) -> bool:
+        """Sliding-window rate limit per client."""
+        now = time.monotonic() if now is None else now
+        with self._lock:
+            q = self._hits.setdefault(client, deque())
+            while q and now - q[0] > self.window_s:
+                q.popleft()
+            if len(q) >= self.requests_per_window:
+                return False
+            q.append(now)
+            if len(self._hits) > 10_000:  # forget idle clients
+                for c in [c for c, h in self._hits.items() if not h or now - h[-1] > self.window_s]:
+                    del self._hits[c]
+            return True
+
+
+def create_app(engine: Engine | None = None, public: PublicLimits | None = None) -> FastAPI:
+    public = public if public is not None else PublicLimits.from_env()
+    app = FastAPI(
+        title="search-engine",
+        version="0.1.0",
+        docs_url=None if public else "/docs",
+        redoc_url=None if public else "/redoc",
+        openapi_url=None if public else "/openapi.json",
+    )
+    if public:
+        allowed = public.paths()
+
+        @app.middleware("http")
+        async def public_guard(request: Request, call_next: Any) -> Any:
+            if (request.method, request.url.path) not in allowed:
+                return JSONResponse({"detail": "not available in the public demo"}, status_code=404)
+            # Behind Cloudflare the client address is in CF-Connecting-IP; the
+            # socket peer is the local tunnel process.
+            client = request.headers.get("cf-connecting-ip") or (
+                request.client.host if request.client else "?"
+            )
+            if request.method != "OPTIONS" and not public.allow(client):
+                return JSONResponse({"detail": "rate limited; try again shortly"}, status_code=429)
+            q = request.query_params.get("q", "")
+            k = request.query_params.get("k")
+            problem = None
+            if len(q) > public.max_query_chars:
+                problem = f"query longer than {public.max_query_chars} characters"
+            elif k is not None and (not k.isdigit() or int(k) > public.max_k):
+                problem = f"k must be at most {public.max_k}"
+            elif "stats" in request.query_params:
+                problem = "stats is not available in the public demo"
+            if problem:
+                return JSONResponse({"detail": problem}, status_code=400)
+            return await call_next(request)
+
     # The demo frontend is a static page on GitHub Pages calling this API from
     # another origin; everything here is public read-only search plus click
     # logging, so any origin may call it. Override with SE_CORS_ORIGINS.
@@ -237,6 +339,7 @@ def create_app(engine: Engine | None = None) -> FastAPI:
         return {
             "status": "ok",
             "modes": e.modes(),
+            "answers": public is None or public.answers,
             "lexical_docs": e.lexical.num_docs if e.lexical else 0,
             "dense_vectors": len(e.dense) if e.dense else 0,
             # The advertised experiment, only when it can run (click log and both modes).
@@ -339,6 +442,9 @@ def create_app(engine: Engine | None = None) -> FastAPI:
         e = get_engine()
         if e.clicks is None:
             raise HTTPException(400, "click logging is off (SE_CLICK_LOG)")
+        log = e.clicks.path
+        if public and log.exists() and log.stat().st_size > public.max_click_log_bytes:
+            raise HTTPException(503, "click log is full")
         e.clicks.log_click(req.query_id, req.doc_id, req.rank)
         return {"logged": True}
 
@@ -373,6 +479,8 @@ def create_app(engine: Engine | None = None) -> FastAPI:
             pair = [m.strip() for m in interleave.split(",")]
             if len(pair) != 2 or any(m not in e.modes() for m in pair):
                 raise HTTPException(400, f"interleave needs two of {e.modes()}")
+            if public and pair != e.interleave:
+                raise HTTPException(400, "only the advertised experiment runs in the public demo")
             a = [d for d, _ in e.search(q, pair[0], k)]  # type: ignore[arg-type]
             b = [d for d, _ in e.search(q, pair[1], k)]  # type: ignore[arg-type]
             docs, teams = team_draft(a, b, k, e.rng)

@@ -365,6 +365,7 @@
             if (!modes.includes($("mode").value))
               $("mode").value = modes[0] || "bm25";
             experiment = h.interleave || null;
+            if (h.answers === false) $("answer-label").style.display = "none";
             if (experiment) {
               $("mode").add(
                 new Option("Experiment (interleaved)", "experiment"),

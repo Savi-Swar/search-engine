@@ -193,3 +193,91 @@ def test_health_advertises_interleave_only_when_runnable(tmp_path: Path) -> None
         lexical=ix, clicks=ClickLog(tmp_path / "c.jsonl"), interleave=["bm25", "dense"]
     )
     assert TestClient(create_app(bad_mode)).get("/health").json()["interleave"] is None
+
+
+def _public_client(tmp_path: Path, **limits) -> tuple[TestClient, Engine]:
+    from search_engine.clicks import ClickLog
+    from search_engine.live import LiveIndex
+    from search_engine.serve import PublicLimits
+
+    ix = LiveIndex.open(tmp_path / "live")
+    ix.add("d1", "alpha beta")
+    ix.refresh()
+    engine = Engine(
+        lexical=ix,
+        docs={"d1": {"title": "", "text": "alpha beta"}},
+        llm=FakeLLM(),
+        clicks=ClickLog(tmp_path / "clicks.jsonl"),
+        interleave=["bm25", "bm25"],
+    )
+    return TestClient(create_app(engine, public=PublicLimits(**limits))), engine
+
+
+def test_public_mode_exposes_only_read_endpoints(tmp_path: Path) -> None:
+    client, engine = _public_client(tmp_path)
+    health = client.get("/health").json()
+    assert health["answers"] is False and health["interleave"] == ["bm25", "bm25"]
+    assert client.get("/search", params={"q": "alpha"}).json()["hits"][0]["doc_id"] == "d1"
+    # writes, the model-backed answer, internals and API docs are all off
+    assert client.post("/index", json={"docs": [{"_id": "x", "text": "y"}]}).status_code == 404
+    assert client.post("/refresh").status_code == 404
+    assert client.delete("/index/d1").status_code == 404
+    assert client.get("/answer", params={"q": "alpha"}).status_code == 404
+    assert client.get("/stats", params={"q": "alpha"}).status_code == 404
+    assert client.get("/interleaving").status_code == 404
+    assert client.get("/docs").status_code == 404
+    assert client.get("/openapi.json").status_code == 404
+    assert engine.lexical.num_docs == 1
+
+
+def test_public_mode_caps_inputs(tmp_path: Path) -> None:
+    client, _ = _public_client(tmp_path)
+    assert client.get("/search", params={"q": "a" * 201}).status_code == 400
+    assert client.get("/search", params={"q": "alpha", "k": 51}).status_code == 400
+    assert client.get("/search", params={"q": "alpha", "k": "-1"}).status_code == 400
+    assert client.get("/search", params={"q": "alpha", "k": 50}).status_code == 200
+    stats = '{"num_docs": 1, "total_len": 1, "df": {}}'
+    assert client.get("/search", params={"q": "alpha", "stats": stats}).status_code == 400
+    # only the advertised experiment runs
+    ok = client.get("/search", params={"q": "alpha", "interleave": "bm25,bm25"})
+    assert ok.status_code == 200 and ok.json()["query_id"]
+
+
+def test_public_mode_rate_limits_per_client(tmp_path: Path) -> None:
+    client, _ = _public_client(tmp_path, requests_per_window=3, window_s=60)
+    a = {"cf-connecting-ip": "203.0.113.1"}
+    b = {"cf-connecting-ip": "203.0.113.2"}
+    codes = [client.get("/health", headers=a).status_code for _ in range(4)]
+    assert codes == [200, 200, 200, 429]
+    assert client.get("/health", headers=b).status_code == 200
+    # a CORS preflight is answered before the limiter, so it never spends the budget
+    pre = client.options(
+        "/click",
+        headers={"Origin": "https://saviturswarup.com", "Access-Control-Request-Method": "POST"},
+    )
+    assert pre.status_code == 200
+
+
+def test_public_mode_caps_the_click_log(tmp_path: Path) -> None:
+    client, engine = _public_client(tmp_path, max_click_log_bytes=10)
+    body = client.get("/search", params={"q": "alpha", "interleave": "bm25,bm25"}).json()
+    click = {"query_id": body["query_id"], "doc_id": "d1", "rank": 1}
+    assert engine.clicks.path.stat().st_size > 10  # the impression alone passes the cap
+    assert client.post("/click", json=click).status_code == 503
+
+
+def test_public_answers_opt_in(tmp_path: Path) -> None:
+    client, _ = _public_client(tmp_path, answers=True)
+    assert client.get("/health").json()["answers"] is True
+    assert client.get("/answer", params={"q": "alpha"}).status_code == 200
+
+
+def test_public_mode_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    from search_engine.serve import PublicLimits
+
+    monkeypatch.delenv("SE_PUBLIC", raising=False)
+    assert PublicLimits.from_env() is None
+    monkeypatch.setenv("SE_PUBLIC", "1")
+    assert PublicLimits.from_env().answers is False
+    monkeypatch.setenv("SE_PUBLIC_ANSWERS", "1")
+    assert PublicLimits.from_env().answers is True

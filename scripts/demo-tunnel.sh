@@ -37,6 +37,8 @@ if [[ -f "$DIR/dense.hnsw" && -f "$DIR/dense_ids.json" ]]; then
   export SE_INTERLEAVE="${SE_INTERLEAVE:-bm25,hybrid}"
 fi
 export SE_CLICK_LOG="${SE_CLICK_LOG:-$DIR/clicks.jsonl}"
+# Internet-facing: read-only search endpoints, limits, no /answer (see serve.py).
+export SE_PUBLIC=1
 
 LOGS=$(mktemp -d -t demo-tunnel)
 cleanup() { kill "${API_PID:-}" "${TUNNEL_PID:-}" 2>/dev/null || true; }
