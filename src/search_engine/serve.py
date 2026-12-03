@@ -53,6 +53,7 @@ from search_engine.fusion import rrf
 from search_engine.live import LiveIndex
 
 Mode = Literal["bm25", "dense", "hybrid"]
+SIMILAR_WORDS = 64  # title + start of the abstract used as the more-like-this query
 Stats = tuple[int, int, dict[str, int]]  # (num_docs, total_len, {term: df})
 
 
@@ -259,6 +260,10 @@ class PublicLimits:
             ("GET", "/search"),
             ("GET", "/suggest"),
             ("GET", "/correct"),
+            ("GET", "/similar"),
+            ("GET", "/recent"),
+            ("OPTIONS", "/similar"),
+            ("OPTIONS", "/recent"),
             ("POST", "/click"),
             ("OPTIONS", "/search"),
             ("OPTIONS", "/suggest"),
@@ -444,6 +449,57 @@ def create_app(engine: Engine | None = None, public: PublicLimits | None = None)
             "suggestions": [{"text": s, "weight": w} for s, w in out],
             "took_ms": took,
         }
+
+    @app.get("/similar", response_model=SearchResponse)
+    def similar(doc_id: str, k: int = 10) -> SearchResponse:
+        """More like this: BM25 with the document's title and the start of its
+        abstract as the query, the document itself left out."""
+        e = get_engine()
+        if "bm25" not in e.modes():
+            raise HTTPException(400, "no lexical index loaded")
+        if not 1 <= k <= 50:
+            raise HTTPException(400, "k must be in 1..50")
+        d = e.docs.get(doc_id)
+        if d is None:
+            raise HTTPException(404, f"{doc_id!r} not found")
+        t0 = time.perf_counter()
+        query = " ".join(f"{d.get('title', '')} {d.get('text', '')}".split()[:SIMILAR_WORDS])
+        ranked = [(i, sc) for i, sc in e.search(query, "bm25", k + 1) if i != doc_id][:k]
+        hits = [
+            Hit(
+                doc_id=i,
+                score=sc,
+                title=e.docs.get(i, {}).get("title", ""),
+                snippet=e.docs.get(i, {}).get("text", "")[:300],
+            )
+            for i, sc in ranked
+        ]
+        return SearchResponse(
+            query=d.get("title", ""),
+            mode="bm25",
+            hits=hits,
+            took_ms=(time.perf_counter() - t0) * 1e3,
+        )
+
+    @app.get("/recent")
+    def recent(k: int = 10) -> dict[str, Any]:
+        """Papers the crawler added most recently, newest first."""
+        e = get_engine()
+        if not 1 <= k <= 50:
+            raise HTTPException(400, "k must be in 1..50")
+        if e.crawler is None:
+            return {"crawler": False, "papers": []}
+        ids: list[str] = []
+        for st in reversed(e.crawler.history):
+            ids.extend(i for i in st.new_ids if i not in ids)
+            if len(ids) >= k:
+                break
+        papers = [
+            {"doc_id": i, "title": e.docs.get(i, {}).get("title", "")}
+            for i in ids[:k]
+            if e.live is None or e.live.contains(i)
+        ]
+        return {"crawler": True, "papers": papers}
 
     @app.get("/correct")
     def correct(q: str) -> dict[str, Any]:

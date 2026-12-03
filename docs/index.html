@@ -176,6 +176,18 @@
         margin: 4px 0 0;
         font-size: 15px;
       }
+      button.more {
+        font-size: 12px;
+        padding: 1px 8px;
+        margin-left: 6px;
+        cursor: pointer;
+        vertical-align: middle;
+      }
+      ul.recent {
+        margin: 4px 0 16px;
+        padding-left: 20px;
+        font-size: 14px;
+      }
       .tag {
         display: inline-block;
         font-size: 12px;
@@ -263,6 +275,7 @@
 
       <div id="status" class="meta">Connecting…</div>
       <div id="examples"></div>
+      <div id="recent"></div>
       <div id="out"></div>
 
       <h2>Measured results</h2>
@@ -374,6 +387,11 @@
               $("mode").value = "experiment";
             }
             status.textContent = `Live: ${h.lexical_docs.toLocaleString("en-US")} documents, modes ${modes.join(", ")}${experiment ? "; interleaving experiment running" : ""}.`;
+            showRecent();
+            if (params.get("q")) {
+              q.value = params.get("q");
+              $("f").requestSubmit();
+            }
           } catch (e) {
             offline(`the API at ${API} did not answer`);
           }
@@ -401,6 +419,10 @@
               q.value = recorded.examples[Number(b.dataset.i)].query;
               showRecorded(recorded.examples[Number(b.dataset.i)]);
             };
+            if (params.get("q")) {
+              q.value = params.get("q");
+              $("f").requestSubmit();
+            }
           } catch (e) {
             $("examples").innerHTML =
               `<p class="meta err">Recorded searches could not be loaded (${esc(e.message)}).</p>`;
@@ -414,12 +436,41 @@
               .map(
                 (h, i) => `
       <li><a href="${arxiv(h.doc_id)}" target="_blank" rel="noopener" data-doc="${esc(h.doc_id)}" data-rank="${i + 1}">${esc(h.title || h.doc_id)}</a>
-        <span class="tag">${esc(h.doc_id)}</span>
+        <span class="tag">${esc(h.doc_id)}</span>${live ? ` <button class="more" type="button" data-similar="${esc(h.doc_id)}" data-title="${esc(h.title)}">More like this</button>` : ""}
         <p class="snippet">${esc(h.snippet)}</p></li>`,
               )
               .join("") +
             `</ol>`
           );
+        }
+
+        async function showRecent() {
+          try {
+            const r = await api("/recent?k=8");
+            if (!r.crawler || !r.papers.length) return;
+            $("recent").innerHTML =
+              `<div class="meta">New from arXiv, added by the crawler since the index was built:</div><ul class="recent">` +
+              r.papers
+                .map(
+                  (p) =>
+                    `<li><a href="${arxiv(p.doc_id)}" target="_blank" rel="noopener">${esc(p.title || p.doc_id)}</a></li>`,
+                )
+                .join("") +
+              `</ul>`;
+          } catch {}
+        }
+
+        async function showSimilar(docId, title) {
+          status.textContent = "Finding similar papers…";
+          try {
+            const data = await api(`/similar?doc_id=${encodeURIComponent(docId)}&k=10`);
+            render(data, false);
+            out.querySelector(".meta").innerHTML =
+              `Papers like <b>${esc(title || docId)}</b>: ` + out.querySelector(".meta").innerHTML;
+            status.textContent = "";
+          } catch (e) {
+            status.innerHTML = `<span class="err">${esc(e.message)}</span>`;
+          }
         }
 
         function showRecorded(e) {
@@ -467,6 +518,10 @@
           sug.style.display = "none";
           const text = q.value.trim();
           if (!text) return;
+          // The address bar holds the search, so a result page can be shared.
+          const url = new URL(location.href);
+          url.searchParams.set("q", text);
+          history.replaceState(null, "", url);
           if (!live) {
             const e = recorded?.examples.find(
               (x) => x.query.toLowerCase() === text.toLowerCase(),
@@ -505,6 +560,11 @@
         });
 
         out.addEventListener("click", (ev) => {
+          const more = ev.target.closest("button[data-similar]");
+          if (more) {
+            showSimilar(more.dataset.similar, more.dataset.title);
+            return;
+          }
           const a = ev.target.closest("a[data-doc]");
           if (!a || !lastQueryId || !live) return;
           fetch(API + "/click", {

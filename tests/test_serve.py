@@ -281,3 +281,37 @@ def test_public_mode_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
     assert PublicLimits.from_env().answers is False
     monkeypatch.setenv("SE_PUBLIC_ANSWERS", "1")
     assert PublicLimits.from_env().answers is True
+
+
+def test_similar_and_recent(tmp_path: Path) -> None:
+    from search_engine.crawl import Crawler, ReplaySource, parse_atom
+    from search_engine.live import LiveIndex
+
+    live = LiveIndex.open(tmp_path / "live")
+    docs = {
+        "a": {"title": "Graph neural networks", "text": "message passing on molecular graphs"},
+        "b": {"title": "Molecular graphs", "text": "graph networks predict molecule properties"},
+        "c": {"title": "Sorting", "text": "quicksort and mergesort compared"},
+    }
+    for i, d in docs.items():
+        live.add(i, f"{d['title']} {d['text']}")
+    live.refresh()
+    engine = Engine(lexical=live, docs=dict(docs))
+    client = TestClient(create_app(engine))
+    body = client.get("/similar", params={"doc_id": "a"}).json()
+    assert body["hits"][0]["doc_id"] == "b"
+    assert "a" not in [h["doc_id"] for h in body["hits"]]
+    assert client.get("/similar", params={"doc_id": "zzz"}).status_code == 404
+    assert client.get("/recent").json() == {"crawler": False, "papers": []}
+    feed = (Path(__file__).parent / "fixtures" / "arxiv_feed.xml").read_bytes()
+    engine.crawler = Crawler(live, ReplaySource([parse_atom(feed)]), docs=engine.docs)
+    engine.crawler.poll()
+    papers = client.get("/recent", params={"k": 5}).json()["papers"]
+    assert [p["doc_id"] for p in papers] == ["2412.00001", "2412.00002"]
+    assert papers[0]["title"].startswith("Sparse Retrieval")
+    # both endpoints answer in public mode
+    from search_engine.serve import PublicLimits
+
+    pub = TestClient(create_app(engine, public=PublicLimits()))
+    assert pub.get("/similar", params={"doc_id": "a"}).status_code == 200
+    assert pub.get("/recent").status_code == 200
