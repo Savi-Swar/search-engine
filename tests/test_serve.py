@@ -66,3 +66,35 @@ def test_answer_endpoint_cites_passages(beir_tiny: Path) -> None:
 def test_unavailable_mode_is_400(client: TestClient) -> None:
     assert client.get("/search", params={"q": "x", "mode": "dense"}).status_code == 400
     assert client.get("/search", params={"q": "x", "k": 0}).status_code == 400
+
+
+def test_suggest_and_correct_endpoints(beir_tiny: Path) -> None:
+    from search_engine import Autocomplete, Speller
+
+    ix = InvertedIndex()
+    sp = Speller()
+    ac = Autocomplete()
+    docs = {}
+    for d, t in iter_corpus(beir_tiny):
+        ix.add(d, t)
+        sp.add_text(t)
+        ac.add(t[:30], 1)
+        docs[d] = {"title": "", "text": t}
+    ix.build()
+    sp.build()
+    ac.build()
+    client = TestClient(create_app(Engine(lexical=ix, docs=docs, speller=sp, autocomplete=ac)))
+    body = client.get("/correct", params={"q": "statn breast cancre"}).json()
+    assert body["corrected"] == "statin breast cancer" and body["changed"]
+    body = client.get("/suggest", params={"q": "s", "k": 5}).json()
+    assert body["suggestions"] and all(s["text"].startswith("s") for s in body["suggestions"])
+    # the corrected search finds the same top document as the clean query
+    clean = client.get("/search", params={"q": "statin breast cancer"}).json()["hits"][0]["doc_id"]
+    fixed = client.get("/search", params={"q": "statn breast cancre", "correct": "true"}).json()
+    assert fixed["hits"][0]["doc_id"] == clean
+    assert fixed["query"] == "statin breast cancer"
+
+
+def test_suggest_without_table_is_400(client: TestClient) -> None:
+    assert client.get("/suggest", params={"q": "s"}).status_code == 400
+    assert client.get("/correct", params={"q": "s"}).status_code == 400

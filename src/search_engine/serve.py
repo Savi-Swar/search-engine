@@ -7,9 +7,11 @@ Configuration by environment: ``SE_LEXICAL_INDEX`` (path from
 ``SE_DENSE_IDS`` (JSON list mapping row to document id) and ``SE_DENSE_MODEL``
 (bi-encoder name), ``SE_DOCS`` (JSONL of ``{"_id", "title", "text"}`` for
 snippets), ``SE_LLM_BACKEND`` (``ollama`` default, ``anthropic``,
-``claude-cli``) for ``/answer``. Any subset may be set; ``/search`` offers the
-modes the loaded indexes allow. Latency is measured in the handler and returned with each
-response so the externally measured number can be compared to it.
+``claude-cli``) for ``/answer``, ``SE_SPELLER`` and ``SE_AUTOCOMPLETE`` (paths
+from ``Speller.save`` / ``Autocomplete.save``) for ``/correct`` and ``/suggest``.
+Any subset may be set; ``/search`` offers the modes the loaded indexes allow.
+Latency is measured in the handler and returned with each response so the
+externally measured number can be compared to it.
 """
 
 from __future__ import annotations
@@ -24,7 +26,7 @@ import numpy as np
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
-from search_engine import Hnsw, InvertedIndex
+from search_engine import Autocomplete, Hnsw, InvertedIndex, Speller
 from search_engine.fusion import rrf
 
 Mode = Literal["bm25", "dense", "hybrid"]
@@ -41,6 +43,8 @@ class Engine:
         encoder: Any | None = None,
         docs: dict[str, dict[str, str]] | None = None,
         llm: Any | None = None,
+        speller: Speller | None = None,
+        autocomplete: Autocomplete | None = None,
     ) -> None:
         self.lexical = lexical
         self.dense = dense
@@ -48,6 +52,8 @@ class Engine:
         self.encoder = encoder
         self.docs = docs or {}
         self._llm = llm
+        self.speller = speller
+        self.autocomplete = autocomplete
 
     @property
     def llm(self) -> Any:
@@ -76,7 +82,15 @@ class Engine:
                 for line in f:
                     d = json.loads(line)
                     docs[d["_id"]] = {"title": d.get("title", ""), "text": d.get("text", "")}
-        return cls(lexical, dense, ids, encoder, docs)
+        speller = Speller.load(p) if (p := os.environ.get("SE_SPELLER")) else None
+        ac = Autocomplete.load(p) if (p := os.environ.get("SE_AUTOCOMPLETE")) else None
+        return cls(lexical, dense, ids, encoder, docs, speller=speller, autocomplete=ac)
+
+    @staticmethod
+    def speller_words(q: str) -> list[str]:
+        from search_engine import surface_words
+
+        return surface_words(q)
 
     def modes(self) -> list[Mode]:
         out: list[Mode] = []
@@ -158,14 +172,50 @@ def create_app(engine: Engine | None = None) -> FastAPI:
             "dense_vectors": len(e.dense) if e.dense else 0,
         }
 
+    @app.get("/suggest")
+    def suggest(q: str, k: int = 10) -> dict[str, Any]:
+        """Autocomplete: top-k completions of the prefix ``q`` with their weights."""
+        e = get_engine()
+        if e.autocomplete is None:
+            raise HTTPException(400, "no autocomplete table loaded (SE_AUTOCOMPLETE)")
+        if not 1 <= k <= 100:
+            raise HTTPException(400, "k must be in 1..100")
+        t0 = time.perf_counter()
+        out = e.autocomplete.complete(q, k)
+        took = (time.perf_counter() - t0) * 1e3
+        return {
+            "prefix": q,
+            "suggestions": [{"text": s, "weight": w} for s, w in out],
+            "took_ms": took,
+        }
+
+    @app.get("/correct")
+    def correct(q: str) -> dict[str, Any]:
+        """Spelling correction of a whole query; ``corrected`` equals ``q``'s
+        surface words when nothing changed."""
+        e = get_engine()
+        if e.speller is None:
+            raise HTTPException(400, "no speller loaded (SE_SPELLER)")
+        t0 = time.perf_counter()
+        corrected = e.speller.correct(q)
+        took = (time.perf_counter() - t0) * 1e3
+        return {
+            "query": q,
+            "corrected": corrected,
+            "changed": corrected != " ".join(e.speller_words(q)),
+            "took_ms": took,
+        }
+
     @app.get("/search", response_model=SearchResponse)
-    def search(q: str, mode: Mode = "bm25", k: int = 10) -> SearchResponse:
+    def search(q: str, mode: Mode = "bm25", k: int = 10, correct: bool = False) -> SearchResponse:
         e = get_engine()
         if mode not in e.modes():
             raise HTTPException(400, f"mode {mode!r} not available; have {e.modes()}")
         if not 1 <= k <= 1000:
             raise HTTPException(400, "k must be in 1..1000")
         t0 = time.perf_counter()
+        if correct and e.speller is not None:
+            q = e.speller.correct(q)
         ranked = e.search(q, mode, k)
         took = (time.perf_counter() - t0) * 1e3
         hits = []
