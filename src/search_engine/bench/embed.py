@@ -22,11 +22,9 @@ DATA = Path(__file__).resolve().parents[3] / "data"
 MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 
 
-def load_cs_abstracts(limit: int) -> tuple[list[str], list[str]]:
+def _iter_rows():
     import pyarrow.parquet as pq
 
-    ids: list[str] = []
-    texts: list[str] = []
     for shard in sorted((DATA / "arxiv").glob("*.parquet")):
         table = pq.read_table(shard, columns=["id", "title", "abstract", "categories"])
         for batch in table.to_batches(65536):
@@ -35,14 +33,30 @@ def load_cs_abstracts(limit: int) -> tuple[list[str], list[str]]:
                 cols["id"], cols["title"], cols["abstract"], cols["categories"], strict=True
             ):
                 primary = (cats[0] if isinstance(cats, list) else str(cats).split()[0]) or ""
-                if not primary.startswith("cs."):
-                    continue
                 t = " ".join((title or "").split())
                 a = " ".join((abstract or "").split())
-                ids.append(str(i))
-                texts.append(f"{t}. {a}" if t else a)
+                yield str(i), primary, (f"{t}. {a}" if t else a)
+
+
+def load_cs_abstracts(limit: int, fill_other: bool = False) -> tuple[list[str], list[str]]:
+    """Papers with a ``cs.*`` primary category first; with ``fill_other`` the
+    rest of arXiv tops the set up to ``limit`` (the 2021 snapshot has ~326k
+    CS-primary papers)."""
+    ids: list[str] = []
+    texts: list[str] = []
+    for i, primary, text in _iter_rows():
+        if primary.startswith("cs."):
+            ids.append(i)
+            texts.append(text)
+            if len(ids) >= limit:
+                return ids, texts
+    if fill_other:
+        for i, primary, text in _iter_rows():
+            if not primary.startswith("cs."):
+                ids.append(i)
+                texts.append(text)
                 if len(ids) >= limit:
-                    return ids, texts
+                    break
     return ids, texts
 
 
@@ -52,6 +66,9 @@ def main() -> None:
     ap.add_argument("--queries", type=int, default=1000)
     ap.add_argument("--batch-size", type=int, default=256)
     ap.add_argument("--max-seq-length", type=int, default=256)
+    ap.add_argument(
+        "--fill-other", action="store_true", help="top up with non-CS arXiv papers to reach --n"
+    )
     args = ap.parse_args()
 
     import torch
@@ -59,8 +76,8 @@ def main() -> None:
 
     device = "mps" if torch.backends.mps.is_available() else "cpu"
     t0 = time.perf_counter()
-    ids, texts = load_cs_abstracts(args.n + args.queries)
-    print(f"loaded {len(texts):,} cs.* abstracts in {time.perf_counter() - t0:.1f}s")
+    ids, texts = load_cs_abstracts(args.n + args.queries, fill_other=args.fill_other)
+    print(f"loaded {len(texts):,} abstracts in {time.perf_counter() - t0:.1f}s")
     if len(texts) < args.n + args.queries:
         raise SystemExit(f"only {len(texts)} cs abstracts available")
 
@@ -93,6 +110,7 @@ def main() -> None:
                 "device": device,
                 "encode_seconds": secs,
                 "max_seq_length": args.max_seq_length,
+                "fill_other": args.fill_other,
             },
             indent=2,
         )
