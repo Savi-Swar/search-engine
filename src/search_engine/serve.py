@@ -6,8 +6,9 @@ Configuration by environment: ``SE_LEXICAL_INDEX`` (path from
 ``InvertedIndex.save``), ``SE_DENSE_INDEX`` (path from ``Hnsw.save``) with
 ``SE_DENSE_IDS`` (JSON list mapping row to document id) and ``SE_DENSE_MODEL``
 (bi-encoder name), ``SE_DOCS`` (JSONL of ``{"_id", "title", "text"}`` for
-snippets). Any subset may be set; ``/search`` offers the modes the loaded
-indexes allow. Latency is measured in the handler and returned with each
+snippets), ``SE_LLM_BACKEND`` (``ollama`` default, ``anthropic``,
+``claude-cli``) for ``/answer``. Any subset may be set; ``/search`` offers the
+modes the loaded indexes allow. Latency is measured in the handler and returned with each
 response so the externally measured number can be compared to it.
 """
 
@@ -39,12 +40,23 @@ class Engine:
         dense_ids: list[str] | None = None,
         encoder: Any | None = None,
         docs: dict[str, dict[str, str]] | None = None,
+        llm: Any | None = None,
     ) -> None:
         self.lexical = lexical
         self.dense = dense
         self.dense_ids = dense_ids or []
         self.encoder = encoder
         self.docs = docs or {}
+        self._llm = llm
+
+    @property
+    def llm(self) -> Any:
+        """The answer model, created on first use so ``/search`` never pays for it."""
+        if self._llm is None:
+            from search_engine.answer import default_llm
+
+            self._llm = default_llm()
+        return self._llm
 
     @classmethod
     def from_env(cls) -> Engine:
@@ -109,6 +121,24 @@ class SearchResponse(BaseModel):
     took_ms: float
 
 
+class CitedSentence(BaseModel):
+    text: str
+    citations: list[int]
+
+
+class AnswerResponse(BaseModel):
+    query: str
+    mode: Mode
+    answer: str
+    abstained: bool
+    sentences: list[CitedSentence]
+    dropped_uncited: list[str]
+    passages: list[Hit]
+    llm: str
+    retrieval_ms: float
+    took_ms: float
+
+
 def create_app(engine: Engine | None = None) -> FastAPI:
     app = FastAPI(title="search-engine", version="0.1.0")
     state: dict[str, Engine] = {}
@@ -150,6 +180,40 @@ def create_app(engine: Engine | None = None) -> FastAPI:
                 )
             )
         return SearchResponse(query=q, mode=mode, hits=hits, took_ms=took)
+
+    @app.get("/answer", response_model=AnswerResponse)
+    def answer_endpoint(q: str, mode: Mode = "bm25", k: int = 5) -> AnswerResponse:
+        from search_engine.answer import Passage, answer
+
+        e = get_engine()
+        if mode not in e.modes():
+            raise HTTPException(400, f"mode {mode!r} not available; have {e.modes()}")
+        if not 1 <= k <= 20:
+            raise HTTPException(400, "k must be in 1..20")
+        t0 = time.perf_counter()
+        ranked = e.search(q, mode, k)
+        retrieval = (time.perf_counter() - t0) * 1e3
+        passages = [
+            Passage(d, e.docs.get(d, {}).get("text", ""), e.docs.get(d, {}).get("title", ""))
+            for d, _ in ranked
+        ]
+        a = answer(q, passages, e.llm)
+        took = (time.perf_counter() - t0) * 1e3
+        return AnswerResponse(
+            query=q,
+            mode=mode,
+            answer=a.text,
+            abstained=a.abstained,
+            sentences=[CitedSentence(text=s.text, citations=s.citations) for s in a.sentences],
+            dropped_uncited=a.dropped,
+            passages=[
+                Hit(doc_id=p.doc_id, score=sc, title=p.title, snippet=p.text[:300])
+                for p, (_, sc) in zip(passages, ranked, strict=True)
+            ],
+            llm=e.llm.name,
+            retrieval_ms=retrieval,
+            took_ms=took,
+        )
 
     return app
 

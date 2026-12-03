@@ -35,6 +35,34 @@ def test_search_bm25(client: TestClient) -> None:
     assert body["took_ms"] >= 0 and len(body["hits"]) <= 2
 
 
+class FakeLLM:
+    name = "fake"
+
+    def complete(self, system: str, user: str, max_tokens: int = 600) -> str:
+        return "Statins may lower breast cancer risk [1]. This sentence has no citation."
+
+
+def test_answer_endpoint_cites_passages(beir_tiny: Path) -> None:
+    ix = InvertedIndex()
+    docs = {}
+    for d, t in iter_corpus(beir_tiny):
+        ix.add(d, t)
+        docs[d] = {"title": "", "text": t}
+    ix.build()
+    client = TestClient(create_app(Engine(lexical=ix, docs=docs, llm=FakeLLM())))
+    r = client.get("/answer", params={"q": "statin breast cancer", "k": 3})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["llm"] == "fake" and not body["abstained"]
+    assert body["sentences"] == [
+        {"text": "Statins may lower breast cancer risk [1].", "citations": [1]}
+    ]
+    assert body["dropped_uncited"] == ["This sentence has no citation."]
+    assert body["passages"][0]["doc_id"] == "d1"
+    assert body["retrieval_ms"] <= body["took_ms"]
+    assert client.get("/answer", params={"q": "x", "k": 50}).status_code == 400
+
+
 def test_unavailable_mode_is_400(client: TestClient) -> None:
     assert client.get("/search", params={"q": "x", "mode": "dense"}).status_code == 400
     assert client.get("/search", params={"q": "x", "k": 0}).status_code == 400
