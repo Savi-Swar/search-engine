@@ -64,6 +64,19 @@ pub fn lucene_length(len: u32) -> u32 {
     decoded + FREE
 }
 
+/// Collection statistics BM25 scores against. By default an index uses its
+/// own; a segment of a larger live index or a shard of a distributed one is
+/// given the global statistics so scores are comparable across pieces, as
+/// Lucene scores every segment with `IndexSearcher`'s collection statistics.
+#[derive(Clone, Debug, Default)]
+pub struct CollectionStats {
+    pub num_docs: u64,
+    pub total_len: u64,
+    /// document frequency per analyzed term; terms absent here fall back to the
+    /// local document frequency
+    pub df: HashMap<String, u64>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Hit {
     pub doc: u32,
@@ -120,6 +133,7 @@ impl IndexBuilder {
         } else {
             self.doc_len.iter().map(|&l| l as f64).sum::<f64>() / n as f64
         };
+        let ext_index = index_ext_ids(&self.ext_ids);
         InvertedIndex {
             analyzer: self.analyzer,
             dict,
@@ -129,6 +143,7 @@ impl IndexBuilder {
             doc_len: self.doc_len,
             avg_doc_len: avg as f32,
             ext_ids: self.ext_ids,
+            ext_index,
         }
     }
 }
@@ -143,6 +158,8 @@ pub struct InvertedIndex {
     doc_len: Vec<u32>,
     avg_doc_len: f32,
     ext_ids: Vec<String>,
+    /// external id -> internal doc id, built on construction (not stored)
+    ext_index: HashMap<String, u32>,
 }
 
 #[derive(PartialEq)]
@@ -162,6 +179,13 @@ impl Ord for HeapItem {
             .total_cmp(&self.0)
             .then_with(|| self.1.cmp(&other.1))
     }
+}
+
+fn index_ext_ids(ids: &[String]) -> HashMap<String, u32> {
+    ids.iter()
+        .enumerate()
+        .map(|(i, s)| (s.clone(), i as u32))
+        .collect()
 }
 
 impl InvertedIndex {
@@ -210,6 +234,7 @@ impl InvertedIndex {
                 "inconsistent index file",
             ));
         }
+        let ext_index = index_ext_ids(&ext_ids);
         Ok(InvertedIndex {
             analyzer: Analyzer::new(),
             dict,
@@ -219,6 +244,7 @@ impl InvertedIndex {
             doc_len,
             avg_doc_len,
             ext_ids,
+            ext_index,
         })
     }
 
@@ -234,6 +260,34 @@ impl InvertedIndex {
         &self.ext_ids[doc as usize]
     }
 
+    /// Internal doc id of an external id, if present.
+    pub fn find(&self, ext_id: &str) -> Option<u32> {
+        self.ext_index.get(ext_id).copied()
+    }
+
+    /// Sum of document lengths (tokens after analysis).
+    pub fn total_len(&self) -> u64 {
+        self.doc_len.iter().map(|&l| l as u64).sum()
+    }
+
+    pub fn avg_doc_len(&self) -> f32 {
+        self.avg_doc_len
+    }
+
+    /// Analyzed query terms with their local document frequency (0 if absent),
+    /// one entry per distinct term. What a coordinator sums over shards.
+    pub fn term_stats(&self, query: &str) -> Vec<(String, u64)> {
+        let mut seen: Vec<(String, u64)> = Vec::new();
+        for t in self.analyzer.analyze(query) {
+            if seen.iter().any(|(s, _)| *s == t) {
+                continue;
+            }
+            let df = self.postings(&t).map_or(0, |(d, _)| d.len() as u64);
+            seen.push((t, df));
+        }
+        seen
+    }
+
     fn postings(&self, term: &str) -> Option<(&[u32], &[u32])> {
         let i = self.dict.binary_search_by(|t| t.as_str().cmp(term)).ok()?;
         let (s, e) = (self.offsets[i] as usize, self.offsets[i + 1] as usize);
@@ -241,15 +295,33 @@ impl InvertedIndex {
     }
 
     /// Lucene's BM25 idf: ln(1 + (N - n + 0.5) / (n + 0.5)).
-    fn idf(&self, df: usize) -> f32 {
-        let n = self.num_docs() as f64;
-        let df = df as f64;
+    fn idf(n: u64, df: u64) -> f32 {
+        let (n, df) = (n as f64, df as f64);
         ((1.0 + (n - df + 0.5) / (df + 0.5)).ln()) as f32
     }
 
-    /// Document-at-a-time BM25 over the query terms. Repeated query terms
-    /// count once per occurrence, as Lucene's BooleanQuery of TermQuerys does.
+    /// Document-at-a-time BM25 over the query terms with this index's own
+    /// collection statistics and no deletions.
     pub fn search(&self, query: &str, k: usize, params: Bm25Params) -> Vec<Hit> {
+        self.search_with(query, k, params, None, None)
+    }
+
+    /// BM25 with optional external collection statistics and a tombstone
+    /// bitmap (`deleted[doc]`, length `num_docs`) whose documents are skipped.
+    /// Repeated query terms count once per occurrence, as Lucene's
+    /// BooleanQuery of TermQuerys does.
+    pub fn search_with(
+        &self,
+        query: &str,
+        k: usize,
+        params: Bm25Params,
+        stats: Option<&CollectionStats>,
+        deleted: Option<&[bool]>,
+    ) -> Vec<Hit> {
+        let (n, avg) = match stats {
+            Some(s) if s.num_docs > 0 => (s.num_docs, s.total_len as f32 / s.num_docs as f32),
+            _ => (self.num_docs() as u64, self.avg_doc_len),
+        };
         let toks = self.analyzer.analyze(query);
         if toks.is_empty() || k == 0 {
             return Vec::new();
@@ -268,11 +340,16 @@ impl InvertedIndex {
         let mut cursors: Vec<Cursor> = counts
             .iter()
             .filter_map(|(t, c)| {
-                self.postings(t).map(|(docs, tfs)| Cursor {
-                    docs,
-                    tfs,
-                    pos: 0,
-                    w: c * self.idf(docs.len()),
+                self.postings(t).map(|(docs, tfs)| {
+                    let df = stats
+                        .and_then(|s| s.df.get(*t).copied())
+                        .unwrap_or(docs.len() as u64);
+                    Cursor {
+                        docs,
+                        tfs,
+                        pos: 0,
+                        w: c * Self::idf(n, df),
+                    }
                 })
             })
             .collect();
@@ -281,7 +358,7 @@ impl InvertedIndex {
         }
         let k1 = params.k1;
         let b = params.b;
-        let avg = self.avg_doc_len.max(f32::MIN_POSITIVE);
+        let avg = avg.max(f32::MIN_POSITIVE);
         let mut heap: BinaryHeap<HeapItem> = BinaryHeap::with_capacity(k + 1);
         loop {
             // Next candidate = min current doc over cursors.
@@ -293,6 +370,14 @@ impl InvertedIndex {
             }
             if cand == u32::MAX {
                 break;
+            }
+            if deleted.is_some_and(|d| d[cand as usize]) {
+                for c in cursors.iter_mut() {
+                    if c.pos < c.docs.len() && c.docs[c.pos] == cand {
+                        c.pos += 1;
+                    }
+                }
+                continue;
             }
             let raw = self.doc_len[cand as usize];
             let dl = if params.lucene_norms {
@@ -337,6 +422,93 @@ mod tests {
         b.add("d1", "the quick quick dog");
         b.add("d2", "a lazy dog sleeps all day long under the sun");
         b.build()
+    }
+
+    #[test]
+    fn find_and_term_stats() {
+        let ix = tiny();
+        assert_eq!(ix.find("d1"), Some(1));
+        assert_eq!(ix.find("nope"), None);
+        assert_eq!(
+            ix.total_len(),
+            ix.doc_len.iter().map(|&l| l as u64).sum::<u64>()
+        );
+        let st = ix.term_stats("quick dog dog zebra");
+        assert_eq!(
+            st,
+            vec![
+                ("quick".to_string(), 2),
+                ("dog".to_string(), 2),
+                ("zebra".to_string(), 0)
+            ]
+        );
+    }
+
+    #[test]
+    fn deleted_docs_are_skipped() {
+        let ix = tiny();
+        let p = Bm25Params::default();
+        let all = ix.search("dog", 10, p);
+        assert_eq!(all.len(), 2);
+        let mut del = vec![false; 3];
+        del[all[0].doc as usize] = true;
+        let left = ix.search_with("dog", 10, p, None, Some(&del));
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0].doc, all[1].doc);
+    }
+
+    #[test]
+    fn segments_with_global_stats_score_like_one_index() {
+        // Whole collection in one index vs. split in two segments scored with
+        // the global statistics: identical scores for every document.
+        let docs = [
+            ("a", "the quick brown fox"),
+            ("b", "the quick quick dog"),
+            ("c", "a lazy dog sleeps all day long under the sun"),
+            ("d", "fox and dog play in the sun"),
+        ];
+        let mut whole = IndexBuilder::new();
+        let mut s1 = IndexBuilder::new();
+        let mut s2 = IndexBuilder::new();
+        for (i, (id, t)) in docs.iter().enumerate() {
+            whole.add(id, t);
+            if i % 2 == 0 {
+                s1.add(id, t)
+            } else {
+                s2.add(id, t)
+            }
+        }
+        let (whole, s1, s2) = (whole.build(), s1.build(), s2.build());
+        let p = Bm25Params::default();
+        let q = "quick dog sun";
+        let mut df = HashMap::new();
+        for seg in [&s1, &s2] {
+            for (t, d) in seg.term_stats(q) {
+                *df.entry(t).or_insert(0) += d;
+            }
+        }
+        let stats = CollectionStats {
+            num_docs: (s1.num_docs() + s2.num_docs()) as u64,
+            total_len: s1.total_len() + s2.total_len(),
+            df,
+        };
+        let mut merged: Vec<(String, f32)> = Vec::new();
+        for seg in [&s1, &s2] {
+            for h in seg.search_with(q, 10, p, Some(&stats), None) {
+                merged.push((seg.ext_id(h.doc).to_string(), h.score));
+            }
+        }
+        merged.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+        let expect: Vec<(String, f32)> = whole
+            .search(q, 10, p)
+            .into_iter()
+            .map(|h| (whole.ext_id(h.doc).to_string(), h.score))
+            .collect();
+        assert_eq!(merged.len(), expect.len());
+        for (m, e) in merged.iter().zip(&expect) {
+            assert_eq!(m.0, e.0);
+            assert!((m.1 - e.1).abs() < 1e-5, "{m:?} vs {e:?}");
+        }
     }
 
     #[test]

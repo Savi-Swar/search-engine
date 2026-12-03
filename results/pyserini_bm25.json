@@ -51,5 +51,10 @@
     "ndcg@10": 0.318,
     "recall@100": 0.4682,
     "num_queries": 400
+  },
+  "hotpotqa": {
+    "ndcg@10": 0.633,
+    "recall@100": 0.7957,
+    "num_queries": 7405
   }
 }

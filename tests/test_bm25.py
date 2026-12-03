@@ -60,3 +60,39 @@ def test_unknown_term_and_lifecycle() -> None:
     fresh = InvertedIndex()
     with pytest.raises(ValueError):
         fresh.search("quick")
+
+
+def test_delete_and_global_stats():
+    from search_engine import InvertedIndex
+
+    docs = [
+        ("a", "the quick brown fox"),
+        ("b", "the quick quick dog"),
+        ("c", "a lazy dog sleeps all day long under the sun"),
+        ("d", "fox and dog play in the sun"),
+    ]
+    whole, s1, s2 = InvertedIndex(), InvertedIndex(), InvertedIndex()
+    for i, (d, t) in enumerate(docs):
+        whole.add(d, t)
+        (s1 if i % 2 == 0 else s2).add(d, t)
+    for ix in (whole, s1, s2):
+        ix.build()
+    q = "quick dog sun"
+    df: dict[str, int] = {}
+    for seg in (s1, s2):
+        for t, n in seg.term_stats(q):
+            df[t] = df.get(t, 0) + n
+    stats = (s1.num_docs + s2.num_docs, s1.total_len + s2.total_len, df)
+    merged = sorted(s1.search(q, 10, stats) + s2.search(q, 10, stats), key=lambda h: -h[1])
+    expect = whole.search(q, 10)
+    assert [d for d, _ in merged] == [d for d, _ in expect]
+    for (_, a), (_, b) in zip(merged, expect, strict=True):
+        assert abs(a - b) < 1e-5
+    # without global stats the two segments disagree with the whole index
+    assert s1.search(q, 10)[0][1] != expect[0][1]
+
+    assert whole.contains("b") and not whole.contains("zz")
+    assert whole.delete("b") and not whole.delete("b") and not whole.delete("zz")
+    assert whole.is_deleted("b") and whole.num_deleted == 1
+    assert "b" not in [d for d, _ in whole.search("quick", 10)]
+    assert "b" not in [d for d, _ in whole.search_batch(["quick"], 10)[0]]

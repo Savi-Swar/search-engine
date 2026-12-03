@@ -6,7 +6,9 @@ use pyo3::prelude::*;
 use rayon::prelude::*;
 
 use searchcore::hnsw::{Hnsw as RsHnsw, HnswParams, Metric};
-use searchcore::inverted_index::{Bm25Params, IndexBuilder, InvertedIndex as RsIndex};
+use searchcore::inverted_index::{
+    Bm25Params, CollectionStats, IndexBuilder, InvertedIndex as RsIndex,
+};
 use searchcore::query::{Autocomplete as RsAutocomplete, Speller as RsSpeller};
 use std::collections::HashMap;
 
@@ -22,6 +24,20 @@ struct PyInvertedIndex {
     k1: f32,
     b: f32,
     lucene_norms: bool,
+    /// tombstones, one per internal doc id; empty until the first delete
+    deleted: Vec<bool>,
+    num_deleted: usize,
+}
+
+/// `(num_docs, total_len, {term: df})` as passed from Python.
+type PyStats = (u64, u64, HashMap<String, u64>);
+
+fn to_stats(s: Option<PyStats>) -> Option<CollectionStats> {
+    s.map(|(num_docs, total_len, df)| CollectionStats {
+        num_docs,
+        total_len,
+        df,
+    })
 }
 
 impl PyInvertedIndex {
@@ -30,6 +46,18 @@ impl PyInvertedIndex {
             Some(IndexState::Built(i)) => Ok(i),
             _ => Err(PyValueError::new_err("call build() first")),
         }
+    }
+
+    fn params(&self) -> Bm25Params {
+        Bm25Params {
+            k1: self.k1,
+            b: self.b,
+            lucene_norms: self.lucene_norms,
+        }
+    }
+
+    fn tombstones(&self) -> Option<&[bool]> {
+        (self.num_deleted > 0).then_some(self.deleted.as_slice())
     }
 }
 
@@ -43,6 +71,8 @@ impl PyInvertedIndex {
             k1,
             b,
             lucene_norms,
+            deleted: Vec::new(),
+            num_deleted: 0,
         }
     }
 
@@ -108,44 +138,95 @@ impl PyInvertedIndex {
             k1,
             b,
             lucene_norms,
+            deleted: Vec::new(),
+            num_deleted: 0,
         })
     }
 
-    /// Top-k `(doc_id, score)` for one query.
-    #[pyo3(signature = (query, k = 10))]
-    fn search(&self, query: &str, k: usize) -> PyResult<Vec<(String, f32)>> {
-        let idx = self.built()?;
-        let p = Bm25Params {
-            k1: self.k1,
-            b: self.b,
-            lucene_norms: self.lucene_norms,
+    /// Sum of analyzed document lengths; with `num_docs` the global average.
+    #[getter]
+    fn total_len(&self) -> PyResult<u64> {
+        Ok(self.built()?.total_len())
+    }
+
+    /// Number of documents marked deleted (they stay in the file until a rebuild).
+    #[getter]
+    fn num_deleted(&self) -> usize {
+        self.num_deleted
+    }
+
+    /// Analyzed query terms with their document frequency in this index.
+    fn term_stats(&self, query: &str) -> PyResult<Vec<(String, u64)>> {
+        Ok(self.built()?.term_stats(query))
+    }
+
+    /// Whether `doc_id` is in this index (deleted or not).
+    fn contains(&self, doc_id: &str) -> PyResult<bool> {
+        Ok(self.built()?.find(doc_id).is_some())
+    }
+
+    /// Mark a document deleted so searches skip it. Returns False if absent or
+    /// already deleted.
+    fn delete(&mut self, doc_id: &str) -> PyResult<bool> {
+        let n = self.built()?.num_docs();
+        let Some(i) = self.built()?.find(doc_id) else {
+            return Ok(false);
         };
+        if self.deleted.is_empty() {
+            self.deleted = vec![false; n];
+        }
+        if self.deleted[i as usize] {
+            return Ok(false);
+        }
+        self.deleted[i as usize] = true;
+        self.num_deleted += 1;
+        Ok(true)
+    }
+
+    fn is_deleted(&self, doc_id: &str) -> PyResult<bool> {
+        let idx = self.built()?;
         Ok(idx
-            .search(query, k, p)
+            .find(doc_id)
+            .is_some_and(|i| self.deleted.get(i as usize).copied().unwrap_or(false)))
+    }
+
+    /// Top-k `(doc_id, score)` for one query. `stats` is optional global
+    /// collection statistics `(num_docs, total_len, {term: df})` for scoring a
+    /// segment or shard consistently with its siblings.
+    #[pyo3(signature = (query, k = 10, stats = None))]
+    fn search(
+        &self,
+        query: &str,
+        k: usize,
+        stats: Option<PyStats>,
+    ) -> PyResult<Vec<(String, f32)>> {
+        let idx = self.built()?;
+        let st = to_stats(stats);
+        Ok(idx
+            .search_with(query, k, self.params(), st.as_ref(), self.tombstones())
             .into_iter()
             .map(|h| (idx.ext_id(h.doc).to_string(), h.score))
             .collect())
     }
 
     /// Top-k for many queries, evaluated in parallel with the GIL released.
-    #[pyo3(signature = (queries, k = 10))]
+    #[pyo3(signature = (queries, k = 10, stats = None))]
     fn search_batch(
         &self,
         py: Python<'_>,
         queries: Vec<String>,
         k: usize,
+        stats: Option<PyStats>,
     ) -> PyResult<Vec<Vec<(String, f32)>>> {
         let idx = self.built()?;
-        let p = Bm25Params {
-            k1: self.k1,
-            b: self.b,
-            lucene_norms: self.lucene_norms,
-        };
+        let p = self.params();
+        let st = to_stats(stats);
+        let del = self.tombstones();
         Ok(py.detach(|| {
             queries
                 .par_iter()
                 .map(|q| {
-                    idx.search(q, k, p)
+                    idx.search_with(q, k, p, st.as_ref(), del)
                         .into_iter()
                         .map(|h| (idx.ext_id(h.doc).to_string(), h.score))
                         .collect()
