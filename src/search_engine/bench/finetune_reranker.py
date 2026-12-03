@@ -1,0 +1,195 @@
+"""Fine-tune the cross-encoder reranker on a BEIR train split, test on its test split.
+
+    uv run python -m search_engine.bench.finetune_reranker scifact --epochs 2
+
+Starts from ``cross-encoder/ms-marco-MiniLM-L-6-v2`` (the zero-shot reranker
+in ``beir_hybrid.py``). For every train query, candidates are the union of our
+BM25 and dense top-50 (the same first stages the reranker sits behind); hard
+negatives are the highest-ranked candidates not judged relevant. Each training
+example is one query with one positive and ``--negatives`` hard negatives,
+scored together with a softmax cross-entropy over the group (a listwise loss).
+The train and test query sets are disjoint; documents can overlap, as they do
+in BEIR.
+
+Test: RRF of BM25 and dense top-100, reranked by the zero-shot and by the
+fine-tuned model; nDCG@10 for BM25, RRF and both reranked lists. Rows merge
+into ``results/reranker_finetune.json`` by dataset.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import random
+import time
+from pathlib import Path
+
+from search_engine import InvertedIndex
+from search_engine.beir import download, iter_corpus, judged_queries
+from search_engine.bench.util import RESULTS_DIR, machine, save
+from search_engine.evaluation import ndcg_at_k
+from search_engine.fusion import rrf
+
+BASE = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+
+
+def rerank_run(model, tok, queries, docs, run, depth: int, dev: str, batch: int = 64):
+    import torch
+
+    model.eval()
+    out = {}
+    with torch.inference_mode():
+        for qid, hits in run.items():
+            cands = [d for d, _ in hits[:depth]]
+            scores: list[float] = []
+            for s in range(0, len(cands), batch):
+                chunk = cands[s : s + batch]
+                enc = tok(
+                    [queries[qid]] * len(chunk),
+                    [docs[d] for d in chunk],
+                    truncation=True,
+                    max_length=256,
+                    padding=True,
+                    return_tensors="pt",
+                ).to(dev)
+                scores.extend(model(**enc).logits.squeeze(-1).float().cpu().tolist())
+            out[qid] = sorted(zip(cands, scores, strict=True), key=lambda x: -x[1])
+    return out
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("dataset")
+    ap.add_argument("--epochs", type=int, default=2)
+    ap.add_argument("--negatives", type=int, default=7)
+    ap.add_argument("--lr", type=float, default=7e-6)
+    ap.add_argument("--groups-per-step", type=int, default=4)
+    ap.add_argument("--depth", type=int, default=100)
+    ap.add_argument("--seed", type=int, default=5)
+    ap.add_argument("--out-model", type=Path, default=None)
+    args = ap.parse_args()
+
+    import torch
+    from transformers import AutoModelForSequenceClassification, AutoTokenizer
+
+    from search_engine.dense import DEFAULT_MODEL, DenseIndex, Encoder, encode_corpus_cached
+    from search_engine.splade import device
+
+    rng = random.Random(args.seed)
+    torch.manual_seed(args.seed)
+    dev = device()
+    info = machine()
+    d = download(args.dataset)
+    docs = dict(iter_corpus(d))
+    train_q, train_rel = judged_queries(d, "train")
+    test_q, test_rel = judged_queries(d, "test")
+
+    ix = InvertedIndex()
+    for i, t in docs.items():
+        ix.add(i, t)
+    ix.build()
+    enc = Encoder(DEFAULT_MODEL)
+    root = Path(__file__).resolve().parents[3] / "data" / "embeddings"
+    emb = encode_corpus_cached(
+        enc, docs, root / f"{args.dataset}.{DEFAULT_MODEL.replace('/', '_')}.npy"
+    )
+    dix = DenseIndex(list(docs), emb)
+
+    def first_stage(qs: dict[str, str], k: int):
+        qids = list(qs)
+        texts = [qs[q] for q in qids]
+        bm25 = dict(zip(qids, ix.search_batch(texts, k=k), strict=True))
+        dense = dict(
+            zip(qids, dix.search_batch(enc.encode(texts, query=True), k=k, ef=256), strict=True)
+        )
+        return bm25, dense
+
+    # training groups: (query, positive, hard negatives)
+    tr_bm25, tr_dense = first_stage(train_q, 50)
+    groups = []
+    for q in train_q:
+        rel = {doc for doc, r in train_rel.get(q, {}).items() if r > 0}
+        cands = list(dict.fromkeys([x for x, _ in tr_bm25[q]] + [x for x, _ in tr_dense[q]]))
+        negs = [x for x in cands if x not in rel][: args.negatives * 3]
+        if len(negs) < args.negatives:
+            continue
+        for pos in rel:
+            if pos in docs:
+                groups.append((q, pos, negs))
+
+    tok = AutoTokenizer.from_pretrained(BASE)
+    base_model = AutoModelForSequenceClassification.from_pretrained(BASE).to(dev)
+    model = AutoModelForSequenceClassification.from_pretrained(BASE).to(dev)
+
+    opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=0.01)
+    t0 = time.perf_counter()
+    log = []
+    step = 0
+    for epoch in range(args.epochs):
+        rng.shuffle(groups)
+        model.train()
+        for s in range(0, len(groups), args.groups_per_step):
+            batch = groups[s : s + args.groups_per_step]
+            qs, ps = [], []
+            for q, pos, negs in batch:
+                chosen = [pos, *rng.sample(negs, args.negatives)]
+                qs += [train_q[q]] * len(chosen)
+                ps += [docs[x] for x in chosen]
+            enc_b = tok(
+                qs, ps, truncation=True, max_length=256, padding=True, return_tensors="pt"
+            ).to(dev)
+            logits = model(**enc_b).logits.view(len(batch), args.negatives + 1)
+            loss = torch.nn.functional.cross_entropy(
+                logits, torch.zeros(len(batch), dtype=torch.long, device=dev)
+            )
+            opt.zero_grad(set_to_none=True)
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+            opt.step()
+            step += 1
+            if step % 50 == 0:
+                log.append({"epoch": epoch, "step": step, "loss": loss.item()})
+                print(json.dumps(log[-1]), flush=True)
+    train_s = time.perf_counter() - t0
+    if args.out_model:
+        model.save_pretrained(args.out_model)
+        tok.save_pretrained(args.out_model)
+
+    te_bm25, te_dense = first_stage(test_q, args.depth)
+    fused = {q: rrf([te_bm25[q], te_dense[q]], k=60)[: args.depth] for q in test_q}
+    zero = rerank_run(base_model, tok, test_q, docs, fused, args.depth, dev)
+    tuned = rerank_run(model, tok, test_q, docs, fused, args.depth, dev)
+    ndcg = {
+        "bm25": ndcg_at_k(te_bm25, test_rel, 10),
+        "dense": ndcg_at_k(te_dense, test_rel, 10),
+        "rrf": ndcg_at_k(fused, test_rel, 10),
+        "rrf+rerank_zero_shot": ndcg_at_k(zero, test_rel, 10),
+        "rrf+rerank_fine_tuned": ndcg_at_k(tuned, test_rel, 10),
+    }
+    row = {
+        "dataset": args.dataset,
+        "machine": info,
+        "device": dev,
+        "train_queries": len(train_q),
+        "train_groups": len(groups),
+        "test_queries": len(test_q),
+        "epochs": args.epochs,
+        "negatives": args.negatives,
+        "lr": args.lr,
+        "train_seconds": train_s,
+        "ndcg@10": ndcg,
+        "delta_fine_tuned_over_bm25_points": (ndcg["rrf+rerank_fine_tuned"] - ndcg["bm25"]) * 100,
+        "loss_log": log,
+    }
+    prev = RESULTS_DIR / "reranker_finetune.json"
+    rows = [row]
+    if prev.exists():
+        rows = [r for r in json.loads(prev.read_text())["results"] if r["dataset"] != args.dataset]
+        rows.append(row)
+    path = save("reranker_finetune", {"base": BASE, "results": rows})
+    print(json.dumps(ndcg, indent=2))
+    print(f"wrote {path}")
+
+
+if __name__ == "__main__":
+    main()
