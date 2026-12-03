@@ -169,10 +169,14 @@ class LiveIndex:
             df,
         )
 
-    def search(self, query: str, k: int = 10) -> list[tuple[str, float]]:
+    def search(
+        self, query: str, k: int = 10, stats: tuple[int, int, dict[str, int]] | None = None
+    ) -> list[tuple[str, float]]:
+        """Top-k over all segments. ``stats`` overrides the collection
+        statistics (a coordinator passes the statistics of the whole corpus)."""
         if not self.segments:
             return []
-        stats = self.global_stats(query)
+        stats = stats or self.global_stats(query)
         hits: list[tuple[str, float]] = []
         for seg in self.segments:
             hits.extend(seg.index.search(query, k, stats))

@@ -34,6 +34,7 @@ from search_engine.fusion import rrf
 from search_engine.live import LiveIndex
 
 Mode = Literal["bm25", "dense", "hybrid"]
+Stats = tuple[int, int, dict[str, int]]  # (num_docs, total_len, {term: df})
 
 
 class Engine:
@@ -108,9 +109,17 @@ class Engine:
             out.append("hybrid")
         return out
 
-    def search_bm25(self, q: str, k: int) -> list[tuple[str, float]]:
+    def search_bm25(self, q: str, k: int, stats: Stats | None = None) -> list[tuple[str, float]]:
         assert self.lexical is not None
-        return self.lexical.search(q, k)
+        return self.lexical.search(q, k, stats)
+
+    def term_stats(self, q: str) -> Stats:
+        """Collection statistics of this process's lexical index for ``q``: what
+        a coordinator sums over shards before searching them."""
+        assert self.lexical is not None
+        if isinstance(self.lexical, LiveIndex):
+            return self.lexical.global_stats(q)
+        return (self.lexical.num_docs, self.lexical.total_len, dict(self.lexical.term_stats(q)))
 
     @property
     def live(self) -> LiveIndex | None:
@@ -122,9 +131,11 @@ class Engine:
         ids, dists = self.dense.search(np.ascontiguousarray(v[0]), k=k, ef=ef)
         return [(self.dense_ids[i], 1.0 - d) for i, d in zip(ids, dists, strict=True)]
 
-    def search(self, q: str, mode: Mode, k: int) -> list[tuple[str, float]]:
+    def search(
+        self, q: str, mode: Mode, k: int, stats: Stats | None = None
+    ) -> list[tuple[str, float]]:
         if mode == "bm25":
-            return self.search_bm25(q, k)
+            return self.search_bm25(q, k, stats)
         if mode == "dense":
             return self.search_dense(q, k)
         depth = max(k, 100)
@@ -262,8 +273,24 @@ def create_app(engine: Engine | None = None) -> FastAPI:
             "took_ms": took,
         }
 
+    @app.get("/stats")
+    def stats(q: str) -> dict[str, Any]:
+        """Collection statistics for the analyzed terms of ``q`` (shard side of
+        distributed scoring)."""
+        e = get_engine()
+        if "bm25" not in e.modes():
+            raise HTTPException(400, "no lexical index loaded")
+        n, total_len, df = e.term_stats(q)
+        return {"num_docs": n, "total_len": total_len, "df": df}
+
     @app.get("/search", response_model=SearchResponse)
-    def search(q: str, mode: Mode = "bm25", k: int = 10, correct: bool = False) -> SearchResponse:
+    def search(
+        q: str,
+        mode: Mode = "bm25",
+        k: int = 10,
+        correct: bool = False,
+        stats: str | None = None,
+    ) -> SearchResponse:
         e = get_engine()
         if mode not in e.modes():
             raise HTTPException(400, f"mode {mode!r} not available; have {e.modes()}")
@@ -272,7 +299,14 @@ def create_app(engine: Engine | None = None) -> FastAPI:
         t0 = time.perf_counter()
         if correct and e.speller is not None:
             q = e.speller.correct(q)
-        ranked = e.search(q, mode, k)
+        global_stats: Stats | None = None
+        if stats:
+            try:
+                st = json.loads(stats)
+                global_stats = (int(st["num_docs"]), int(st["total_len"]), dict(st["df"]))
+            except (ValueError, KeyError, TypeError) as exc:
+                raise HTTPException(400, f"bad stats: {exc}") from exc
+        ranked = e.search(q, mode, k, global_stats)
         took = (time.perf_counter() - t0) * 1e3
         hits = []
         for doc_id, score in ranked:
