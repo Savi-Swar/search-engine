@@ -159,6 +159,18 @@ class OllamaLLM:
         except (urllib.error.URLError, OSError, ValueError):
             return False
 
+    def digest(self) -> str | None:
+        """The local model's manifest digest (its exact revision), if listed."""
+        try:
+            with urllib.request.urlopen(self.host + "/api/tags", timeout=5) as r:
+                models = json.loads(r.read()).get("models", [])
+        except (urllib.error.URLError, OSError, ValueError):
+            return None
+        for m in models:
+            if m.get("name") == self.model or m.get("model") == self.model:
+                return m.get("digest")
+        return None
+
     def complete(self, system: str, user: str, max_tokens: int = 600) -> str:
         body = json.dumps(
             {

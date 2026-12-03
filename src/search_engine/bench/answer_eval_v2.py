@@ -241,7 +241,10 @@ def main() -> None:
         "llm": llm.name,
         "verifier": verifier.name if args.layer == "v2" else None,
         "judge": judge_llm.name,
-        "judge_kind": "model",
+        "judge_kind": "model",  # a language model, not a human label
+        "digests": {
+            m.name: getattr(m, "digest", lambda: None)() for m in {llm, verifier, judge_llm}
+        },
         "corpus": f"first {args.corpus:,} arXiv cs.* abstracts",
         "retrieval": f"BM25 top-{args.k} per query",
         "sets": report,

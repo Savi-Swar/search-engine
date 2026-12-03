@@ -24,6 +24,7 @@ import time
 from pathlib import Path
 
 from search_engine.bench.util import machine, save
+from search_engine.pins import DISTILBERT, MSMARCO_TRIPLETS
 from search_engine.splade import Splade, contrastive_loss, flops, ramp
 
 
@@ -47,8 +48,8 @@ def load_triples(path: Path, limit: int | None, seed: int) -> list[tuple[str, st
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--triples", type=Path, required=True)
-    ap.add_argument("--base", default="distilbert/distilbert-base-uncased")
+    ap.add_argument("--triples", type=Path, default=Path(MSMARCO_TRIPLETS["local"]))
+    ap.add_argument("--base", default=DISTILBERT["repo"])
     ap.add_argument("--out", type=Path, default=Path("data/models/splade-distilbert"))
     ap.add_argument("--steps", type=int, default=20_000)
     ap.add_argument("--batch", type=int, default=32)
@@ -134,7 +135,11 @@ def main() -> None:
         "machine": info,
         "device": model.device,
         "base": args.base,
+        "base_revision": DISTILBERT["revision"] if args.base == DISTILBERT["repo"] else None,
         "triples": str(args.triples),
+        "triples_source": MSMARCO_TRIPLETS
+        if args.triples == Path(MSMARCO_TRIPLETS["local"])
+        else None,
         "steps": steps_done,
         "batch": args.batch,
         "lr": args.lr,

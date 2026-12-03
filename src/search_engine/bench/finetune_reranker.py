@@ -29,8 +29,10 @@ from search_engine.beir import download, iter_corpus, judged_queries
 from search_engine.bench.util import RESULTS_DIR, machine, save
 from search_engine.evaluation import ndcg_at_k
 from search_engine.fusion import rrf
+from search_engine.pins import CROSS_ENCODER
 
-BASE = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+BASE = CROSS_ENCODER["repo"]
+REV = CROSS_ENCODER["revision"]
 
 
 def rerank_run(model, tok, queries, docs, run, depth: int, dev: str, batch: int = 64):
@@ -117,9 +119,9 @@ def main() -> None:
             if pos in docs:
                 groups.append((q, pos, negs))
 
-    tok = AutoTokenizer.from_pretrained(BASE)
-    base_model = AutoModelForSequenceClassification.from_pretrained(BASE).to(dev)
-    model = AutoModelForSequenceClassification.from_pretrained(BASE).to(dev)
+    tok = AutoTokenizer.from_pretrained(BASE, revision=REV)
+    base_model = AutoModelForSequenceClassification.from_pretrained(BASE, revision=REV).to(dev)
+    model = AutoModelForSequenceClassification.from_pretrained(BASE, revision=REV).to(dev)
 
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=0.01)
     t0 = time.perf_counter()
@@ -186,7 +188,7 @@ def main() -> None:
     if prev.exists():
         rows = [r for r in json.loads(prev.read_text())["results"] if r["dataset"] != args.dataset]
         rows.append(row)
-    path = save("reranker_finetune", {"base": BASE, "results": rows})
+    path = save("reranker_finetune", {"base": BASE, "base_revision": REV, "results": rows})
     print(json.dumps(ndcg, indent=2))
     print(f"wrote {path}")
 

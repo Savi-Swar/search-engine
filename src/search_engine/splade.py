@@ -49,8 +49,13 @@ class Splade:
 
         self.torch = torch
         self.device = dev or device()
-        self.tokenizer = AutoTokenizer.from_pretrained(name_or_path)
-        self.model = AutoModelForMaskedLM.from_pretrained(name_or_path).to(self.device)
+        from search_engine.pins import revision_for
+
+        rev = revision_for(name_or_path)  # None for a local checkpoint directory
+        self.tokenizer = AutoTokenizer.from_pretrained(name_or_path, revision=rev)
+        self.model = AutoModelForMaskedLM.from_pretrained(name_or_path, revision=rev).to(
+            self.device
+        )
         self.max_length = max_length
         self.vocab = {i: t for t, i in self.tokenizer.get_vocab().items()}
 
