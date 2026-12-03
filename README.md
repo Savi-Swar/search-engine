@@ -155,7 +155,19 @@ Online evaluation infrastructure for the learning-to-rank row: `/search?interlea
 | 1,000 | 599 | 0.541 | 0.501-0.581 |
 | 5,000 | 2,916 | 0.530 | 0.512-0.548 |
 
-Reading: the harness detects the better ranker (the interval excludes 0.5 from about 1,000 queries), and a 1.2-point nDCG gap shows up as only a 53% team-draft win rate under this click model. The roadmap's 55%-wins target for the click-trained ranker therefore asks for a ranker clearly better than a one-point improvement, and a live test of it needs on the order of a thousand decided queries; the roadmap's real-user numbers (5,000 daily searches, retention) cannot be produced on this machine and are not claimed. Script: `uv run python -m search_engine.bench.interleaving_sim scifact --users 5000` writes `results/interleaving_sim.json`.
+Reading: the harness detects the better ranker (the interval excludes 0.5 from about 1,000 queries), and a 1.2-point nDCG gap shows up as only a 53% team-draft win rate under this click model. The roadmap's 55%-wins target for the click-trained ranker therefore asks for a ranker clearly better than a one-point improvement, and a live test of it needs on the order of a thousand decided queries; the roadmap's real-user numbers (5,000 daily searches, retention) cannot be produced on this machine and are not claimed. Script: `uv run python -m search_engine.bench.interleaving_sim scifact --users 5000` writes `results/interleaving_sim.json`. The demo page runs the experiment named in `SE_INTERLEAVE` by default and does not show which ranker placed a result, so the label cannot bias the click.
+
+## Demo
+
+`docs/index.html` is a static page (GitHub Pages serves `docs/` from `main`) with search, autocomplete, spelling correction, cited answers and click logging, calling the API over HTTPS. The API runs on this Mac behind a free Cloudflare quick tunnel: no account, no domain, no hosting bill, up when the laptop is, and the page says so plainly when it is not. The page finds the API through `?api=https://...`, else `docs/api.json`, else `http://127.0.0.1:8000`.
+
+```bash
+uv run python -m search_engine.bench.build_demo --n 2000000 --fill-other --out data/demo   # BM25, speller, autocomplete, snippets
+scripts/demo-tunnel.sh --dir data/demo            # API + tunnel; prints the public URL, writes docs/api.json
+scripts/demo-tunnel.sh --dir data/demo --publish  # same, and pushes docs/api.json so the Pages site follows
+```
+
+A dense index (`dense.hnsw` + `dense_ids.json` in the same directory, from the embedding benchmark) adds the dense and hybrid modes and turns on the `bm25,hybrid` interleaving experiment. Verified locally on a 20k-document build in a browser: search with spelling correction, autocomplete, interleaved results with a click recorded and counted by `/interleaving`, the cited-answer box (with a scripted stand-in model), and the "not reachable" message. Not yet done: the 2M-document build and its embeddings (queued for a quiet-machine slot), turning on Pages, and a public tunnel run (see `HANDOFF.md`).
 
 ## How to run
 
@@ -186,7 +198,8 @@ The answer layer needs a language model. The default is a free local one through
 
 ## Limits
 
-- One machine, one process. No sharding, replication or incremental updates; indexes are rebuilt from scratch. Those are later-quarter items in the roadmap and are not claimed here.
+- One machine. Sharding, replication and the live index are implemented and tested in-process, but every measured number comes from this Mac; multi-machine throughput is not claimed.
+- The public demo is up only while this Mac runs the tunnel script, and its quick-tunnel hostname changes on every start.
 - `f32` vectors only, held in RAM. 1M MiniLM vectors are 1.5 GB plus the graph; the 100M-vector study in the roadmap is scaled to what this 16 GB machine holds and will be documented as such.
 - Benchmarks run locally and the machine is shared. Every results JSON records the 1-minute load average at start, and tables taken under load say so.
 - The reranker is zero-shot and hurts two of three datasets after fusion (see the negative result above); the fine-tuned reranker is not built yet.

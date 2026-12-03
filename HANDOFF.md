@@ -11,3 +11,13 @@ Paid option, for when answer quality matters more than cost: the Messages API vi
 ## 2. Human judgements for citation precision (open, 2026-12-03)
 
 The 200-question set over the arXiv CS corpus is in `eval/answers/questions.jsonl` with model-judged support labels in `results/answer_eval_3b.json` (3B model) and the probe files `results/answer_eval_probe20_*.json`. The roadmap metric is *human*-judged citation precision; the model-judged number is labelled as such in the README until you spend the hour or two labelling `eval/answers/judgements_todo.jsonl` (one line per cited sentence: `supported` yes/no).
+
+## 3. Public demo: turn on GitHub Pages and run the tunnel (open, 2026-12-03)
+
+Everything is built and checked locally; the two steps left publish things, so they are yours.
+
+1. Turn on Pages for the repository, serving `main` from `/docs` (Settings, Pages; or `gh api -X POST repos/Savi-Swar/search-engine/pages -f source[branch]=main -f source[path]=/docs`). Free for public repositories. The page then lives at `https://savi-swar.github.io/search-engine/`.
+2. When you want the demo up: `scripts/demo-tunnel.sh --dir data/demo --publish`. It starts the API on localhost, opens a Cloudflare quick tunnel (no account; `cloudflared` is installed from Homebrew), prints the public URL, and pushes `docs/api.json` so the page follows. It exposes only the search API, on a random hostname, for as long as the script runs. Ctrl-C stops it.
+
+The 2M-document demo index (`data/demo`) and its embeddings are built in a quiet-machine slot by this session; until then `data/demo` does not exist and the script says so. A stable hostname would need a Cloudflare account and a domain (about $10 a year); not needed, not done.
+

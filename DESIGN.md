@@ -68,7 +68,19 @@ The model is pluggable and the default costs nothing: a local open model through
 
 ### 2.7 Serving
 
-FastAPI process holding the Rust indexes in memory. Endpoints: `/search` (lexical, dense, hybrid), `/answer`. Latency is measured in-process at the handler and externally with a load generator; both are reported.
+FastAPI process holding the Rust indexes in memory (`search_engine.serve`, configured by `SE_*` environment variables). Endpoints:
+
+- `GET /health`: loaded modes, document and vector counts, the advertised interleaving experiment.
+- `GET /search?q=&mode=bm25|dense|hybrid&k=`: with `correct=true` (spelling correction first), `stats=` (global collection statistics from a coordinator) or `interleave=a,b` (team-draft merge, returns a `query_id`).
+- `GET /answer?q=&mode=&k=`: cited answer over the top passages; uncited sentences dropped, abstention allowed.
+- `GET /suggest?q=`, `GET /correct?q=`: autocomplete and spelling correction.
+- `GET /stats?q=`: this process's collection statistics for the query terms (the coordinator's first round trip).
+- `POST /index`, `POST /refresh`, `DELETE /index/{id}`: live-index updates (`SE_LIVE_INDEX`).
+- `POST /click`, `GET /interleaving`: click logging and the win-rate report.
+
+`search_engine.coordinator` serves the same `/search` over shard groups. Latency is measured in-process at the handler and externally with a load generator (`bench/load.py`); both are reported. CORS is open (`SE_CORS_ORIGINS` narrows it) because the demo frontend is a static page on another origin and the API exposes only public read-only search plus anonymous click logging.
+
+The public demo is a static page on GitHub Pages and this API on the Mac behind a free Cloudflare quick tunnel (`scripts/demo-tunnel.sh`). Nothing is hosted or paid for; the trade-off is that the demo is up only while the laptop runs it.
 
 ## 3. Corpus plan
 

@@ -160,3 +160,36 @@ def test_interleaving_and_click_endpoints(beir_tiny: Path, tmp_path: Path) -> No
     plain = TestClient(create_app(Engine(lexical=ix)))
     assert plain.get("/search", params={"q": "x", "interleave": "bm25,bm25"}).status_code == 400
     assert plain.post("/click", json={"query_id": "a", "doc_id": "b"}).status_code == 400
+
+
+def test_cors_allows_the_pages_origin(client: TestClient) -> None:
+    r = client.get("/health", headers={"Origin": "https://savi-swar.github.io"})
+    assert r.status_code == 200
+    assert r.headers.get("access-control-allow-origin") == "*"
+    r = client.options(
+        "/click",
+        headers={
+            "Origin": "https://savi-swar.github.io",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type",
+        },
+    )
+    assert r.status_code == 200 and "POST" in r.headers.get("access-control-allow-methods", "")
+
+
+def test_health_advertises_interleave_only_when_runnable(tmp_path: Path) -> None:
+    ix = InvertedIndex()
+    ix.add("d1", "alpha beta")
+    ix.build()
+    from search_engine.clicks import ClickLog
+
+    with_log = Engine(
+        lexical=ix, clicks=ClickLog(tmp_path / "c.jsonl"), interleave=["bm25", "bm25"]
+    )
+    assert TestClient(create_app(with_log)).get("/health").json()["interleave"] == ["bm25", "bm25"]
+    no_log = Engine(lexical=ix, interleave=["bm25", "bm25"])
+    assert TestClient(create_app(no_log)).get("/health").json()["interleave"] is None
+    bad_mode = Engine(
+        lexical=ix, clicks=ClickLog(tmp_path / "c.jsonl"), interleave=["bm25", "dense"]
+    )
+    assert TestClient(create_app(bad_mode)).get("/health").json()["interleave"] is None

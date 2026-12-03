@@ -13,7 +13,9 @@ from ``Speller.save`` / ``Autocomplete.save``) for ``/correct`` and ``/suggest``
 updatable lexical index with ``POST /index``, ``POST /refresh`` and
 ``DELETE /index/{doc_id}``; it replaces ``SE_LEXICAL_INDEX`` for ``bm25``.
 ``SE_CLICK_LOG`` (JSONL path) enables ``/search?interleave=bm25,hybrid`` and
-``POST /click`` for team-draft interleaving experiments.
+``POST /click`` for team-draft interleaving experiments; ``SE_INTERLEAVE``
+(e.g. ``bm25,hybrid``) advertises one experiment in ``/health`` so the demo
+page runs it by default.
 Any subset may be set; ``/search`` offers the modes the loaded indexes allow.
 Latency is measured in the handler and returned with each response so the
 externally measured number can be compared to it.
@@ -30,6 +32,7 @@ from typing import Any, Literal
 
 import numpy as np
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from search_engine import Autocomplete, Hnsw, InvertedIndex, Speller
@@ -55,6 +58,7 @@ class Engine:
         speller: Speller | None = None,
         autocomplete: Autocomplete | None = None,
         clicks: ClickLog | None = None,
+        interleave: list[Mode] | None = None,
     ) -> None:
         self.lexical = lexical
         self.dense = dense
@@ -65,6 +69,7 @@ class Engine:
         self.speller = speller
         self.autocomplete = autocomplete
         self.clicks = clicks
+        self.interleave = interleave
         self.rng = random.Random()
 
     @property
@@ -99,8 +104,18 @@ class Engine:
         speller = Speller.load(p) if (p := os.environ.get("SE_SPELLER")) else None
         ac = Autocomplete.load(p) if (p := os.environ.get("SE_AUTOCOMPLETE")) else None
         clicks = ClickLog(p) if (p := os.environ.get("SE_CLICK_LOG")) else None
+        pair = os.environ.get("SE_INTERLEAVE")
+        interleave = [m.strip() for m in pair.split(",")] if pair else None
         return cls(
-            lexical, dense, ids, encoder, docs, speller=speller, autocomplete=ac, clicks=clicks
+            lexical,
+            dense,
+            ids,
+            encoder,
+            docs,
+            speller=speller,
+            autocomplete=ac,
+            clicks=clicks,
+            interleave=interleave,  # type: ignore[arg-type]
         )
 
     @staticmethod
@@ -200,6 +215,15 @@ class AnswerResponse(BaseModel):
 
 def create_app(engine: Engine | None = None) -> FastAPI:
     app = FastAPI(title="search-engine", version="0.1.0")
+    # The demo frontend is a static page on GitHub Pages calling this API from
+    # another origin; everything here is public read-only search plus click
+    # logging, so any origin may call it. Override with SE_CORS_ORIGINS.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[o.strip() for o in os.environ.get("SE_CORS_ORIGINS", "*").split(",")],
+        allow_methods=["GET", "POST", "DELETE"],
+        allow_headers=["*"],
+    )
     state: dict[str, Engine] = {}
 
     def get_engine() -> Engine:
@@ -215,6 +239,13 @@ def create_app(engine: Engine | None = None) -> FastAPI:
             "modes": e.modes(),
             "lexical_docs": e.lexical.num_docs if e.lexical else 0,
             "dense_vectors": len(e.dense) if e.dense else 0,
+            # The advertised experiment, only when it can run (click log and both modes).
+            "interleave": e.interleave
+            if e.interleave
+            and e.clicks is not None
+            and len(e.interleave) == 2
+            and all(m in e.modes() for m in e.interleave)
+            else None,
         }
 
     @app.post("/index")
