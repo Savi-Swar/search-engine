@@ -122,6 +122,22 @@ Both are in the Rust core and work on surface words, not stems. The speller is S
 
 The roadmap's autocomplete target (p99 under 10 ms) is met by three orders of magnitude at this scale; the table is 100k titles, and the scan for a three-character prefix grows with the corpus, so the number will be re-measured on the 2M-title demo. The speller's misses are mostly typos that land on, or one edit from, another real word that is more frequent (`model` with one substitution becomes `models` or `modal`); the number is what a frequency-ranked corrector does without a language model and is the baseline a context-aware corrector has to beat. Served as `/correct?q=` and `/suggest?q=&k=`, and `/search?...&correct=true` corrects before ranking. Script: `uv run python -m search_engine.bench.query_understanding` writes `results/query_understanding.json`.
 
+### Live index: freshness and the cost of segments
+
+The lexical index can be updated while serving (`search_engine.live.LiveIndex`, behind `SE_LIVE_INDEX` with `POST /index`, `POST /refresh`, `DELETE /index/{id}`): added documents sit in a buffer until a refresh turns them into a new immutable segment; deletes are tombstones; every segment is scored with the global collection statistics, so scores equal a single index's to 1e-5 (tested). Measured on the first 100,000 arXiv CS abstracts as the base segment plus 20 batches of 1,000, 500 title queries, k = 10, single thread, release build, load average 4.2 at start.
+
+| Operation | Result |
+|---|---:|
+| Base segment, 100,000 docs: add + build | 5.8 s |
+| Refresh of a 1,000-doc batch (add to visible) | p50 0.037 s, max 0.044 s |
+| Search p50 / p99, 1 segment | 0.56 / 1.95 ms |
+| Search p50 / p99, 11 segments | 0.77 / 2.50 ms |
+| Search p50 / p99, 21 segments | 1.05 / 3.32 ms |
+| Merge of 120,000 docs into one segment | 4.5 s |
+| Search p50 / p99 after the merge | 0.66 / 2.30 ms |
+
+The roadmap's "updates visible within 60 s" is met by three orders of magnitude at this scale: an update is visible as soon as its refresh returns, and a 1,000-document refresh is 40 ms. The cost of freshness is the extra segments (about +2.5% p50 per segment here, from one more dictionary lookup and heap merge per query), paid back by a merge. Not measured yet: concurrent reads during a refresh (the Python layer swaps the segment list in one assignment, there is no lock) and the 2M-document scale. Script: `uv run python -m search_engine.bench.live` writes `results/live_index.json`.
+
 ## How to run
 
 ```bash
