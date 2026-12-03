@@ -2,20 +2,20 @@
 //! `PorterStemFilter`. Written from the published algorithm so that our
 //! analyzer produces the same stems Lucene's `EnglishAnalyzer` does.
 //!
-//! Operates on ASCII lowercase letters; words shorter than 3 characters
-//! and non-letter characters are returned unchanged (Lucene's `PorterStemmer`
-//! also leaves words of length <= 2 alone).
+//! Like Lucene's `PorterStemmer`, it runs on every token (digits, dots and
+//! non-ASCII letters are treated as consonants) and leaves words of length
+//! <= 2 alone.
 
-fn is_consonant(w: &[u8], i: usize) -> bool {
+fn is_consonant(w: &[char], i: usize) -> bool {
     match w[i] {
-        b'a' | b'e' | b'i' | b'o' | b'u' => false,
-        b'y' => i == 0 || !is_consonant(w, i - 1),
+        'a' | 'e' | 'i' | 'o' | 'u' => false,
+        'y' => i == 0 || !is_consonant(w, i - 1),
         _ => true,
     }
 }
 
 /// Measure m of the stem w[0..=j]: number of VC sequences.
-fn measure(w: &[u8], j: usize) -> usize {
+fn measure(w: &[char], j: usize) -> usize {
     // j is the index of the last letter of the stem (inclusive); stem may be empty when j is usize::MAX
     let mut n = 0;
     let mut i = 0;
@@ -46,26 +46,26 @@ fn measure(w: &[u8], j: usize) -> usize {
     }
 }
 
-fn has_vowel(w: &[u8], j: usize) -> bool {
+fn has_vowel(w: &[char], j: usize) -> bool {
     let end = j.wrapping_add(1);
     (0..end).any(|i| !is_consonant(w, i))
 }
 
 /// Stem ends with a double consonant.
-fn double_c(w: &[u8], j: usize) -> bool {
+fn double_c(w: &[char], j: usize) -> bool {
     j >= 1 && w[j] == w[j - 1] && is_consonant(w, j)
 }
 
 /// cvc where the second c is not w, x or y.
-fn cvc(w: &[u8], j: usize) -> bool {
+fn cvc(w: &[char], j: usize) -> bool {
     if j < 2 || !is_consonant(w, j) || is_consonant(w, j - 1) || !is_consonant(w, j - 2) {
         return false;
     }
-    !matches!(w[j], b'w' | b'x' | b'y')
+    !matches!(w[j], 'w' | 'x' | 'y')
 }
 
 struct St {
-    b: Vec<u8>,
+    b: Vec<char>,
     /// index of the last letter of the current stem (after suffix removal), inclusive
     j: usize,
     /// index of the last letter of the word
@@ -73,68 +73,73 @@ struct St {
 }
 
 impl St {
-    fn ends(&mut self, s: &[u8]) -> bool {
+    fn ends(&mut self, s: &str) -> bool {
         let n = s.len();
-        if n > self.k + 1 || &self.b[self.k + 1 - n..=self.k] != s {
+        if n > self.k + 1
+            || !self.b[self.k + 1 - n..=self.k]
+                .iter()
+                .copied()
+                .eq(s.chars())
+        {
             return false;
         }
         self.j = (self.k + 1 - n).wrapping_sub(1);
         true
     }
-    fn set_to(&mut self, s: &[u8]) {
+    fn set_to(&mut self, s: &str) {
         self.b.truncate(self.j.wrapping_add(1));
-        self.b.extend_from_slice(s);
+        self.b.extend(s.chars());
         self.k = self.b.len() - 1;
     }
     fn m(&self) -> usize {
         measure(&self.b, self.j)
     }
-    fn r(&mut self, s: &[u8]) {
+    fn r(&mut self, s: &str) {
         if self.m() > 0 {
             self.set_to(s);
         }
     }
 
     fn step1ab(&mut self) {
-        if self.b[self.k] == b's' {
-            if self.ends(b"sses") {
+        if self.b[self.k] == 's' {
+            if self.ends("sses") {
                 self.k -= 2;
-            } else if self.ends(b"ies") {
-                self.set_to(b"i");
-            } else if self.k >= 1 && self.b[self.k - 1] != b's' {
+            } else if self.ends("ies") {
+                self.set_to("i");
+            } else if self.k >= 1 && self.b[self.k - 1] != 's' {
                 self.k -= 1;
             }
             self.b.truncate(self.k + 1);
         }
-        if self.ends(b"eed") {
+        if self.ends("eed") {
             if self.m() > 0 {
                 self.k -= 1;
                 self.b.truncate(self.k + 1);
             }
-        } else if (self.ends(b"ed") || self.ends(b"ing")) && has_vowel(&self.b, self.j) {
+        } else if (self.ends("ed") || self.ends("ing")) && has_vowel(&self.b, self.j) {
             self.k = self.j;
             self.b.truncate(self.k.wrapping_add(1));
-            if self.ends(b"at") {
-                self.set_to(b"ate");
-            } else if self.ends(b"bl") {
-                self.set_to(b"ble");
-            } else if self.ends(b"iz") {
-                self.set_to(b"ize");
+            if self.ends("at") {
+                self.set_to("ate");
+            } else if self.ends("bl") {
+                self.set_to("ble");
+            } else if self.ends("iz") {
+                self.set_to("ize");
             } else if double_c(&self.b, self.k) {
-                if !matches!(self.b[self.k], b'l' | b's' | b'z') {
+                if !matches!(self.b[self.k], 'l' | 's' | 'z') {
                     self.k -= 1;
                     self.b.truncate(self.k + 1);
                 }
             } else if self.m() == 1 && cvc(&self.b, self.k) {
                 self.j = self.k;
-                self.set_to(b"e");
+                self.set_to("e");
             }
         }
     }
 
     fn step1c(&mut self) {
-        if self.ends(b"y") && has_vowel(&self.b, self.j) {
-            self.b[self.k] = b'i';
+        if self.ends("y") && has_vowel(&self.b, self.j) {
+            self.b[self.k] = 'i';
         }
     }
 
@@ -142,27 +147,27 @@ impl St {
         if self.k < 1 {
             return;
         }
-        let rules: &[(&[u8], &[u8])] = match self.b[self.k - 1] {
-            b'a' => &[(b"ational", b"ate"), (b"tional", b"tion")],
-            b'c' => &[(b"enci", b"ence"), (b"anci", b"ance")],
-            b'e' => &[(b"izer", b"ize")],
+        let rules: &[(&str, &str)] = match self.b[self.k - 1] {
+            'a' => &[("ational", "ate"), ("tional", "tion")],
+            'c' => &[("enci", "ence"), ("anci", "ance")],
+            'e' => &[("izer", "ize")],
             // Lucene/Porter's published C code uses "bli" -> "ble" (not "abli" -> "able")
-            b'l' => &[
-                (b"bli", b"ble"),
-                (b"alli", b"al"),
-                (b"entli", b"ent"),
-                (b"eli", b"e"),
-                (b"ousli", b"ous"),
+            'l' => &[
+                ("bli", "ble"),
+                ("alli", "al"),
+                ("entli", "ent"),
+                ("eli", "e"),
+                ("ousli", "ous"),
             ],
-            b'o' => &[(b"ization", b"ize"), (b"ation", b"ate"), (b"ator", b"ate")],
-            b's' => &[
-                (b"alism", b"al"),
-                (b"iveness", b"ive"),
-                (b"fulness", b"ful"),
-                (b"ousness", b"ous"),
+            'o' => &[("ization", "ize"), ("ation", "ate"), ("ator", "ate")],
+            's' => &[
+                ("alism", "al"),
+                ("iveness", "ive"),
+                ("fulness", "ful"),
+                ("ousness", "ous"),
             ],
-            b't' => &[(b"aliti", b"al"), (b"iviti", b"ive"), (b"biliti", b"ble")],
-            b'g' => &[(b"logi", b"log")],
+            't' => &[("aliti", "al"), ("iviti", "ive"), ("biliti", "ble")],
+            'g' => &[("logi", "log")],
             _ => return,
         };
         for (suf, rep) in rules {
@@ -174,11 +179,11 @@ impl St {
     }
 
     fn step3(&mut self) {
-        let rules: &[(&[u8], &[u8])] = match self.b[self.k] {
-            b'e' => &[(b"icate", b"ic"), (b"ative", b""), (b"alize", b"al")],
-            b'i' => &[(b"iciti", b"ic")],
-            b'l' => &[(b"ical", b"ic"), (b"ful", b"")],
-            b's' => &[(b"ness", b"")],
+        let rules: &[(&str, &str)] = match self.b[self.k] {
+            'e' => &[("icate", "ic"), ("ative", ""), ("alize", "al")],
+            'i' => &[("iciti", "ic")],
+            'l' => &[("ical", "ic"), ("ful", "")],
+            's' => &[("ness", "")],
             _ => return,
         };
         for (suf, rep) in rules {
@@ -193,26 +198,26 @@ impl St {
         if self.k < 1 {
             return;
         }
-        let sufs: &[&[u8]] = match self.b[self.k - 1] {
-            b'a' => &[b"al"],
-            b'c' => &[b"ance", b"ence"],
-            b'e' => &[b"er"],
-            b'i' => &[b"ic"],
-            b'l' => &[b"able", b"ible"],
-            b'n' => &[b"ant", b"ement", b"ment", b"ent"],
-            b'o' => &[b"ion", b"ou"],
-            b's' => &[b"ism"],
-            b't' => &[b"ate", b"iti"],
-            b'u' => &[b"ous"],
-            b'v' => &[b"ive"],
-            b'z' => &[b"ize"],
+        let sufs: &[&str] = match self.b[self.k - 1] {
+            'a' => &["al"],
+            'c' => &["ance", "ence"],
+            'e' => &["er"],
+            'i' => &["ic"],
+            'l' => &["able", "ible"],
+            'n' => &["ant", "ement", "ment", "ent"],
+            'o' => &["ion", "ou"],
+            's' => &["ism"],
+            't' => &["ate", "iti"],
+            'u' => &["ous"],
+            'v' => &["ive"],
+            'z' => &["ize"],
             _ => return,
         };
         for suf in sufs {
             if self.ends(suf) {
-                if *suf == b"ion" {
+                if *suf == "ion" {
                     // -ion only after s or t
-                    if self.j == usize::MAX || !matches!(self.b[self.j], b's' | b't') {
+                    if self.j == usize::MAX || !matches!(self.b[self.j], 's' | 't') {
                         return;
                     }
                 }
@@ -227,7 +232,7 @@ impl St {
 
     fn step5(&mut self) {
         self.j = self.k;
-        if self.b[self.k] == b'e' {
+        if self.b[self.k] == 'e' {
             // measure of the stem without the final e
             let m = if self.k == 0 {
                 0
@@ -240,23 +245,21 @@ impl St {
             }
         }
         self.j = self.k;
-        if self.b[self.k] == b'l' && double_c(&self.b, self.k) && measure(&self.b, self.k) > 1 {
+        if self.b[self.k] == 'l' && double_c(&self.b, self.k) && measure(&self.b, self.k) > 1 {
             self.k -= 1;
             self.b.truncate(self.k + 1);
         }
     }
 }
 
-/// Porter-stem a lowercase word. Non-ASCII-letter input is returned as is.
+/// Porter-stem a lowercase token.
 pub fn porter_stem(word: &str) -> String {
-    if word.len() <= 2 || !word.bytes().all(|c| c.is_ascii_lowercase()) {
+    let chars: Vec<char> = word.chars().collect();
+    if chars.len() <= 2 {
         return word.to_string();
     }
-    let mut st = St {
-        b: word.as_bytes().to_vec(),
-        j: 0,
-        k: word.len() - 1,
-    };
+    let k = chars.len() - 1;
+    let mut st = St { b: chars, j: 0, k };
     st.step1ab();
     if st.k > 0 {
         st.step1c();
@@ -265,7 +268,7 @@ pub fn porter_stem(word: &str) -> String {
         st.step4();
         st.step5();
     }
-    String::from_utf8(st.b).unwrap()
+    st.b.into_iter().collect()
 }
 
 #[cfg(test)]
@@ -360,6 +363,14 @@ mod tests {
             ("alice", "alic"),
             ("is", "is"),
             ("a", "a"),
+            // Lucene runs Porter on every token, so these match PorterStemFilter:
+            ("i.e", "i."),
+            ("60s", "60"),
+            ("1990s", "1990"),
+            ("naïve", "naïv"),
+            ("2weeks", "2week"),
+            ("epigen.molgen.mpg.de", "epigen.molgen.mpg.d"),
+            ("background:chronic", "background:chron"),
         ];
         for (w, want) in cases {
             assert_eq!(porter_stem(w), want, "stem({w})");

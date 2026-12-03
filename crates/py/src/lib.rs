@@ -19,6 +19,7 @@ struct PyInvertedIndex {
     state: Option<IndexState>,
     k1: f32,
     b: f32,
+    lucene_norms: bool,
 }
 
 impl PyInvertedIndex {
@@ -33,13 +34,25 @@ impl PyInvertedIndex {
 #[pymethods]
 impl PyInvertedIndex {
     #[new]
-    #[pyo3(signature = (k1 = 0.9, b = 0.4))]
-    fn new(k1: f32, b: f32) -> Self {
+    #[pyo3(signature = (k1 = 0.9, b = 0.4, lucene_norms = false))]
+    fn new(k1: f32, b: f32, lucene_norms: bool) -> Self {
         PyInvertedIndex {
             state: Some(IndexState::Building(IndexBuilder::new())),
             k1,
             b,
+            lucene_norms,
         }
+    }
+
+    /// Switch Lucene-style one-byte length norms on or off (no rebuild needed).
+    #[setter]
+    fn set_lucene_norms(&mut self, on: bool) {
+        self.lucene_norms = on;
+    }
+
+    #[getter]
+    fn get_lucene_norms(&self) -> bool {
+        self.lucene_norms
     }
 
     fn add(&mut self, doc_id: &str, text: &str) -> PyResult<()> {
@@ -82,6 +95,7 @@ impl PyInvertedIndex {
         let p = Bm25Params {
             k1: self.k1,
             b: self.b,
+            lucene_norms: self.lucene_norms,
         };
         Ok(idx
             .search(query, k, p)
@@ -102,6 +116,7 @@ impl PyInvertedIndex {
         let p = Bm25Params {
             k1: self.k1,
             b: self.b,
+            lucene_norms: self.lucene_norms,
         };
         Ok(py.detach(|| {
             queries

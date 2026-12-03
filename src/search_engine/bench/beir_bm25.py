@@ -55,6 +55,11 @@ def run_dataset(name: str, k: int = 100, repeats: int = 5, runs_dir: Path | None
         runs_dir.mkdir(parents=True, exist_ok=True)
         write_trec_run(run, runs_dir / f"run.ours.{name}.txt")
 
+    # Same index, Lucene's lossy one-byte length norms switched on.
+    ix.lucene_norms = True
+    run_lucene_norms = dict(zip(qids, ix.search_batch(texts, k=k), strict=True))
+    ix.lucene_norms = False
+
     return {
         "dataset": name,
         "num_docs": ix.num_docs,
@@ -62,6 +67,8 @@ def run_dataset(name: str, k: int = 100, repeats: int = 5, runs_dir: Path | None
         "num_queries": len(qids),
         "ndcg@10": ndcg_at_k(run, qrels, 10),
         "recall@100": recall_at_k(run, qrels, 100),
+        "ndcg@10_lucene_norms": ndcg_at_k(run_lucene_norms, qrels, 10),
+        "recall@100_lucene_norms": recall_at_k(run_lucene_norms, qrels, 100),
         "build_seconds": build_stats,
         "batch_qps": len(qids) / batch_s,
         "latency_ms": percentiles(lat),
@@ -70,15 +77,19 @@ def run_dataset(name: str, k: int = 100, repeats: int = 5, runs_dir: Path | None
 
 def markdown_table(results: list[dict], reference: dict | None) -> str:
     header = (
-        "| Dataset | Docs | Queries | Ours nDCG@10 | Pyserini BM25 nDCG@10 | Delta (points) "
-        "| Ours R@100 | Pyserini R@100 | Build s (median, min-max of 5) | p50 / p99 ms |"
+        "| Dataset | Docs | Queries | Pyserini (Lucene) BM25 | Ours, exact lengths | Delta "
+        "| Ours, Lucene 1-byte norms | Delta | Ours R@100 / Pyserini R@100 "
+        "| Build s (median, min-max of 5) | p50 / p99 ms |"
     )
-    rows = [header, "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
+    rows = [header, "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
     for r in results:
         ref = (reference or {}).get(r["dataset"], {})
         ref_ndcg = ref.get("ndcg@10")
         ref_rec = ref.get("recall@100")
-        delta = f"{(r['ndcg@10'] - ref_ndcg) * 100:+.2f}" if ref_ndcg is not None else "n/a"
+
+        def delta(x: float, ref: float | None = ref_ndcg) -> str:
+            return f"{(x - ref) * 100:+.2f}" if ref is not None else "n/a"
+
         b = r["build_seconds"]
         build = f"{b['median']:.2f}"
         if "min" in b:
@@ -87,8 +98,10 @@ def markdown_table(results: list[dict], reference: dict | None) -> str:
         ref_ndcg_s = f"{ref_ndcg:.4f}" if ref_ndcg is not None else "n/a"
         ref_rec_s = f"{ref_rec:.4f}" if ref_rec is not None else "n/a"
         rows.append(
-            f"| {r['dataset']} | {r['num_docs']:,} | {r['num_queries']} | {r['ndcg@10']:.4f} "
-            f"| {ref_ndcg_s} | {delta} | {r['recall@100']:.4f} | {ref_rec_s} | {build} | {lat} |"
+            f"| {r['dataset']} | {r['num_docs']:,} | {r['num_queries']} | {ref_ndcg_s} "
+            f"| {r['ndcg@10']:.4f} | {delta(r['ndcg@10'])} "
+            f"| {r['ndcg@10_lucene_norms']:.4f} | {delta(r['ndcg@10_lucene_norms'])} "
+            f"| {r['recall@100']:.4f} / {ref_rec_s} | {build} | {lat} |"
         )
     return "\n".join(rows)
 
@@ -107,17 +120,24 @@ def main() -> None:
         for r in results
         if reference and r["dataset"] in reference
     ]
+    deltas_ln = [
+        (r["ndcg@10_lucene_norms"] - reference[r["dataset"]]["ndcg@10"]) * 100
+        for r in results
+        if reference and r["dataset"] in reference
+    ]
     payload = {
         "machine": machine(),
         "bm25": {"k1": 0.9, "b": 0.4},
         "reference": reference,
         "results": results,
         "mean_delta_ndcg10_points": statistics.mean(deltas) if deltas else None,
+        "mean_delta_ndcg10_points_lucene_norms": statistics.mean(deltas_ln) if deltas_ln else None,
     }
     path = save("beir_bm25", payload)
     print(markdown_table(results, reference))
     if deltas:
         print(f"\nmean delta vs Pyserini: {statistics.mean(deltas):+.2f} nDCG@10 points")
+        print(f"mean delta with Lucene norms: {statistics.mean(deltas_ln):+.2f} nDCG@10 points")
     print(f"\nwrote {path}")
 
 

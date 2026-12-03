@@ -14,13 +14,47 @@ use std::collections::{BinaryHeap, HashMap};
 pub struct Bm25Params {
     pub k1: f32,
     pub b: f32,
+    /// Quantise document lengths the way Lucene stores norms (one byte,
+    /// `SmallFloat.intToByte4`: exact below 40, 4 significant bits above).
+    /// Off by default; on, it reproduces Lucene's lossy length normalisation.
+    pub lucene_norms: bool,
 }
 
 impl Default for Bm25Params {
     /// Pyserini / Anserini defaults, which are what the BEIR reference numbers use.
     fn default() -> Self {
-        Bm25Params { k1: 0.9, b: 0.4 }
+        Bm25Params {
+            k1: 0.9,
+            b: 0.4,
+            lucene_norms: false,
+        }
     }
+}
+
+/// Lucene `SmallFloat.intToByte4` followed by `byte4ToInt`: the document
+/// length Lucene's BM25 actually sees after storing the norm in one byte.
+pub fn lucene_length(len: u32) -> u32 {
+    const FREE: u32 = 40;
+    if len < FREE {
+        return len;
+    }
+    let i = len - FREE;
+    let num_bits = 32 - i.leading_zeros();
+    let encoded = if num_bits < 4 {
+        i
+    } else {
+        let shift = num_bits - 4;
+        ((i >> shift) & 0x07) | ((shift + 1) << 3)
+    };
+    // decode
+    let bits = encoded & 0x07;
+    let shift = encoded >> 3;
+    let decoded = if shift == 0 {
+        bits
+    } else {
+        (bits | 0x08) << (shift - 1)
+    };
+    decoded + FREE
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -196,7 +230,12 @@ impl InvertedIndex {
             if cand == u32::MAX {
                 break;
             }
-            let dl = self.doc_len[cand as usize] as f32;
+            let raw = self.doc_len[cand as usize];
+            let dl = if params.lucene_norms {
+                lucene_length(raw)
+            } else {
+                raw
+            } as f32;
             let norm = k1 * (1.0 - b + b * dl / avg);
             let mut score = 0.0f32;
             for c in cursors.iter_mut() {
@@ -259,7 +298,7 @@ mod tests {
     #[test]
     fn matches_closed_form_bm25() {
         let idx = tiny();
-        let hits = idx.search("fox", 10, Bm25Params { k1: 0.9, b: 0.4 });
+        let hits = idx.search("fox", 10, Bm25Params::default());
         assert_eq!(hits.len(), 1);
         // N=3, df=1: idf = ln(1 + 2.5/1.5); tf=1, dl=3, avgdl=(3+3+8)/3
         let idf = (1.0f32 + 2.5 / 1.5).ln();
@@ -275,6 +314,24 @@ mod tests {
         let hits = idx.search("the quick lazy dog", 2, Bm25Params::default());
         assert_eq!(hits.len(), 2);
         assert!(hits[0].score >= hits[1].score);
+    }
+
+    #[test]
+    fn lucene_length_quantisation_matches_smallfloat() {
+        // exact below 40, then 4 significant bits (rounded down)
+        for l in 0..40 {
+            assert_eq!(lucene_length(l), l);
+        }
+        assert_eq!(lucene_length(40), 40);
+        assert_eq!(lucene_length(55), 55); // 15 -> 4 bits exact
+        assert_eq!(lucene_length(57), 56); // 17 = 10001b -> 10000b = 16
+        assert_eq!(lucene_length(100), 100); // 60 = 111100b keeps 4 significant bits
+        assert_eq!(lucene_length(101), 100); // 61 = 111101b -> 111100b = 60
+        assert_eq!(lucene_length(110), 104); // 70 = 1000110b -> 1000000b = 64
+        assert_eq!(lucene_length(300), 296); // 260 -> 256
+        assert_eq!(lucene_length(1000), 1000); // 960 = 1111000000b -> 960
+        assert_eq!(lucene_length(1023), 1000);
+        assert!(lucene_length(10_000) <= 10_000);
     }
 
     #[test]

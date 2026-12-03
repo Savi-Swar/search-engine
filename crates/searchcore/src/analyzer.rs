@@ -39,6 +39,14 @@ impl Analyzer {
             // Lucene's StandardTokenizer emits only tokens containing a letter
             // or digit; `unicode_words` already guarantees that. It also
             // strips a trailing possessive "'s" via EnglishPossessiveFilter.
+            // StandardTokenizer only emits <ALPHANUM>/<NUM>-type tokens; UAX#29
+            // segmentation also yields symbol-only pieces such as "²" or "©".
+            if !word
+                .chars()
+                .any(|c| c.is_alphabetic() || c.is_ascii_digit())
+            {
+                continue;
+            }
             let lower = word.to_lowercase();
             let base = strip_possessive(&lower);
             if base.is_empty() || self.stop.contains(base) {
@@ -87,6 +95,12 @@ mod tests {
     fn keeps_numbers_and_strips_possessive() {
         let a = Analyzer::new();
         assert_eq!(a.analyze("Alice's 3.5 cats"), vec!["alic", "3.5", "cat"]);
+    }
+
+    #[test]
+    fn drops_symbol_only_tokens_like_lucene() {
+        let a = Analyzer::new();
+        assert_eq!(a.analyze("CO₂ levels² © 2020"), vec!["co", "level", "2020"]);
     }
 
     #[test]
