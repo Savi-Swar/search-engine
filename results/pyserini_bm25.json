@@ -1,7 +1,7 @@
 {
   "reference": "Pyserini Lucene BM25, k1=0.9, b=0.4, prebuilt index beir-v1.0.0-<dataset>.flat, run locally on Apple M4 (macOS 27, OpenJDK 21, pyserini from PyPI on 2026-12-02)",
   "command": "python -m pyserini.search.lucene --index beir-v1.0.0-{d}.flat --topics topics.{d}.tsv --output run.{d}.txt --output-format trec --batch-size 36 --threads 8 --hits 1000 --bm25 --remove-query && python -m pyserini.eval.trec_eval -c -m ndcg_cut.10 -m recall.100 qrels.{d}.txt run.{d}.txt",
-  "note": "Topics and qrels were converted from the BEIR distribution's queries.jsonl and qrels/test.tsv because the anserini-tools raw URLs Pyserini fetches by name returned 404. The numbers match Pyserini's published BEIR reproduction table to four decimals. ArguAna and SCIDOCS were run with --threads 1 on 2026-12-03. TREC-COVID, Quora and Touch\u00e9-2020 (BEIR archive webis-touche2020, prebuilt index beir-v1.0.0-webis-touche2020.flat) were run with --threads 1 on 2026-12-03 and also match the published table.",
+  "note": "Topics and qrels were converted from the BEIR distribution's queries.jsonl and qrels/test.tsv because the anserini-tools raw URLs Pyserini fetches by name returned 404. The numbers match Pyserini's published BEIR reproduction table to four decimals. ArguAna and SCIDOCS were run with --threads 1 on 2026-12-03. TREC-COVID, Quora and Touch\u00e9-2020 (BEIR archive webis-touche2020, prebuilt index beir-v1.0.0-webis-touche2020.flat) were run with --threads 1 on 2026-12-03 and also match the published table. NQ (--threads 1, 2026-12-03) matches the published 0.3055.",
   "scifact": {
     "ndcg@10": 0.6789,
     "recall@100": 0.9253,
@@ -41,5 +41,10 @@
     "ndcg@10": 0.4422,
     "recall@100": 0.5822,
     "num_queries": 49
+  },
+  "nq": {
+    "ndcg@10": 0.3055,
+    "recall@100": 0.7513,
+    "num_queries": 3452
   }
 }
