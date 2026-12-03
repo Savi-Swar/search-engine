@@ -98,3 +98,30 @@ def test_suggest_and_correct_endpoints(beir_tiny: Path) -> None:
 def test_suggest_without_table_is_400(client: TestClient) -> None:
     assert client.get("/suggest", params={"q": "s"}).status_code == 400
     assert client.get("/correct", params={"q": "s"}).status_code == 400
+
+
+def test_live_index_endpoints(tmp_path: Path) -> None:
+    from search_engine.live import LiveIndex
+
+    client = TestClient(create_app(Engine(lexical=LiveIndex.open(tmp_path))))
+    assert client.get("/health").json()["modes"] == ["bm25"]
+    r = client.post(
+        "/index",
+        json={"docs": [{"_id": "x1", "title": "Fox", "text": "a quick brown fox"}]},
+    ).json()
+    assert r["added"] == 1 and r["pending"] == 1 and r["refresh_s"] is None
+    assert client.get("/search", params={"q": "fox"}).json()["hits"] == []
+    r = client.post("/refresh").json()
+    assert r["segments"] == 1 and r["docs"] == 1
+    hits = client.get("/search", params={"q": "fox"}).json()["hits"]
+    assert hits[0]["doc_id"] == "x1" and hits[0]["title"] == "Fox"
+    r = client.post(
+        "/index",
+        json={"docs": [{"_id": "x2", "text": "a lazy dog"}], "refresh": True},
+    ).json()
+    assert r["refreshed"] and r["pending"] == 0
+    assert client.get("/search", params={"q": "dog"}).json()["hits"][0]["doc_id"] == "x2"
+    assert client.delete("/index/x1").json()["docs"] == 1
+    assert client.get("/search", params={"q": "fox"}).json()["hits"] == []
+    assert client.delete("/index/x1").status_code == 404
+    assert client.get("/health").json()["lexical_docs"] == 1

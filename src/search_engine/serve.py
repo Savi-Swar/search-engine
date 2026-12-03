@@ -8,7 +8,10 @@ Configuration by environment: ``SE_LEXICAL_INDEX`` (path from
 (bi-encoder name), ``SE_DOCS`` (JSONL of ``{"_id", "title", "text"}`` for
 snippets), ``SE_LLM_BACKEND`` (``ollama`` default, ``anthropic``,
 ``claude-cli``) for ``/answer``, ``SE_SPELLER`` and ``SE_AUTOCOMPLETE`` (paths
-from ``Speller.save`` / ``Autocomplete.save``) for ``/correct`` and ``/suggest``.
+from ``Speller.save`` / ``Autocomplete.save``) for ``/correct`` and ``/suggest``,
+``SE_LIVE_INDEX`` (a :class:`search_engine.live.LiveIndex` directory) for an
+updatable lexical index with ``POST /index``, ``POST /refresh`` and
+``DELETE /index/{doc_id}``; it replaces ``SE_LEXICAL_INDEX`` for ``bm25``.
 Any subset may be set; ``/search`` offers the modes the loaded indexes allow.
 Latency is measured in the handler and returned with each response so the
 externally measured number can be compared to it.
@@ -28,6 +31,7 @@ from pydantic import BaseModel
 
 from search_engine import Autocomplete, Hnsw, InvertedIndex, Speller
 from search_engine.fusion import rrf
+from search_engine.live import LiveIndex
 
 Mode = Literal["bm25", "dense", "hybrid"]
 
@@ -37,7 +41,7 @@ class Engine:
 
     def __init__(
         self,
-        lexical: InvertedIndex | None = None,
+        lexical: InvertedIndex | LiveIndex | None = None,
         dense: Hnsw | None = None,
         dense_ids: list[str] | None = None,
         encoder: Any | None = None,
@@ -69,7 +73,9 @@ class Engine:
         lexical = dense = encoder = None
         ids: list[str] = []
         docs: dict[str, dict[str, str]] = {}
-        if p := os.environ.get("SE_LEXICAL_INDEX"):
+        if p := os.environ.get("SE_LIVE_INDEX"):
+            lexical = LiveIndex.open(p)
+        elif p := os.environ.get("SE_LEXICAL_INDEX"):
             lexical = InvertedIndex.load(p)
         if p := os.environ.get("SE_DENSE_INDEX"):
             dense = Hnsw.load(p)
@@ -104,7 +110,11 @@ class Engine:
 
     def search_bm25(self, q: str, k: int) -> list[tuple[str, float]]:
         assert self.lexical is not None
-        return self.lexical.search(q, k=k)
+        return self.lexical.search(q, k)
+
+    @property
+    def live(self) -> LiveIndex | None:
+        return self.lexical if isinstance(self.lexical, LiveIndex) else None
 
     def search_dense(self, q: str, k: int, ef: int = 128) -> list[tuple[str, float]]:
         assert self.dense is not None and self.encoder is not None
@@ -119,6 +129,11 @@ class Engine:
             return self.search_dense(q, k)
         depth = max(k, 100)
         return rrf([self.search_bm25(q, depth), self.search_dense(q, depth)])[:k]
+
+
+class IndexRequest(BaseModel):
+    docs: list[dict[str, str]]  # {"_id", "title"?, "text"}
+    refresh: bool = False
 
 
 class Hit(BaseModel):
@@ -171,6 +186,47 @@ def create_app(engine: Engine | None = None) -> FastAPI:
             "lexical_docs": e.lexical.num_docs if e.lexical else 0,
             "dense_vectors": len(e.dense) if e.dense else 0,
         }
+
+    @app.post("/index")
+    def index_docs(req: IndexRequest) -> dict[str, Any]:
+        """Add or replace documents in the live index; visible after a refresh
+        (``refresh: true`` does it in the same request)."""
+        e = get_engine()
+        if e.live is None:
+            raise HTTPException(400, "no live index loaded (SE_LIVE_INDEX)")
+        t0 = time.perf_counter()
+        for d in req.docs:
+            title = d.get("title", "")
+            text = d.get("text", "")
+            e.live.add(d["_id"], f"{title} {text}".strip() if title else text)
+            e.docs[d["_id"]] = {"title": title, "text": text}
+        refresh_s = e.live.refresh() if req.refresh else None
+        return {
+            "added": len(req.docs),
+            "pending": len(e.live.pending),
+            "refreshed": req.refresh,
+            "refresh_s": refresh_s,
+            "took_ms": (time.perf_counter() - t0) * 1e3,
+        }
+
+    @app.post("/refresh")
+    def refresh() -> dict[str, Any]:
+        e = get_engine()
+        if e.live is None:
+            raise HTTPException(400, "no live index loaded (SE_LIVE_INDEX)")
+        secs = e.live.refresh()
+        return {"refresh_s": secs, "segments": len(e.live.segments), "docs": e.live.num_docs}
+
+    @app.delete("/index/{doc_id}")
+    def delete_doc(doc_id: str) -> dict[str, Any]:
+        e = get_engine()
+        if e.live is None:
+            raise HTTPException(400, "no live index loaded (SE_LIVE_INDEX)")
+        ok = e.live.delete(doc_id)
+        if not ok:
+            raise HTTPException(404, f"{doc_id!r} not in the index")
+        e.docs.pop(doc_id, None)
+        return {"deleted": doc_id, "docs": e.live.num_docs}
 
     @app.get("/suggest")
     def suggest(q: str, k: int = 10) -> dict[str, Any]:
