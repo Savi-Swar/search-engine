@@ -123,4 +123,28 @@ From the roadmap, in the order they will be built:
 
 ## 7. Out of scope this quarter
 
-Sharding and replication, the learned-sparse retriever, query understanding (spelling, autocomplete), click logging and online learning-to-rank, incremental index updates, the 100M-vector study, product quantisation, and any public launch. Each is a later-quarter item in the roadmap.
+Built ahead of schedule and no longer out of scope: sharding and replication, query understanding, click logging with interleaving, incremental (live) index updates, and the public-demo path. Still later-quarter items: the learned-sparse retriever and the trained reranker (need a GPU slot), online learning-to-rank from real clicks (needs real traffic), product quantisation, and the 100M-vector point (section 8).
+
+## 8. The 100M-vector study, scaled to this machine
+
+The roadmap asks for recall@10 of 0.97 at 100M vectors with memory and build time within 1.5x of hnswlib. This Mac has 16 GB of unified memory shared with other projects, so the study is sized from measured bytes per vector, not from the target.
+
+**Measured cost per vector.** The 100k-vector index reports 166,863,260 bytes (`results/hnsw_100000.json`, `memory_bytes_reported`). The float32 vectors are 100,000 x 384 x 4 = 153,600,000 bytes, so the graph at `M = 16` is 133 bytes per vector: 32 layer-0 links of 4 bytes, a length byte, and about 4 bytes of upper layers. The graph cost does not depend on dimension.
+
+| Configuration | Bytes per vector | Fits in a 10 GB budget | 100M vectors need |
+|---|---:|---:|---:|
+| 384-d float32 + graph (today's index) | 1,669 | about 6M | 167 GB |
+| 384-d int8 + graph | 517 | about 19M | 52 GB |
+| 96-d float32 + graph (DEEP benchmark vectors) | 517 | about 19M | 52 GB |
+| 48-byte PQ codes + graph, rerank from SSD | 181 | about 55M | 18 GB |
+| 32-byte PQ codes + `M = 8` graph (estimate), rerank from SSD | about 99 | about 100M | 10 GB |
+
+The 10 GB budget leaves room for the OS and the other projects on the machine. The last two rows also need a product-quantisation codebook and full vectors on the SSD for reranking (DiskANN style); neither is built, and `M = 8` costs recall that would have to be measured.
+
+**What runs here.**
+
+1. 1M arXiv CS vectors at 384 dimensions, float32 (vectors already embedded): ours against hnswlib, the same columns as the 100k table.
+2. DEEP 10M (96-dimensional public benchmark vectors from the big-ann-benchmarks suite, about 3.8 GB as float32, free download): ours, hnswlib and FAISS-HNSW, each built in its own process so peak RSS is per library. This is the largest standard benchmark size where all three fit side by side in the budget, and it is where the 1.5x memory and build-time comparison is made.
+3. Recall and build time at 1M, 2M, 5M and 10M of DEEP, to give the scaling curve the 100M point would sit on.
+
+**What does not run here.** The 100M point itself. In RAM it needs about 52 GB for 96-dimensional vectors and 167 GB for 384-dimensional ones. The cheapest way to measure it is one rented memory-optimised machine for an afternoon (priced in `HANDOFF.md`); the free alternative is product quantisation plus an on-disk rerank, which is a new component and a different study. The README reports the scaled study and names the 100M point as not measured until one of those happens.

@@ -21,3 +21,9 @@ Everything is built and checked locally; the two steps left publish things, so t
 
 The 2M-document demo index (`data/demo`) and its embeddings are built in a quiet-machine slot by this session; until then `data/demo` does not exist and the script says so. A stable hostname would need a Cloudflare account and a domain (about $10 a year); not needed, not done.
 
+## 4. The 100M-vector point: priced proposal (2026-12-03)
+
+The 100M-vector ANN measurement does not fit this Mac: 100M vectors at 96 dimensions need about 52 GB in RAM, and at 384 dimensions about 167 GB (`DESIGN.md` section 8 has the measured bytes per vector). The scaled study (1M arXiv, DEEP 10M) runs here for free.
+
+Cheapest way to measure the real 100M point: one AWS `r7i.4xlarge` (16 vCPU, 128 GiB) on demand for one working session, for DEEP 100M (96 dimensions) with ours, hnswlib and FAISS built one after another. `r7i.2xlarge` (64 GiB) lists at $0.5292 an hour on demand in us-east-1; the 4xlarge is twice the size at the same per-unit rate, about $1.06 an hour. A 12-hour session plus a 200 GB disk is about $14. Spot pricing would be lower and can be interrupted. Prices from third-party trackers on 2026-12-03 (instances.vantage.sh, calculator.holori.com); check the AWS price page before deciding. Nothing has been created or spent; this needs your go-ahead and your account.
+

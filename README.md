@@ -200,7 +200,7 @@ The answer layer needs a language model. The default is a free local one through
 
 - One machine. Sharding, replication and the live index are implemented and tested in-process, but every measured number comes from this Mac; multi-machine throughput is not claimed.
 - The public demo is up only while this Mac runs the tunnel script, and its quick-tunnel hostname changes on every start.
-- `f32` vectors only, held in RAM. 1M MiniLM vectors are 1.5 GB plus the graph; the 100M-vector study in the roadmap is scaled to what this 16 GB machine holds and will be documented as such.
+- `f32` vectors only, held in RAM, at a measured 1,669 bytes per 384-dimensional vector including the graph. 100M such vectors would need 167 GB, so the 100M-vector study is scaled to this 16 GB machine: 1M arXiv vectors and the DEEP 10M benchmark against hnswlib and FAISS. The plan and the memory math are in `DESIGN.md` section 8; the 100M point is not claimed.
 - Benchmarks run locally and the machine is shared. Every results JSON records the 1-minute load average at start, and tables taken under load say so.
 - The reranker is zero-shot and hurts two of three datasets after fusion (see the negative result above); the fine-tuned reranker is not built yet.
 - Citation precision is judged by a 3B local model, not by a human, until the judgement file in `eval/answers/` is labelled. The README names which number is which.
