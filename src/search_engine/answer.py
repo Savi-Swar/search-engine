@@ -37,6 +37,12 @@ Rules:
   answer the question, reply with exactly: I don't know based on these passages.
 """
 
+JUDGE_SYSTEM = (
+    "You check whether a passage supports a sentence. Reply with exactly one word: "
+    "yes if the passage states or directly implies everything the sentence claims, "
+    "otherwise no."
+)
+
 CITATION = re.compile(r"\[(\d+)\]")
 SENTENCE_END = re.compile(r"(?<=[.!?])\s+|(?<=\])\s+(?=[A-Z\"'(])")
 ONLY_CITATIONS = re.compile(r"^(?:\[\d+\]\s*)+$")
@@ -250,6 +256,17 @@ def answer(question: str, passages: Sequence[Passage], llm: LLM, max_sentences: 
     user = f"Passages:\n\n{format_passages(passages)}\n\nQuestion: {question}"
     raw = llm.complete(SYSTEM.format(max_sentences=max_sentences), user)
     return parse_answer(question, raw, passages)
+
+
+def supports(llm: LLM, sentence: str, passage: Passage) -> bool:
+    """Yes/no entailment check of one sentence against one passage. The eval's
+    judge and answer layer v2's verifier use this same prompt."""
+    reply = llm.complete(
+        JUDGE_SYSTEM,
+        f"Passage:\n{passage.title}\n{passage.text[:1500]}\n\nSentence:\n{sentence}",
+        max_tokens=3,
+    )
+    return reply.strip().lower().startswith("yes")
 
 
 def to_json(a: Answer) -> dict:

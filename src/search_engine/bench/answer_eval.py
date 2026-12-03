@@ -26,17 +26,12 @@ import time
 from pathlib import Path
 
 from search_engine import InvertedIndex
-from search_engine.answer import LLM, Passage, answer, default_llm, to_json
+from search_engine.answer import LLM, Passage, answer, default_llm, supports, to_json
 from search_engine.bench.util import machine, save
 
 ROOT = Path(__file__).resolve().parents[3]
 DATA = ROOT / "data"
 EVAL_DIR = ROOT / "eval" / "answers"
-JUDGE_SYSTEM = (
-    "You check whether a passage supports a sentence. Reply with exactly one word: "
-    "yes if the passage states or directly implies everything the sentence claims, "
-    "otherwise no."
-)
 GEN_SYSTEM = (
     "Write one specific question that this abstract answers, as a researcher would type "
     "it into a search box. Output only the question."
@@ -87,12 +82,7 @@ def generate_questions(
 
 
 def judge(llm: LLM, sentence: str, passage: Passage) -> bool:
-    reply = llm.complete(
-        JUDGE_SYSTEM,
-        f"Passage:\n{passage.title}\n{passage.text[:1500]}\n\nSentence:\n{sentence}",
-        max_tokens=3,
-    )
-    return reply.strip().lower().startswith("yes")
+    return supports(llm, sentence, passage)
 
 
 def calibrate_judge(
