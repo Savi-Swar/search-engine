@@ -1,0 +1,60 @@
+[project]
+name = "search-engine"
+version = "0.1.0"
+description = "Search and ranking engine with AI answers, built from the inverted index up: BM25, HNSW, hybrid fusion, reranking, cited answers"
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Savitur Swarup" }]
+requires-python = ">=3.12"
+dependencies = ["numpy>=2.0"]
+
+[project.urls]
+Repository = "https://github.com/Savi-Swar/search-engine"
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.9", "mypy>=1.13"]
+bench = [
+    "sentence-transformers>=3.3",
+    "torch>=2.5",
+    "hnswlib>=0.8",
+    "pyarrow>=18",
+    "psutil>=6",
+    "pytrec-eval-terrier>=0.5",
+    "tqdm>=4",
+]
+
+[tool.maturin]
+manifest-path = "crates/py/Cargo.toml"
+module-name = "search_engine._core"
+python-packages = ["search_engine"]
+python-source = "src"
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "crates/**/*.rs" },
+    { file = "crates/**/Cargo.toml" },
+    { file = "Cargo.lock" },
+]
+
+[build-system]
+requires = ["maturin>=1.0,<2.0"]
+build-backend = "maturin"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["data", "results"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+ignore = ["RUF012"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+ignore_missing_imports = true

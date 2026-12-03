@@ -1,0 +1,104 @@
+{
+  "generated_at": "2026-12-03T03:52:01+00:00",
+  "machine": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "python": "3.12.16",
+    "machine": "arm64",
+    "cpu": "Apple M4",
+    "cores": 10,
+    "memory_gb": 16.0
+  },
+  "bm25": {
+    "k1": 0.9,
+    "b": 0.4
+  },
+  "reference": {
+    "reference": "Pyserini Lucene BM25, k1=0.9, b=0.4, prebuilt index beir-v1.0.0-<dataset>.flat, run locally on Apple M4 (macOS 27, OpenJDK 21, pyserini from PyPI on 2026-12-02)",
+    "command": "python -m pyserini.search.lucene --index beir-v1.0.0-{d}.flat --topics topics.{d}.tsv --output run.{d}.txt --output-format trec --batch-size 36 --threads 8 --hits 1000 --bm25 --remove-query && python -m pyserini.eval.trec_eval -c -m ndcg_cut.10 -m recall.100 qrels.{d}.txt run.{d}.txt",
+    "note": "Topics and qrels were converted from the BEIR distribution's queries.jsonl and qrels/test.tsv because the anserini-tools raw URLs Pyserini fetches by name returned 404. The numbers match Pyserini's published BEIR reproduction table to four decimals.",
+    "scifact": {
+      "ndcg@10": 0.6789,
+      "recall@100": 0.9253,
+      "num_queries": 300
+    },
+    "nfcorpus": {
+      "ndcg@10": 0.3218,
+      "recall@100": 0.2457,
+      "num_queries": 323
+    },
+    "fiqa": {
+      "ndcg@10": 0.2361,
+      "recall@100": 0.5395,
+      "num_queries": 648
+    }
+  },
+  "results": [
+    {
+      "dataset": "scifact",
+      "num_docs": 5183,
+      "num_terms": 28920,
+      "num_queries": 300,
+      "ndcg@10": 0.6776773829324201,
+      "recall@100": 0.9253333333333335,
+      "build_seconds": {
+        "median": 0.23295466700801626,
+        "min": 0.22640062500431668,
+        "max": 0.24329270800808445,
+        "runs": 5
+      },
+      "batch_qps": 42838.01878763556,
+      "latency_ms": {
+        "p50": 0.08358299965038896,
+        "p90": 0.15987500955816358,
+        "p99": 0.21362501138355583,
+        "max": 0.25224999990314245,
+        "n": 300
+      }
+    },
+    {
+      "dataset": "nfcorpus",
+      "num_docs": 3633,
+      "num_terms": 22150,
+      "num_queries": 323,
+      "ndcg@10": 0.3206411471427497,
+      "recall@100": 0.245611063354864,
+      "build_seconds": {
+        "median": 0.17773645800480153,
+        "min": 0.17230187500535976,
+        "max": 0.18452008301392198,
+        "runs": 5
+      },
+      "batch_qps": 133519.35113269647,
+      "latency_ms": {
+        "p50": 0.015375000657513738,
+        "p90": 0.04037500184495002,
+        "p99": 0.06879100692458451,
+        "max": 0.09549999958835542,
+        "n": 323
+      }
+    },
+    {
+      "dataset": "fiqa",
+      "num_docs": 57638,
+      "num_terms": 67190,
+      "num_queries": 648,
+      "ndcg@10": 0.23484295823378457,
+      "recall@100": 0.5400261732437656,
+      "build_seconds": {
+        "median": 1.2917255409993231,
+        "min": 1.275971707989811,
+        "max": 2.0939286250068108,
+        "runs": 5
+      },
+      "batch_qps": 10017.255805014975,
+      "latency_ms": {
+        "p50": 0.5147500050952658,
+        "p90": 1.0882079950533807,
+        "p99": 1.6653330094413832,
+        "max": 2.1111669921083376,
+        "n": 648
+      }
+    }
+  ],
+  "mean_delta_ndcg10_points": -0.12128372303485217
+}

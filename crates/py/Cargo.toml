@@ -1,0 +1,15 @@
+[package]
+name = "search_engine_py"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+name = "_core"
+crate-type = ["cdylib"]
+
+[dependencies]
+searchcore = { path = "../searchcore" }
+pyo3 = { version = "0.28", features = ["extension-module", "abi3-py312"] }
+rayon = "1.12"

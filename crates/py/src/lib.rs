@@ -1,0 +1,307 @@
+//! Python bindings for the Rust search core: inverted index + BM25, HNSW.
+
+use pyo3::buffer::PyBuffer;
+use pyo3::exceptions::PyValueError;
+use pyo3::prelude::*;
+use rayon::prelude::*;
+
+use searchcore::hnsw::{Hnsw as RsHnsw, HnswParams, Metric};
+use searchcore::inverted_index::{Bm25Params, IndexBuilder, InvertedIndex as RsIndex};
+
+enum IndexState {
+    Building(IndexBuilder),
+    Built(RsIndex),
+}
+
+/// Inverted index with BM25 ranking. `add` documents, `build`, then `search`.
+#[pyclass(name = "InvertedIndex")]
+struct PyInvertedIndex {
+    state: Option<IndexState>,
+    k1: f32,
+    b: f32,
+}
+
+impl PyInvertedIndex {
+    fn built(&self) -> PyResult<&RsIndex> {
+        match self.state.as_ref() {
+            Some(IndexState::Built(i)) => Ok(i),
+            _ => Err(PyValueError::new_err("call build() first")),
+        }
+    }
+}
+
+#[pymethods]
+impl PyInvertedIndex {
+    #[new]
+    #[pyo3(signature = (k1 = 0.9, b = 0.4))]
+    fn new(k1: f32, b: f32) -> Self {
+        PyInvertedIndex {
+            state: Some(IndexState::Building(IndexBuilder::new())),
+            k1,
+            b,
+        }
+    }
+
+    fn add(&mut self, doc_id: &str, text: &str) -> PyResult<()> {
+        match self.state.as_mut() {
+            Some(IndexState::Building(b)) => {
+                b.add(doc_id, text);
+                Ok(())
+            }
+            _ => Err(PyValueError::new_err("index already built")),
+        }
+    }
+
+    fn build(&mut self) -> PyResult<()> {
+        match self.state.take() {
+            Some(IndexState::Building(b)) => {
+                self.state = Some(IndexState::Built(b.build()));
+                Ok(())
+            }
+            other => {
+                self.state = other;
+                Err(PyValueError::new_err("index already built"))
+            }
+        }
+    }
+
+    #[getter]
+    fn num_docs(&self) -> PyResult<usize> {
+        Ok(self.built()?.num_docs())
+    }
+
+    #[getter]
+    fn num_terms(&self) -> PyResult<usize> {
+        Ok(self.built()?.num_terms())
+    }
+
+    /// Top-k `(doc_id, score)` for one query.
+    #[pyo3(signature = (query, k = 10))]
+    fn search(&self, query: &str, k: usize) -> PyResult<Vec<(String, f32)>> {
+        let idx = self.built()?;
+        let p = Bm25Params {
+            k1: self.k1,
+            b: self.b,
+        };
+        Ok(idx
+            .search(query, k, p)
+            .into_iter()
+            .map(|h| (idx.ext_id(h.doc).to_string(), h.score))
+            .collect())
+    }
+
+    /// Top-k for many queries, evaluated in parallel with the GIL released.
+    #[pyo3(signature = (queries, k = 10))]
+    fn search_batch(
+        &self,
+        py: Python<'_>,
+        queries: Vec<String>,
+        k: usize,
+    ) -> PyResult<Vec<Vec<(String, f32)>>> {
+        let idx = self.built()?;
+        let p = Bm25Params {
+            k1: self.k1,
+            b: self.b,
+        };
+        Ok(py.detach(|| {
+            queries
+                .par_iter()
+                .map(|q| {
+                    idx.search(q, k, p)
+                        .into_iter()
+                        .map(|h| (idx.ext_id(h.doc).to_string(), h.score))
+                        .collect()
+                })
+                .collect()
+        }))
+    }
+}
+
+/// Tokenize with the Lucene-style English analyzer (for tests and debugging).
+#[pyfunction]
+fn analyze(text: &str) -> Vec<String> {
+    searchcore::analyzer::Analyzer::new().analyze(text)
+}
+
+fn parse_metric(s: &str) -> PyResult<Metric> {
+    match s {
+        "cosine" => Ok(Metric::Cosine),
+        "l2" => Ok(Metric::L2),
+        "ip" | "inner_product" => Ok(Metric::InnerProduct),
+        _ => Err(PyValueError::new_err(
+            "metric must be 'cosine', 'l2' or 'ip'",
+        )),
+    }
+}
+
+fn buffer_to_vec(py: Python<'_>, obj: &Bound<'_, PyAny>) -> PyResult<(Vec<f32>, usize, usize)> {
+    let buf: PyBuffer<f32> = PyBuffer::get(obj)?;
+    if !buf.is_c_contiguous() {
+        return Err(PyValueError::new_err("array must be C-contiguous float32"));
+    }
+    let shape = buf.shape();
+    let (n, dim) = match shape.len() {
+        1 => (1usize, shape[0]),
+        2 => (shape[0], shape[1]),
+        _ => return Err(PyValueError::new_err("expected a 1-D or 2-D float32 array")),
+    };
+    let v = buf.to_vec(py)?;
+    Ok((v, n, dim))
+}
+
+/// Hand-built HNSW index over float32 vectors.
+#[pyclass(name = "Hnsw")]
+struct PyHnsw {
+    inner: RsHnsw,
+}
+
+#[pymethods]
+impl PyHnsw {
+    /// Build from an `(n, dim)` C-contiguous float32 array.
+    #[new]
+    #[pyo3(signature = (data, m = 16, ef_construction = 200, metric = "cosine", seed = 42))]
+    fn new(
+        py: Python<'_>,
+        data: &Bound<'_, PyAny>,
+        m: usize,
+        ef_construction: usize,
+        metric: &str,
+        seed: u64,
+    ) -> PyResult<Self> {
+        let (v, _n, dim) = buffer_to_vec(py, data)?;
+        let params = HnswParams {
+            m,
+            ef_construction,
+            metric: parse_metric(metric)?,
+            seed,
+        };
+        let inner = py.detach(move || RsHnsw::build(v, dim, params));
+        Ok(PyHnsw { inner })
+    }
+
+    fn __len__(&self) -> usize {
+        self.inner.len()
+    }
+
+    #[getter]
+    fn dim(&self) -> usize {
+        self.inner.dim()
+    }
+
+    #[getter]
+    fn max_level(&self) -> usize {
+        self.inner.max_level()
+    }
+
+    #[getter]
+    fn memory_bytes(&self) -> usize {
+        self.inner.memory_bytes()
+    }
+
+    /// Search one query vector. Returns `(ids, distances)`.
+    #[pyo3(signature = (query, k = 10, ef = 64))]
+    fn search(
+        &self,
+        py: Python<'_>,
+        query: &Bound<'_, PyAny>,
+        k: usize,
+        ef: usize,
+    ) -> PyResult<(Vec<u32>, Vec<f32>)> {
+        let (q, _n, dim) = buffer_to_vec(py, query)?;
+        if dim != self.inner.dim() {
+            return Err(PyValueError::new_err("query dimension mismatch"));
+        }
+        let r = self.inner.search(&q, k, ef);
+        Ok(r.iter()
+            .map(|x| x.0)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .zip(r.iter().map(|x| x.1))
+            .unzip())
+    }
+
+    /// Search an `(nq, dim)` batch in parallel. Returns flat `(ids, distances)`
+    /// of length `nq * k`; rows with fewer than k hits are padded with
+    /// `u32::MAX` and `inf`.
+    #[pyo3(signature = (queries, k = 10, ef = 64, threads = 0))]
+    fn search_batch(
+        &self,
+        py: Python<'_>,
+        queries: &Bound<'_, PyAny>,
+        k: usize,
+        ef: usize,
+        threads: usize,
+    ) -> PyResult<(Vec<u32>, Vec<f32>)> {
+        let (q, nq, dim) = buffer_to_vec(py, queries)?;
+        if dim != self.inner.dim() {
+            return Err(PyValueError::new_err("query dimension mismatch"));
+        }
+        let inner = &self.inner;
+        let run = || {
+            let rows: Vec<Vec<(u32, f32)>> = q
+                .par_chunks(dim)
+                .map(|qv| inner.search(qv, k, ef))
+                .collect();
+            let mut ids = Vec::with_capacity(nq * k);
+            let mut ds = Vec::with_capacity(nq * k);
+            for r in rows {
+                for j in 0..k {
+                    let (i, d) = r.get(j).copied().unwrap_or((u32::MAX, f32::INFINITY));
+                    ids.push(i);
+                    ds.push(d);
+                }
+            }
+            (ids, ds)
+        };
+        Ok(py.detach(|| {
+            if threads > 0 {
+                let pool = rayon::ThreadPoolBuilder::new()
+                    .num_threads(threads)
+                    .build()
+                    .unwrap();
+                pool.install(run)
+            } else {
+                run()
+            }
+        }))
+    }
+
+    /// Exact search by brute force over the stored vectors, for ground truth.
+    #[pyo3(signature = (queries, k = 10))]
+    fn brute_force_batch(
+        &self,
+        py: Python<'_>,
+        queries: &Bound<'_, PyAny>,
+        k: usize,
+    ) -> PyResult<(Vec<u32>, Vec<f32>)> {
+        let (q, nq, dim) = buffer_to_vec(py, queries)?;
+        if dim != self.inner.dim() {
+            return Err(PyValueError::new_err("query dimension mismatch"));
+        }
+        let inner = &self.inner;
+        Ok(py.detach(|| {
+            let rows: Vec<Vec<(u32, f32)>> = q
+                .par_chunks(dim)
+                .map(|qv| inner.brute_force(qv, k))
+                .collect();
+            let mut ids = Vec::with_capacity(nq * k);
+            let mut ds = Vec::with_capacity(nq * k);
+            for r in rows {
+                for j in 0..k {
+                    let (i, d) = r.get(j).copied().unwrap_or((u32::MAX, f32::INFINITY));
+                    ids.push(i);
+                    ds.push(d);
+                }
+            }
+            (ids, ds)
+        }))
+    }
+}
+
+#[pymodule]
+fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<PyInvertedIndex>()?;
+    m.add_class::<PyHnsw>()?;
+    m.add_function(wrap_pyfunction!(analyze, m)?)?;
+    Ok(())
+}

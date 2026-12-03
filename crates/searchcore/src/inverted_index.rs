@@ -1,0 +1,284 @@
+//! An inverted index with BM25 scoring.
+//!
+//! Layout: a sorted term dictionary, one posting list per term holding
+//! `(doc_id, tf)` pairs in increasing `doc_id`, per-document lengths, and
+//! an external-id table. Build is single-pass with an in-memory map; query
+//! evaluation is document-at-a-time over the matching posting lists with a
+//! bounded min-heap for the top-k.
+
+use crate::analyzer::Analyzer;
+use std::cmp::Ordering;
+use std::collections::{BinaryHeap, HashMap};
+
+#[derive(Clone, Copy, Debug)]
+pub struct Bm25Params {
+    pub k1: f32,
+    pub b: f32,
+}
+
+impl Default for Bm25Params {
+    /// Pyserini / Anserini defaults, which are what the BEIR reference numbers use.
+    fn default() -> Self {
+        Bm25Params { k1: 0.9, b: 0.4 }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Hit {
+    pub doc: u32,
+    pub score: f32,
+}
+
+#[derive(Default)]
+pub struct IndexBuilder {
+    analyzer: Analyzer,
+    /// term -> postings (doc_id, tf), doc ids appended in increasing order
+    postings: HashMap<String, Vec<(u32, u32)>>,
+    doc_len: Vec<u32>,
+    ext_ids: Vec<String>,
+}
+
+impl IndexBuilder {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn add(&mut self, ext_id: &str, text: &str) {
+        let doc = self.doc_len.len() as u32;
+        let toks = self.analyzer.analyze(text);
+        self.doc_len.push(toks.len() as u32);
+        self.ext_ids.push(ext_id.to_string());
+        let mut tf: HashMap<String, u32> = HashMap::new();
+        for t in toks {
+            *tf.entry(t).or_insert(0) += 1;
+        }
+        for (t, f) in tf {
+            self.postings.entry(t).or_default().push((doc, f));
+        }
+    }
+
+    pub fn build(self) -> InvertedIndex {
+        let mut terms: Vec<(String, Vec<(u32, u32)>)> = self.postings.into_iter().collect();
+        terms.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+        let mut dict = Vec::with_capacity(terms.len());
+        let mut offsets = Vec::with_capacity(terms.len() + 1);
+        let mut docs = Vec::new();
+        let mut tfs = Vec::new();
+        offsets.push(0u64);
+        for (t, p) in terms {
+            dict.push(t);
+            for (d, f) in p {
+                docs.push(d);
+                tfs.push(f);
+            }
+            offsets.push(docs.len() as u64);
+        }
+        let n = self.doc_len.len();
+        let avg = if n == 0 {
+            0.0
+        } else {
+            self.doc_len.iter().map(|&l| l as f64).sum::<f64>() / n as f64
+        };
+        InvertedIndex {
+            analyzer: self.analyzer,
+            dict,
+            offsets,
+            docs,
+            tfs,
+            doc_len: self.doc_len,
+            avg_doc_len: avg as f32,
+            ext_ids: self.ext_ids,
+        }
+    }
+}
+
+pub struct InvertedIndex {
+    analyzer: Analyzer,
+    dict: Vec<String>,
+    /// offsets[i]..offsets[i+1] is the posting range for dict[i]
+    offsets: Vec<u64>,
+    docs: Vec<u32>,
+    tfs: Vec<u32>,
+    doc_len: Vec<u32>,
+    avg_doc_len: f32,
+    ext_ids: Vec<String>,
+}
+
+#[derive(PartialEq)]
+struct HeapItem(f32, u32);
+impl Eq for HeapItem {}
+impl PartialOrd for HeapItem {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+impl Ord for HeapItem {
+    // Min-heap on score; ties broken so the larger doc id is "smaller"
+    // (evicted first), giving deterministic ascending-doc-id ordering on ties.
+    fn cmp(&self, other: &Self) -> Ordering {
+        other
+            .0
+            .total_cmp(&self.0)
+            .then_with(|| self.1.cmp(&other.1))
+    }
+}
+
+impl InvertedIndex {
+    pub fn num_docs(&self) -> usize {
+        self.doc_len.len()
+    }
+
+    pub fn num_terms(&self) -> usize {
+        self.dict.len()
+    }
+
+    pub fn ext_id(&self, doc: u32) -> &str {
+        &self.ext_ids[doc as usize]
+    }
+
+    fn postings(&self, term: &str) -> Option<(&[u32], &[u32])> {
+        let i = self.dict.binary_search_by(|t| t.as_str().cmp(term)).ok()?;
+        let (s, e) = (self.offsets[i] as usize, self.offsets[i + 1] as usize);
+        Some((&self.docs[s..e], &self.tfs[s..e]))
+    }
+
+    /// Lucene's BM25 idf: ln(1 + (N - n + 0.5) / (n + 0.5)).
+    fn idf(&self, df: usize) -> f32 {
+        let n = self.num_docs() as f64;
+        let df = df as f64;
+        ((1.0 + (n - df + 0.5) / (df + 0.5)).ln()) as f32
+    }
+
+    /// Document-at-a-time BM25 over the query terms. Repeated query terms
+    /// count once per occurrence, as Lucene's BooleanQuery of TermQuerys does.
+    pub fn search(&self, query: &str, k: usize, params: Bm25Params) -> Vec<Hit> {
+        let toks = self.analyzer.analyze(query);
+        if toks.is_empty() || k == 0 {
+            return Vec::new();
+        }
+        // Collect (postings, weight) per distinct term; weight = count in query * idf.
+        let mut counts: HashMap<&str, f32> = HashMap::new();
+        for t in &toks {
+            *counts.entry(t.as_str()).or_insert(0.0) += 1.0;
+        }
+        struct Cursor<'a> {
+            docs: &'a [u32],
+            tfs: &'a [u32],
+            pos: usize,
+            w: f32,
+        }
+        let mut cursors: Vec<Cursor> = counts
+            .iter()
+            .filter_map(|(t, c)| {
+                self.postings(t).map(|(docs, tfs)| Cursor {
+                    docs,
+                    tfs,
+                    pos: 0,
+                    w: c * self.idf(docs.len()),
+                })
+            })
+            .collect();
+        if cursors.is_empty() {
+            return Vec::new();
+        }
+        let k1 = params.k1;
+        let b = params.b;
+        let avg = self.avg_doc_len.max(f32::MIN_POSITIVE);
+        let mut heap: BinaryHeap<HeapItem> = BinaryHeap::with_capacity(k + 1);
+        loop {
+            // Next candidate = min current doc over cursors.
+            let mut cand = u32::MAX;
+            for c in &cursors {
+                if c.pos < c.docs.len() {
+                    cand = cand.min(c.docs[c.pos]);
+                }
+            }
+            if cand == u32::MAX {
+                break;
+            }
+            let dl = self.doc_len[cand as usize] as f32;
+            let norm = k1 * (1.0 - b + b * dl / avg);
+            let mut score = 0.0f32;
+            for c in cursors.iter_mut() {
+                if c.pos < c.docs.len() && c.docs[c.pos] == cand {
+                    let tf = c.tfs[c.pos] as f32;
+                    score += c.w * tf * (k1 + 1.0) / (tf + norm);
+                    c.pos += 1;
+                }
+            }
+            if heap.len() < k {
+                heap.push(HeapItem(score, cand));
+            } else if let Some(top) = heap.peek()
+                && (score > top.0 || (score == top.0 && cand < top.1))
+            {
+                heap.pop();
+                heap.push(HeapItem(score, cand));
+            }
+        }
+        let mut out: Vec<Hit> = heap
+            .into_iter()
+            .map(|HeapItem(s, d)| Hit { doc: d, score: s })
+            .collect();
+        out.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.doc.cmp(&b.doc)));
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tiny() -> InvertedIndex {
+        let mut b = IndexBuilder::new();
+        b.add("d0", "the quick brown fox");
+        b.add("d1", "the quick quick dog");
+        b.add("d2", "a lazy dog sleeps all day long under the sun");
+        b.build()
+    }
+
+    #[test]
+    fn counts_docs_and_terms() {
+        let idx = tiny();
+        assert_eq!(idx.num_docs(), 3);
+        // quick brown fox dog lazi sleep all day long under sun
+        assert_eq!(idx.num_terms(), 11);
+    }
+
+    #[test]
+    fn ranks_by_bm25() {
+        let idx = tiny();
+        let hits = idx.search("quick dog", 10, Bm25Params::default());
+        assert_eq!(hits.len(), 3);
+        assert_eq!(idx.ext_id(hits[0].doc), "d1");
+        assert!(hits[0].score > hits[1].score);
+        for h in &hits {
+            assert!(h.score.is_finite() && h.score > 0.0);
+        }
+    }
+
+    #[test]
+    fn matches_closed_form_bm25() {
+        let idx = tiny();
+        let hits = idx.search("fox", 10, Bm25Params { k1: 0.9, b: 0.4 });
+        assert_eq!(hits.len(), 1);
+        // N=3, df=1: idf = ln(1 + 2.5/1.5); tf=1, dl=3, avgdl=(3+3+8)/3
+        let idf = (1.0f32 + 2.5 / 1.5).ln();
+        let avg = 14.0 / 3.0;
+        let norm = 0.9 * (1.0 - 0.4 + 0.4 * 3.0 / avg);
+        let expected = idf * 1.0 * 1.9 / (1.0 + norm);
+        assert!((hits[0].score - expected).abs() < 1e-5);
+    }
+
+    #[test]
+    fn top_k_truncates_and_is_sorted() {
+        let idx = tiny();
+        let hits = idx.search("the quick lazy dog", 2, Bm25Params::default());
+        assert_eq!(hits.len(), 2);
+        assert!(hits[0].score >= hits[1].score);
+    }
+
+    #[test]
+    fn unknown_terms_return_nothing() {
+        assert!(tiny().search("zebra", 5, Bm25Params::default()).is_empty());
+    }
+}

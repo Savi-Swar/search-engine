@@ -1,0 +1,29 @@
+# data and models: never committed
+data/
+*.zip
+*.tar.gz
+*.npy
+*.bin
+*.idx
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# rust
+target/
+
+# env and editors
+.env
+.env.*
+.claude/worktrees/
+.DS_Store
+.idea/
+.vscode/

@@ -1,0 +1,4 @@
+query-id	corpus-id	score
+q1	d1	2
+q2	d2	1
+q2	d1	1

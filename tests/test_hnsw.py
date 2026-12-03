@@ -1,0 +1,55 @@
+import numpy as np
+import pytest
+
+from search_engine import Hnsw
+from search_engine.evaluation import recall_at_k_ann
+
+
+def rows(flat: list[int], k: int) -> list[list[int]]:
+    return [flat[i : i + k] for i in range(0, len(flat), k)]
+
+
+@pytest.fixture(scope="module")
+def data() -> np.ndarray:
+    rng = np.random.default_rng(0)
+    return rng.standard_normal((3000, 48)).astype(np.float32)
+
+
+def test_recall_against_numpy_brute_force(data: np.ndarray) -> None:
+    idx = Hnsw(data, m=16, ef_construction=100, metric="cosine")
+    assert len(idx) == 3000 and idx.dim == 48
+    q = data[:200] + 0.05 * np.random.default_rng(1).standard_normal((200, 48)).astype(np.float32)
+    xn = data / np.linalg.norm(data, axis=1, keepdims=True)
+    qn = q / np.linalg.norm(q, axis=1, keepdims=True)
+    truth = np.argsort(-(qn @ xn.T), axis=1)[:, :10].tolist()
+    ids, _ = idx.search_batch(q, k=10, ef=64)
+    assert recall_at_k_ann(rows(ids, 10), truth) > 0.95
+    # the Rust brute force must agree with numpy exactly
+    bids, _ = idx.brute_force_batch(q, k=10)
+    assert recall_at_k_ann(rows(bids, 10), truth) > 0.999
+
+
+def test_l2_finds_self(data: np.ndarray) -> None:
+    idx = Hnsw(data, m=16, ef_construction=200, metric="l2")
+    sample = np.arange(0, 3000, 10)
+    ids, dists = idx.search_batch(data[sample], k=1, ef=64)
+    found = np.array(ids) == sample
+    # HNSW is approximate; a handful of misses is normal, a systematic failure is not
+    assert found.mean() >= 0.99
+    assert np.all(np.array(dists)[found] < 1e-5)
+
+
+def test_bad_inputs(data: np.ndarray) -> None:
+    idx = Hnsw(data[:100])
+    with pytest.raises(ValueError):
+        idx.search(np.zeros(7, dtype=np.float32))
+    with pytest.raises(ValueError):
+        Hnsw(data[:10], metric="hamming")
+    with pytest.raises((ValueError, BufferError)):
+        Hnsw(data[:10].astype(np.float64))
+
+
+def test_memory_accounting(data: np.ndarray) -> None:
+    idx = Hnsw(data, m=4, ef_construction=32)
+    assert idx.memory_bytes >= data.nbytes
+    assert idx.max_level >= 1

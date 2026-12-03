@@ -1,0 +1,39 @@
+# search-engine
+
+Search and ranking engine with AI answers, built from the inverted index up. Rust core (`crates/searchcore`) exposed to Python through pyo3 (`crates/py` builds `search_engine._core`); Python package in `src/search_engine` for datasets, evaluation, benchmarks, models and serving. Plan and evaluation rules: `DESIGN.md`. Measured results: `README.md` and `results/*.json`.
+
+## Commands
+
+```bash
+uv sync                      # builds the Rust extension via maturin, installs dev deps
+uv sync --group bench        # adds torch, sentence-transformers, hnswlib, pyarrow, psutil
+uv run pytest                # Python tests (tests/)
+cargo test -p searchcore     # Rust unit tests
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --check
+uv run ruff check . && uv run ruff format --check .
+```
+
+Benchmarks (local only, write `results/*.json`, data in gitignored `data/`):
+
+```bash
+uv run python -m search_engine.bench.beir_bm25 scifact nfcorpus fiqa --reference results/pyserini_bm25.json
+uv run python -m search_engine.bench.embed --n 100000 --queries 1000
+uv run python -m search_engine.bench.hnsw --vectors data/vectors/arxiv_cs_100000.npy
+```
+
+After editing Rust, run `uv sync` again (or `uv run` which re-syncs) so the extension rebuilds; `uv run --no-sync` skips that.
+
+## Architecture
+
+- `crates/searchcore/src/analyzer.rs` + `porter.rs`: Lucene `EnglishAnalyzer` clone (UAX#29 words, lowercase, 33 stop words, possessive strip, original Porter stemmer).
+- `crates/searchcore/src/inverted_index.rs`: sorted dictionary, postings as `(doc, tf)` slices, document-at-a-time BM25 (Lucene formula, exact lengths, k1=0.9 b=0.4 default).
+- `crates/searchcore/src/hnsw.rs`: HNSW with parallel insert (per-node RwLock, merged link sets), heuristic neighbour selection, frozen flat adjacency for lock-free search; cosine, L2, inner product.
+- `src/search_engine/beir.py`, `evaluation.py`: BEIR loading in native format; nDCG@10 / recall@100 matching `trec_eval`.
+- `src/search_engine/bench/`: benchmark scripts; each writes JSON into `results/` and prints a Markdown table.
+
+## Gotchas
+
+- Pyserini reference runs need Java 21: `JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home` and a dummy `OPENAI_API_KEY=unused` (it imports the OpenAI client at startup). Topic files are passed as local `.tsv` because the anserini-tools URLs it fetches by name 404.
+- The pyo3 crate links with `-undefined dynamic_lookup`; `cargo build` of the workspace root fails to link on macOS, which is expected. Build the extension through `uv sync`/maturin and test Rust with `cargo test -p searchcore`.
+- Benchmarks never run in CI. Every README number names the machine and the noise floor.

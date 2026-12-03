@@ -1,0 +1,14 @@
+[package]
+name = "searchcore"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Inverted index + BM25, Porter stemmer, HNSW; the pure-Rust core of search-engine"
+
+[dependencies]
+rayon = "1.12"
+rand = "0.10"
+unicode-segmentation = "1.13"
+
+[dev-dependencies]
+proptest = "1.12"

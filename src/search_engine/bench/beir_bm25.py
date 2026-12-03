@@ -1,0 +1,125 @@
+"""BM25 on BEIR against the Pyserini (Lucene) reference.
+
+    uv run python -m search_engine.bench.beir_bm25 scifact nfcorpus fiqa \
+        --reference results/pyserini_bm25.json
+
+Builds our inverted index over ``title + " " + text``, runs the test queries,
+computes nDCG@10 and recall@100 with our trec_eval-compatible implementation,
+and reports index build time and per-query latency with a 5-run noise floor.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import statistics
+import time
+from pathlib import Path
+
+from search_engine import InvertedIndex
+from search_engine.beir import download, iter_corpus, judged_queries
+from search_engine.bench.util import machine, percentiles, repeat, save
+from search_engine.evaluation import ndcg_at_k, recall_at_k, write_trec_run
+
+
+def run_dataset(name: str, k: int = 100, repeats: int = 5, runs_dir: Path | None = None) -> dict:
+    d = download(name)
+    queries, qrels = judged_queries(d)
+
+    def build() -> tuple[InvertedIndex, float]:
+        t0 = time.perf_counter()
+        ix = InvertedIndex(k1=0.9, b=0.4)
+        for doc_id, text in iter_corpus(d):
+            ix.add(doc_id, text)
+        ix.build()
+        return ix, time.perf_counter() - t0
+
+    ix, build_s = build()
+    build_stats = repeat(lambda: build()[1], n=repeats) if repeats > 1 else {"median": build_s}
+
+    qids = list(queries)
+    texts = [queries[q] for q in qids]
+    # Throughput: batch, all cores.
+    t0 = time.perf_counter()
+    hits = ix.search_batch(texts, k=k)
+    batch_s = time.perf_counter() - t0
+    run = dict(zip(qids, hits, strict=True))
+    # Latency: single query at a time.
+    lat = []
+    for text in texts:
+        t = time.perf_counter()
+        ix.search(text, k=k)
+        lat.append((time.perf_counter() - t) * 1e3)
+
+    if runs_dir is not None:
+        runs_dir.mkdir(parents=True, exist_ok=True)
+        write_trec_run(run, runs_dir / f"run.ours.{name}.txt")
+
+    return {
+        "dataset": name,
+        "num_docs": ix.num_docs,
+        "num_terms": ix.num_terms,
+        "num_queries": len(qids),
+        "ndcg@10": ndcg_at_k(run, qrels, 10),
+        "recall@100": recall_at_k(run, qrels, 100),
+        "build_seconds": build_stats,
+        "batch_qps": len(qids) / batch_s,
+        "latency_ms": percentiles(lat),
+    }
+
+
+def markdown_table(results: list[dict], reference: dict | None) -> str:
+    header = (
+        "| Dataset | Docs | Queries | Ours nDCG@10 | Pyserini BM25 nDCG@10 | Delta (points) "
+        "| Ours R@100 | Pyserini R@100 | Build s (median, min-max of 5) | p50 / p99 ms |"
+    )
+    rows = [header, "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
+    for r in results:
+        ref = (reference or {}).get(r["dataset"], {})
+        ref_ndcg = ref.get("ndcg@10")
+        ref_rec = ref.get("recall@100")
+        delta = f"{(r['ndcg@10'] - ref_ndcg) * 100:+.2f}" if ref_ndcg is not None else "n/a"
+        b = r["build_seconds"]
+        build = f"{b['median']:.2f}"
+        if "min" in b:
+            build += f" ({b['min']:.2f}-{b['max']:.2f})"
+        lat = f"{r['latency_ms']['p50']:.2f} / {r['latency_ms']['p99']:.2f}"
+        ref_ndcg_s = f"{ref_ndcg:.4f}" if ref_ndcg is not None else "n/a"
+        ref_rec_s = f"{ref_rec:.4f}" if ref_rec is not None else "n/a"
+        rows.append(
+            f"| {r['dataset']} | {r['num_docs']:,} | {r['num_queries']} | {r['ndcg@10']:.4f} "
+            f"| {ref_ndcg_s} | {delta} | {r['recall@100']:.4f} | {ref_rec_s} | {build} | {lat} |"
+        )
+    return "\n".join(rows)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("datasets", nargs="+")
+    ap.add_argument("--reference", type=Path, help="JSON of Pyserini numbers per dataset")
+    ap.add_argument("--repeats", type=int, default=5)
+    ap.add_argument("--runs-dir", type=Path, default=None, help="write TREC run files here")
+    args = ap.parse_args()
+    reference = json.loads(args.reference.read_text()) if args.reference else None
+    results = [run_dataset(n, repeats=args.repeats, runs_dir=args.runs_dir) for n in args.datasets]
+    deltas = [
+        (r["ndcg@10"] - reference[r["dataset"]]["ndcg@10"]) * 100
+        for r in results
+        if reference and r["dataset"] in reference
+    ]
+    payload = {
+        "machine": machine(),
+        "bm25": {"k1": 0.9, "b": 0.4},
+        "reference": reference,
+        "results": results,
+        "mean_delta_ndcg10_points": statistics.mean(deltas) if deltas else None,
+    }
+    path = save("beir_bm25", payload)
+    print(markdown_table(results, reference))
+    if deltas:
+        print(f"\nmean delta vs Pyserini: {statistics.mean(deltas):+.2f} nDCG@10 points")
+    print(f"\nwrote {path}")
+
+
+if __name__ == "__main__":
+    main()
