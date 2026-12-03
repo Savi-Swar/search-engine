@@ -14,11 +14,18 @@
 # through the README manifest first, then the lock is released by hand.
 #
 # Model rules (control, 2026-12-03): one Ollama model loaded at a time and
-# `ollama stop` after each; llama3.1:8b only pulled and loaded under the lock;
-# swap must stay under 2 GB, so every model step checks it first and the
-# remaining model steps are skipped once it is exceeded.
+# `ollama stop` after each; llama3.1:8b only pulled and loaded under the lock.
+# Memory gate (control, revised 2026-12-03, replacing the absolute 2 GB swap
+# ceiling, which stale swap pages from an earlier run made meaningless):
+#   - before each model load, `memory_pressure` must report >= 30% free;
+#   - swap used must not rise more than 1 GB during a model step: a watchdog
+#     samples it every 5 s and kills the step if it does, and the remaining
+#     model steps are skipped.
+# Every step's readings (free % before, swap at start, peak and end) go to
+# data/logs/night/gates.jsonl, into each results file's machine.slot_gate (via
+# SE_SLOT_GATE), and at the end into results/slot_gates.json.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 
 LOCK="$HOME/Projects/.bench-lock"
 LOGS=data/logs/night
@@ -46,15 +53,23 @@ swap_mb() {
     awk '{print ($2 == "G") ? $1 * 1024 : $1}'
 }
 
-# True when model steps may run: swap under 2 GB and no earlier breach.
+free_pct() {
+  memory_pressure 2>/dev/null | awk -F': ' '/memory free percentage/ {sub("%", "", $2); print $2 + 0}'
+}
+
+MIN_FREE_PCT=30
+MAX_SWAP_RISE_MB=1024
+
+# True when a model may be loaded now: no earlier swap-rise abort and
+# memory_pressure free >= 30%.
 models_ok() {
-  local used
-  used=$(swap_mb)
-  if awk -v u="$used" 'BEGIN {exit !(u > 2048)}'; then
-    echo "swap ${used} MB > 2048 MB: skipping the remaining model steps" | tee -a "$LOGS/status.log"
-    MODELS_OK=0
+  [[ $MODELS_OK == 1 ]] || return 1
+  local free
+  free=$(free_pct)
+  if [[ -z $free ]] || ((free < MIN_FREE_PCT)); then
+    echo "memory free ${free:-unknown}% < ${MIN_FREE_PCT}%: not loading a model now" | tee -a "$LOGS/status.log"
+    return 1
   fi
-  [[ $MODELS_OK == 1 ]]
 }
 
 ollama_up() {
@@ -73,15 +88,55 @@ fi
 echo "search-engine $(date -u +%FT%TZ) ${STEPS[*]}" >"$LOCK"
 box | tee "$LOGS/box-start-$(date +%H%M).log"
 
+kill_tree() {
+  local pid=$1 child
+  for child in $(pgrep -P "$pid"); do kill_tree "$child"; done
+  kill "$pid" 2>/dev/null
+}
+
+# run NAME CMD...: runs CMD with its output in data/logs/night/NAME.log while
+# sampling swap every 5 s. With WATCH=model (model steps) a rise of more than
+# 1 GB over the start kills the step and latches MODELS_OK=0. Every step's
+# gate readings are appended to gates.jsonl.
 run() {
   local name=$1
   shift
+  local kind=${WATCH:-plain}
   echo "== $name: $* ($(date -u +%T)Z)"
-  local t0=$SECONDS
-  "$@" >"$LOGS/$name.log" 2>&1
+  local t0=$SECONDS swap0 free0 peak cur aborted=false
+  swap0=$(swap_mb)
+  free0=$(free_pct)
+  peak=$swap0
+  SE_SLOT_GATE=$(printf '{"step":"%s","kind":"%s","memory_free_pct_before":%s,"swap_mb_start":%s}' \
+    "$name" "$kind" "${free0:-null}" "$swap0") "$@" >"$LOGS/$name.log" 2>&1 &
+  local pid=$!
+  while kill -0 "$pid" 2>/dev/null; do
+    sleep 5
+    cur=$(swap_mb)
+    peak=$(awk -v a="$peak" -v b="$cur" 'BEGIN {print (b > a) ? b : a}')
+    if [[ $kind == model ]] && awk -v c="$cur" -v s="$swap0" -v m="$MAX_SWAP_RISE_MB" 'BEGIN {exit !(c - s > m)}'; then
+      echo "$name: swap rose from ${swap0} to ${cur} MB (> ${MAX_SWAP_RISE_MB} MB): aborting it and the remaining model steps" | tee -a "$LOGS/status.log"
+      kill_tree "$pid"
+      aborted=true
+      MODELS_OK=0
+      break
+    fi
+  done
+  wait "$pid"
   local rc=$?
-  echo "$name exit=$rc seconds=$((SECONDS - t0)) swap_mb=$(swap_mb)" | tee -a "$LOGS/status.log"
+  local swap1
+  swap1=$(swap_mb)
+  echo "$name exit=$rc seconds=$((SECONDS - t0)) free_before=${free0}% swap_mb start=$swap0 peak=$peak end=$swap1 aborted=$aborted" |
+    tee -a "$LOGS/status.log"
+  printf '{"step":"%s","kind":"%s","exit":%s,"seconds":%s,"memory_free_pct_before":%s,"swap_mb_start":%s,"swap_mb_peak":%s,"swap_mb_end":%s,"aborted_swap_rise":%s,"finished_utc":"%s"}\n' \
+    "$name" "$kind" "$rc" "$((SECONDS - t0))" "${free0:-null}" "$swap0" "$peak" "$swap1" "$aborted" "$(date -u +%FT%TZ)" >>"$LOGS/gates.jsonl"
   return 0
+}
+
+# A model step: the free-memory check, then run under the swap-rise watchdog.
+run_model() {
+  models_ok || return 0
+  WATCH=model run "$@"
 }
 
 for step in "${STEPS[@]}"; do
@@ -116,52 +171,49 @@ for step in "${STEPS[@]}"; do
       echo "load api rss: $(ps -axo rss=,command= | awk '/uvicorn .*port 8011/ && !/awk/ {print $1}' | sort -n | tail -1) KB" | tee -a "$LOGS/status.log"
       kill "$api"; wait "$api" 2>/dev/null ;;
     answer)
-      models_ok && ollama_up || continue
+      ollama_up || continue
       # SE_LLM_BACKEND pins the free local model: default_llm would pick the
       # paid API if a key happened to be in the environment.
-      run answer env SE_LLM_BACKEND=ollama "${PY[@]}" search_engine.bench.answer_eval \
+      run_model answer env SE_LLM_BACKEND=ollama "${PY[@]}" search_engine.bench.answer_eval \
         --n 200 --model "$QWEN" --out answer_eval_7b
       unload "$QWEN" ;;
     v2gen)
-      models_ok && ollama_up || continue
-      run v2gen "${PY[@]}" search_engine.bench.answer_eval_v2 --generate --model "$QWEN"
+      ollama_up || continue
+      run_model v2gen "${PY[@]}" search_engine.bench.answer_eval_v2 --generate --model "$QWEN"
       unload "$QWEN" ;;
     v2draft)
       # Draft (and for v2 verify) with the 7B model only; judged later.
-      models_ok && ollama_up || continue
-      run v2draft_v1 "${PY[@]}" search_engine.bench.answer_eval_v2 --layer v1 --model "$QWEN" \
+      ollama_up || continue
+      run_model v2draft_v1 "${PY[@]}" search_engine.bench.answer_eval_v2 --layer v1 --model "$QWEN" \
         --judge none --out answer_v2_eval_v1
-      models_ok || { unload "$QWEN"; continue; }
-      run v2draft_v2 "${PY[@]}" search_engine.bench.answer_eval_v2 --layer v2 --model "$QWEN" \
+      run_model v2draft_v2 "${PY[@]}" search_engine.bench.answer_eval_v2 --layer v2 --model "$QWEN" \
         --judge none --out answer_v2_eval_v2
       unload "$QWEN" ;;
     rejudge)
       # An independent judge (a different model family from the Qwen drafter
       # and verifier). Still a model judge, not a human label.
-      models_ok && ollama_up || continue
+      ollama_up || continue
+      models_ok || continue
       run llama_pull ollama pull "$LLAMA"
       for r in answer_v2_eval_v1 answer_v2_eval_v2; do
-        models_ok || break
-        run "judge_$r" "${PY[@]}" search_engine.bench.answer_eval_v2 --rejudge "$r" --judge "$LLAMA"
+        run_model "judge_$r" "${PY[@]}" search_engine.bench.answer_eval_v2 --rejudge "$r" --judge "$LLAMA"
       done
-      models_ok && run judge_answer_eval_7b env SE_LLM_BACKEND=ollama "${PY[@]}" \
+      run_model judge_answer_eval_7b env SE_LLM_BACKEND=ollama "${PY[@]}" \
         search_engine.bench.answer_eval --rejudge eval/answers/judgements_answer_eval_7b.jsonl \
         --judge-model "$LLAMA" --out answer_eval_7b_judge_llama8b
       unload "$LLAMA" ;;
     splade)
-      models_ok || continue
-      run splade_train "${PY[@]}" search_engine.bench.train_splade --steps 20000 --batch 32 \
+      run_model splade_train "${PY[@]}" search_engine.bench.train_splade --steps 20000 --batch 32 \
         --max-hours 4 --out data/models/splade-distilbert
-      run splade_eval "${PY[@]}" search_engine.bench.beir_splade \
+      run_model splade_eval "${PY[@]}" search_engine.bench.beir_splade \
         scifact nfcorpus fiqa arguana scidocs trec-covid --model data/models/splade-distilbert ;;
     rerank)
-      models_ok || continue
       for ds in scifact nfcorpus fiqa; do
-        run "rerank_$ds" "${PY[@]}" search_engine.bench.finetune_reranker "$ds"
+        run_model "rerank_$ds" "${PY[@]}" search_engine.bench.finetune_reranker "$ds"
       done ;;
     ltr)
-      run ltr "${PY[@]}" search_engine.bench.ltr_sim scifact --dense
-      run ltr_nfcorpus "${PY[@]}" search_engine.bench.ltr_sim nfcorpus --dense ;;
+      run_model ltr "${PY[@]}" search_engine.bench.ltr_sim scifact --dense
+      run_model ltr_nfcorpus "${PY[@]}" search_engine.bench.ltr_sim nfcorpus --dense ;;
     rm3)
       run rm3 env RAYON_NUM_THREADS=1 "${PY[@]}" search_engine.bench.beir_rm3 \
         scifact nfcorpus fiqa arguana scidocs trec-covid quora touche2020 ;;
@@ -173,4 +225,13 @@ for step in "${STEPS[@]}"; do
 done
 
 box | tee "$LOGS/box-end-$(date +%H%M).log"
+# The gate readings of every step this slot ran, committed with the results.
+uv run --no-sync python - "$LOGS/gates.jsonl" <<'PY'
+import json, sys
+from search_engine.bench.util import RESULTS_DIR
+rows = [json.loads(x) for x in open(sys.argv[1]) if x.strip()]
+gate = {"min_memory_free_pct": 30, "max_swap_rise_mb": 1024, "steps": rows}
+(RESULTS_DIR / "slot_gates.json").write_text(json.dumps(gate, indent=2) + "\n")
+print(f"wrote {RESULTS_DIR / 'slot_gates.json'} ({len(rows)} steps)")
+PY
 echo "done; commit results through the README manifest, then rm $LOCK"

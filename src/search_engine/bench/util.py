@@ -53,11 +53,31 @@ def box() -> dict[str, Any]:
     except (OSError, subprocess.CalledProcessError, IndexError, ValueError):
         pass
     try:
+        mp = subprocess.check_output(["memory_pressure"], text=True)
+        out["memory_free_pct"] = memory_free_pct(mp)
+    except (OSError, subprocess.CalledProcessError):
+        pass
+    # The slot runner's gate readings for this step (scripts/night-slot.sh).
+    gate = os.environ.get("SE_SLOT_GATE")
+    if gate:
+        try:
+            out["slot_gate"] = json.loads(gate)
+        except ValueError:
+            out["slot_gate"] = gate
+    try:
         ps = subprocess.check_output(["ps", "-axo", "pid=,pcpu=,rss=,comm="], text=True)
         out["heavy_processes"] = heavy_processes(ps, own_pid=os.getpid())
     except (OSError, subprocess.CalledProcessError):
         pass
     return out
+
+
+def memory_free_pct(text: str) -> int | None:
+    """The "System-wide memory free percentage" line of macOS memory_pressure."""
+    for line in text.splitlines():
+        if "memory free percentage" in line:
+            return int(line.rsplit(":", 1)[1].strip().rstrip("%"))
+    return None
 
 
 def _mb(x: str) -> float:

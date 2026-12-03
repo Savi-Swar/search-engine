@@ -1,4 +1,4 @@
-from search_engine.bench.util import _mb, box, heavy_processes
+from search_engine.bench.util import _mb, box, heavy_processes, memory_free_pct
 
 PS = """\
   101  12.0   204800 /usr/bin/quiet
@@ -23,3 +23,13 @@ def test_box_on_this_machine() -> None:
     b = box()  # Linux CI has no vm.swapusage sysctl; the key is then absent
     assert b.get("swap_used_gb", 0) >= 0
     assert isinstance(b.get("heavy_processes", []), list)
+
+
+def test_memory_free_pct_parses_memory_pressure() -> None:
+    text = (
+        "The system has 34359738368 (2097152 pages)\n"
+        "Pageouts: 4036 \n\n"
+        "System-wide memory free percentage: 48%\n"
+    )
+    assert memory_free_pct(text) == 48
+    assert memory_free_pct("nothing here") is None
