@@ -7,8 +7,15 @@
 //! bounded min-heap for the top-k.
 
 use crate::analyzer::Analyzer;
+use crate::io::*;
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap};
+use std::fs::File;
+use std::io::{BufReader, BufWriter, Write};
+use std::path::Path;
+
+const MAGIC: &[u8; 4] = b"SEII";
+const VERSION: u32 = 1;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Bm25Params {
@@ -158,6 +165,63 @@ impl Ord for HeapItem {
 }
 
 impl InvertedIndex {
+    /// Write the index to one file.
+    pub fn save(&self, path: &Path) -> std::io::Result<()> {
+        let mut w = BufWriter::new(File::create(path)?);
+        w.write_all(MAGIC)?;
+        write_u32(&mut w, VERSION)?;
+        write_f32(&mut w, self.avg_doc_len)?;
+        write_u64(&mut w, self.dict.len() as u64)?;
+        for t in &self.dict {
+            write_str(&mut w, t)?;
+        }
+        write_u64s(&mut w, &self.offsets)?;
+        write_u32s(&mut w, &self.docs)?;
+        write_u32s(&mut w, &self.tfs)?;
+        write_u32s(&mut w, &self.doc_len)?;
+        write_u64(&mut w, self.ext_ids.len() as u64)?;
+        for id in &self.ext_ids {
+            write_str(&mut w, id)?;
+        }
+        w.flush()
+    }
+
+    pub fn load(path: &Path) -> std::io::Result<InvertedIndex> {
+        let mut r = BufReader::with_capacity(1 << 20, File::open(path)?);
+        check_magic(&mut r, MAGIC, VERSION)?;
+        let avg_doc_len = read_f32(&mut r)?;
+        let n = read_u64(&mut r)? as usize;
+        let mut dict = Vec::with_capacity(n);
+        for _ in 0..n {
+            dict.push(read_str(&mut r)?);
+        }
+        let offsets = read_u64s(&mut r)?;
+        let docs = read_u32s(&mut r)?;
+        let tfs = read_u32s(&mut r)?;
+        let doc_len = read_u32s(&mut r)?;
+        let m = read_u64(&mut r)? as usize;
+        let mut ext_ids = Vec::with_capacity(m);
+        for _ in 0..m {
+            ext_ids.push(read_str(&mut r)?);
+        }
+        if offsets.len() != dict.len() + 1 || docs.len() != tfs.len() || doc_len.len() != m {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "inconsistent index file",
+            ));
+        }
+        Ok(InvertedIndex {
+            analyzer: Analyzer::new(),
+            dict,
+            offsets,
+            docs,
+            tfs,
+            doc_len,
+            avg_doc_len,
+            ext_ids,
+        })
+    }
+
     pub fn num_docs(&self) -> usize {
         self.doc_len.len()
     }
@@ -332,6 +396,25 @@ mod tests {
         assert_eq!(lucene_length(1000), 1000); // 960 = 1111000000b -> 960
         assert_eq!(lucene_length(1023), 1000);
         assert!(lucene_length(10_000) <= 10_000);
+    }
+
+    #[test]
+    fn save_and_load_round_trip() {
+        let idx = tiny();
+        let dir = std::env::temp_dir().join(format!("searchcore-ii-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("tiny.idx");
+        idx.save(&path).unwrap();
+        let back = InvertedIndex::load(&path).unwrap();
+        assert_eq!(back.num_docs(), idx.num_docs());
+        assert_eq!(back.num_terms(), idx.num_terms());
+        let p = Bm25Params::default();
+        assert_eq!(
+            back.search("quick dog", 10, p),
+            idx.search("quick dog", 10, p)
+        );
+        assert_eq!(back.ext_id(2), "d2");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

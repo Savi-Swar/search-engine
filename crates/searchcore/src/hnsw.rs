@@ -10,12 +10,37 @@
 //! Search: the graph is frozen into flat adjacency arrays after build so a
 //! query is lock-free pointer chasing over two contiguous allocations.
 
+use crate::io::*;
 use rand::RngExt;
 use rand::SeedableRng;
 use rayon::prelude::*;
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
+use std::fs::File;
+use std::io::{BufReader, BufWriter, Write};
+use std::path::Path;
 use std::sync::RwLock;
+
+const MAGIC: &[u8; 4] = b"SEHN";
+const VERSION: u32 = 1;
+
+impl Metric {
+    fn to_u8(self) -> u8 {
+        match self {
+            Metric::Cosine => 0,
+            Metric::L2 => 1,
+            Metric::InnerProduct => 2,
+        }
+    }
+    fn from_u8(v: u8) -> Option<Metric> {
+        match v {
+            0 => Some(Metric::Cosine),
+            1 => Some(Metric::L2),
+            2 => Some(Metric::InnerProduct),
+            _ => None,
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Metric {
@@ -423,6 +448,79 @@ impl Hnsw {
         hnsw
     }
 
+    /// Write the frozen index (vectors and graph) to one file.
+    pub fn save(&self, path: &Path) -> std::io::Result<()> {
+        let mut w = BufWriter::with_capacity(4 << 20, File::create(path)?);
+        w.write_all(MAGIC)?;
+        write_u32(&mut w, VERSION)?;
+        write_u32(&mut w, self.store.dim as u32)?;
+        write_u8(&mut w, self.store.metric.to_u8())?;
+        write_u32(&mut w, self.params.m as u32)?;
+        write_u32(&mut w, self.params.ef_construction as u32)?;
+        write_u64(&mut w, self.params.seed)?;
+        write_u32(&mut w, self.entry)?;
+        write_u8(&mut w, self.max_level)?;
+        write_u8s(&mut w, &self.levels)?;
+        write_u8s(&mut w, &self.len0)?;
+        write_u32s(&mut w, &self.adj0)?;
+        write_u64(&mut w, self.upper.len() as u64)?;
+        for lists in &self.upper {
+            write_u8(&mut w, lists.len() as u8)?;
+            for l in lists {
+                write_u32s(&mut w, l)?;
+            }
+        }
+        write_f32s(&mut w, &self.store.data)?;
+        w.flush()
+    }
+
+    pub fn load(path: &Path) -> std::io::Result<Hnsw> {
+        let bad = |m: &str| std::io::Error::new(std::io::ErrorKind::InvalidData, m.to_string());
+        let mut r = BufReader::with_capacity(4 << 20, File::open(path)?);
+        check_magic(&mut r, MAGIC, VERSION)?;
+        let dim = read_u32(&mut r)? as usize;
+        let metric = Metric::from_u8(read_u8(&mut r)?).ok_or_else(|| bad("bad metric"))?;
+        let m = read_u32(&mut r)? as usize;
+        let ef_construction = read_u32(&mut r)? as usize;
+        let seed = read_u64(&mut r)?;
+        let entry = read_u32(&mut r)?;
+        let max_level = read_u8(&mut r)?;
+        let levels = read_u8s(&mut r)?;
+        let len0 = read_u8s(&mut r)?;
+        let adj0 = read_u32s(&mut r)?;
+        let n = read_u64(&mut r)? as usize;
+        let mut upper = Vec::with_capacity(n);
+        for _ in 0..n {
+            let k = read_u8(&mut r)? as usize;
+            let mut lists = Vec::with_capacity(k);
+            for _ in 0..k {
+                lists.push(read_u32s(&mut r)?);
+            }
+            upper.push(lists);
+        }
+        let data = read_f32s(&mut r)?;
+        let m0 = m * 2;
+        if n != levels.len() || n != len0.len() || adj0.len() != n * m0 || data.len() != n * dim {
+            return Err(bad("inconsistent index file"));
+        }
+        Ok(Hnsw {
+            store: Store { dim, metric, data },
+            params: HnswParams {
+                m,
+                ef_construction,
+                metric,
+                seed,
+            },
+            m0,
+            levels,
+            entry,
+            max_level,
+            adj0,
+            len0,
+            upper,
+        })
+    }
+
     pub fn len(&self) -> usize {
         self.levels.len()
     }
@@ -645,6 +743,32 @@ mod tests {
         );
         assert!(idx.len0.iter().all(|&l| l as usize <= 8));
         assert!(idx.max_level() >= 1);
+    }
+
+    #[test]
+    fn save_and_load_round_trip() {
+        let dim = 24;
+        let data = random_data(1500, dim, 9);
+        let idx = Hnsw::build(
+            data.clone(),
+            dim,
+            HnswParams {
+                m: 8,
+                ..Default::default()
+            },
+        );
+        let dir = std::env::temp_dir().join(format!("searchcore-hnsw-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("g.hnsw");
+        idx.save(&path).unwrap();
+        let back = Hnsw::load(&path).unwrap();
+        assert_eq!(back.len(), idx.len());
+        assert_eq!(back.max_level(), idx.max_level());
+        assert_eq!(back.memory_bytes(), idx.memory_bytes());
+        for q in random_data(20, dim, 10).chunks(dim) {
+            assert_eq!(back.search(q, 5, 32), idx.search(q, 5, 32));
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

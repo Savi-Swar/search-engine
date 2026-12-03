@@ -88,6 +88,27 @@ impl PyInvertedIndex {
         Ok(self.built()?.num_terms())
     }
 
+    /// Write the built index to `path`.
+    fn save(&self, path: &str) -> PyResult<()> {
+        self.built()?
+            .save(std::path::Path::new(path))
+            .map_err(|e| PyValueError::new_err(e.to_string()))
+    }
+
+    /// Load an index written by `save`.
+    #[staticmethod]
+    #[pyo3(signature = (path, k1 = 0.9, b = 0.4, lucene_norms = false))]
+    fn load(path: &str, k1: f32, b: f32, lucene_norms: bool) -> PyResult<Self> {
+        let idx = RsIndex::load(std::path::Path::new(path))
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(PyInvertedIndex {
+            state: Some(IndexState::Built(idx)),
+            k1,
+            b,
+            lucene_norms,
+        })
+    }
+
     /// Top-k `(doc_id, score)` for one query.
     #[pyo3(signature = (query, k = 10))]
     fn search(&self, query: &str, k: usize) -> PyResult<Vec<(String, f32)>> {
@@ -196,6 +217,23 @@ impl PyHnsw {
 
     fn __len__(&self) -> usize {
         self.inner.len()
+    }
+
+    /// Write vectors and graph to `path`.
+    fn save(&self, py: Python<'_>, path: &str) -> PyResult<()> {
+        let p = std::path::Path::new(path);
+        py.detach(|| self.inner.save(p))
+            .map_err(|e| PyValueError::new_err(e.to_string()))
+    }
+
+    /// Load an index written by `save`.
+    #[staticmethod]
+    fn load(py: Python<'_>, path: &str) -> PyResult<Self> {
+        let p = std::path::Path::new(path);
+        let inner = py
+            .detach(|| RsHnsw::load(p))
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(PyHnsw { inner })
     }
 
     #[getter]
