@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import platform
 import statistics
 import subprocess
@@ -18,6 +19,9 @@ def machine() -> dict[str, Any]:
         "platform": platform.platform(),
         "python": platform.python_version(),
         "machine": platform.machine(),
+        # 1/5/15-minute load averages when the benchmark started: other work on
+        # the box shows up here and in the min-max spread of every number.
+        "loadavg_at_start": os.getloadavg(),
     }
     try:
         info["cpu"] = subprocess.check_output(

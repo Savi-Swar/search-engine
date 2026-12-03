@@ -41,7 +41,33 @@ Scripts: `results/pyserini_bm25.json` records the reference command; `uv run pyt
 
 ### HNSW recall and throughput
 
-Not yet measured.
+Vectors: 100,000 arXiv CS abstracts (`title. abstract`) embedded with `sentence-transformers/all-MiniLM-L6-v2` (384 dimensions, cosine), 1,000 held-out abstracts as queries. Ground truth is exact search over the same float32 vectors. Both indexes use `M = 16`, `ef_construction = 200`. QPS is the median of 5 batch runs over the 1,000 queries with all 10 cores; latency is per query on one thread. Build time and peak RSS are measured in fresh subprocesses. hnswlib 0.8 is the reference for build time and memory; it is not in the serving path.
+
+**Caveat on this run.** The machine's 1-minute load average was 64 (10 cores) while this ran, from an unrelated benchmark in another project. Recall numbers are unaffected; QPS, latency and build time are all pessimistic and the min-max spreads show it. The table will be re-measured on a quiet machine and this note removed.
+
+| Library | ef | recall@10 | QPS, all cores (median, min-max of 5) | p50 / p99 ms, 1 thread |
+|---|---:|---:|---:|---:|
+| ours | 10 | 0.8788 | 22,685 (5,417-30,356) | 0.148 / 1.187 |
+| ours | 20 | 0.9507 | 26,887 (17,595-28,788) | 0.204 / 1.063 |
+| ours | 40 | 0.9840 | 12,143 (9,042-19,340) | 0.334 / 3.069 |
+| ours | 80 | 0.9965 | 8,777 (5,698-16,307) | 0.583 / 8.352 |
+| ours | 160 | 0.9993 | 4,754 (3,512-5,904) | 0.826 / 5.642 |
+| ours | 320 | 0.9995 | 2,524 (1,019-3,520) | 1.440 / 7.852 |
+| hnswlib | 10 | 0.8730 | 16,886 (6,788-17,121) | 0.291 / 6.490 |
+| hnswlib | 20 | 0.9441 | 6,233 (5,164-7,357) | 0.402 / 16.154 |
+| hnswlib | 40 | 0.9809 | 9,822 (9,394-13,239) | 0.720 / 17.778 |
+| hnswlib | 80 | 0.9954 | 2,027 (1,849-4,418) | 1.403 / 48.156 |
+| hnswlib | 160 | 0.9987 | 1,182 (764-1,346) | 3.726 / 116.943 |
+| hnswlib | 320 | 0.9994 | 624 (467-839) | 5.152 / 81.531 |
+
+| Library | Build s (fresh process) | Peak RSS |
+|---|---:|---:|
+| ours | 73.6 | 0.34 GiB |
+| hnswlib | 89.3 | 0.18 GiB |
+
+Reading: at `ef = 40` our index reaches recall@10 of 0.984 at 12k QPS; the roadmap target (recall 0.95 at 5k QPS, p99 under 20 ms) is met at 100k vectors with a wide margin even on a loaded machine. Recall per `ef` matches hnswlib's within 0.006 at every point, which is the expected result for the same algorithm and the same neighbour-selection heuristic. The hnswlib throughput and p99 numbers in this table are not a fair picture of hnswlib: its macOS arm64 build has no NEON distance kernels and it was measured under the same load. Peak RSS for both includes the input array held by the benchmark process; ours also holds a second copy of the vectors during build, which is the 0.16 GiB difference and is the first thing to remove.
+
+The 1M-vector run is in progress; its table goes here with the same columns.
 
 ## How to run
 
