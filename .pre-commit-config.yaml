@@ -1,12 +1,19 @@
+# Local hooks so the ruff version is the one uv resolves for the project (the
+# same one CI uses). Install: uvx pre-commit install. The pre-push gate is
+# scripts/check.sh (ln -sf ../../scripts/check.sh .git/hooks/pre-push).
 repos:
-  - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.9.0
-    hooks:
-      - id: ruff
-        args: [--fix]
-      - id: ruff-format
   - repo: local
     hooks:
+      - id: ruff
+        name: ruff check
+        entry: uv run --no-sync ruff check --fix
+        language: system
+        types: [python]
+      - id: ruff-format
+        name: ruff format
+        entry: uv run --no-sync ruff format
+        language: system
+        types: [python]
       - id: cargo-fmt
         name: cargo fmt
         entry: cargo fmt --

@@ -79,3 +79,41 @@ def test_reopen_and_merge_keep_documents_and_tombstones(tmp_path: Path):
     assert [d for d, _ in got] == [d for d, _ in expect]
     for (_, a), (_, b) in zip(got, expect, strict=True):
         assert abs(a - b) < 1e-5
+
+
+def test_search_during_merge_sees_old_segments(tmp_path: Path):
+    """The merged segment is built before it is published: a search issued
+    while it is being written still sees every document."""
+    seen: list[list[tuple[str, float]]] = []
+
+    class Probe(LiveIndex):
+        def _write_segment(self, docs):
+            seen.append(self.search("alpha", 10))
+            return super()._write_segment(docs)
+
+    li = Probe.open(tmp_path)
+    li.add("a", "alpha one")
+    li.refresh()
+    li.add("b", "alpha two")
+    li.refresh()
+    seen.clear()
+    li.merge()
+    assert [sorted(d for d, _ in hits) for hits in seen] == [["a", "b"]]
+    assert sorted(d for d, _ in li.search("alpha", 10)) == ["a", "b"]
+    assert len(li.segments) == 1
+
+
+def test_reopen_ignores_segment_without_manifest_entry(tmp_path: Path):
+    """A crash after a segment is saved but before the manifest names it leaves
+    an orphan file; reopening ignores it and the index stays consistent."""
+    li = LiveIndex.open(tmp_path)
+    li.add("a", "alpha one")
+    li.refresh()
+    orphan = li._write_segment({"x": "alpha orphan"})  # saved, never published
+    assert (tmp_path / f"{orphan.name}.idx").exists()
+    again = LiveIndex.open(tmp_path)
+    assert [d for d, _ in again.search("alpha", 10)] == ["a"]
+    assert not again.contains("x")
+    again.add("b", "alpha two")
+    again.refresh()
+    assert sorted(d for d, _ in LiveIndex.open(tmp_path).search("alpha", 10)) == ["a", "b"]

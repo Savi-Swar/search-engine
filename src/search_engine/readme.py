@@ -1,0 +1,442 @@
+"""README numbers come from committed results, never from memory.
+
+    uv run python -m search_engine.readme           # re-render generated tables
+    uv run python -m search_engine.readme --check   # exit 1 on drift or unmapped numbers
+
+Two mechanisms:
+
+* Every table of measured numbers sits between ``<!-- BEGIN GENERATED: name -->``
+  and ``<!-- END GENERATED: name -->`` and is rendered here from ``results/*.json``.
+* Every other number in README.md (outside code, links and generated blocks)
+  needs an entry in ``tests/readme_numbers.toml``: the exact text, a ``near``
+  string that pins which occurrence is meant, and an ``expr`` over the results
+  files whose formatted value must equal the text. Targets and definitions
+  (``kind = "target"`` or ``"definition"``) are listed with a reason instead of
+  an expression, so every number in the README is accounted for.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import re
+import statistics
+import sys
+import tomllib
+from collections.abc import Callable
+from functools import cache
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[2]
+RESULTS = ROOT / "results"
+README = ROOT / "README.md"
+MANIFEST = ROOT / "tests" / "readme_numbers.toml"
+
+
+@cache
+def J(name: str) -> Any:
+    """A committed results file by stem, e.g. ``J("beir_bm25")``."""
+    return json.loads((RESULTS / f"{name}.json").read_text())
+
+
+def load1(name: str) -> float:
+    return J(name)["machine"]["loadavg_at_start"][0]
+
+
+# -- generated tables ---------------------------------------------------------
+
+
+def beir_bm25() -> str:
+    data = J("beir_bm25")
+    ref = J("pyserini_bm25")
+    rows = [
+        "| Dataset | Docs | Queries | Pyserini (Lucene) BM25 | Ours, exact lengths | Delta "
+        "| Ours, Lucene 1-byte norms | Delta | Ours R@100 / Pyserini R@100 "
+        "| Build s (median, min-max of 5) | p50 / p99 ms | Threads / load at start |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for r in data["results"]:
+        p = ref[r["dataset"]]
+        b = r["build_seconds"]
+        m = r["machine"]
+        rows.append(
+            f"| {r['dataset']} | {r['num_docs']:,} | {r['num_queries']:,} | {p['ndcg@10']:.4f} "
+            f"| {r['ndcg@10']:.4f} | {(r['ndcg@10'] - p['ndcg@10']) * 100:+.2f} "
+            f"| {r['ndcg@10_lucene_norms']:.4f} "
+            f"| {(r['ndcg@10_lucene_norms'] - p['ndcg@10']) * 100:+.2f} "
+            f"| {r['recall@100']:.4f} / {p['recall@100']:.4f} "
+            f"| {b['median']:.2f} ({b['min']:.2f}-{b['max']:.2f}) "
+            f"| {r['latency_ms']['p50']:.2f} / {r['latency_ms']['p99']:.2f} "
+            f"| {m['rayon_threads']} / {m['loadavg_at_start'][0]:.1f} |"
+        )
+    return "\n".join(rows)
+
+
+def beir_hybrid() -> str:
+    rows = [
+        "| Dataset | BM25 (ours) | Dense | RRF (delta) | BM25 + rerank (delta) "
+        "| RRF + rerank (delta) |",
+        "|---|---:|---:|---:|---:|---:|",
+    ]
+    for r in J("beir_hybrid")["results"]:
+        n = r["ndcg@10"]
+
+        def d(key: str, n: dict = n) -> str:
+            return f"{n[key]:.4f} ({(n[key] - n['bm25']) * 100:+.2f})"
+
+        rows.append(
+            f"| {r['dataset']} | {n['bm25']:.4f} | {n['dense']:.4f} | {d('rrf')} "
+            f"| {d('bm25+rerank')} | {d('rrf+rerank')} |"
+        )
+    return "\n".join(rows)
+
+
+def hnsw_100000() -> str:
+    h = J("hnsw_100000")
+    rows = [
+        "| Library | ef | recall@10 | QPS, all cores (median, min-max of 5) "
+        "| p50 / p99 ms, 1 thread |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    for lib in ("ours", "hnswlib"):
+        for p in h[lib]["points"]:
+            q, lat = p["qps"], p["latency_ms"]
+            rows.append(
+                f"| {lib} | {p['ef']} | {p['recall@10']:.4f} "
+                f"| {q['median']:,.0f} ({q['min']:,.0f}-{q['max']:,.0f}) "
+                f"| {lat['p50']:.3f} / {lat['p99']:.3f} |"
+            )
+    rows += ["", "| Library | Build s (fresh process) | Peak RSS |", "|---|---:|---:|"]
+    for lib in ("ours", "hnswlib"):
+        b = h["build"][lib]
+        rows.append(f"| {lib} | {b['build_seconds']:.1f} | {b['peak_rss_bytes'] / 2**30:.2f} GiB |")
+    return "\n".join(rows)
+
+
+def parroting() -> dict[str, int]:
+    """Counts behind the v1-prompt note: kept sentences whose citations are
+    exactly passages 1 and 3 (the prompt's literal ``[1][3]`` example), and how
+    often passage 3 was cited and judged supported."""
+    v = J("answer_eval_3b_v1_prompt_with_example")
+    sentences = copied = cited3 = supported3 = 0
+    for a in v["answers"]:
+        sentences += len(a["sentences"])
+        number = {p["doc_id"]: p["n"] for p in a["passages"]}
+        copied += sum({number.get(c) for c in s["citations"]} == {1, 3} for s in a["sentences"])
+        third = next((p["doc_id"] for p in a["passages"] if p["n"] == 3), None)
+        for j in a.get("judged", []):
+            if j["doc_id"] == third:
+                cited3 += 1
+                supported3 += bool(j["model_supported"])
+    return {
+        "sentences": sentences,
+        "copied": copied,
+        "cited3": cited3,
+        "supported3": supported3,
+    }
+
+
+def model(name: str) -> str:
+    """``ollama:qwen2.5:7b-instruct`` -> ``qwen2.5 7B``."""
+    m = re.search(r"(qwen[\d.]+):(\d+)b", name)
+    return f"{m.group(1)} {m.group(2)}B" if m else name
+
+
+def answer_eval() -> str:
+    rows = [
+        "| Answer model | Judge | Questions | Abstained | Cited pairs | Precision "
+        "| Judge calibration (contained / random / neighbour) | Note |",
+        "|---|---|---:|---:|---:|---:|---|---|",
+    ]
+    par = parroting()
+    notes = {
+        "answer_eval_3b_v1_prompt_with_example": (
+            "prompt showed a literal `[1][3]` example; "
+            f"{par['copied']} of {par['sentences']} kept sentences cite exactly passages 1 and 3, "
+            f"and passage 3 was cited {par['cited3']} times and judged supported "
+            f"{par['supported3']} of them"
+        ),
+        "answer_eval_3b": "example removed; the 3B model now abstains on "
+        f"{J('answer_eval_3b')['abstained'] / J('answer_eval_3b')['num_questions']:.1%} "
+        "of questions although the source abstract was retrieved for all of them",
+        "answer_eval_probe20_3b_judge7b": "3B answers, larger judge",
+        "answer_eval_probe20_7b": "the configuration the full run will use",
+    }
+    for name, note in notes.items():
+        r = J(name)
+        c = r.get("judge_calibration")
+        if not c:
+            cal = "not run"
+        elif "true_positive_rate_contained" in c:
+            cal = (
+                f"{c['true_positive_rate_contained']:.2f} / {c['true_negative_rate_random']:.2f}"
+                f" / {c['true_negative_rate_bm25_neighbour']:.2f} (n = {c['n']})"
+            )
+        else:
+            cal = (
+                f"{c['true_positive_rate']:.2f}* / {c['true_negative_rate']:.2f} / - (n = {c['n']})"
+            )
+        rows.append(
+            f"| {model(r['llm'])} | {model(r['judge'])} | {r['num_questions']} | {r['abstained']} "
+            f"| {r['cited_pairs']} | {r['citation_precision_model_judged']:.3f} | {cal} | {note} |"
+        )
+    return "\n".join(rows)
+
+
+def query_understanding() -> str:
+    q = J("query_understanding")
+    sp, ac = q["speller"], q["autocomplete"]
+
+    def lat(d: dict) -> str:
+        return f"{d['p50']:.4f} / {d['p99']:.4f} ms"
+
+    rows = [
+        "| Component | Measurement | Result | Queries | p50 / p99 latency |",
+        "|---|---|---:|---:|---:|",
+    ]
+    for edits in (1, 2):
+        e = sp[f"{edits}_edit"]
+        rows.append(
+            f"| Speller | top-1 recovers the word, {edits} edit{'s' if edits > 1 else ''} "
+            f"| {e['top1_accuracy']:.3f} | {e['queries']:,} | {lat(e['latency_ms'])} |"
+        )
+    for n in range(1, 9):
+        p = ac[f"prefix_len_{n}"]
+        how = "precomputed" if n <= 2 else "range scan"
+        rows.append(
+            f"| Autocomplete | k = {ac['k']}, prefix length {n} ({how}) "
+            f"| {p['mean_results']:.2f} results on average | {p['queries']:,} "
+            f"| {lat(p['latency_ms'])} |"
+        )
+    return "\n".join(rows)
+
+
+def live_index() -> str:
+    li = J("live_index")
+    s = li["search_latency_ms_k10"]
+    rows = ["| Operation | Result |", "|---|---:|"]
+    rows.append(
+        f"| Base segment, 100,000 docs: add + build | {li['base_add_plus_build_s']:.1f} s |"
+    )
+    r = li["batch_refresh_s"]
+    rows.append(
+        f"| Refresh of a 1,000-doc batch (add to visible), {r['n']} batches "
+        f"| p50 {r['p50']:.3f} s, max {r['max']:.3f} s |"
+    )
+    for key, v in s.items():
+        label = key.replace("_", " ")
+        if key == "after_merge":
+            continue
+        rows.append(f"| Search p50 / p99, {label} | {v['p50']:.2f} / {v['p99']:.2f} ms |")
+    rows.append(
+        f"| Merge of {li['num_docs_final']:,} docs into one segment | {li['merge_s']:.1f} s |"
+    )
+    a = s["after_merge"]
+    rows.append(f"| Search p50 / p99 after the merge | {a['p50']:.2f} / {a['p99']:.2f} ms |")
+    return "\n".join(rows)
+
+
+def interleaving_sim() -> str:
+    rows = [
+        "| Simulated queries | Decided (not tied) | Win rate of A | 95% CI |",
+        "|---:|---:|---:|---:|",
+    ]
+    for c in J("interleaving_sim")["curve"]:
+        rows.append(
+            f"| {c['queries']:,} | {c['decided']:,} | {c['win_rate_a']:.3f} "
+            f"| {c['ci95_low']:.3f}-{c['ci95_high']:.3f} |"
+        )
+    return "\n".join(rows)
+
+
+def analyzer_agreement() -> str:
+    a = J("analyzer_agreement")
+    only = ", ".join(f"`{t}` x{n}" for t, n in a["most_common_only_in_lucene"])
+    return "\n".join(
+        [
+            "| Documents | Identical token streams | Lucene tokens | Only in Lucene "
+            "| Only in ours |",
+            "|---:|---:|---:|---|---:|",
+            f"| {a['documents']:,} | {a['identical_documents']:,} ({a['agreement']:.1%}) "
+            f"| {a['lucene_tokens']:,} | {a['tokens_only_in_lucene']} ({only}) "
+            f"| {a['tokens_only_in_ours']} |",
+        ]
+    )
+
+
+RENDERERS: dict[str, Callable[[], str]] = {
+    "beir_bm25": beir_bm25,
+    "analyzer_agreement": analyzer_agreement,
+    "beir_hybrid": beir_hybrid,
+    "hnsw_100000": hnsw_100000,
+    "answer_eval": answer_eval,
+    "query_understanding": query_understanding,
+    "live_index": live_index,
+    "interleaving_sim": interleaving_sim,
+}
+
+BLOCK = re.compile(
+    r"<!-- BEGIN GENERATED: (?P<name>[\w-]+) -->\n(?P<body>.*?)<!-- END GENERATED: (?P=name) -->",
+    re.S,
+)
+BLOCK_NAMES = re.compile(r"<!-- BEGIN GENERATED: ([\w-]+) -->")
+
+
+def render(text: str) -> str:
+    def sub(m: re.Match[str]) -> str:
+        name = m.group("name")
+        return (
+            f"<!-- BEGIN GENERATED: {name} -->\n{RENDERERS[name]()}\n<!-- END GENERATED: {name} -->"
+        )
+
+    return BLOCK.sub(sub, text)
+
+
+# -- prose numbers -------------------------------------------------------------
+
+# A number token: optional sign, digits with optional thousands commas and decimals.
+NUMBER = re.compile(r"[+-]?\d+(?:,\d{3})*(?:\.\d+)?")
+# Spans that are not prose claims: generated blocks, fenced code, inline code,
+# link targets, HTML comments.
+SKIP = re.compile(
+    r"<!-- BEGIN GENERATED: ([\w-]+) -->.*?<!-- END GENERATED: \1 -->"
+    r"|```.*?```|`[^`\n]*`|\]\([^)]*\)|<!--.*?-->"
+    r"|^\s*\d+\.(?=\s)",  # ordered-list markers
+    re.S | re.M,
+)
+
+
+def number_tokens(text: str) -> list[tuple[int, str]]:
+    """(offset, token) of every number in README prose. Digits glued to a
+    letter or ``@ _ . / :`` before them are part of a name (``nDCG@10``,
+    ``bge-small-en-v1.5``, ``M4``) and are not claims."""
+    masked = list(text)
+    for m in SKIP.finditer(text):
+        masked[m.start() : m.end()] = " " * (m.end() - m.start())
+    s = "".join(masked)
+    out = []
+    for m in NUMBER.finditer(s):
+        start, tok = m.start(), m.group()
+        before = s[start - 1] if start else " "
+        if tok[0] in "+-" and before.isalnum():
+            if before.isalpha():  # a name such as "Touché-2020"
+                continue
+            start, tok = start + 1, tok[1:]  # a range such as "0.5-0.7"
+        elif before.isalnum() or before in "@_./:":
+            continue
+        out.append((start, tok))
+    return out
+
+
+def nums(s: str) -> list[int]:
+    """Integers written in a results string, e.g. the corpus description
+    ``"first 100,000 arXiv cs.* abstracts"`` -> ``[100000]``."""
+    return [int(x.replace(",", "")) for x in re.findall(r"\d[\d,]*\d|\d", s)]
+
+
+def lines(path: str) -> int:
+    """Line count of a committed file (fixtures, the labelling file)."""
+    return len((ROOT / path).read_text().splitlines())
+
+
+SAFE = {
+    "J": J,
+    "nums": nums,
+    "lines": lines,
+    "load1": load1,
+    "parroting": parroting,
+    "statistics": statistics,
+    "math": math,
+    "abs": abs,
+    "min": min,
+    "max": max,
+    "sum": sum,
+    "len": len,
+    "round": round,
+    "sorted": sorted,
+    "int": int,
+    "float": float,
+    "isinstance": isinstance,
+    "dict": dict,
+    "zip": zip,
+}
+
+
+def check_numbers(text: str, manifest: dict) -> list[str]:
+    """Problems with README prose numbers: unmapped, ambiguous or mismatched."""
+    problems: list[str] = []
+    covered: set[int] = set()
+    for e in manifest.get("n", []):
+        near = e["near"]
+        hits = [m.start() for m in re.finditer(re.escape(near), text)]
+        if len(hits) != 1:
+            problems.append(f"near {near!r} occurs {len(hits)} times in README (need exactly 1)")
+            continue
+        base = hits[0]
+        kind = e.get("kind", "measured")
+        if kind in ("target", "definition"):
+            if not e.get("reason"):
+                problems.append(f"{kind} entry {near!r} needs a reason")
+            covered.update(range(base, base + len(near)))
+            continue
+        t = e["text"]
+        if near.count(t) != 1:
+            problems.append(f"text {t!r} must occur exactly once in near {near!r}")
+            continue
+        pos = base + near.index(t)
+        try:
+            # Globals, not locals, so names resolve inside comprehensions.
+            value = eval(e["expr"], {"__builtins__": {}, **SAFE})
+            shown = format(value, e.get("fmt", ""))
+        except Exception as exc:
+            problems.append(f"{t!r} near {near!r}: expr failed: {exc}")
+            continue
+        if shown != t:
+            problems.append(f"{t!r} near {near!r}: results give {shown!r}")
+        covered.update(range(pos, pos + len(t)))
+    for off, tok in number_tokens(text):
+        if off not in covered:
+            line = text.count("\n", 0, off) + 1
+            ctx = text[max(0, off - 40) : off + len(tok) + 20].replace("\n", " ")
+            problems.append(f"README:{line}: unmapped number {tok!r} in ...{ctx}...")
+    return problems
+
+
+def check(text: str | None = None) -> list[str]:
+    text = README.read_text() if text is None else text
+    problems = []
+    rendered = render(text)
+    if rendered != text:
+        problems.append("generated tables are stale: run `python -m search_engine.readme`")
+    begun = BLOCK_NAMES.findall(text)
+    closed = [m.group("name") for m in BLOCK.finditer(text)]
+    if sorted(begun) != sorted(closed):
+        problems.append(f"unterminated generated block(s): {sorted(set(begun) - set(closed))}")
+    for missing in set(RENDERERS) - set(closed):
+        problems.append(f"no generated block for {missing!r} in README")
+    for m in BLOCK.finditer(text):
+        if not m.group("body").strip():
+            problems.append(f"generated block {m.group('name')!r} is empty")
+    manifest = tomllib.loads(MANIFEST.read_text())
+    problems += check_numbers(text, manifest)
+    return problems
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--check", action="store_true")
+    args = ap.parse_args()
+    if args.check:
+        problems = check()
+        for p in problems:
+            print(p)
+        sys.exit(1 if problems else 0)
+    text = README.read_text()
+    README.write_text(render(text))
+    print("README tables rendered; run with --check to verify prose numbers")
+
+
+if __name__ == "__main__":
+    main()

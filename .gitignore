@@ -5,8 +5,13 @@ data/
 *.npy
 *.bin
 *.idx
+*.hnsw
+*.log
 
 # python
+*.so
+*.dylib
+*.pyd
 __pycache__/
 *.py[cod]
 .venv/
@@ -14,6 +19,9 @@ __pycache__/
 dist/
 build/
 .pytest_cache/
+.hypothesis/
+.coverage
+htmlcov/
 .ruff_cache/
 .mypy_cache/
 

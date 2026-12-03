@@ -1,0 +1,609 @@
+# Every number in README.md prose, mapped to where it comes from.
+#
+# Checked by tests/test_readme_numbers.py (and `python -m search_engine.readme --check`).
+# `near` must occur exactly once in README.md and contain `text` exactly once;
+# `expr` is evaluated over the committed results files (J("name") loads
+# results/name.json) and formatted with `fmt`; the result must equal `text`.
+# Entries with kind = "target" or "definition" cover every number inside `near`
+# and need a reason: they are roadmap targets, settings or names, not results.
+# Numbers inside generated tables, code spans and code blocks are not prose.
+
+# -- Targets table -------------------------------------------------------------
+
+[[n]]
+near = "| within 1.0 nDCG@10 of Lucene on 5 BEIR datasets |"
+kind = "target"
+reason = "roadmap target"
+
+[[n]]
+near = "| recall@10 ≥ 0.95 on 1M vectors at 5k QPS, p99 < 20 ms |"
+kind = "target"
+reason = "roadmap target"
+
+[[n]]
+near = "| +5 nDCG@10 over BM25 |"
+kind = "target"
+reason = "roadmap target"
+
+[[n]]
+near = "| 90% citation precision on 200 questions |"
+kind = "target"
+reason = "roadmap target"
+
+[[n]]
+near = "| arXiv demo, 2M documents | end-to-end p99 < 100 ms |"
+kind = "target"
+reason = "roadmap target"
+
+[[n]]
+near = "| autocomplete p99 < 10 ms |"
+kind = "target"
+reason = "roadmap target"
+
+[[n]]
+near = "| updates visible within 60 s |"
+kind = "target"
+reason = "roadmap target"
+
+[[n]]
+near = "| a click-trained ranker wins ≥ 55% of comparisons |"
+kind = "target"
+reason = "roadmap target"
+
+[[n]]
+near = "| 50M documents, 10k QPS, p99 < 50 ms |"
+kind = "target"
+reason = "roadmap target"
+
+# -- Machine -------------------------------------------------------------------
+
+[[n]]
+near = "(Apple M4, 10 cores"
+text = "10"
+expr = "J('beir_bm25')['results'][0]['machine']['cores']"
+
+[[n]]
+near = "10 cores, 16 GB"
+text = "16"
+expr = "J('beir_bm25')['results'][0]['machine']['memory_gb']"
+fmt = ".0f"
+
+[[n]]
+near = "16 GB, macOS 27)"
+text = "27"
+expr = "J('beir_bm25')['results'][0]['machine']['platform'].split('-')[1].split('.')[0]"
+
+# -- BM25 ----------------------------------------------------------------------
+
+[[n]]
+near = "the median of 5 builds"
+text = "5"
+expr = "J('beir_bm25')['results'][0]['build_seconds']['runs']"
+
+[[n]]
+near = "Mean gap to Lucene over the 8 datasets"
+text = "8"
+expr = "len(J('beir_bm25')['results'])"
+
+[[n]]
+near = "-0.02 nDCG@10 points with exact document lengths"
+text = "-0.02"
+expr = "J('beir_bm25')['mean_delta_ndcg10_points']"
+fmt = "+.2f"
+
+[[n]]
+near = "and -0.03 with Lucene's norm quantisation"
+text = "-0.03"
+expr = "J('beir_bm25')['mean_delta_ndcg10_points_lucene_norms']"
+fmt = "+.2f"
+
+[[n]]
+near = "+0.62 on ArguAna"
+text = "+0.62"
+expr = "max((r['ndcg@10'] - J('pyserini_bm25')[r['dataset']]['ndcg@10']) * 100 for r in J('beir_bm25')['results'])"
+fmt = "+.2f"
+
+[[n]]
+near = "-0.58 on Touché-2020"
+text = "-0.58"
+expr = "min((r['ndcg@10'] - J('pyserini_bm25')[r['dataset']]['ndcg@10']) * 100 for r in J('beir_bm25')['results'])"
+fmt = "+.2f"
+
+[[n]]
+near = "within 1.0 point of Lucene on 5 BEIR datasets, is met"
+kind = "target"
+reason = "roadmap target restated"
+
+[[n]]
+near = "on all 8 of the"
+text = "8"
+expr = "len(J('beir_bm25')['results'])"
+
+[[n]]
+near = "of the 13 BEIR datasets run so far"
+text = "13"
+expr = "len([k for k, v in J('pyserini_bm25').items() if isinstance(v, dict)])"
+
+[[n]]
+near = "references for the other 5 (NQ"
+text = "5"
+expr = "len([k for k, v in J('pyserini_bm25').items() if isinstance(v, dict)]) - len(J('beir_bm25')['results'])"
+
+[[n]]
+near = "exact below 40 tokens, 4 significant bits above"
+kind = "definition"
+reason = "Lucene SmallFloat.intToByte4 behaviour, from the Lucene source"
+
+[[n]]
+near = "produces for the first 2,000 SciFact documents"
+text = "2,000"
+expr = "J('analyzer_agreement')['documents']"
+fmt = ","
+
+[[n]]
+near = "ours is identical on 1,992 of them"
+text = "1,992"
+expr = "J('analyzer_agreement')['identical_documents']"
+fmt = ","
+
+[[n]]
+near = "checks a committed 200-document sample"
+text = "200"
+expr = "lines('tests/fixtures/lucene_tokens_scifact_200.jsonl')"
+
+# -- Hybrid --------------------------------------------------------------------
+
+[[n]]
+near = "RRF +7.03"
+text = "+7.03"
+expr = "statistics.mean((r['ndcg@10']['rrf'] - r['ndcg@10']['bm25']) * 100 for r in J('beir_hybrid')['results'])"
+fmt = "+.2f"
+
+[[n]]
+near = "BM25 + rerank +5.09"
+text = "+5.09"
+expr = "statistics.mean((r['ndcg@10']['bm25+rerank'] - r['ndcg@10']['bm25']) * 100 for r in J('beir_hybrid')['results'])"
+fmt = "+.2f"
+
+[[n]]
+near = "RRF + rerank +5.91"
+text = "+5.91"
+expr = "statistics.mean((r['ndcg@10']['rrf+rerank'] - r['ndcg@10']['bm25']) * 100 for r in J('beir_hybrid')['results'])"
+fmt = "+.2f"
+
+[[n]]
+near = "The +5 target"
+kind = "target"
+reason = "roadmap target restated"
+
+[[n]]
+near = "RRF alone gives +4.70"
+text = "+4.70"
+expr = "[(r['ndcg@10']['rrf'] - r['ndcg@10']['bm25']) * 100 for r in J('beir_hybrid')['results'] if r['dataset'] == 'scifact'][0]"
+fmt = "+.2f"
+
+[[n]]
+near = "and +4.14."
+text = "+4.14"
+expr = "[(r['ndcg@10']['rrf'] - r['ndcg@10']['bm25']) * 100 for r in J('beir_hybrid')['results'] if r['dataset'] == 'nfcorpus'][0]"
+fmt = "+.2f"
+
+# -- HNSW ----------------------------------------------------------------------
+
+[[n]]
+near = "Vectors: 100,000 arXiv CS abstracts"
+text = "100,000"
+expr = "J('hnsw_100000')['n']"
+fmt = ","
+
+[[n]]
+near = "(384 dimensions, cosine)"
+text = "384"
+expr = "J('hnsw_100000')['dim']"
+
+[[n]]
+near = "cosine), 1,000 held-out abstracts"
+text = "1,000"
+expr = "J('hnsw_100000')['num_queries']"
+fmt = ","
+
+[[n]]
+near = "the median of 5 batch runs"
+text = "5"
+expr = "J('hnsw_100000')['ours']['points'][0]['qps']['runs']"
+
+[[n]]
+near = "runs over the 1,000 queries"
+text = "1,000"
+expr = "J('hnsw_100000')['num_queries']"
+fmt = ","
+
+[[n]]
+near = "after a 200-query warm-up"
+kind = "definition"
+reason = "warm-up constant in bench/hnsw.py (not recorded in the JSON)"
+
+[[n]]
+near = "recall@10 of 0.984"
+text = "0.984"
+expr = "[p['recall@10'] for p in J('hnsw_100000')['ours']['points'] if p['ef'] == 40][0]"
+fmt = ".3f"
+
+[[n]]
+near = "at 12,143 QPS"
+text = "12,143"
+expr = "[p['qps']['median'] for p in J('hnsw_100000')['ours']['points'] if p['ef'] == 40][0]"
+fmt = ",.0f"
+
+[[n]]
+near = "(recall 0.95 at 5k QPS, p99 under 20 ms)"
+kind = "target"
+reason = "roadmap target restated"
+
+[[n]]
+near = "is met at 100k vectors"
+text = "100"
+expr = "J('hnsw_100000')['n'] // 1000"
+
+[[n]]
+near = "not yet at 1M."
+kind = "target"
+reason = "size the roadmap target names"
+
+[[n]]
+near = "within 0.007 at every point"
+text = "0.007"
+expr = "max(abs(a['recall@10'] - b['recall@10']) for a, b in zip(J('hnsw_100000')['ours']['points'], J('hnsw_100000')['hnswlib']['points']))"
+fmt = ".3f"
+
+[[n]]
+near = "The 1M-vector run (vectors embedded)"
+kind = "target"
+reason = "size of the planned run"
+
+# -- Answer layer --------------------------------------------------------------
+
+[[n]]
+near = "Corpus: the first 100,000 arXiv"
+text = "100,000"
+expr = "nums(J('answer_eval_3b')['corpus'])[0]"
+fmt = ","
+
+[[n]]
+near = "Questions: 200, one per sampled abstract"
+text = "200"
+expr = "J('answer_eval_3b')['num_questions']"
+
+[[n]]
+near = "All 507 distinct judged pairs"
+text = "507"
+expr = "lines('eval/answers/judgements_todo.jsonl')"
+
+[[n]]
+near = "(HANDOFF item 2)"
+kind = "definition"
+reason = "item number in HANDOFF.md"
+
+[[n]]
+near = "the 7B model is on track for the 90% target and the 3B model is not"
+kind = "definition"
+reason = "model sizes (qwen2.5 3B and 7B, named in each results file's llm field) and the roadmap target"
+
+[[n]]
+near = "the same 3B answers score"
+kind = "definition"
+reason = "model size"
+
+[[n]]
+near = "score 0.238 with"
+text = "0.238"
+expr = "J('answer_eval_3b')['citation_precision_model_judged']"
+fmt = ".3f"
+
+[[n]]
+near = "with the 3B judge and"
+kind = "definition"
+reason = "model size"
+
+[[n]]
+near = "and 0.769 with"
+text = "0.769"
+expr = "J('answer_eval_probe20_3b_judge7b')['citation_precision_model_judged']"
+fmt = ".3f"
+
+[[n]]
+near = "with the 7B one"
+kind = "definition"
+reason = "model size"
+
+[[n]]
+near = "the second is only 20 questions"
+text = "20"
+expr = "J('answer_eval_probe20_3b_judge7b')['num_questions']"
+
+[[n]]
+near = "The 20-question 7B probe"
+text = "20"
+expr = "J('answer_eval_probe20_7b')['num_questions']"
+
+[[n]]
+near = "-question 7B probe"
+kind = "definition"
+reason = "model size"
+
+[[n]]
+near = "probe took 196 s"
+text = "196"
+expr = "J('answer_eval_probe20_7b')['seconds']"
+fmt = ".0f"
+
+[[n]]
+near = "so the 200-question 7B run is about half an hour"
+kind = "definition"
+reason = "size and model of the planned run; half an hour is ten times the 196 s probe"
+
+[[n]]
+near = "a partial file every 10 questions"
+kind = "definition"
+reason = "checkpoint interval in bench/answer_eval.py"
+
+# -- Query understanding -------------------------------------------------------
+
+[[n]]
+near = "maximum distance 2)"
+text = "2"
+expr = "J('query_understanding')['speller']['max_distance']"
+
+[[n]]
+near = "vocabulary of the first 100,000 arXiv CS abstracts"
+text = "100,000"
+expr = "nums(J('query_understanding')['corpus'])[0]"
+fmt = ","
+
+[[n]]
+near = "(110,979 words)"
+text = "110,979"
+expr = "J('query_understanding')['speller']['vocabulary']"
+fmt = ","
+
+[[n]]
+near = "count of at least 5 and length of at least 4"
+kind = "definition"
+reason = "typo-sampling filter in bench/query_understanding.py"
+
+[[n]]
+near = "over the 99,802 titles"
+text = "99,802"
+expr = "J('query_understanding')['autocomplete']['entries']"
+fmt = ","
+
+[[n]]
+near = "with the top 10 of every"
+text = "10"
+expr = "J('query_understanding')['autocomplete']['k']"
+
+[[n]]
+near = "load average 3.4 at start"
+text = "3.4"
+expr = "load1('query_understanding')"
+fmt = ".1f"
+
+[[n]]
+near = "The autocomplete target (p99 under 10 ms)"
+kind = "target"
+reason = "roadmap target restated"
+
+[[n]]
+near = "a margin of 2,376x"
+text = "2,376"
+expr = "10 / max(J('query_understanding')['autocomplete'][f'prefix_len_{n}']['latency_ms']['p99'] for n in (1, 2))"
+fmt = ",.0f"
+
+[[n]]
+near = "and 264x for the three-character"
+text = "264"
+expr = "10 / J('query_understanding')['autocomplete']['prefix_len_3']['latency_ms']['p99']"
+fmt = ".0f"
+
+[[n]]
+near = "The titles come from 100k abstracts"
+text = "100"
+expr = "nums(J('query_understanding')['corpus'])[0] // 1000"
+
+# -- Live index ----------------------------------------------------------------
+
+[[n]]
+near = "Measured on the first 100,000 arXiv CS abstracts as the base segment"
+text = "100,000"
+expr = "nums(J('live_index')['corpus'])[0]"
+fmt = ","
+
+[[n]]
+near = "plus 20 batches of"
+text = "20"
+expr = "J('live_index')['batch_refresh_s']['n']"
+
+[[n]]
+near = "batches of 1,000, 500"
+text = "1,000"
+expr = "nums(J('live_index')['corpus'])[2]"
+fmt = ","
+
+[[n]]
+near = "1,000, 500 title queries"
+text = "500"
+expr = "J('live_index')['queries']"
+
+[[n]]
+near = "load average 3.7 at start"
+text = "3.7"
+expr = "load1('live_index')"
+fmt = ".1f"
+
+[[n]]
+near = "The \"updates visible within 60 s\" target"
+kind = "target"
+reason = "roadmap target restated"
+
+[[n]]
+near = "and a 1,000-document refresh takes"
+text = "1,000"
+expr = "nums(J('live_index')['corpus'])[2]"
+fmt = ","
+
+[[n]]
+near = "refresh takes 37 ms at the median"
+text = "37"
+expr = "J('live_index')['batch_refresh_s']['p50'] * 1000"
+fmt = ".0f"
+
+[[n]]
+near = "grows about 3.2% per added segment"
+text = "3.2"
+expr = "((J('live_index')['search_latency_ms_k10']['21_segments']['p50'] / J('live_index')['search_latency_ms_k10']['1_segment']['p50']) ** (1 / 20) - 1) * 100"
+fmt = ".1f"
+
+[[n]]
+near = "(compounded from 1 to 21 segments;"
+kind = "definition"
+reason = "the two segment counts whose p50 the 3.2% is computed from (keys 1_segment and 21_segments in live_index.json)"
+
+[[n]]
+near = "and the 2M-document scale"
+kind = "target"
+reason = "demo corpus size from the roadmap"
+
+# -- Click logging and interleaving --------------------------------------------
+
+[[n]]
+near = "with a 95% confidence interval"
+kind = "definition"
+reason = "confidence level of the reported interval (clicks.py)"
+
+[[n]]
+near = "(nDCG@10 0.6777 against"
+text = "0.6777"
+expr = "J('interleaving_sim')['ranker_a']['ndcg@10']"
+fmt = ".4f"
+
+[[n]]
+near = "against 0.6655, a gap"
+text = "0.6655"
+expr = "J('interleaving_sim')['ranker_b']['ndcg@10']"
+fmt = ".4f"
+
+[[n]]
+near = "a gap of 1.22 points"
+text = "1.22"
+expr = "(J('interleaving_sim')['ranker_a']['ndcg@10'] - J('interleaving_sim')['ranker_b']['ndcg@10']) * 100"
+fmt = ".2f"
+
+[[n]]
+near = "with probability 0.7"
+text = "0.7"
+expr = "J('interleaving_sim')['click_model']['p_click_relevant']"
+
+[[n]]
+near = "with probability 0.5"
+text = "0.5"
+expr = "J('interleaving_sim')['click_model']['p_stop']"
+
+[[n]]
+near = "The 95% interval excludes 0.5 at"
+kind = "definition"
+reason = "confidence level and the no-preference win rate"
+
+[[n]]
+near = "excludes 0.5 at 1,000 and"
+text = "1,000"
+expr = "[c['queries'] for c in J('interleaving_sim')['curve'] if c['ci95_low'] > 0.5][1]"
+fmt = ","
+
+[[n]]
+near = "and 5,000 queries yet"
+text = "5,000"
+expr = "[c['queries'] for c in J('interleaving_sim')['curve'] if c['ci95_low'] > 0.5][2]"
+fmt = ","
+
+[[n]]
+near = "yet not at 2,000"
+text = "2,000"
+expr = "[c['queries'] for c in J('interleaving_sim')['curve'] if c['queries'] > 1000 and c['ci95_low'] <= 0.5][0]"
+fmt = ","
+
+[[n]]
+near = "(and at 50 by luck)"
+text = "50"
+expr = "[c['queries'] for c in J('interleaving_sim')['curve'] if c['ci95_low'] > 0.5][0]"
+
+[[n]]
+near = "settles at 0.530"
+text = "0.530"
+expr = "J('interleaving_sim')['curve'][-1]['win_rate_a']"
+fmt = ".3f"
+
+[[n]]
+near = "a 1.22-point nDCG gap"
+text = "1.22"
+expr = "(J('interleaving_sim')['ranker_a']['ndcg@10'] - J('interleaving_sim')['ranker_b']['ndcg@10']) * 100"
+fmt = ".2f"
+
+[[n]]
+near = "only a 53% team-draft"
+text = "53"
+expr = "J('interleaving_sim')['curve'][-1]['win_rate_a'] * 100"
+fmt = ".0f"
+
+[[n]]
+near = "The 55% target"
+kind = "target"
+reason = "roadmap target restated"
+
+# -- Limits --------------------------------------------------------------------
+
+[[n]]
+near = "at a measured 1,669 bytes per"
+text = "1,669"
+expr = "J('hnsw_100000')['build']['ours']['memory_bytes_reported'] / J('hnsw_100000')['n']"
+fmt = ",.0f"
+
+[[n]]
+near = "bytes per 384-dimensional vector"
+text = "384"
+expr = "J('hnsw_100000')['dim']"
+
+[[n]]
+near = "The 100M-vector study is scaled"
+kind = "target"
+reason = "roadmap study size"
+
+[[n]]
+near = "this 16 GB machine"
+text = "16"
+expr = "J('beir_bm25')['results'][0]['machine']['memory_gb']"
+fmt = ".0f"
+
+[[n]]
+near = "(1M arXiv vectors, then the DEEP 10M benchmark against hnswlib and FAISS); the plan and the memory math are in `DESIGN.md` section 8, and the 100M point is not claimed"
+kind = "target"
+reason = "planned study sizes and a DESIGN.md section number"
+
+[[n]]
+near = "- 5 of the 13 BEIR datasets have Pyserini references"
+text = "5"
+expr = "len([k for k, v in J('pyserini_bm25').items() if isinstance(v, dict)]) - len(J('beir_bm25')['results'])"
+
+[[n]]
+near = "of the 13 BEIR datasets have Pyserini"
+text = "13"
+expr = "len([k for k, v in J('pyserini_bm25').items() if isinstance(v, dict)])"
+
+[[n]]
+near = "judged by local 3B and 7B models"
+kind = "definition"
+reason = "model sizes"
+
+[[n]]
+near = "the full 200-question 7B run has not happened yet"
+kind = "definition"
+reason = "size and model of the planned run"

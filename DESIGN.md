@@ -33,7 +33,7 @@ The resume-level claim this quarter is: "BM25 within 1 nDCG@10 point of Lucene o
 
 ### 2.1 Language split
 
-- Rust core (`src/*.rs`, built with maturin into `search_engine._core`): tokenizer and analyzer, inverted index, BM25 scoring with document-at-a-time traversal, HNSW build and search, on-disk formats. Rust because the HNSW build over 1M vectors and the 2M-document BM25 index are both CPU bound, and the latency targets (p99 under 20 ms for ANN, under 100 ms end to end) are not reachable from the Python interpreter. Parallelism via `rayon`.
+- Rust core (`crates/searchcore/src/*.rs`, exposed through the pyo3 crate `crates/py` and built with maturin into `search_engine._core`): tokenizer and analyzer, inverted index, BM25 scoring with document-at-a-time traversal, HNSW build and search, on-disk formats. Rust because the HNSW build over 1M vectors and the 2M-document BM25 index are both CPU bound, and the latency targets (p99 under 20 ms for ANN, under 100 ms end to end) are not reachable from the Python interpreter. Parallelism via `rayon`.
 - Python package (`src/search_engine/`): BEIR dataset loading, evaluation (nDCG, recall, latency percentiles), embedding with sentence-transformers, fusion, reranking, the answer layer, the HTTP API, and benchmark scripts. Python because every model we call lives there and because the harness needs to be easy to read and audit.
 
 The rule: anything on the per-query hot path that touches the index is Rust; anything that calls a model is Python.
@@ -42,9 +42,9 @@ The rule: anything on the per-query hot path that touches the index is Rust; any
 
 Analyzer mirrors Lucene's `EnglishAnalyzer` so the comparison is about the index and the scorer, not the tokenizer: Unicode word segmentation (UAX #29), lowercase, Lucene's 33-word English stop list, Porter stemming. Document text is `title + " " + text`, the same as Pyserini's "flat" BEIR indexes.
 
-Index layout: one dictionary (term to term id, sorted), per-term postings as `(doc_id, term_frequency)` pairs stored as delta-encoded varints, per-document lengths as `u32`, plus an external id table. Build is a single pass over the corpus with an in-memory map, then a sort and a sequential write. Lookup at query time is a binary search in the dictionary, then a sequential decode of each posting list.
+Index layout: one dictionary (term to term id, sorted), per-term postings as flat `(doc_id, term_frequency)` `u32` pairs (no compression yet), per-document lengths as `u32`, plus an external id table. Build is a single pass over the corpus with an in-memory map, then a sort; save writes the arrays sequentially in a versioned format. Lookup at query time is a binary search in the dictionary, then a sequential decode of each posting list.
 
-Scoring: BM25 with Lucene's current formula (`idf = ln(1 + (N - n + 0.5) / (n + 0.5))`, `tf * (k1 + 1) / (tf + k1 * (1 - b + b * dl / avgdl))`), `k1 = 0.9`, `b = 0.4` to match Pyserini's defaults. Document-at-a-time traversal with a bounded min-heap for top-k. One deliberate difference from Lucene: we keep exact document lengths, where Lucene compresses lengths to one byte (`SmallFloat`), so we expect to differ from Lucene by a few tenths of a point in either direction. If the gap exceeds a point on any dataset we will add Lucene's norm quantisation as an option and re-measure. Block-max WAND is scheduled for the latency work on the 2M-document demo, not for the quality numbers.
+Scoring: BM25 with Lucene's current formula (`idf = ln(1 + (N - n + 0.5) / (n + 0.5))`, `tf * (k1 + 1) / (tf + k1 * (1 - b + b * dl / avgdl))`), `k1 = 0.9`, `b = 0.4` to match Pyserini's defaults. Document-at-a-time traversal with a bounded min-heap for top-k. One deliberate difference from Lucene: we keep exact document lengths, where Lucene compresses lengths to one byte (`SmallFloat`), so we expect to differ from Lucene by a few tenths of a point in either direction. Lucene's norm quantisation is available as an option (`lucene_norms=True`) and both columns are reported. Block-max WAND is scheduled for the latency work on the 2M-document demo, not for the quality numbers.
 
 ### 2.3 HNSW
 
@@ -54,7 +54,7 @@ Nothing in the serving path imports FAISS or hnswlib. They appear only in `bench
 
 ### 2.4 Hybrid fusion
 
-Two fusions, both evaluated: reciprocal rank fusion (`k = 60`) as the parameter-free baseline, and convex combination of min-max normalised scores with the weight tuned on a held-out BEIR dataset and fixed before evaluating on the others.
+Two fusions are implemented: reciprocal rank fusion (`k = 60`) as the parameter-free baseline, and convex combination of min-max normalised scores. RRF is evaluated and reported. Convex fusion is unit-tested but not yet evaluated; when it is, its weight is tuned on a held-out BEIR dataset and fixed before evaluating on the others.
 
 ### 2.5 Reranker
 
@@ -64,7 +64,7 @@ Cross-encoder over `(query, passage)` pairs. Start from an open checkpoint (`cro
 
 Given the top-n reranked passages, an LLM writes an answer where every sentence carries one or more passage ids as citations; sentences with no citation, or citing a passage that was not provided, are dropped by the parser. Metric is citation precision: of the cited (sentence, passage) pairs, the fraction a judge marks as supported. The 200-question set is generated over the arXiv CS demo corpus (one question per sampled abstract, provenance recorded) and checked into the repo in `eval/answers/`, with every judged pair in a file that a human can label.
 
-The model is pluggable and the default costs nothing: a local open model through Ollama. Two things were learnt building this and are kept as rules. First, the judge is part of the measurement and has to be calibrated: every run judges a sample of sentences against the abstract that contains them (must be yes), against a random abstract (must be no) and against the abstract's nearest BM25 neighbour (a topically related hard negative), and the three rates are stored next to the precision number. An NLI cross-encoder (`cross-encoder/nli-deberta-v3-base`) was tried as a deterministic judge and rejected: it accepted only 22% of sentences literally contained in the passage, because abstract-length premises are far from its training distribution. Second, a small model copies whatever citation example the prompt shows; a literal `[1][3]` in the instructions produced `[1][3]` on two thirds of all sentences regardless of content. The prompt describes the format without a concrete example.
+The model is pluggable and the default costs nothing: a local open model through Ollama. Two things were learnt building this and are kept as rules. First, the judge is part of the measurement and has to be calibrated: every run judges a sample of sentences against the abstract that contains them (must be yes), against a random abstract (must be no) and against the abstract's nearest BM25 neighbour (a topically related hard negative), and the three rates are stored next to the precision number. An NLI cross-encoder (`cross-encoder/nli-deberta-v3-base`) was tried as a deterministic judge and rejected: it rejected most sentences literally contained in the passage, probably because abstract-length premises are far from its training distribution. That probe was not saved, so no number is quoted. Second, a small model copies whatever citation example the prompt shows; a literal `[1][3]` in the instructions produced citations of exactly passages 1 and 3 on more than half of all kept sentences regardless of content (the README's answer table has the count). The prompt describes the format without a concrete example.
 
 ### 2.7 Serving
 
@@ -84,23 +84,25 @@ The public demo is a static page on GitHub Pages and this API on the Mac behind 
 
 ## 3. Corpus plan
 
-- Evaluation: BEIR, loaded in its native format (`corpus.jsonl`, `queries.jsonl`, `qrels/test.tsv`) from the public mirror into a gitignored `data/` directory. This quarter: SciFact (5.2k docs), NFCorpus (3.6k), FiQA-2018 (57k), then ArguAna (8.7k) and SCIDOCS (25k) to reach the five datasets the quarterly target names. TREC-COVID (171k) and NQ (2.68M) follow when the index is on disk.
+- Evaluation: BEIR, loaded in its native format (`corpus.jsonl`, `queries.jsonl`, `qrels/test.tsv`) from the public mirror into a gitignored `data/` directory. Measured so far: SciFact, NFCorpus, FiQA-2018, ArguAna, SCIDOCS, TREC-COVID, Quora and Touché-2020. Pyserini references exist for all 13 public datasets; our runs on the five large ones (NQ, DBpedia, HotpotQA, FEVER, Climate-FEVER) need a quiet-machine slot.
 - ANN evaluation: embeddings of arXiv CS abstracts from an open model (`sentence-transformers/all-MiniLM-L6-v2`, 384 dimensions, cosine), 100k then 1M vectors, 1k held-out queries, ground truth by exact brute-force search.
-- Demo: 2M arXiv CS abstracts from the arXiv metadata snapshot (Kaggle, CC0), restricted to `cs.*` primary categories. The snapshot is downloaded once into `data/` and never committed.
+- Demo: 2M arXiv abstracts from the arXiv metadata snapshot (Kaggle, CC0). The snapshot has far fewer `cs.*`-primary papers than that, so the demo corpus takes every `cs.*`-primary paper first and fills up with the rest of arXiv (`build_demo --fill-other`); benchmarks use `cs.*` papers only. The snapshot is downloaded once into `data/` and never committed.
 
 ## 4. Evaluation methodology
 
 Every number in `README.md` follows these rules.
 
 - Machine named: Apple M4 (10 cores), 16 GB unified memory, macOS 27, single process unless stated. CI runs the tests, not the benchmarks; benchmark numbers are produced locally and the JSON written next to the code in `results/`.
-- BM25 quality: nDCG@10 computed with `pytrec_eval` from a TREC run file we write, against the official qrels, exactly as Pyserini's `trec_eval` wrapper does it. Reference is Pyserini's Lucene BM25 (`k1 = 0.9`, `b = 0.4`) on its prebuilt `beir-v1.0.0-<dataset>.flat` index, run on this machine with the same command Pyserini's reproduction docs give; the published two-click reproduction numbers are quoted alongside as a check that the local run reproduces them. The quantity reported is our nDCG@10 minus Pyserini's, per dataset.
+- BM25 quality: nDCG@10 and recall@100 computed by our own `trec_eval`-compatible implementation (`evaluation.py`) against the official qrels; `tests/test_trec_eval_fixture.py` checks it against `trec_eval`'s per-query output on Pyserini's SciFact run. Reference is Pyserini's Lucene BM25 (`k1 = 0.9`, `b = 0.4`) on its prebuilt `beir-v1.0.0-<dataset>.flat` index, run on this machine with the command recorded in `results/pyserini_bm25.json`. The quantity reported is our nDCG@10 minus Pyserini's, per dataset; `tests/test_beir_regression.py` fails if any measured dataset is a point or more away.
 - ANN quality: recall@10 is the mean over queries of `|returned ∩ true top-10| / 10`, with ties in true distance broken by including all tied ids. Ground truth is exact search over the same `f32` vectors. We sweep `ef` and report the full recall-versus-QPS curve, and quote the recall at the operating point that reaches the QPS target.
-- Throughput and latency: QPS is measured with all cores busy (one query per task, a thread pool of size equal to the core count), over at least 10k queries after a 1k-query warm-up. Latency percentiles (p50, p99) are per-query wall time measured single-threaded, since a p99 under load is a different quantity and will be labelled as such when reported.
+- Throughput and latency: QPS is batch throughput over the Rayon pool (its size is recorded as `machine.rayon_threads`; `all` means one thread per core), the median of 5 runs over the benchmark's query set (1,000 queries for HNSW, after a 200-query warm-up). Latency percentiles (p50, p99) are per-query wall time measured single-threaded, since a p99 under load is a different quantity and will be labelled as such when reported.
 - Build time and memory: build wall time and peak resident set size, each measured in a fresh process, for our HNSW and for hnswlib at the same `M` and `ef_construction`.
 - Noise floor: every benchmark is run 5 times; the table shows the median and the min-to-max spread. A difference smaller than the spread is reported as "no difference".
 - Negative results are kept. If a component misses its target, the number and the reason go in the README.
+- Every number in `README.md` comes from a committed results file. Tables are rendered from `results/*.json` by `python -m search_engine.readme`; every number in the prose is listed in `tests/readme_numbers.toml` with the expression that recomputes it (or, for targets and settings, a stated reason). `tests/test_readme_numbers.py` fails CI on a stale table, a wrong number or an unmapped one. A result with no committed file is described without a number.
+- Every results file records the machine, the load average at start, the Rayon thread count and the extension's build profile (`release`, `debug` or `unknown`); a `debug` result is never published.
 
-## 5. Targets for Dec 2026 to Feb 2027
+## 5. Targets
 
 From the roadmap, in the order they will be built:
 
@@ -112,9 +114,18 @@ From the roadmap, in the order they will be built:
 | Answer layer          | 90% citation precision on 200 questions                    | hand judgements                                    |
 | 2M-document demo      | end-to-end p99 under 100 ms                                | measured with a load generator                     |
 
+Later roadmap rows built early (README "Targets" has the same list):
+
+| Component           | Target                                              | Status                                         |
+| ------------------- | --------------------------------------------------- | ---------------------------------------------- |
+| Query understanding | autocomplete p99 under 10 ms                        | built and measured at 100k titles              |
+| Live index          | updates visible within 60 s                         | built and measured at 120k documents           |
+| Interleaving        | click-trained ranker wins 55% or more of pairs      | harness built, checked with simulated users    |
+| Distributed index   | 50M documents, 10k QPS, p99 under 50 ms             | coordinator built and tested in-process only   |
+
 ## 6. Risks
 
-- Tokenizer drift from Lucene. Small differences in word segmentation, stop list or stemmer produce nDCG differences that look like index bugs. Mitigation: a test that tokenizes a fixed sample of 1,000 BEIR documents with our analyzer and with Lucene's `EnglishAnalyzer` via Pyserini and asserts identical token streams on at least 99% of them.
+- Tokenizer drift from Lucene. Small differences in word segmentation, stop list or stemmer produce nDCG differences that look like index bugs. Mitigation: `tests/test_analyzer_lucene.py` compares our token streams with Lucene's (via Pyserini) on a committed sample of SciFact documents and requires at least 99% identical; `results/analyzer_agreement.json` has the full 2,000-document comparison.
 - Memory on 1M vectors. 1M × 384 × 4 bytes is 1.5 GB for the vectors alone, plus the graph (about 1M × 32 × 4 bytes at `M = 16`). Fits in 16 GB with room for brute-force ground truth, but the 2M-document demo with both indexes will need care. Mitigation: `f32` only this quarter, memory-map the index files, quantise later.
 - Embedding throughput. Encoding 1M abstracts with MiniLM on this machine is on the order of ten minutes on the GPU path; 2M is twenty. Acceptable, but it rules out larger models for the demo corpus this quarter.
 - Reranker fine-tuning time. MS MARCO fine-tuning of a 6-layer cross-encoder on a laptop is hours per epoch. Mitigation: zero-shot checkpoint first, fine-tune on a subsample, report both.

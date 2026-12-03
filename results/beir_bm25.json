@@ -1,19 +1,5 @@
 {
-  "generated_at": "2026-12-03T15:11:55+00:00",
-  "machine": {
-    "platform": "macOS-27.2.1-arm64-arm-64bit",
-    "python": "3.12.16",
-    "machine": "arm64",
-    "loadavg_at_start": [
-      4.1220703125,
-      4.7705078125,
-      4.50830078125
-    ],
-    "cpu": "Apple M4",
-    "cores": 10,
-    "memory_gb": 16.0
-  },
-  "rayon_threads": "all",
+  "generated_at": "2026-12-03T21:22:49+00:00",
   "bm25": {
     "k1": 0.9,
     "b": 0.4
@@ -21,7 +7,7 @@
   "reference": {
     "reference": "Pyserini Lucene BM25, k1=0.9, b=0.4, prebuilt index beir-v1.0.0-<dataset>.flat, run locally on Apple M4 (macOS 27, OpenJDK 21, pyserini from PyPI on 2026-12-02)",
     "command": "python -m pyserini.search.lucene --index beir-v1.0.0-{d}.flat --topics topics.{d}.tsv --output run.{d}.txt --output-format trec --batch-size 36 --threads 8 --hits 1000 --bm25 --remove-query && python -m pyserini.eval.trec_eval -c -m ndcg_cut.10 -m recall.100 qrels.{d}.txt run.{d}.txt",
-    "note": "Topics and qrels were converted from the BEIR distribution's queries.jsonl and qrels/test.tsv because the anserini-tools raw URLs Pyserini fetches by name returned 404. The numbers match Pyserini's published BEIR reproduction table to four decimals. ArguAna and SCIDOCS were run with --threads 1 on 2026-12-03. TREC-COVID, Quora and Touch\u00e9-2020 (BEIR archive webis-touche2020, prebuilt index beir-v1.0.0-webis-touche2020.flat) were run with --threads 1 on 2026-12-03 and also match the published table.",
+    "note": "Topics and qrels were converted from the BEIR distribution's queries.jsonl and qrels/test.tsv because the anserini-tools raw URLs Pyserini fetches by name returned 404. The numbers match Pyserini's published BEIR reproduction table to four decimals. ArguAna and SCIDOCS were run with --threads 1 on 2026-12-03. TREC-COVID, Quora and Touch\u00e9-2020 (BEIR archive webis-touche2020, prebuilt index beir-v1.0.0-webis-touche2020.flat) were run with --threads 1 on 2026-12-03 and also match the published table. NQ (--threads 1, 2026-12-03) matches the published 0.3055. DBpedia, HotpotQA, FEVER and Climate-FEVER were run with --threads 1 on 2026-12-03 and match the published table, completing the reference for all 13 datasets.",
     "scifact": {
       "ndcg@10": 0.6789,
       "recall@100": 0.9253,
@@ -61,11 +47,51 @@
       "ndcg@10": 0.4422,
       "recall@100": 0.5822,
       "num_queries": 49
+    },
+    "nq": {
+      "ndcg@10": 0.3055,
+      "recall@100": 0.7513,
+      "num_queries": 3452
+    },
+    "dbpedia-entity": {
+      "ndcg@10": 0.318,
+      "recall@100": 0.4682,
+      "num_queries": 400
+    },
+    "hotpotqa": {
+      "ndcg@10": 0.633,
+      "recall@100": 0.7957,
+      "num_queries": 7405
+    },
+    "fever": {
+      "ndcg@10": 0.6513,
+      "recall@100": 0.9185,
+      "num_queries": 6666
+    },
+    "climate-fever": {
+      "ndcg@10": 0.1651,
+      "recall@100": 0.4249,
+      "num_queries": 1535
     }
   },
   "results": [
     {
       "dataset": "scifact",
+      "machine": {
+        "platform": "macOS-27.2.1-arm64-arm-64bit",
+        "python": "3.12.16",
+        "machine": "arm64",
+        "loadavg_at_start": [
+          3.080078125,
+          2.6884765625,
+          2.30029296875
+        ],
+        "rayon_threads": "1",
+        "extension_build": "release",
+        "cpu": "Apple M4",
+        "cores": 10,
+        "memory_gb": 16.0
+      },
       "num_docs": 5183,
       "num_terms": 28861,
       "num_queries": 300,
@@ -74,22 +100,37 @@
       "ndcg@10_lucene_norms": 0.6789094274508305,
       "recall@100_lucene_norms": 0.9253333333333335,
       "build_seconds": {
-        "median": 0.2525440419994993,
-        "min": 0.23446195799624547,
-        "max": 0.2953759169904515,
+        "median": 0.23458570899947517,
+        "min": 0.23361154200028977,
+        "max": 0.2398951670002134,
         "runs": 5
       },
-      "batch_qps": 11115.262046295653,
+      "batch_qps": 11514.98867710794,
       "latency_ms": {
-        "p50": 0.07354200351983309,
-        "p90": 0.13800000306218863,
-        "p99": 0.17383300291839987,
-        "max": 0.18775000353343785,
+        "p50": 0.07499999992433004,
+        "p90": 0.1438329991287901,
+        "p99": 0.2012920003835461,
+        "max": 0.21470800038514426,
         "n": 300
       }
     },
     {
       "dataset": "nfcorpus",
+      "machine": {
+        "platform": "macOS-27.2.1-arm64-arm-64bit",
+        "python": "3.12.16",
+        "machine": "arm64",
+        "loadavg_at_start": [
+          2.9130859375,
+          2.66015625,
+          2.29248046875
+        ],
+        "rayon_threads": "1",
+        "extension_build": "release",
+        "cpu": "Apple M4",
+        "cores": 10,
+        "memory_gb": 16.0
+      },
       "num_docs": 3633,
       "num_terms": 22108,
       "num_queries": 323,
@@ -98,22 +139,37 @@
       "ndcg@10_lucene_norms": 0.32169396142511736,
       "recall@100_lucene_norms": 0.24556260442955294,
       "build_seconds": {
-        "median": 0.17206679099763278,
-        "min": 0.17183600000862498,
-        "max": 0.21096308299456723,
+        "median": 0.17932795900014753,
+        "min": 0.17756499999995867,
+        "max": 0.18287750000035885,
         "runs": 5
       },
-      "batch_qps": 57441.36943766731,
+      "batch_qps": 54202.58846619658,
       "latency_ms": {
-        "p50": 0.012874996173195541,
-        "p90": 0.03362499410286546,
-        "p99": 0.05879100353922695,
-        "max": 0.08279099711216986,
+        "p50": 0.012709000657196157,
+        "p90": 0.03762500000448199,
+        "p99": 0.06625000060012098,
+        "max": 0.09116599994740682,
         "n": 323
       }
     },
     {
       "dataset": "fiqa",
+      "machine": {
+        "platform": "macOS-27.2.1-arm64-arm-64bit",
+        "python": "3.12.16",
+        "machine": "arm64",
+        "loadavg_at_start": [
+          2.9130859375,
+          2.66015625,
+          2.29248046875
+        ],
+        "rayon_threads": "1",
+        "extension_build": "release",
+        "cpu": "Apple M4",
+        "cores": 10,
+        "memory_gb": 16.0
+      },
       "num_docs": 57638,
       "num_terms": 67013,
       "num_queries": 648,
@@ -122,22 +178,37 @@
       "ndcg@10_lucene_norms": 0.23564752804471936,
       "recall@100_lucene_norms": 0.5374651797105497,
       "build_seconds": {
-        "median": 1.3304143749992363,
-        "min": 1.315289667007164,
-        "max": 1.3328525830002036,
+        "median": 1.3540361249997659,
+        "min": 1.3427628749996074,
+        "max": 1.407531958000618,
         "runs": 5
       },
-      "batch_qps": 1824.8590615055534,
+      "batch_qps": 1685.136127025619,
       "latency_ms": {
-        "p50": 0.47908398846630007,
-        "p90": 1.0055000020656735,
-        "p99": 1.4644999901065603,
-        "max": 2.0204580068821087,
+        "p50": 0.5137079997439287,
+        "p90": 1.097291999940353,
+        "p99": 1.5475830005016178,
+        "max": 2.1802910005135345,
         "n": 648
       }
     },
     {
       "dataset": "arguana",
+      "machine": {
+        "platform": "macOS-27.2.1-arm64-arm-64bit",
+        "python": "3.12.16",
+        "machine": "arm64",
+        "loadavg_at_start": [
+          2.85888671875,
+          2.65478515625,
+          2.29443359375
+        ],
+        "rayon_threads": "1",
+        "extension_build": "release",
+        "cpu": "Apple M4",
+        "cores": 10,
+        "memory_gb": 16.0
+      },
       "num_docs": 8674,
       "num_terms": 23895,
       "num_queries": 1406,
@@ -146,22 +217,37 @@
       "ndcg@10_lucene_norms": 0.39954528883621904,
       "recall@100_lucene_norms": 0.9324324324324325,
       "build_seconds": {
-        "median": 0.3016781250044005,
-        "min": 0.2988642909913324,
-        "max": 0.30488904198864475,
+        "median": 0.30503412500002014,
+        "min": 0.3036464580000029,
+        "max": 0.30524966700068035,
         "runs": 5
       },
-      "batch_qps": 763.1071524670887,
+      "batch_qps": 666.4557196850334,
       "latency_ms": {
-        "p50": 1.2182499922346324,
-        "p90": 1.94358300359454,
-        "p99": 2.9636669933097437,
-        "max": 4.946500004734844,
+        "p50": 1.3945419996161945,
+        "p90": 2.213166000728961,
+        "p99": 3.3682080002108705,
+        "max": 5.417583000053128,
         "n": 1406
       }
     },
     {
       "dataset": "scidocs",
+      "machine": {
+        "platform": "macOS-27.2.1-arm64-arm-64bit",
+        "python": "3.12.16",
+        "machine": "arm64",
+        "loadavg_at_start": [
+          2.7099609375,
+          2.626953125,
+          2.28662109375
+        ],
+        "rayon_threads": "1",
+        "extension_build": "release",
+        "cpu": "Apple M4",
+        "cores": 10,
+        "memory_gb": 16.0
+      },
       "num_docs": 25657,
       "num_terms": 63653,
       "num_queries": 1000,
@@ -170,22 +256,37 @@
       "ndcg@10_lucene_norms": 0.14906916684041216,
       "recall@100_lucene_norms": 0.34733333333333233,
       "build_seconds": {
-        "median": 1.2621464580006432,
-        "min": 1.2607727499998873,
-        "max": 1.3269577079918236,
+        "median": 1.290115791000062,
+        "min": 1.252652083000612,
+        "max": 1.3748610410002584,
         "runs": 5
       },
-      "batch_qps": 4092.652880949298,
+      "batch_qps": 4444.787680827675,
       "latency_ms": {
-        "p50": 0.19791700469795614,
-        "p90": 0.3767500020330772,
-        "p99": 0.6680410006083548,
-        "max": 0.9761660039657727,
+        "p50": 0.19729099949472584,
+        "p90": 0.39783299962437013,
+        "p99": 0.6135000003268942,
+        "max": 0.9196250002787565,
         "n": 1000
       }
     },
     {
       "dataset": "trec-covid",
+      "machine": {
+        "platform": "macOS-27.2.1-arm64-arm-64bit",
+        "python": "3.12.16",
+        "machine": "arm64",
+        "loadavg_at_start": [
+          2.52685546875,
+          2.58935546875,
+          2.27685546875
+        ],
+        "rayon_threads": "1",
+        "extension_build": "release",
+        "cpu": "Apple M4",
+        "cores": 10,
+        "memory_gb": 16.0
+      },
       "num_docs": 171332,
       "num_terms": 202675,
       "num_queries": 50,
@@ -194,22 +295,37 @@
       "ndcg@10_lucene_norms": 0.5929607171739716,
       "recall@100_lucene_norms": 0.10922938685348665,
       "build_seconds": {
-        "median": 6.533502291000332,
-        "min": 6.259621457997127,
-        "max": 6.825109666999197,
+        "median": 6.092435417000161,
+        "min": 5.993664582999372,
+        "max": 6.197507458000473,
         "runs": 5
       },
-      "batch_qps": 547.6233828922748,
+      "batch_qps": 558.6090242062832,
       "latency_ms": {
-        "p50": 1.5665829996578395,
-        "p90": 2.357292003580369,
-        "p99": 5.502542000613175,
-        "max": 5.502542000613175,
+        "p50": 1.6133339995576534,
+        "p90": 2.529708000110986,
+        "p99": 5.9604580001177965,
+        "max": 5.9604580001177965,
         "n": 50
       }
     },
     {
       "dataset": "quora",
+      "machine": {
+        "platform": "macOS-27.2.1-arm64-arm-64bit",
+        "python": "3.12.16",
+        "machine": "arm64",
+        "loadavg_at_start": [
+          2.37060546875,
+          2.5390625,
+          2.26904296875
+        ],
+        "rayon_threads": "1",
+        "extension_build": "release",
+        "cpu": "Apple M4",
+        "cores": 10,
+        "memory_gb": 16.0
+      },
       "num_docs": 522931,
       "num_terms": 69614,
       "num_queries": 10000,
@@ -218,22 +334,37 @@
       "ndcg@10_lucene_norms": 0.788849180335446,
       "recall@100_lucene_norms": 0.9733286201484963,
       "build_seconds": {
-        "median": 1.6896722499950556,
-        "min": 1.548453542010975,
-        "max": 1.8489012089994503,
+        "median": 1.4947936250000566,
+        "min": 1.4826465420001114,
+        "max": 1.5152826249995996,
         "runs": 5
       },
-      "batch_qps": 436.52721422864863,
+      "batch_qps": 499.38466134144824,
       "latency_ms": {
-        "p50": 1.9914580043405294,
-        "p90": 4.688667002483271,
-        "p99": 8.21512499533128,
-        "max": 40.20825000770856,
+        "p50": 1.7331250001006993,
+        "p90": 4.00050000007468,
+        "p99": 6.695457999740029,
+        "max": 12.551959000120405,
         "n": 10000
       }
     },
     {
       "dataset": "touche2020",
+      "machine": {
+        "platform": "macOS-27.2.1-arm64-arm-64bit",
+        "python": "3.12.16",
+        "machine": "arm64",
+        "loadavg_at_start": [
+          2.46240234375,
+          2.5283203125,
+          2.28271484375
+        ],
+        "rayon_threads": "1",
+        "extension_build": "release",
+        "cpu": "Apple M4",
+        "cores": 10,
+        "memory_gb": 16.0
+      },
       "num_docs": 382545,
       "num_terms": 525324,
       "num_queries": 49,
@@ -242,17 +373,17 @@
       "ndcg@10_lucene_norms": 0.439405477511499,
       "recall@100_lucene_norms": 0.5862636942288861,
       "build_seconds": {
-        "median": 27.618979499995476,
-        "min": 21.438353375007864,
-        "max": 37.904498415999115,
+        "median": 21.72576433299946,
+        "min": 19.731251666999924,
+        "max": 23.03950525000073,
         "runs": 5
       },
-      "batch_qps": 241.36677592074383,
+      "batch_qps": 467.42270285694565,
       "latency_ms": {
-        "p50": 1.8379590037511662,
-        "p90": 3.2477919885423034,
-        "p99": 6.0028750012861565,
-        "max": 6.0028750012861565,
+        "p50": 1.6916659997150418,
+        "p90": 3.3249589996557916,
+        "p99": 5.7815829995888635,
+        "max": 5.7815829995888635,
         "n": 49
       }
     }

@@ -101,49 +101,61 @@ class LiveIndex:
                 f.write(doc_id + "\n")
         return True
 
-    def refresh(self) -> float:
-        """Turn the pending buffer into a segment. Returns seconds taken (0 if
-        nothing was pending)."""
-        if not self.pending:
-            return 0.0
-        t0 = time.perf_counter()
+    def _write_segment(self, docs: dict[str, str]) -> Segment:
+        """Build and save a segment from ``docs`` without touching the live
+        state; the caller publishes it."""
         name = f"seg-{self._next:06d}"
         self._next += 1
         ix = InvertedIndex(self.k1, self.b)
         with (self.directory / f"{name}.jsonl").open("w") as f:
-            for doc_id, text in self.pending.items():
+            for doc_id, text in docs.items():
                 ix.add(doc_id, text)
                 f.write(json.dumps({"_id": doc_id, "text": text}) + "\n")
         ix.build()
         ix.save(str(self.directory / f"{name}.idx"))
-        for doc_id in self.pending:
-            self._where[doc_id] = name
-        self.segments.append(Segment(name, ix, len(self.pending)))
+        return Segment(name, ix, len(docs))
+
+    def refresh(self) -> float:
+        """Turn the pending buffer into a segment. Returns seconds taken (0 if
+        nothing was pending). A crash between saving the segment and writing
+        the manifest leaves an unreferenced segment file that ``open`` ignores."""
+        if not self.pending:
+            return 0.0
+        t0 = time.perf_counter()
+        docs = self.pending
+        seg = self._write_segment(docs)
+        for doc_id in docs:
+            self._where[doc_id] = seg.name
+        # One list assignment publishes the segment: a concurrent search sees
+        # either the old list or the new one, never a partial one.
+        self.segments = [*self.segments, seg]
         self.pending = {}
         self._write_manifest()
         return time.perf_counter() - t0
 
     def merge(self) -> float:
         """Rewrite every segment (and the pending buffer) into one segment
-        without tombstoned documents. Returns seconds taken."""
+        without tombstoned documents. Returns seconds taken. The merged segment
+        is built first and published with one assignment, so searches during a
+        merge keep seeing the old segments rather than an empty index."""
         t0 = time.perf_counter()
+        old_segments = self.segments
         docs: dict[str, str] = {}
-        for seg in self.segments:
+        for seg in old_segments:
             with (self.directory / f"{seg.name}.jsonl").open() as f:
                 for line in f:
                     d = json.loads(line)
                     if not seg.index.is_deleted(d["_id"]):
                         docs[d["_id"]] = d["text"]
         docs.update(self.pending)
-        old = [s.name for s in self.segments]
-        self.segments = []
-        self._where = {}
-        self.pending = docs
-        self.refresh()
-        for name in old:
-            for suffix in (".idx", ".jsonl", ".deleted"):
-                (self.directory / f"{name}{suffix}").unlink(missing_ok=True)
+        merged = self._write_segment(docs)
+        self.segments = [merged]
+        self._where = dict.fromkeys(docs, merged.name)
+        self.pending = {}
         self._write_manifest()
+        for seg in old_segments:
+            for suffix in (".idx", ".jsonl", ".deleted"):
+                (self.directory / f"{seg.name}{suffix}").unlink(missing_ok=True)
         return time.perf_counter() - t0
 
     # -- reads ------------------------------------------------------------
@@ -155,17 +167,20 @@ class LiveIndex:
     def contains(self, doc_id: str) -> bool:
         return doc_id in self._where or doc_id in self.pending
 
-    def global_stats(self, query: str) -> tuple[int, int, dict[str, int]]:
+    def global_stats(
+        self, query: str, segments: list[Segment] | None = None
+    ) -> tuple[int, int, dict[str, int]]:
         """Collection statistics over live documents in all segments. Document
         lengths of tombstoned documents still count in ``total_len`` until a
         merge, as in Lucene."""
+        segments = self.segments if segments is None else segments
         df: dict[str, int] = {}
-        for seg in self.segments:
+        for seg in segments:
             for t, n in seg.index.term_stats(query):
                 df[t] = df.get(t, 0) + n
         return (
-            sum(s.index.num_docs for s in self.segments),
-            sum(s.total_len() for s in self.segments),
+            sum(s.index.num_docs for s in segments),
+            sum(s.total_len() for s in segments),
             df,
         )
 
@@ -174,11 +189,12 @@ class LiveIndex:
     ) -> list[tuple[str, float]]:
         """Top-k over all segments. ``stats`` overrides the collection
         statistics (a coordinator passes the statistics of the whole corpus)."""
-        if not self.segments:
+        segments = self.segments  # one consistent view for this query
+        if not segments:
             return []
-        stats = stats or self.global_stats(query)
+        stats = stats or self.global_stats(query, segments)
         hits: list[tuple[str, float]] = []
-        for seg in self.segments:
+        for seg in segments:
             hits.extend(seg.index.search(query, k, stats))
         hits.sort(key=lambda h: (-h[1], h[0]))
         return hits[:k]

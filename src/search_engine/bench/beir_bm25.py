@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import statistics
 import time
 from pathlib import Path
@@ -41,6 +40,9 @@ def run_dataset(name: str, k: int = 100, repeats: int = 5, runs_dir: Path | None
     d = download(name)
     queries, qrels = judged_queries(d, split_for(name))
 
+    # Recorded per row: rows of one results file come from different runs.
+    info = machine()
+
     def build() -> tuple[InvertedIndex, float]:
         t0 = time.perf_counter()
         ix = InvertedIndex(k1=0.9, b=0.4)
@@ -54,7 +56,7 @@ def run_dataset(name: str, k: int = 100, repeats: int = 5, runs_dir: Path | None
 
     qids = list(queries)
     texts = [queries[q] for q in qids]
-    # Throughput: batch, all cores.
+    # Throughput: batch over the Rayon pool (RAYON_NUM_THREADS, recorded).
     t0 = time.perf_counter()
     hits = ix.search_batch(texts, k=k + 1)
     batch_s = time.perf_counter() - t0
@@ -77,6 +79,7 @@ def run_dataset(name: str, k: int = 100, repeats: int = 5, runs_dir: Path | None
 
     return {
         "dataset": name,
+        "machine": info,
         "num_docs": ix.num_docs,
         "num_terms": ix.num_terms,
         "num_queries": len(qids),
@@ -159,8 +162,8 @@ def main() -> None:
         if reference and r["dataset"] in reference
     ]
     payload = {
-        "machine": old["machine"] if args.table_only and previous.exists() else machine(),
-        "rayon_threads": os.environ.get("RAYON_NUM_THREADS", "all"),
+        # Each row carries the machine block (load, threads, build profile) of
+        # the run that produced it; there is no file-level run metadata.
         "bm25": {"k1": 0.9, "b": 0.4},
         "reference": reference,
         "results": results,
@@ -172,8 +175,9 @@ def main() -> None:
     if deltas:
         print(f"\nmean delta vs Pyserini: {statistics.mean(deltas):+.2f} nDCG@10 points")
         print(f"mean delta with Lucene norms: {statistics.mean(deltas_ln):+.2f} nDCG@10 points")
-    if flag := load_flag(payload["machine"]):
-        print(flag)
+    for r in results:
+        if flag := load_flag(r.get("machine", {})):
+            print(f"{r['dataset']}: {flag}")
     print(f"\nwrote {path}")
 
 

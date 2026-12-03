@@ -6,8 +6,10 @@ Pipeline: BM25 over the 100k arXiv abstracts (title + abstract) -> top-5
 passages -> answer layer -> every (sentence, cited passage) pair is judged for
 support. Judging is done by the same local model with a yes/no entailment
 prompt, so the headline number is *model-judged* citation precision; the
-pairs are also written to ``eval/answers/judgements_todo.jsonl`` for human
-labelling, and the README says which number is which.
+pairs are also written to ``eval/answers/judgements_<out>.jsonl``, and
+``bench/export_judgements.py`` merges every committed run into
+``eval/answers/judgements_todo.jsonl`` for human labelling. The README says
+which number is which.
 
 Questions come from ``eval/answers/questions.jsonl`` (one ``{"id", "question"}``
 per line). If that file is missing, ``--generate`` writes it by asking the
@@ -205,9 +207,9 @@ def main() -> None:
 
     def write(partial: bool) -> Path:
         elapsed = time.perf_counter() - t0
-        jname = (
-            "judgements_todo.jsonl" if args.out == "answer_eval" else f"judgements_{args.out}.jsonl"
-        )
+        # One file per run; export_judgements merges all runs into the
+        # labelling file, so no run overwrites another's pairs.
+        jname = f"judgements_{args.out}.jsonl"
         (EVAL_DIR / jname).write_text("".join(json.dumps(t) + "\n" for t in todo))
         payload = summarize(
             questions[: len(records)], records, llm, judge_llm, calibration, args, elapsed

@@ -1,0 +1,56 @@
+{
+  "generated_at": "2026-12-03T21:20:07+00:00",
+  "machine": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "python": "3.12.16",
+    "machine": "arm64",
+    "loadavg_at_start": [
+      2.380859375,
+      2.51708984375,
+      2.27099609375
+    ],
+    "rayon_threads": "all",
+    "extension_build": "release",
+    "cpu": "Apple M4",
+    "cores": 10,
+    "memory_gb": 16.0
+  },
+  "dataset": "scifact",
+  "reference": "pyserini.analysis.Analyzer(get_lucene_analyzer()) (Anserini default English analyzer: StandardTokenizer, possessive filter, lowercase, Lucene English stop words, Porter stemmer)",
+  "text": "BEIR title + ' ' + text, first N documents of corpus.jsonl",
+  "documents": 2000,
+  "identical_documents": 1992,
+  "agreement": 0.996,
+  "lucene_tokens": 321532,
+  "tokens_only_in_lucene": 9,
+  "tokens_only_in_ours": 0,
+  "most_common_only_in_lucene": [
+    [
+      "\u00a9",
+      4
+    ],
+    [
+      "\u2194",
+      2
+    ],
+    [
+      "\u00ae",
+      2
+    ],
+    [
+      "\u2122",
+      1
+    ]
+  ],
+  "most_common_only_in_ours": [],
+  "differing_ids": [
+    "381602",
+    "1203035",
+    "2682251",
+    "3752408",
+    "3773719",
+    "8069939",
+    "8677721",
+    "9460704"
+  ]
+}

@@ -22,6 +22,11 @@ def machine() -> dict[str, Any]:
         # 1/5/15-minute load averages when the benchmark started: other work on
         # the box shows up here and in the min-max spread of every number.
         "loadavg_at_start": os.getloadavg(),
+        # Rayon worker threads for the Rust core ("all" = one per core).
+        "rayon_threads": os.environ.get("RAYON_NUM_THREADS", "all"),
+        # Which cargo profile the imported extension came from: a stale debug
+        # build is the easiest way to publish a wrong latency number.
+        "extension_build": extension_build(),
     }
     try:
         info["cpu"] = subprocess.check_output(
@@ -33,6 +38,24 @@ def machine() -> dict[str, Any]:
     except (OSError, subprocess.CalledProcessError, ValueError):
         pass
     return info
+
+
+def extension_build() -> str:
+    """``release`` or ``debug`` when the imported ``_core`` extension is
+    byte-identical to that cargo profile's build output, else ``unknown``."""
+    try:
+        from search_engine import _core
+
+        installed = Path(_core.__file__).read_bytes()
+    except (ImportError, OSError):
+        return "unknown"
+    target = RESULTS_DIR.parent / "target"
+    for profile in ("release", "debug"):
+        for name in ("lib_core.dylib", "lib_core.so"):
+            built = target / profile / name
+            if built.exists() and built.read_bytes() == installed:
+                return profile
+    return "unknown"
 
 
 def wait_for_quiet(max_load1: float = 6.0, timeout_s: float = 1800, poll_s: float = 15) -> float:
