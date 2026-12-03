@@ -20,6 +20,26 @@ DATA_DIR = Path(__file__).resolve().parents[2] / "data" / "beir"
 
 Qrels = dict[str, dict[str, int]]
 
+# The 13 public BEIR datasets used in the roadmap, with their test splits and
+# approximate corpus sizes. MS MARCO (dev split) and CQADupStack (12 forums)
+# are the two that need special handling and are listed separately.
+DATASETS: dict[str, tuple[str, int]] = {
+    "scifact": ("test", 5_183),
+    "nfcorpus": ("test", 3_633),
+    "arguana": ("test", 8_674),
+    "scidocs": ("test", 25_657),
+    "fiqa": ("test", 57_638),
+    "trec-covid": ("test", 171_332),
+    "touche2020": ("test", 382_545),
+    "quora": ("test", 522_931),
+    "nq": ("test", 2_681_468),
+    "dbpedia-entity": ("test", 4_635_922),
+    "hotpotqa": ("test", 5_233_329),
+    "fever": ("test", 5_416_568),
+    "climate-fever": ("test", 5_416_593),
+}
+EXTRA_DATASETS: dict[str, tuple[str, int]] = {"msmarco": ("dev", 8_841_823)}
+
 
 def dataset_dir(name: str, root: Path = DATA_DIR) -> Path:
     return root / name
@@ -70,6 +90,10 @@ def load_qrels(d: Path, split: str = "test") -> Qrels:
         for qid, did, score in reader:
             qrels.setdefault(qid, {})[did] = int(score)
     return qrels
+
+
+def split_for(name: str) -> str:
+    return (DATASETS | EXTRA_DATASETS).get(name, ("test", 0))[0]
 
 
 def judged_queries(d: Path, split: str = "test") -> tuple[dict[str, str], Qrels]:

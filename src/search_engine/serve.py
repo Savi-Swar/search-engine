@@ -1,0 +1,157 @@
+"""HTTP serving layer: FastAPI over the Rust indexes.
+
+    uv run uvicorn search_engine.serve:app --port 8000
+
+Configuration by environment: ``SE_LEXICAL_INDEX`` (path from
+``InvertedIndex.save``), ``SE_DENSE_INDEX`` (path from ``Hnsw.save``) with
+``SE_DENSE_IDS`` (JSON list mapping row to document id) and ``SE_DENSE_MODEL``
+(bi-encoder name), ``SE_DOCS`` (JSONL of ``{"_id", "title", "text"}`` for
+snippets). Any subset may be set; ``/search`` offers the modes the loaded
+indexes allow. Latency is measured in the handler and returned with each
+response so the externally measured number can be compared to it.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import time
+from pathlib import Path
+from typing import Any, Literal
+
+import numpy as np
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel
+
+from search_engine import Hnsw, InvertedIndex
+from search_engine.fusion import rrf
+
+Mode = Literal["bm25", "dense", "hybrid"]
+
+
+class Engine:
+    """Holds whatever indexes are configured; built once per process."""
+
+    def __init__(
+        self,
+        lexical: InvertedIndex | None = None,
+        dense: Hnsw | None = None,
+        dense_ids: list[str] | None = None,
+        encoder: Any | None = None,
+        docs: dict[str, dict[str, str]] | None = None,
+    ) -> None:
+        self.lexical = lexical
+        self.dense = dense
+        self.dense_ids = dense_ids or []
+        self.encoder = encoder
+        self.docs = docs or {}
+
+    @classmethod
+    def from_env(cls) -> Engine:
+        lexical = dense = encoder = None
+        ids: list[str] = []
+        docs: dict[str, dict[str, str]] = {}
+        if p := os.environ.get("SE_LEXICAL_INDEX"):
+            lexical = InvertedIndex.load(p)
+        if p := os.environ.get("SE_DENSE_INDEX"):
+            dense = Hnsw.load(p)
+            ids = json.loads(Path(os.environ["SE_DENSE_IDS"]).read_text())
+            from search_engine.dense import Encoder
+
+            encoder = Encoder(os.environ.get("SE_DENSE_MODEL", "BAAI/bge-small-en-v1.5"))
+        if p := os.environ.get("SE_DOCS"):
+            with open(p) as f:
+                for line in f:
+                    d = json.loads(line)
+                    docs[d["_id"]] = {"title": d.get("title", ""), "text": d.get("text", "")}
+        return cls(lexical, dense, ids, encoder, docs)
+
+    def modes(self) -> list[Mode]:
+        out: list[Mode] = []
+        if self.lexical is not None:
+            out.append("bm25")
+        if self.dense is not None:
+            out.append("dense")
+        if self.lexical is not None and self.dense is not None:
+            out.append("hybrid")
+        return out
+
+    def search_bm25(self, q: str, k: int) -> list[tuple[str, float]]:
+        assert self.lexical is not None
+        return self.lexical.search(q, k=k)
+
+    def search_dense(self, q: str, k: int, ef: int = 128) -> list[tuple[str, float]]:
+        assert self.dense is not None and self.encoder is not None
+        v = self.encoder.encode([q], query=True)
+        ids, dists = self.dense.search(np.ascontiguousarray(v[0]), k=k, ef=ef)
+        return [(self.dense_ids[i], 1.0 - d) for i, d in zip(ids, dists, strict=True)]
+
+    def search(self, q: str, mode: Mode, k: int) -> list[tuple[str, float]]:
+        if mode == "bm25":
+            return self.search_bm25(q, k)
+        if mode == "dense":
+            return self.search_dense(q, k)
+        depth = max(k, 100)
+        return rrf([self.search_bm25(q, depth), self.search_dense(q, depth)])[:k]
+
+
+class Hit(BaseModel):
+    doc_id: str
+    score: float
+    title: str = ""
+    snippet: str = ""
+
+
+class SearchResponse(BaseModel):
+    query: str
+    mode: Mode
+    hits: list[Hit]
+    took_ms: float
+
+
+def create_app(engine: Engine | None = None) -> FastAPI:
+    app = FastAPI(title="search-engine", version="0.1.0")
+    state: dict[str, Engine] = {}
+
+    def get_engine() -> Engine:
+        if "engine" not in state:
+            state["engine"] = engine or Engine.from_env()
+        return state["engine"]
+
+    @app.get("/health")
+    def health() -> dict[str, Any]:
+        e = get_engine()
+        return {
+            "status": "ok",
+            "modes": e.modes(),
+            "lexical_docs": e.lexical.num_docs if e.lexical else 0,
+            "dense_vectors": len(e.dense) if e.dense else 0,
+        }
+
+    @app.get("/search", response_model=SearchResponse)
+    def search(q: str, mode: Mode = "bm25", k: int = 10) -> SearchResponse:
+        e = get_engine()
+        if mode not in e.modes():
+            raise HTTPException(400, f"mode {mode!r} not available; have {e.modes()}")
+        if not 1 <= k <= 1000:
+            raise HTTPException(400, "k must be in 1..1000")
+        t0 = time.perf_counter()
+        ranked = e.search(q, mode, k)
+        took = (time.perf_counter() - t0) * 1e3
+        hits = []
+        for doc_id, score in ranked:
+            d = e.docs.get(doc_id, {})
+            hits.append(
+                Hit(
+                    doc_id=doc_id,
+                    score=score,
+                    title=d.get("title", ""),
+                    snippet=d.get("text", "")[:300],
+                )
+            )
+        return SearchResponse(query=q, mode=mode, hits=hits, took_ms=took)
+
+    return app
+
+
+app = create_app()

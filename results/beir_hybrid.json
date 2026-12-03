@@ -1,0 +1,84 @@
+{
+  "generated_at": "2026-12-03T05:54:48+00:00",
+  "machine": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "python": "3.12.16",
+    "machine": "arm64",
+    "loadavg_at_start": [
+      2.82080078125,
+      3.203125,
+      14.7333984375
+    ],
+    "cpu": "Apple M4",
+    "cores": 10,
+    "memory_gb": 16.0
+  },
+  "bi_encoder": "BAAI/bge-small-en-v1.5",
+  "reranker": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+  "fusion": "rrf k=60 over top-100 lists",
+  "results": [
+    {
+      "dataset": "scifact",
+      "num_docs": 5183,
+      "num_queries": 300,
+      "ndcg@10": {
+        "bm25": 0.6776773829324201,
+        "dense": 0.7005040179184695,
+        "rrf": 0.7246951411965225,
+        "rrf+rerank": 0.6887980079360122,
+        "bm25+rerank": 0.687045623196319
+      },
+      "recall@100": {
+        "bm25": 0.9253333333333335,
+        "dense": 0.95,
+        "rrf": 0.9683333333333334,
+        "rrf+rerank": 0.9683333333333334,
+        "bm25+rerank": 0.9253333333333335
+      },
+      "encode_seconds": 0.003756332996999845,
+      "rerank_seconds": 486.25764849998814
+    },
+    {
+      "dataset": "nfcorpus",
+      "num_docs": 3633,
+      "num_queries": 323,
+      "ndcg@10": {
+        "bm25": 0.32064930019307614,
+        "dense": 0.34329339812375764,
+        "rrf": 0.3620499629518326,
+        "rrf+rerank": 0.3526484261968227,
+        "bm25+rerank": 0.3516062843730172
+      },
+      "recall@100": {
+        "bm25": 0.245611063354864,
+        "dense": 0.29694015560404075,
+        "rrf": 0.30805379329979765,
+        "rrf+rerank": 0.30805379329979765,
+        "bm25+rerank": 0.245611063354864
+      },
+      "encode_seconds": 0.2732871669868473,
+      "rerank_seconds": 609.1650560409907
+    },
+    {
+      "dataset": "fiqa",
+      "num_docs": 57638,
+      "num_queries": 648,
+      "ndcg@10": {
+        "bm25": 0.2353297867473428,
+        "dense": 0.3880746648467716,
+        "rrf": 0.3579571104911323,
+        "rrf+rerank": 0.3696396525243843,
+        "bm25+rerank": 0.3477608008821897
+      },
+      "recall@100": {
+        "bm25": 0.5400261732437656,
+        "dense": 0.6775119556369561,
+        "rrf": 0.6890241788389937,
+        "rrf+rerank": 0.6890241788389937,
+        "bm25+rerank": 0.5400261732437656
+      },
+      "encode_seconds": 0.053829374999622814,
+      "rerank_seconds": 711.9124273329944
+    }
+  ]
+}

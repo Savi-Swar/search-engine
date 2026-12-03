@@ -1,8 +1,30 @@
 {
   "reference": "Pyserini Lucene BM25, k1=0.9, b=0.4, prebuilt index beir-v1.0.0-<dataset>.flat, run locally on Apple M4 (macOS 27, OpenJDK 21, pyserini from PyPI on 2026-12-02)",
   "command": "python -m pyserini.search.lucene --index beir-v1.0.0-{d}.flat --topics topics.{d}.tsv --output run.{d}.txt --output-format trec --batch-size 36 --threads 8 --hits 1000 --bm25 --remove-query && python -m pyserini.eval.trec_eval -c -m ndcg_cut.10 -m recall.100 qrels.{d}.txt run.{d}.txt",
-  "note": "Topics and qrels were converted from the BEIR distribution's queries.jsonl and qrels/test.tsv because the anserini-tools raw URLs Pyserini fetches by name returned 404. The numbers match Pyserini's published BEIR reproduction table to four decimals.",
-  "scifact": {"ndcg@10": 0.6789, "recall@100": 0.9253, "num_queries": 300},
-  "nfcorpus": {"ndcg@10": 0.3218, "recall@100": 0.2457, "num_queries": 323},
-  "fiqa": {"ndcg@10": 0.2361, "recall@100": 0.5395, "num_queries": 648}
+  "note": "Topics and qrels were converted from the BEIR distribution's queries.jsonl and qrels/test.tsv because the anserini-tools raw URLs Pyserini fetches by name returned 404. The numbers match Pyserini's published BEIR reproduction table to four decimals. ArguAna and SCIDOCS were run with --threads 1 on 2026-12-03.",
+  "scifact": {
+    "ndcg@10": 0.6789,
+    "recall@100": 0.9253,
+    "num_queries": 300
+  },
+  "nfcorpus": {
+    "ndcg@10": 0.3218,
+    "recall@100": 0.2457,
+    "num_queries": 323
+  },
+  "fiqa": {
+    "ndcg@10": 0.2361,
+    "recall@100": 0.5395,
+    "num_queries": 648
+  },
+  "arguana": {
+    "ndcg@10": 0.397,
+    "recall@100": 0.9324,
+    "num_queries": 1406
+  },
+  "scidocs": {
+    "ndcg@10": 0.149,
+    "recall@100": 0.3477,
+    "num_queries": 1000
+  }
 }

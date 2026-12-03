@@ -12,19 +12,20 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import statistics
 import time
 from pathlib import Path
 
 from search_engine import InvertedIndex
-from search_engine.beir import download, iter_corpus, judged_queries
+from search_engine.beir import download, iter_corpus, judged_queries, split_for
 from search_engine.bench.util import load_flag, machine, percentiles, repeat, save, wait_for_quiet
 from search_engine.evaluation import ndcg_at_k, recall_at_k, write_trec_run
 
 
 def run_dataset(name: str, k: int = 100, repeats: int = 5, runs_dir: Path | None = None) -> dict:
     d = download(name)
-    queries, qrels = judged_queries(d)
+    queries, qrels = judged_queries(d, split_for(name))
 
     def build() -> tuple[InvertedIndex, float]:
         t0 = time.perf_counter()
@@ -128,6 +129,7 @@ def main() -> None:
     ]
     payload = {
         "machine": machine(),
+        "rayon_threads": os.environ.get("RAYON_NUM_THREADS", "all"),
         "bm25": {"k1": 0.9, "b": 0.4},
         "reference": reference,
         "results": results,
