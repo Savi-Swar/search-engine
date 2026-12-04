@@ -362,8 +362,10 @@
         <li>
           <b>Cited answers</b>: a language model answers from the top passages
           and must cite them; sentences without a citation are dropped. Citation
-          precision is scored by a model judge, and that judge is being
-          validated against published human labels (<a
+          precision is scored by a model judge, and that judge was measured
+          against published human labels: it agrees with them only moderately,
+          and its error rates do not carry over to these answers, so no
+          human-equivalent precision is claimed (<a
             href="https://github.com/Savi-Swar/search-engine/blob/main/src/search_engine/answer.py"
             >source</a
           >).

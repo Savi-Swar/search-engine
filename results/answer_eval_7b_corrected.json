@@ -1,0 +1,160 @@
+{
+ "generated_at": "2026-12-04T18:07:28+00:00",
+ "pairs_file": "results/answer_eval_7b_judge_llama8b.json",
+ "labels": "judge error measured on public human labels (ALCE, AttributionBench); none are ours",
+ "assumption": "the judge errs on our arXiv pairs at the rates measured on the validation data",
+ "judges": {
+  "source": {
+   "judge": "ollama:qwen2.5:7b-instruct",
+   "validation_file": "results/judge_validation_qwen7b.json",
+   "pooled": {
+    "identifiable": false,
+    "accept_rate_range_if_rates_transfer": [
+     0.2952720785013381,
+     0.8140087059754649
+    ],
+    "pairs": 263,
+    "questions": 185,
+    "observed_precision": 0.9011406844106464,
+    "judge_recall": 0.8140087059754649,
+    "judge_specificity": 0.7047279214986619,
+    "corrected_precision": 1.0,
+    "bootstrap95": [
+     1.0,
+     1.0
+    ],
+    "validation_items": 4769,
+    "resamples": 10000,
+    "resamples_undefined": 0,
+    "seed": 0
+   },
+   "ALCE_only": {
+    "identifiable": false,
+    "accept_rate_range_if_rates_transfer": [
+     0.31196581196581197,
+     0.862730627306273
+    ],
+    "pairs": 263,
+    "questions": 185,
+    "observed_precision": 0.9011406844106464,
+    "judge_recall": 0.862730627306273,
+    "judge_specificity": 0.688034188034188,
+    "corrected_precision": 1.0,
+    "bootstrap95": [
+     0.9861359577206135,
+     1.0
+    ],
+    "validation_items": 2525,
+    "resamples": 10000,
+    "resamples_undefined": 0,
+    "seed": 0
+   },
+   "AttributionBench_only": {
+    "identifiable": false,
+    "accept_rate_range_if_rates_transfer": [
+     0.2770522388059702,
+     0.757679180887372
+    ],
+    "pairs": 263,
+    "questions": 185,
+    "observed_precision": 0.9011406844106464,
+    "judge_recall": 0.757679180887372,
+    "judge_specificity": 0.7229477611940298,
+    "corrected_precision": 1.0,
+    "bootstrap95": [
+     1.0,
+     1.0
+    ],
+    "validation_items": 2244,
+    "resamples": 10000,
+    "resamples_undefined": 0,
+    "seed": 0
+   },
+   "per_source_point": {
+    "ALCE-asqa": 1.0,
+    "ALCE-eli5": 1.0,
+    "AttrScore-GenSearch": 1.0,
+    "AttributedQA": 1.0,
+    "ExpertQA": 1.0,
+    "HAGRID": 1.0,
+    "Stanford-GenSearch": 1.0
+   }
+  },
+  "rejudge": {
+   "judge": "ollama:llama3.1:8b",
+   "validation_file": "results/judge_validation_llama8b.json",
+   "pooled": {
+    "identifiable": false,
+    "accept_rate_range_if_rates_transfer": [
+     0.5825156110615521,
+     0.9228333992876929
+    ],
+    "pairs": 263,
+    "questions": 185,
+    "observed_precision": 0.9429657794676806,
+    "judge_recall": 0.9228333992876929,
+    "judge_specificity": 0.4174843889384478,
+    "corrected_precision": 1.0,
+    "bootstrap95": [
+     0.9515749313803784,
+     1.0
+    ],
+    "validation_items": 4769,
+    "resamples": 10000,
+    "resamples_undefined": 0,
+    "seed": 0
+   },
+   "ALCE_only": {
+    "identifiable": false,
+    "accept_rate_range_if_rates_transfer": [
+     0.6094017094017095,
+     0.9321033210332104
+    ],
+    "pairs": 263,
+    "questions": 185,
+    "observed_precision": 0.9429657794676806,
+    "judge_recall": 0.9321033210332104,
+    "judge_specificity": 0.3905982905982906,
+    "corrected_precision": 1.0,
+    "bootstrap95": [
+     0.9177212061114072,
+     1.0
+    ],
+    "validation_items": 2525,
+    "resamples": 10000,
+    "resamples_undefined": 0,
+    "seed": 0
+   },
+   "AttributionBench_only": {
+    "identifiable": false,
+    "accept_rate_range_if_rates_transfer": [
+     0.5531716417910448,
+     0.9121160409556314
+    ],
+    "pairs": 263,
+    "questions": 185,
+    "observed_precision": 0.9429657794676806,
+    "judge_recall": 0.9121160409556314,
+    "judge_specificity": 0.4468283582089552,
+    "corrected_precision": 1.0,
+    "bootstrap95": [
+     0.9758130327103326,
+     1.0
+    ],
+    "validation_items": 2244,
+    "resamples": 10000,
+    "resamples_undefined": 0,
+    "seed": 0
+   },
+   "per_source_point": {
+    "ALCE-asqa": 1.0,
+    "ALCE-eli5": 1.0,
+    "AttrScore-GenSearch": 1.0,
+    "AttributedQA": 1.0,
+    "ExpertQA": 1.0,
+    "HAGRID": 0.9808734533530041,
+    "Stanford-GenSearch": 1.0
+   }
+  }
+ }
+}

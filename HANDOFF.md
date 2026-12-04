@@ -10,7 +10,7 @@ Paid option, for when answer quality matters more than cost: the Messages API vi
 
 ## 2. Human judgements for citation precision: closed, no hand labelling (Savi, 2026-12-04)
 
-Savi decided he will not label pairs. The model judge is instead measured against public human attribution labels: ALCE's human citation evaluation and AttributionBench's permissively licensed sources (`eval/judge_validation/README.md` lists each source, its licence and the paper). The README reports the judge's precision, recall and kappa against those labels, and a citation precision corrected for the judge's measured error, with an interval. None of the labels are ours. `eval/answers/judgements_todo.jsonl` stays in the repository as the list of judged pairs; nobody needs to fill it in.
+Savi decided he will not label pairs. The model judge is instead measured against public human attribution labels: ALCE's human citation evaluation and AttributionBench's permissively licensed sources (`eval/judge_validation/README.md` lists each source, its licence and the paper). The README reports both judges' precision, recall, specificity and kappa against those labels (7B judge: kappa 0.52; Llama 8B: 0.35). A citation precision corrected for the judge's error was attempted and is not identifiable: the 7B judge accepts more of our pairs (0.901) than its measured recall (0.814) allows, so its error rates on other systems' citations do not transfer to ours. The roadmap's human-judged 90% therefore stays unmeasured; nothing here needs Savi.
 
 ## 3. Public demo: the tunnel (approved 2026-12-03, runs after the 2M demo build; Pages done 2026-12-03)
 

@@ -15,7 +15,10 @@ together) and the validation items (within each source dataset).
 The correction assumes the judge errs on our arXiv pairs as it does on the
 validation data (other answer systems, Wikipedia and web evidence). That is
 an assumption, not a measurement, so the per-source estimates are reported
-next to the pooled one to show how much it matters.
+next to the pooled one to show how much it matters. It can also be refuted:
+if the judge accepts our pairs more often than its measured recall (or less
+often than 1 - specificity), no true rate is consistent with the measured
+errors; the estimate clips and is marked ``identifiable: false``.
 
     uv run python -m search_engine.bench.corrected_precision
 """
@@ -87,7 +90,16 @@ def corrected(
     stats.sort()
     lo = stats[int(len(stats) * (1 - level) / 2)]
     hi = stats[int(len(stats) * (1 + level) / 2) - 1]
+    # The judge's accept rate on any population lies between 1 - specificity
+    # (nothing supported) and recall (everything supported). If ours falls
+    # outside, the measured error rates cannot be the judge's error rates on
+    # our pairs, the estimate is clipped, and it carries no information.
+    identifiable = 1 - spec <= p <= rec
     return {
+        "identifiable": identifiable,
+        "accept_rate_range_if_rates_transfer": [1 - spec, rec],
+        "pairs": len(flat),
+        "questions": len(groups),
         "observed_precision": p,
         "judge_recall": rec,
         "judge_specificity": spec,

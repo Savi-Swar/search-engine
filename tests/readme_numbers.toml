@@ -414,16 +414,6 @@ text = "200"
 expr = "J('answer_eval_3b')['num_questions']"
 
 [[n]]
-near = "All 745 distinct judged pairs"
-text = "745"
-expr = "lines('eval/answers/judgements_todo.jsonl')"
-
-[[n]]
-near = "(HANDOFF item 2)"
-kind = "definition"
-reason = "item number in HANDOFF.md"
-
-[[n]]
 near = "on the full 200 questions"
 text = "200"
 expr = "J('answer_eval_7b')['num_questions']"
@@ -883,3 +873,80 @@ reason = "model sizes"
 near = "searches recorded from the BM25 index over the first 100k arXiv"
 text = "100"
 expr = "nums(J('demo_examples')['corpus'])[0] // 1000"
+
+[[n]]
+near = "does not turn the 0.901 into"
+text = "0.901"
+expr = "J('answer_eval_7b_corrected')['judges']['source']['pooled']['observed_precision']"
+fmt = ".3f"
+
+[[n]]
+near = "judges were run on 4,769 (sentence"
+text = "4,769"
+expr = "J('judge_validation_qwen7b')['metrics']['all']['n']"
+fmt = ",d"
+
+[[n]]
+near = "with Wilson 95% intervals"
+kind = "definition"
+reason = "interval level"
+
+[[n]]
+near = "Reading: **the 7B judge agrees"
+kind = "definition"
+reason = "model size"
+
+[[n]]
+near = "(Cohen's kappa 0.52), and"
+text = "0.52"
+expr = "J('judge_validation_qwen7b')['metrics']['all']['cohen_kappa']"
+fmt = ".2f"
+
+[[n]]
+near = "and the Llama 8B re-judge less"
+kind = "definition"
+reason = "model size"
+
+[[n]]
+near = "re-judge less (0.35)"
+text = "0.35"
+expr = "J('judge_validation_llama8b')['metrics']['all']['cohen_kappa']"
+fmt = ".2f"
+
+[[n]]
+near = "recall. The 7B judge accepts"
+kind = "definition"
+reason = "model size"
+
+[[n]]
+near = "judge accepts 0.901 of our pairs"
+text = "0.901"
+expr = "J('answer_eval_7b_corrected')['judges']['source']['pooled']['observed_precision']"
+fmt = ".3f"
+
+[[n]]
+near = "measured recall of 0.814, so"
+text = "0.814"
+expr = "J('answer_eval_7b_corrected')['judges']['source']['pooled']['judge_recall']"
+fmt = ".3f"
+
+[[n]]
+near = "would clip at 1.0 and say nothing"
+kind = "definition"
+reason = "upper end of a proportion"
+
+[[n]]
+near = "the roadmap's human-judged 90% stays"
+kind = "target"
+reason = "roadmap target, stated in the Targets table"
+
+[[n]]
+near = "interval, resampling our questions and the validation items, runs from 0.918 to"
+text = "0.918"
+expr = "J('answer_eval_7b_corrected')['judges']['rejudge']['ALCE_only']['bootstrap95'][0]"
+fmt = ".3f"
+
+[[n]]
+near = "runs from 0.918 to 1)"
+kind = "definition"
+reason = "upper end of a proportion (the clipped bound)"
