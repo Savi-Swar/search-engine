@@ -24,7 +24,7 @@ From the roadmap. The first block is this quarter's scope; the rest are later ro
 
 ## Results
 
-Measured numbers only, all on one machine (Apple M4, 10 cores, 16 GB, macOS 27) that other projects share. Every table below is rendered from a committed file in `results/` by `python -m search_engine.readme`; every number written into the prose is listed in `tests/readme_numbers.toml` with the results value it comes from, and CI fails if either drifts. Each results file records the load average, Rayon thread count and extension build profile at the start of its run, except `hnsw_100000.json`, which predates that recording.
+Measured numbers only, all on one machine (Apple M4, 10 cores, 16 GB, macOS 27) that other projects share. Every table below is rendered from a committed file in `results/` by `python -m search_engine.readme`; every number written into the prose is listed in `tests/readme_numbers.toml` with the results value it comes from, and CI fails if either drifts. Results files record the load average at the start of their run. The newer ones also record the Rayon thread count and the extension build profile; the hybrid, interleaving, live-index, query-understanding and 3B answer runs predate that and record only the load, and the Pyserini reference run records no machine state.
 
 ### BM25 on BEIR (nDCG@10)
 
@@ -136,7 +136,7 @@ Both tables were taken with every other session on the machine paused (`bg_work:
 | hnswlib | 145.5 | 3.18 GiB |
 <!-- END GENERATED: hnsw_1000000 -->
 
-Reading: at `ef = 40` our index reaches recall@10 of 0.985 at 43,960 QPS on 100k vectors, and 0.9645 at 28,977 QPS with a one-thread p99 of 0.244 ms on 1M vectors. **The quarter's target (recall 0.95 on 1M vectors at 5k QPS, p99 under 20 ms) is met.** Recall per `ef` matches hnswlib's within 0.009 at every point at 100k and within 0.004 at 1M, as expected for the same algorithm and neighbour-selection heuristic. At 1M ours builds in 123 s against hnswlib's 145 s, with a lower peak RSS. The hnswlib throughput and p99 numbers are not a fair picture of hnswlib: its macOS arm64 build has no NEON distance kernels. Peak RSS for both includes the input array held by the benchmark process; at 100k ours also holds a second copy of the vectors during build, which is the first thing to remove.
+Reading: at `ef = 40` our index reaches recall@10 of 0.985 at 43,960 QPS on 100k vectors, and 0.9645 at 28,977 QPS with a one-thread p99 of 0.244 ms on 1M vectors. **The quarter's target (recall 0.95 on 1M vectors at 5k QPS, p99 under 20 ms) is met in two separate measurements, not one:** the QPS comes from an all-cores batch run and the p99 from a one-thread run with no other load; p99 under that query rate was not measured. Recall per `ef` differs from hnswlib's by at most 0.0092 at 100k and 0.0039 at 1M, as expected for the same algorithm and neighbour-selection heuristic. At 1M ours builds in 123 s against hnswlib's 145 s, with a lower peak RSS. The hnswlib throughput and p99 numbers are not a fair picture of hnswlib: its macOS arm64 build has no NEON distance kernels. Peak RSS for both includes the input array held by the benchmark process; at 100k ours also holds a second copy of the vectors during build, which is the first thing to remove.
 
 ### Answer layer: citation precision (model-judged)
 
@@ -230,7 +230,7 @@ Reading: the harness detects the better ranker, but slowly. The 95% interval exc
 
 Live page: **https://saviturswarup.com/search-engine/** (GitHub Pages, built by `.github/workflows/pages.yml` from `docs/` plus the committed `results/*.json`; `scripts/build_site.py` assembles it).
 
-`docs/index.html` is a static page with search, autocomplete, spelling correction, cited answers and click logging, calling the API over HTTPS. The API runs on this Mac behind a free Cloudflare quick tunnel: no account, no domain, no hosting bill, up only when the laptop is and the tunnel is running. The page finds the API through `?api=https://...`, else `docs/api.json` (empty on `main`). When no API is configured or the configured one does not answer its health check, the page shows a "Live demo offline" notice and searches recorded from the BM25 index over the first 100k arXiv `cs.*` abstracts (`results/demo_examples.json`, written by `uv run python -m search_engine.bench.demo_examples`), labelled as recorded. Below the search box it renders the measured-results tables at load time from the same `results/*.json` files as the README, each with a link to its file; `tests/test_site.py` fails if the page's HTML carries any number or its script any numeric literal outside a short list of UI constants.
+`docs/index.html` is a static page with search, autocomplete, spelling correction, cited answers and click logging, calling the API over HTTPS. The API runs on this Mac behind a free Cloudflare quick tunnel: no account, no domain, no hosting bill, up only when the laptop is and the tunnel is running. The page finds the API through `?api=https://...`, else `docs/api.json` (written by the tunnel script while a tunnel is up, empty otherwise). When no API is configured or the configured one does not answer its health check, the page shows a "Live demo offline" notice and searches recorded from the BM25 index over the first 100k arXiv `cs.*` abstracts (`results/demo_examples.json`, written by `uv run python -m search_engine.bench.demo_examples`), labelled as recorded. Below the search box it renders the measured-results tables at load time from the same `results/*.json` files as the README, each with a link to its file; `tests/test_site.py` fails if the page's HTML carries any number or its script any numeric literal outside a short list of UI constants.
 
 The arXiv snapshot used here has far fewer `cs.*`-primary papers than the demo's target size, so the demo corpus puts every `cs.*`-primary paper first and fills up to the target size with the rest of arXiv (`--fill-other`); the benchmarks above use `cs.*` papers only.
 
@@ -246,7 +246,7 @@ A dense index (`dense.hnsw` + `dense_ids.json` in the same directory) adds the d
 
 ### Demo latency
 
-`search_engine.bench.load` drives the API over HTTP on this Mac with SciDocs queries (paper titles, the corpus's domain) against the 2M-document BM25 index, `k = 10`, 30 s per concurrency level, in a timing window with other sessions asked to pause (`bg_work: false`). The first measurement showed throughput flat at every concurrency: the single-query search binding held Python's GIL while it searched, so FastAPI's worker threads took turns. It now releases the GIL like the batch call does (`crates/py/src/lib.rs`, BM25 and HNSW), and the same harness was run again.
+`search_engine.bench.load` drives the API over HTTP on this Mac with SciDocs queries (paper titles, the corpus's domain) against the 2M-document BM25 index, `k = 10`, 30 s per concurrency level, in a timing window with the other sessions paused (the GIL-released rows are a rerun with no other session's builds running, but not fully quiet: the 1-minute load was 2.88 when it started, over the protocol's 2.5 gate, swap held 5.4 GB, and this session's own Kaggle CLI call was using half a core; `box_at_start` in the results file). It is one client machine talking to the API on the same Mac, BM25 only, not through the tunnel. The first measurement showed throughput flat at every concurrency: the single-query search binding held Python's GIL while it searched, so FastAPI's worker threads took turns. It now releases the GIL like the batch call does (`crates/py/src/lib.rs`, BM25 and HNSW), and the same harness was run again.
 
 <!-- BEGIN GENERATED: demo_load -->
 | Server | Clients | QPS | p50 / p99 ms, client | p99 ms, server | Errors |
@@ -254,12 +254,12 @@ A dense index (`dense.hnsw` + `dense_ids.json` in the same directory) adds the d
 | GIL held | 1 | 105 | 8.3 / 29.6 | 28.8 | 0 |
 | GIL held | 8 | 109 | 73.3 / 115.9 | 56.9 | 0 |
 | GIL held | 32 | 105 | 301.0 / 550.6 | 119.2 | 0 |
-| GIL released | 1 | 98 | 8.9 / 31.4 | 29.8 | 0 |
-| GIL released | 8 | 533 | 13.1 / 42.8 | 39.4 | 0 |
-| GIL released | 32 | 377 | 47.3 / 437.4 | 39.2 | 0 |
+| GIL released | 1 | 106 | 8.2 / 28.8 | 28.0 | 0 |
+| GIL released | 8 | 578 | 12.2 / 39.5 | 37.2 | 0 |
+| GIL released | 32 | 374 | 52.1 / 409.1 | 30.9 | 0 |
 <!-- END GENERATED: demo_load -->
 
-With one client, p99 is 31.4 ms end to end, so **the quarter's target (demo p99 under 100 ms) is met**; contention can only have raised that number. Throughput after the fix is not a headline result: another session's compiler and tests kept about three cores busy during the "GIL released" run (recorded in `results/demo_load.json`), so its rows are a lower bound. Even so, with 8 concurrent clients the fixed server did at least 533 QPS at a p99 of 42.8 ms, against 109 QPS and 115.9 ms before; a clean rerun is queued for a timing slot. At 32 clients the server's own p99 stays at 39.2 ms while the client p99 climbs, so the remaining limit there is queueing in the single uvicorn process, not search.
+With one client, p99 is 28.8 ms end to end, so **the quarter's target (demo p99 under 100 ms) is met** on this setup. With 8 concurrent clients the fixed server does 578 QPS at a p99 of 39.5 ms, against 109 QPS and 115.9 ms before; the GIL-held baseline ran while another session's compaction kept most of a core busy, so that comparison is not like for like. At 32 clients the server's own p99 stays at 30.9 ms while the client p99 climbs to 409.1 ms, which is consistent with queueing in the single uvicorn process rather than slow search.
 
 ## How to run
 
@@ -293,6 +293,8 @@ The answer layer needs a language model. The default is a free local one through
 ## Limits
 
 - One machine. Sharding, replication and the live index are implemented and tested in-process; every measured number comes from this Mac, and multi-machine throughput is not claimed. The live index has no lock around writes: one writer at a time, readers are safe.
+- Some measurements are narrower than their headline. The autocomplete and spelling speedups are in-process Rust latencies, without HTTP. Index-update visibility rests on the refresh time, not on a probe that searches for a newly added document. The interleaving intervals treat every impression as independent and come from one seed, so they are too narrow.
+- The demo API is one uvicorn process. At 32 concurrent clients the server's own p99 stays at 30.9 ms but the client p99 is 409.1 ms: requests queue in front of the single process. More uvicorn workers (one index copy each, or a shared memory-mapped index) or admission control that sheds load past a queue depth would bound it.
 - The machine is shared. Results files record the machine state at the start (load average, swap, free memory, foreign processes above 50% CPU or 1 GB), and from the second version of the shared benchmark protocol whether other sessions were allowed to build meanwhile (`bg_work`); interference that happened anyway is written into the file (`contention`).
 - `f32` vectors only, held in RAM, at a measured 1,669 bytes per 384-dimensional vector including the graph. The 100M-vector study is scaled to this 16 GB machine (1M arXiv vectors, then the DEEP 10M benchmark against hnswlib and FAISS); the plan and the memory math are in `DESIGN.md` section 8, and the 100M point is not claimed.
 - The reranker is zero-shot and hurts two of three datasets after fusion; the fine-tuned reranker and the learned-sparse retriever are not built.
