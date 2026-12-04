@@ -822,9 +822,25 @@ text = "100"
 expr = "nums(J('demo_examples')['corpus'])[0] // 1000"
 
 [[n]]
-near = "### Exact dynamic pruning: MaxScore is faster on all 13 BEIR datasets"
+near = "### Exact dynamic pruning: MaxScore is faster at k = 10 on all 13 BEIR datasets, not at k = 100 on all"
 kind = "definition"
-reason = "dataset count: the 13 rows of the generated wand_equality table (WAND_DATASETS)"
+reason = "cutoffs and dataset count: the 13 rows of the generated wand_equality table (WAND_DATASETS)"
+
+[[n]]
+near = "MaxScore is the default evaluator at every k (`Bm25Params::default()` and `InvertedIndex`): it wins at k = 10 on all 13 datasets and at k = 100 on most"
+kind = "definition"
+reason = "cutoffs and dataset count; read off the generated wand_equality, wand_profile and bm25_speed tables"
+
+[[n]]
+near = "and loses at k = 100 on three small ones (ArguAna"
+kind = "definition"
+reason = "cutoff and count; the three MaxScore k = 100 cells below 1 in the generated tables"
+
+[[n]]
+near = "worst 0.85x of exhaustive speed"
+text = "0.85"
+expr = "min(equality_speedup('maxscore', n, 100, norms) for n in ('arguana', 'nfcorpus', 'scifact') for norms in (False, True))"
+fmt = ".2f"
 
 [[n]]
 near = "skips blocks of 128 postings"
