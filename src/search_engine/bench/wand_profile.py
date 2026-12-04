@@ -188,7 +188,7 @@ def run(name: str, max_queries: int, rounds: int, seed: int) -> dict:
         if block is not None:
             want = runs[(None, k)]["top"]
             r["mismatches"] = sum(a != b for a, b in zip(r["top"], want, strict=True))
-    ix.block_max = ix.maxscore = False
+    ix.block_max, ix.maxscore = False, True  # back to the defaults
     ix.block_size = DEFAULT_BLOCK
     summary = summarize(runs, rounds)
     for row in summary:

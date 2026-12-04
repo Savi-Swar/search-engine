@@ -48,6 +48,9 @@ def run(name: str, evaluator: str = "block_max") -> dict:
     texts = [queries[q] for q in queries]
     qids = list(queries)
     configs = []
+    # The reference is exhaustive scoring: both evaluator flags off (MaxScore is
+    # the index default).
+    ix.maxscore = ix.block_max = False
     for norms in (False, True):
         ix.lucene_norms = norms
         for k in (10, 100):
@@ -78,7 +81,7 @@ def run(name: str, evaluator: str = "block_max") -> dict:
                 f"speedup {row['speedup']:.2f}x",
                 flush=True,
             )
-    setattr(ix, evaluator, False)
+    ix.block_max, ix.maxscore = False, True  # back to the defaults
     ix.lucene_norms = False
     return {
         "dataset": name,
