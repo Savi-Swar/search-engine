@@ -113,7 +113,7 @@ def fetch_arxiv() -> None:
     for i, (path, sha) in enumerate(sorted(pins["files"].items())):
         dest = f"{REPO}/data/arxiv/train-{i}.parquet"
         url = f"https://huggingface.co/datasets/{pins['repo']}/resolve/{pins['revision']}/{path}"
-        sh(f"curl -sSfL -o {dest} {url}")
+        sh(f"curl -sSfL --retry 6 --retry-delay 15 --retry-all-errors -o {dest} {url}")
         h = hashlib.sha256()
         with open(dest, "rb") as f:
             for chunk in iter(lambda: f.read(1 << 20), b""):
