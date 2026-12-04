@@ -49,7 +49,12 @@ OLLAMA_ANSWER = {
     "model": "qwen2.5:7b-instruct",
     "digest": "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e",
 }
-OLLAMA_JUDGE = {"model": "llama3.1:8b", "digest": None}
+# The second judge (a different model family), by the digest the Kaggle run
+# pulled (results/answer_eval_7b_judge_llama8b.json, machine.run_env).
+OLLAMA_JUDGE = {
+    "model": "llama3.1:8b",
+    "digest": "46e0c10c039e019119339687c3c1757cc81b9da49709a3b3924863ba87ca666e",
+}
 
 
 def revision_for(name: str) -> str | None:

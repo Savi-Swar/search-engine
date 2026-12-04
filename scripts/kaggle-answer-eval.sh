@@ -26,6 +26,7 @@ case "${1:-}" in
     DIR=$(mktemp -d -t kaggle-answer-eval)
     sed -e "s/__SHA__/$SHA/" -e "s/__QWEN__/$(pin OLLAMA_ANSWER model)/" \
       -e "s/__QWEN_DIGEST__/$(pin OLLAMA_ANSWER digest)/" -e "s/__LLAMA__/$(pin OLLAMA_JUDGE model)/" \
+      -e "s/__LLAMA_DIGEST__/$(pin OLLAMA_JUDGE digest)/" \
       scripts/kaggle_answer_eval.py >"$DIR/run.py"
     grep -q "__[A-Z_]*__\"" "$DIR/run.py" && { echo "unfilled placeholder in run.py" >&2; exit 1; }
     cat >"$DIR/kernel-metadata.json" <<EOF

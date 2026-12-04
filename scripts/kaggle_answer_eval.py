@@ -18,7 +18,8 @@ it. Phases:
    3B runs), with judge calibration. It refuses to run if the pulled model's
    digest differs from the pinned one. Then ``ollama stop``.
 2. ``judge``: Llama 3.1 8B (a different model family) re-judges every
-   (sentence, cited passage) pair of phase 1. Still a model judge, not a human.
+   (sentence, cited passage) pair of phase 1, again only at the pinned digest.
+   Still a model judge, not a human.
 
 Everything lands in /kaggle/working/out for ``kaggle kernels output``; every
 result records the GPU, the commit and the model digests (``machine.run_env``).
@@ -38,6 +39,7 @@ SHA = "__SHA__"
 QWEN = "__QWEN__"
 QWEN_DIGEST = "__QWEN_DIGEST__"
 LLAMA = "__LLAMA__"
+LLAMA_DIGEST = "__LLAMA_DIGEST__"
 REPO_URL = "https://github.com/Savi-Swar/search-engine.git"
 REPO = "/tmp/search-engine"  # outside /kaggle/working: the output is only results
 OUT = "/kaggle/working/out"
@@ -158,6 +160,8 @@ def main() -> int:
 
     sh(f"ollama pull {LLAMA}")
     digests[LLAMA] = tags()[LLAMA]
+    if digests[LLAMA] != LLAMA_DIGEST:
+        raise SystemExit(f"{LLAMA} digest {digests[LLAMA]} != pinned {LLAMA_DIGEST}; not running")
     env = dict(ENV, SE_LLM_BACKEND="ollama", SE_RUN_ENV=run_env(digests))
     rc = sh(
         f"{py} --rejudge eval/answers/judgements_answer_eval_7b.jsonl "
