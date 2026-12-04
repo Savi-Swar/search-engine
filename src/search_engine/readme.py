@@ -217,6 +217,42 @@ def answer_eval() -> str:
     return "\n".join(rows)
 
 
+WAND_DATASETS = (
+    "scifact",
+    "nfcorpus",
+    "arguana",
+    "scidocs",
+    "fiqa",
+    "trec-covid",
+    "touche2020",
+    "quora",
+    "nq",
+    "dbpedia-entity",
+    "hotpotqa",
+    "fever",
+    "climate-fever",
+)
+
+
+def wand_equality() -> str:
+    """Block-max WAND against exhaustive BM25: exactness and same-job time ratio."""
+    rows = [
+        "| Dataset | Documents | Queries | Top-k lists compared | Mismatches "
+        "| Speed, exact lengths, k = 10 | k = 100 | Speed, Lucene norms, k = 10 | k = 100 |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for name in WAND_DATASETS:
+        d = J(f"wand_equality_{name}")
+        cs = d["configs"]
+        sp = {(c["lucene_norms"], c["k"]): c["speedup"] for c in cs}
+        rows.append(
+            f"| {name} | {d['docs']:,} | {cs[0]['queries']:,} | {sum(c['queries'] for c in cs):,} "
+            f"| {sum(c['mismatches'] for c in cs)} | {sp[(False, 10)]:.2f}x "
+            f"| {sp[(False, 100)]:.2f}x | {sp[(True, 10)]:.2f}x | {sp[(True, 100)]:.2f}x |"
+        )
+    return "\n".join(rows)
+
+
 JV_GROUPS = ("all", "ALCE", "AttributionBench")
 
 
@@ -381,6 +417,7 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "query_understanding": query_understanding,
     "live_index": live_index,
     "interleaving_sim": interleaving_sim,
+    "wand_equality": wand_equality,
 }
 
 BLOCK = re.compile(

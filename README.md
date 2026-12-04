@@ -64,6 +64,30 @@ Mean gap to Lucene over the 13 datasets: -0.06 nDCG@10 points with exact documen
 
 Scripts: `RAYON_NUM_THREADS=1 uv run python -m search_engine.bench.beir_bm25 scifact nfcorpus fiqa --reference results/pyserini_bm25.json` measures the datasets named and merges them into `results/beir_bm25.json`; `bench/analyzer_agreement.py` takes a Lucene token file (generator in the test's docstring).
 
+### Block-max WAND: exact, and not yet faster
+
+Block-max WAND (`Bm25Params::block_max`, off by default) skips blocks of 128 postings whose best possible score cannot enter the top k. It must return exactly what exhaustive document-at-a-time scoring returns. `bench/wand_equality.py` checks that on every BEIR test query at k = 10 and k = 100, with exact lengths and with Lucene's quantised norms, comparing document ids and the bits of every score; `.github/workflows/beir-sweep.yml` runs it as one GitHub Actions job per dataset. The speed columns are the ratio of exhaustive to block-max batch time in the same job, once with exact document lengths (the default) and once with Lucene's quantised norms (above 1 means block-max is faster). They come from shared CI runners, so they are relative only, not latencies.
+
+<!-- BEGIN GENERATED: wand_equality -->
+| Dataset | Documents | Queries | Top-k lists compared | Mismatches | Speed, exact lengths, k = 10 | k = 100 | Speed, Lucene norms, k = 10 | k = 100 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| scifact | 5,183 | 300 | 1,200 | 0 | 0.73x | 0.57x | 0.66x | 0.51x |
+| nfcorpus | 3,633 | 323 | 1,292 | 0 | 0.86x | 0.74x | 0.79x | 0.79x |
+| arguana | 8,674 | 1,406 | 5,624 | 0 | 0.38x | 0.21x | 0.37x | 0.22x |
+| scidocs | 25,657 | 1,000 | 4,000 | 0 | 0.82x | 0.61x | 0.73x | 0.55x |
+| fiqa | 57,638 | 648 | 2,592 | 0 | 0.64x | 0.50x | 0.69x | 0.53x |
+| trec-covid | 171,332 | 50 | 200 | 0 | 0.68x | 0.51x | 0.64x | 0.50x |
+| touche2020 | 382,545 | 49 | 196 | 0 | 2.39x | 1.26x | 2.31x | 1.30x |
+| quora | 522,931 | 10,000 | 40,000 | 0 | 2.17x | 1.25x | 2.10x | 1.25x |
+| nq | 2,681,468 | 3,452 | 13,808 | 0 | 1.30x | 0.82x | 1.39x | 0.90x |
+| dbpedia-entity | 4,635,922 | 400 | 1,600 | 0 | 1.06x | 0.70x | 1.07x | 0.75x |
+| hotpotqa | 5,233,329 | 7,405 | 29,620 | 0 | 0.75x | 0.60x | 0.75x | 0.59x |
+| fever | 5,416,568 | 6,666 | 26,664 | 0 | 0.89x | 0.67x | 1.01x | 0.70x |
+| climate-fever | 5,416,593 | 1,535 | 6,140 | 0 | 0.52x | 0.40x | 0.59x | 0.43x |
+<!-- END GENERATED: wand_equality -->
+
+Every list matches. Speed is a negative result for now. With exact lengths at k = 10, block-max is faster on four datasets, short queries over large corpora (Quora, Touché-2020, NQ, DBpedia-Entity), and slower on the other nine; with Lucene norms FEVER joins them at 1.01x (one run per cell and no noise floor recorded, so not distinguishable from 1.0x), leaving it slower on eight. At k = 100 it is faster only on Quora and Touché-2020 in both configurations. It is worst on ArguAna, whose queries are whole arguments with many terms. The implementation re-sorts all cursors and binary-searches each cursor's block metadata on every step, which costs more than it skips when queries are long or k is large. Until a version beats exhaustive scoring on these runs it stays off.
+
 ### Hybrid fusion and reranking on BEIR (nDCG@10)
 
 Dense retrieval: `BAAI/bge-small-en-v1.5` (`384`-dimensional) encoded on MPS, served from our HNSW (`M = 16`, `ef_construction = 200`, `ef = 256`, `k = 100`). Fusion: reciprocal rank fusion, `k = 60`, over the BM25 and dense top-100. Convex fusion is implemented and unit-tested but not tuned or reported. Reranker: zero-shot `cross-encoder/ms-marco-MiniLM-L-6-v2` over the top-100 of the list named. Deltas are nDCG@10 points over our BM25. Quality numbers are deterministic given the model weights; no timing is claimed here.

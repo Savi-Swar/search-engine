@@ -822,6 +822,42 @@ text = "100"
 expr = "nums(J('demo_examples')['corpus'])[0] // 1000"
 
 [[n]]
+near = "skips blocks of 128 postings"
+kind = "definition"
+reason = "BLOCK constant in crates/searchcore/src/inverted_index.rs"
+
+[[n]]
+near = "query at k = 10 and k = 100, with"
+kind = "definition"
+reason = "the two cutoffs bench/wand_equality.py compares (recorded per config as k)"
+
+[[n]]
+near = "(above 1 means block-max"
+kind = "definition"
+reason = "ratio threshold"
+
+[[n]]
+near = "With exact lengths at k = 10, block-max is faster on four datasets, short queries over large corpora (Quora, Touché-2020, NQ"
+kind = "definition"
+reason = "cutoff and dataset name; the four are the rows above 1 in the generated table"
+
+[[n]]
+near = "At k = 100 it is faster only on Quora and Touché-2020"
+kind = "definition"
+reason = "cutoff and dataset name; read off the generated table"
+
+[[n]]
+near = "with Lucene norms FEVER joins them at 1.01x"
+text = "1.01"
+expr = "[c['speedup'] for c in J('wand_equality_fever')['configs'] if c['lucene_norms'] and c['k'] == 10][0]"
+fmt = ".2f"
+
+[[n]]
+near = "so not distinguishable from 1.0x)"
+kind = "definition"
+reason = "the break-even ratio"
+
+[[n]]
 near = "does not turn the 0.901 into"
 text = "0.901"
 expr = "J('answer_eval_7b_corrected')['judges']['source']['pooled']['observed_precision']"
