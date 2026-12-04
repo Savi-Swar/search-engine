@@ -246,7 +246,7 @@ A dense index (`dense.hnsw` + `dense_ids.json` in the same directory) adds the d
 
 ### Demo latency
 
-`search_engine.bench.load` drives the API over HTTP on this Mac with SciDocs queries (paper titles, the corpus's domain) against the 2M-document BM25 index, `k = 10`, 30 s per concurrency level, in a timing window with the other sessions paused (the GIL-released rows are a rerun with no other session's builds running, but not fully quiet: the 1-minute load was 2.88 when it started, over the protocol's 2.5 gate, and this session's own Kaggle CLI call was using half a core; `box_at_start` in the results file). It is one client machine talking to the API on the same Mac, BM25 only, not through the tunnel. The first measurement showed throughput flat at every concurrency: the single-query search binding held Python's GIL while it searched, so FastAPI's worker threads took turns. It now releases the GIL like the batch call does (`crates/py/src/lib.rs`, BM25 and HNSW), and the same harness was run again.
+`search_engine.bench.load` drives the API over HTTP on this Mac with SciDocs queries (paper titles, the corpus's domain) against the 2M-document BM25 index, `k = 10`, 30 s per concurrency level, in a timing window with the other sessions paused (the GIL-released rows are a rerun with no other session's builds running, but not fully quiet: the 1-minute load was 2.88 when it started, over the protocol's 2.5 gate, swap held 5.4 GB, and this session's own Kaggle CLI call was using half a core; `box_at_start` in the results file). It is one client machine talking to the API on the same Mac, BM25 only, not through the tunnel. The first measurement showed throughput flat at every concurrency: the single-query search binding held Python's GIL while it searched, so FastAPI's worker threads took turns. It now releases the GIL like the batch call does (`crates/py/src/lib.rs`, BM25 and HNSW), and the same harness was run again.
 
 <!-- BEGIN GENERATED: demo_load -->
 | Server | Clients | QPS | p50 / p99 ms, client | p99 ms, server | Errors |
@@ -259,7 +259,7 @@ A dense index (`dense.hnsw` + `dense_ids.json` in the same directory) adds the d
 | GIL released | 32 | 374 | 52.1 / 409.1 | 30.9 | 0 |
 <!-- END GENERATED: demo_load -->
 
-With one client, p99 is 28.8 ms end to end, so **the quarter's target (demo p99 under 100 ms) is met** on this setup. With 8 concurrent clients the fixed server does 578 QPS at a p99 of 39.5 ms, against 109 QPS and 115.9 ms before; the GIL-held baseline ran while another session's compaction kept most of a core busy, so that comparison is not like for like. At 32 clients the server's own p99 stays at 30.9 ms while the client p99 climbs to 409.1 ms, so the remaining limit there is queueing in the single uvicorn process, not search.
+With one client, p99 is 28.8 ms end to end, so **the quarter's target (demo p99 under 100 ms) is met** on this setup. With 8 concurrent clients the fixed server does 578 QPS at a p99 of 39.5 ms, against 109 QPS and 115.9 ms before; the GIL-held baseline ran while another session's compaction kept most of a core busy, so that comparison is not like for like. At 32 clients the server's own p99 stays at 30.9 ms while the client p99 climbs to 409.1 ms, which is consistent with queueing in the single uvicorn process rather than slow search.
 
 ## How to run
 

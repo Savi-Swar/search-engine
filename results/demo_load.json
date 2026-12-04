@@ -23,7 +23,8 @@
         "cpu_pct": 354.3,
         "rss_gb": 2.35
       }
-    ]
+    ],
+    "recorded": "after the runs (load.py before 4eb9b4e): loadavg_at_start here is the post-run load, the test's own"
   },
   "url": "http://127.0.0.1:8011",
   "server_health": {

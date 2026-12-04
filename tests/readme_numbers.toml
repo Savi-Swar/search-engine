@@ -928,3 +928,9 @@ near = "client p99 is 409.1 ms: requests"
 text = "409.1"
 expr = "J('demo_load')['runs'][2]['external_latency_ms']['p99']"
 fmt = ".1f"
+
+[[n]]
+near = "swap held 5.4 GB"
+text = "5.4"
+expr = "J('demo_load')['box_at_start']['swap_used_mb'] / 1024"
+fmt = ".1f"
