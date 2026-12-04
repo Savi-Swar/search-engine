@@ -175,6 +175,36 @@ def repeat(fn: Callable[[], float], n: int = 5) -> dict[str, float]:
     }
 
 
+# A timed step's own interpreter, as `ps -o comm` shows it (benchmarks run from
+# the project venv).
+BENCH_PROCESS_SUFFIX = "/.venv/bin/python"
+FOREIGN_CPU_PCT = 50.0
+
+
+def foreign_busy(ps_lines: list[str], cpu_pct: float = FOREIGN_CPU_PCT) -> list[str]:
+    """Lines of a ``ps -Ao pcpu,rss,comm`` capture, other than the benchmark's
+    own interpreter, above ``cpu_pct`` percent CPU."""
+    out = []
+    for line in ps_lines:
+        parts = line.split(None, 2)
+        if len(parts) < 3:
+            continue
+        try:
+            pct = float(parts[0])
+        except ValueError:
+            continue
+        if pct > cpu_pct and not parts[2].endswith(BENCH_PROCESS_SUFFIX):
+            out.append(line)
+    return out
+
+
+def step_clean(step: dict) -> bool:
+    """A timed step is clean when it started under the load gate and no other
+    process was above ``FOREIGN_CPU_PCT`` in its before or after capture."""
+    caps = step.get("top_processes_before", []) + step.get("top_processes_after", [])
+    return bool(step["quiet_gate_met"]) and not foreign_busy(caps)
+
+
 def percentiles(samples: list[float]) -> dict[str, float]:
     s = sorted(samples)
     n = len(s)

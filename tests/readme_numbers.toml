@@ -63,7 +63,7 @@ text = "10"
 expr = "J('beir_bm25')['results'][0]['machine']['cores']"
 
 [[n]]
-near = "10 cores, 16 GB"
+near = "(Apple M4, 10 cores, 16 GB, macOS 27)"
 text = "16"
 expr = "J('beir_bm25')['results'][0]['machine']['memory_gb']"
 fmt = ".0f"
@@ -820,6 +820,283 @@ reason = "model sizes"
 near = "searches recorded from the BM25 index over the first 100k arXiv"
 text = "100"
 expr = "nums(J('demo_examples')['corpus'])[0] // 1000"
+
+[[n]]
+near = "### Exact dynamic pruning: MaxScore is faster at k = 10 on all 13 BEIR datasets, not at k = 100 on all"
+kind = "definition"
+reason = "cutoffs and dataset count: the 13 rows of the generated wand_equality table (WAND_DATASETS)"
+
+[[n]]
+near = "MaxScore is the default evaluator at every k (`Bm25Params::default()` and `InvertedIndex`): it wins at k = 10 on all 13 datasets and at k = 100 on most"
+kind = "definition"
+reason = "cutoffs and dataset count; read off the generated wand_equality, wand_profile and bm25_speed tables"
+
+[[n]]
+near = "and loses at k = 100 on three small ones (ArguAna"
+kind = "definition"
+reason = "cutoff and count; the three MaxScore k = 100 cells below 1 in the generated tables"
+
+[[n]]
+near = "worst 0.85x of exhaustive speed"
+text = "0.85"
+expr = "min(equality_speedup('maxscore', n, 100, norms) for n in ('arguana', 'nfcorpus', 'scifact') for norms in (False, True))"
+fmt = ".2f"
+
+[[n]]
+near = "skips blocks of 128 postings"
+kind = "definition"
+reason = "BLOCK constant in crates/searchcore/src/inverted_index.rs"
+
+[[n]]
+near = "(`Bm25Params::maxscore`, Turtle and Flood 1995)"
+kind = "definition"
+reason = "citation year"
+
+[[n]]
+near = "query at k = 10 and k = 100, with"
+kind = "definition"
+reason = "the two cutoffs bench/wand_equality.py compares (recorded per config as k)"
+
+[[n]]
+near = "(above 1 means the evaluator"
+kind = "definition"
+reason = "ratio threshold"
+
+[[n]]
+near = "MaxScore is faster than exhaustive scoring at k = 10 on all 13 datasets"
+kind = "definition"
+reason = "cutoffs and dataset count; read off the generated table (every MaxScore k = 10 cell above 1, and above block-max except NFCorpus at k = 100)"
+
+[[n]]
+near = "At k = 100 it is not faster on ArguAna"
+kind = "definition"
+reason = "cutoff; the three MaxScore exact-length k = 100 cells at or below 1 in the generated table"
+
+[[n]]
+near = "ratio lands on different sides of 1 in this table"
+kind = "definition"
+reason = "the break-even ratio"
+
+[[n]]
+near = "and faster than block-max on every dataset at k = 10. At k = 100 it is ahead of block-max on 12 of 13"
+kind = "definition"
+reason = "cutoffs and counts; read off the generated table (MaxScore above block-max in every exact-length row except NFCorpus at k = 100)"
+
+[[n]]
+near = "too close to call (0.88x against"
+text = "0.88"
+expr = "equality_speedup('maxscore', 'nfcorpus', 100)"
+fmt = ".2f"
+
+[[n]]
+near = "against 0.90x in this table"
+text = "0.90"
+expr = "equality_speedup('wand', 'nfcorpus', 100)"
+fmt = ".2f"
+
+[[n]]
+near = "0.94x against 0.72x in the profile"
+text = "0.94"
+expr = "profile_config('nfcorpus', 'maxscore k=100')['speedup_median']"
+fmt = ".2f"
+
+[[n]]
+near = "against 0.72x in the profile below"
+text = "0.72"
+expr = "profile_config('nfcorpus', 'block-max b=128 k=100')['speedup_median']"
+fmt = ".2f"
+
+[[n]]
+near = "MaxScore-against-exhaustive side at k = 10."
+kind = "definition"
+reason = "cutoff"
+
+[[n]]
+near = "runs up to 1,000 sampled test queries"
+kind = "definition"
+reason = "--max-queries default in bench/wand_profile.py (each file records queries)"
+
+[[n]]
+near = "for MaxScore at k = 10."
+kind = "definition"
+reason = "cutoff"
+
+[[n]]
+near = "a block-max step costs 1,598 ns"
+text = "1,598"
+expr = "[r['ns_per_step'] for r in J('wand_profile_arguana')['configs'] if r['config'] == 'block-max b=128 k=10'][0]"
+fmt = ",.0f"
+
+[[n]]
+near = "against 337 ns for MaxScore, which never"
+text = "337"
+expr = "[r['ns_per_step'] for r in J('wand_profile_arguana')['configs'] if r['config'] == 'maxscore k=10'][0]"
+fmt = ",.0f"
+
+[[n]]
+near = "across 32 to 512 postings per block"
+kind = "definition"
+reason = "the block sizes bench/wand_profile.py sweeps (OTHER_BLOCKS and the default)"
+
+[[n]]
+near = "and at k = 1000 MaxScore is slower"
+kind = "definition"
+reason = "cutoff; read off the generated profile table"
+
+[[n]]
+near = "Block-max beats MaxScore in 4 of the"
+text = "4"
+expr = "len(bucket_wins()[1])"
+fmt = "d"
+
+[[n]]
+near = "of the 53 dataset-and-length buckets"
+text = "53"
+expr = "bucket_wins()[0]"
+fmt = "d"
+
+[[n]]
+near = "NFCorpus's 15 queries with no indexed term"
+text = "15"
+expr = "[q for d, b, q in bucket_wins()[1] if d == 'nfcorpus' and b == '0'][0]"
+fmt = "d"
+
+[[n]]
+near = "and FEVER at 1 to 2 terms, and Climate-FEVER at 3 to 4 terms"
+kind = "definition"
+reason = "query-length bucket names in bench/wand_profile.py (1-2, 3-4)"
+
+[[n]]
+near = "at 3 to 4 terms (18 queries)"
+text = "18"
+expr = "[q for d, b, q in bucket_wins()[1] if d == 'climate-fever'][0]"
+fmt = "d"
+
+[[n]]
+near = "under 100 ns on ArguAna's"
+kind = "target"
+reason = "the per-step cost goal set for the evaluators"
+
+[[n]]
+near = "ArguAna's 93.5-term queries"
+text = "93.5"
+expr = "[r['totals']['terms'] for r in J('wand_profile_arguana')['configs'] if r['config'] == 'maxscore k=10'][0] / J('wand_profile_arguana')['queries']"
+fmt = ".1f"
+
+[[n]]
+near = "(MaxScore 337 ns, block-max"
+text = "337"
+expr = "[r['ns_per_step'] for r in J('wand_profile_arguana')['configs'] if r['config'] == 'maxscore k=10'][0]"
+fmt = ",.0f"
+
+[[n]]
+near = "block-max 1,598 ns, on a GitHub"
+text = "1,598"
+expr = "[r['ns_per_step'] for r in J('wand_profile_arguana')['configs'] if r['config'] == 'block-max b=128 k=10'][0]"
+fmt = ",.0f"
+
+[[n]]
+near = "timed all three evaluators on seven datasets in one benchmark-lock slot on the Apple M4 (10 cores, 16 GB"
+kind = "definition"
+reason = "machine (results/bm25_speed.json machine block) and the dataset count of the generated table"
+
+[[n]]
+near = "(SciFact is just above 1 here and just below on the runners)"
+kind = "definition"
+reason = "the break-even ratio"
+
+[[n]]
+near = "falls to 2.5 (at most 3 minutes, then"
+kind = "definition"
+reason = "the cooldown gate of the benchmark protocol (--quiet-load, --quiet-wait in bench/bm25_speed.py)"
+
+[[n]]
+near = "the top ten processes are recorded"
+kind = "definition"
+reason = "capture size"
+
+[[n]]
+near = "sampled test queries (up to 1,000)"
+kind = "definition"
+reason = "--max-queries default in bench/bm25_speed.py"
+
+[[n]]
+near = "Cells are medians of three rounds"
+kind = "definition"
+reason = "--rounds default (recorded as rounds in the file)"
+
+[[n]]
+near = "no other process was above 50% CPU in either capture"
+kind = "definition"
+reason = "FOREIGN_CPU_PCT in bench/util.py"
+
+[[n]]
+near = "Chrome at 92% CPU in a TREC-COVID round"
+text = "92"
+expr = "max(float(l.split()[0]) for g in [r for r in J('bm25_speed')['datasets'] if r['dataset'] == 'trec-covid'][0]['timed_steps'] for l in g['top_processes_before'] if 'Chrome' in l)"
+fmt = ".0f"
+
+[[n]]
+near = "three clean rounds, FiQA (57,638 documents)"
+text = "57,638"
+expr = "[r['docs'] for r in J('bm25_speed')['datasets'] if r['dataset'] == 'fiqa'][0]"
+fmt = ",d"
+
+[[n]]
+near = "the default evaluator answers, on one thread at k = 10,"
+kind = "definition"
+reason = "cutoff"
+
+[[n]]
+near = "On a dataset with three clean rounds"
+kind = "definition"
+reason = "round count (--rounds)"
+
+[[n]]
+near = "4,989 queries per second against"
+text = "4,989"
+expr = "speed_config('fiqa', 'maxscore', 10)['one_thread_qps']['median']"
+fmt = ",.0f"
+
+[[n]]
+near = "against 1,685 for exhaustive scoring"
+text = "1,685"
+expr = "speed_config('fiqa', 'exhaustive', 10)['one_thread_qps']['median']"
+fmt = ",.0f"
+
+[[n]]
+near = "but only one of its three rounds was clean (Chrome above 50% CPU"
+kind = "definition"
+reason = "round counts and the FOREIGN_CPU_PCT threshold; the Clean rounds column of the generated table"
+
+[[n]]
+near = "NQ (2.7 million documents)"
+text = "2.7"
+expr = "[r['docs'] for r in J('bm25_speed')['datasets'] if r['dataset'] == 'nq'][0] / 1e6"
+fmt = ".1f"
+
+[[n]]
+near = "measured 743 against 131"
+text = "743"
+expr = "speed_config('nq', 'maxscore', 10)['one_thread_qps']['median']"
+fmt = ",.0f"
+
+[[n]]
+near = "with a p99 of 5.82 ms, but only"
+text = "5.82"
+expr = "speed_config('nq', 'maxscore', 10)['p99_ms']"
+fmt = ".2f"
+
+[[n]]
+near = "measured 743 against 131, with"
+text = "131"
+expr = "speed_config('nq', 'exhaustive', 10)['one_thread_qps']['median']"
+fmt = ",.0f"
+
+[[n]]
+near = "At k = 100 MaxScore is slightly slower than exhaustive scoring on ArguAna and NFCorpus"
+kind = "definition"
+reason = "cutoff; read off the generated bm25_speed table (one-thread ratio below 1)"
 
 [[n]]
 near = "does not turn the 0.901 into"
