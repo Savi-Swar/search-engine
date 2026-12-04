@@ -38,3 +38,19 @@ def test_corrected_interval_contains_the_point_and_widens_with_less_validation()
     assert (rs["bootstrap95"][1] - rs["bootstrap95"][0]) > (
         rb["bootstrap95"][1] - rb["bootstrap95"][0]
     )
+
+
+def test_closer_pairs_split_scifact_expertqa_and_science_subset():
+    from search_engine.bench.corrected_precision import closer_pairs
+
+    verdicts = [
+        {"source": "SciFact", "human_supported": True, "judge_supported": True},
+        {"source": "ExpertQA-full", "science": True, "human_supported": False,
+         "judge_supported": True},
+        {"source": "ExpertQA-full", "science": False, "human_supported": True,
+         "judge_supported": False},
+    ]  # fmt: skip
+    by = closer_pairs({"verdicts": verdicts})
+    assert by["SciFact"] == {"SciFact": [(True, True)]}
+    assert by["ExpertQA-full"] == {"ExpertQA-full": [(False, True), (True, False)]}
+    assert by["ExpertQA-science"] == {"ExpertQA-science": [(False, True)]}
