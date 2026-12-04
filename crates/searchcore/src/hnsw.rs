@@ -9,6 +9,11 @@
 //!
 //! Search: the graph is frozen into flat adjacency arrays after build so a
 //! query is lock-free pointer chasing over two contiguous allocations.
+//!
+//! Reachability: the heuristic prunes reverse links, so a few nodes can end
+//! up with no layer-0 path from the entry point; no search can return them.
+//! After freezing, a repair pass links every such node from its nearest
+//! reachable node (`Hnsw::repaired` counts them), so every node is reachable.
 
 use crate::io::*;
 use rand::RngExt;
@@ -362,6 +367,8 @@ pub struct Hnsw {
     len0: Vec<u8>,
     /// upper layers: `upper[i]` has `levels[i]` lists for layers 1..=levels[i]
     upper: Vec<Vec<Vec<u32>>>,
+    /// nodes the reachability repair had to link (at build or load)
+    repaired: usize,
 }
 
 impl Hnsw {
@@ -410,6 +417,7 @@ impl Hnsw {
             adj0: Vec::new(),
             len0: Vec::new(),
             upper: Vec::new(),
+            repaired: 0,
         };
         if n == 0 {
             return hnsw;
@@ -445,6 +453,7 @@ impl Hnsw {
         hnsw.adj0 = adj0;
         hnsw.len0 = len0;
         hnsw.upper = upper;
+        hnsw.repaired = hnsw.repair_reachability();
         hnsw
     }
 
@@ -503,7 +512,7 @@ impl Hnsw {
         if n != levels.len() || n != len0.len() || adj0.len() != n * m0 || data.len() != n * dim {
             return Err(bad("inconsistent index file"));
         }
-        Ok(Hnsw {
+        let mut h = Hnsw {
             store: Store { dim, metric, data },
             params: HnswParams {
                 m,
@@ -518,7 +527,128 @@ impl Hnsw {
             adj0,
             len0,
             upper,
-        })
+            repaired: 0,
+        };
+        // Files written before the repair pass existed may hold orphans.
+        h.repaired = h.repair_reachability();
+        Ok(h)
+    }
+
+    /// Nodes with no layer-0 path from the entry point (0 after build or load).
+    pub fn unreachable(&self) -> usize {
+        let (reach, _) = self.reachable_from_entry();
+        reach.iter().filter(|r| !**r).count()
+    }
+
+    /// Nodes the reachability repair linked when this index was built or loaded.
+    pub fn repaired(&self) -> usize {
+        self.repaired
+    }
+
+    /// Layer-0 reachability from the entry point, and each node's in-degree
+    /// counted over edges from reachable nodes.
+    fn reachable_from_entry(&self) -> (Vec<bool>, Vec<u32>) {
+        let n = self.len();
+        let mut reach = vec![false; n];
+        let mut indeg = vec![0u32; n];
+        if n > 0 {
+            reach[self.entry as usize] = true;
+            self.mark_reachable(&mut reach, &mut indeg, vec![self.entry]);
+        }
+        (reach, indeg)
+    }
+
+    fn mark_reachable(&self, reach: &mut [bool], indeg: &mut [u32], mut stack: Vec<u32>) {
+        while let Some(x) = stack.pop() {
+            for &nb in self.neighbors(x, 0) {
+                indeg[nb as usize] += 1;
+                if !reach[nb as usize] {
+                    reach[nb as usize] = true;
+                    stack.push(nb);
+                }
+            }
+        }
+    }
+
+    /// Link every node with no layer-0 path from the entry point from its
+    /// nearest reachable node: a free slot if that node has one, otherwise in
+    /// place of its farthest neighbour that has another reachable in-link.
+    /// Candidates come from a search, which only ever visits reachable nodes.
+    /// Repeats until nothing is unreachable (replacing a link can, rarely, cut
+    /// off a cycle); returns how many nodes were linked.
+    fn repair_reachability(&mut self) -> usize {
+        let n = self.len();
+        let mut linked = 0;
+        for _round in 0..16 {
+            let (mut reach, mut indeg) = self.reachable_from_entry();
+            if reach.iter().all(|&r| r) {
+                return linked;
+            }
+            for u in 0..n as u32 {
+                if reach[u as usize] {
+                    continue;
+                }
+                let q = self.store.vec(u).to_vec();
+                let ef = (self.m0 * 4).max(64);
+                let mut cands: Vec<u32> = self
+                    .search(&q, ef, ef)
+                    .into_iter()
+                    .map(|(id, _)| id)
+                    .filter(|&r| r != u && reach[r as usize])
+                    .collect();
+                if cands.is_empty() {
+                    // Fall back to every reachable node, nearest first.
+                    let mut all: Vec<(f32, u32)> = (0..n as u32)
+                        .filter(|&r| reach[r as usize])
+                        .map(|r| (self.store.dist(&q, r), r))
+                        .collect();
+                    all.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+                    cands = all.into_iter().map(|(_, r)| r).collect();
+                }
+                let done = cands.iter().any(|&r| self.link(r, u, &mut indeg));
+                if !done {
+                    continue; // no slot anywhere this round; the next round retries
+                }
+                linked += 1;
+                reach[u as usize] = true;
+                self.mark_reachable(&mut reach, &mut indeg, vec![u]);
+            }
+        }
+        debug_assert_eq!(
+            self.unreachable(),
+            0,
+            "reachability repair did not converge"
+        );
+        linked
+    }
+
+    /// Add the layer-0 link `r -> u`. Returns false if `r`'s list is full and
+    /// every neighbour in it depends on `r` for its only reachable in-link.
+    fn link(&mut self, r: u32, u: u32, indeg: &mut [u32]) -> bool {
+        let s = r as usize * self.m0;
+        let len = self.len0[r as usize] as usize;
+        if self.neighbors(r, 0).contains(&u) {
+            return false;
+        }
+        if len < self.m0 {
+            self.adj0[s + len] = u;
+            self.len0[r as usize] += 1;
+            indeg[u as usize] += 1;
+            return true;
+        }
+        let vr = self.store.vec(r);
+        let victim = (0..len)
+            .filter(|&j| indeg[self.adj0[s + j] as usize] >= 2)
+            .max_by(|&a, &b| {
+                let da = self.store.dist(vr, self.adj0[s + a]);
+                let db = self.store.dist(vr, self.adj0[s + b]);
+                da.total_cmp(&db)
+            });
+        let Some(j) = victim else { return false };
+        indeg[self.adj0[s + j] as usize] -= 1;
+        self.adj0[s + j] = u;
+        indeg[u as usize] += 1;
+        true
     }
 
     pub fn len(&self) -> usize {
@@ -680,6 +810,73 @@ mod tests {
     fn random_data(n: usize, dim: usize, seed: u64) -> Vec<f32> {
         let mut rng = rand::rngs::StdRng::seed_from_u64(seed);
         (0..n * dim).map(|_| rng.random::<f32>() - 0.5).collect()
+    }
+
+    /// Gaussian data in 48 dimensions leaves a few orphans per build without
+    /// the repair (the Python self-recall test found 1-12 per 3,000 points).
+    #[test]
+    fn every_node_is_reachable_after_parallel_builds() {
+        let (n, dim) = (3000, 48);
+        let mut rng = rand::rngs::StdRng::seed_from_u64(0);
+        let data: Vec<f32> = (0..n * dim)
+            .map(|_| {
+                // Box-Muller: standard normal, as numpy's standard_normal
+                let (u1, u2): (f32, f32) = (rng.random::<f32>().max(1e-12), rng.random());
+                (-2.0 * u1.ln()).sqrt() * (2.0 * std::f32::consts::PI * u2).cos()
+            })
+            .collect();
+        let mut repaired = 0;
+        for metric in [Metric::L2, Metric::Cosine] {
+            for _ in 0..10 {
+                let p = HnswParams {
+                    metric,
+                    ..HnswParams::default()
+                };
+                let idx = Hnsw::build(data.clone(), dim, p);
+                assert_eq!(idx.unreachable(), 0);
+                repaired += idx.repaired();
+                // every node finds itself once it is reachable
+                let found = (0..n as u32)
+                    .filter(|&i| idx.search(idx.store.vec(i), 1, 64)[0].0 == i)
+                    .count();
+                assert!(found as f64 / n as f64 >= 0.995, "{found} of {n}");
+            }
+        }
+        // the builds did leave orphans, so the repair was exercised
+        assert!(repaired > 0);
+    }
+
+    #[test]
+    fn repair_links_a_cut_off_node_and_load_repairs_old_files() {
+        let (n, dim) = (800, 8);
+        let mut idx = Hnsw::build(random_data(n, dim, 4), dim, HnswParams::default());
+        assert_eq!(idx.unreachable(), 0);
+        // Cut node 7 off by hand: remove every layer-0 link into it.
+        let target = 7u32;
+        for r in 0..n {
+            let s = r * idx.m0;
+            let len = idx.len0[r] as usize;
+            let kept: Vec<u32> = idx.adj0[s..s + len]
+                .iter()
+                .copied()
+                .filter(|&x| x != target)
+                .collect();
+            idx.adj0[s..s + kept.len()].copy_from_slice(&kept);
+            idx.len0[r] = kept.len() as u8;
+        }
+        if idx.entry == target {
+            return; // nothing to cut off from itself
+        }
+        assert!(idx.unreachable() >= 1);
+        let dir = std::env::temp_dir().join(format!("hnsw-orphan-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("i.hnsw");
+        idx.save(&path).unwrap();
+        let loaded = Hnsw::load(&path).unwrap();
+        assert_eq!(loaded.unreachable(), 0);
+        assert!(loaded.repaired() >= 1);
+        assert_eq!(loaded.search(loaded.store.vec(target), 1, 64)[0].0, target);
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

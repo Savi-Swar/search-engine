@@ -357,6 +357,18 @@ impl PyHnsw {
         self.inner.max_level()
     }
 
+    /// Nodes with no layer-0 path from the entry point (0 after build or load).
+    #[getter]
+    fn unreachable(&self) -> usize {
+        self.inner.unreachable()
+    }
+
+    /// Nodes the reachability repair linked at build or load.
+    #[getter]
+    fn repaired(&self) -> usize {
+        self.inner.repaired()
+    }
+
     #[getter]
     fn memory_bytes(&self) -> usize {
         self.inner.memory_bytes()
