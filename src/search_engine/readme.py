@@ -235,20 +235,53 @@ WAND_DATASETS = (
 
 
 def wand_equality() -> str:
-    """Block-max WAND against exhaustive BM25: exactness and same-job time ratio."""
+    """Block-max WAND and MaxScore against exhaustive BM25: exactness and same-job
+    time ratios."""
     rows = [
         "| Dataset | Documents | Queries | Top-k lists compared | Mismatches "
-        "| Speed, exact lengths, k = 10 | k = 100 | Speed, Lucene norms, k = 10 | k = 100 |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "| Block-max, exact lengths, k = 10 | k = 100 "
+        "| MaxScore, exact lengths, k = 10 | k = 100 "
+        "| MaxScore, Lucene norms, k = 10 | k = 100 |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for name in WAND_DATASETS:
-        d = J(f"wand_equality_{name}")
-        cs = d["configs"]
-        sp = {(c["lucene_norms"], c["k"]): c["speedup"] for c in cs}
+        bm, ms = J(f"wand_equality_{name}"), J(f"maxscore_equality_{name}")
+        cs = bm["configs"] + ms["configs"]
+        b = {(c["lucene_norms"], c["k"]): c["speedup"] for c in bm["configs"]}
+        m = {(c["lucene_norms"], c["k"]): c["speedup"] for c in ms["configs"]}
         rows.append(
-            f"| {name} | {d['docs']:,} | {cs[0]['queries']:,} | {sum(c['queries'] for c in cs):,} "
-            f"| {sum(c['mismatches'] for c in cs)} | {sp[(False, 10)]:.2f}x "
-            f"| {sp[(False, 100)]:.2f}x | {sp[(True, 10)]:.2f}x | {sp[(True, 100)]:.2f}x |"
+            f"| {name} | {bm['docs']:,} | {cs[0]['queries']:,} | {sum(c['queries'] for c in cs):,} "
+            f"| {sum(c['mismatches'] for c in cs)} "
+            f"| {b[(False, 10)]:.2f}x | {b[(False, 100)]:.2f}x "
+            f"| {m[(False, 10)]:.2f}x | {m[(False, 100)]:.2f}x "
+            f"| {m[(True, 10)]:.2f}x | {m[(True, 100)]:.2f}x |"
+        )
+    return "\n".join(rows)
+
+
+def wand_profile() -> str:
+    """Where the pruned evaluators win and lose: work counters and per-step cost."""
+    rows = [
+        "| Dataset | Queries | Terms per query | Block-max k = 10 | k = 1000 "
+        "| MaxScore k = 10 | k = 100 | k = 1000 | Round spread, MaxScore k = 10 "
+        "| Documents scored, block-max / MaxScore (k = 10) "
+        "| ns per step, block-max / MaxScore (k = 10) | Block-max k = 10, block size 32 to 512 |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for name in WAND_DATASETS:
+        d = J(f"wand_profile_{name}")
+        c = {r["config"]: r for r in d["configs"]}
+        bm, ms = c["block-max b=128 k=10"], c["maxscore k=10"]
+        sizes = [c[f"block-max b={x} k=10"]["speedup_median"] for x in (32, 64, 128, 256, 512)]
+        spread = max(ms["speedup_per_round"]) / min(ms["speedup_per_round"]) - 1
+        rows.append(
+            f"| {name} | {d['queries']:,} | {bm['totals']['terms'] / d['queries']:.1f} "
+            f"| {bm['speedup_median']:.2f}x | {c['block-max b=128 k=1000']['speedup_median']:.2f}x "
+            f"| {ms['speedup_median']:.2f}x | {c['maxscore k=100']['speedup_median']:.2f}x "
+            f"| {c['maxscore k=1000']['speedup_median']:.2f}x | {spread:.1%} "
+            f"| {bm['scored_fraction']:.1%} / {ms['scored_fraction']:.1%} "
+            f"| {bm['ns_per_step']:,.0f} / {ms['ns_per_step']:,.0f} "
+            f"| {min(sizes):.2f}x to {max(sizes):.2f}x |"
         )
     return "\n".join(rows)
 
@@ -418,6 +451,7 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "live_index": live_index,
     "interleaving_sim": interleaving_sim,
     "wand_equality": wand_equality,
+    "wand_profile": wand_profile,
 }
 
 BLOCK = re.compile(

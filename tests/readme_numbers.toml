@@ -822,9 +822,19 @@ text = "100"
 expr = "nums(J('demo_examples')['corpus'])[0] // 1000"
 
 [[n]]
+near = "### Exact dynamic pruning: MaxScore is faster on all 13 BEIR datasets"
+kind = "definition"
+reason = "dataset count: the 13 rows of the generated wand_equality table (WAND_DATASETS)"
+
+[[n]]
 near = "skips blocks of 128 postings"
 kind = "definition"
 reason = "BLOCK constant in crates/searchcore/src/inverted_index.rs"
+
+[[n]]
+near = "(`Bm25Params::maxscore`, Turtle and Flood 1995)"
+kind = "definition"
+reason = "citation year"
 
 [[n]]
 near = "query at k = 10 and k = 100, with"
@@ -832,30 +842,89 @@ kind = "definition"
 reason = "the two cutoffs bench/wand_equality.py compares (recorded per config as k)"
 
 [[n]]
-near = "(above 1 means block-max"
+near = "(above 1 means the evaluator"
 kind = "definition"
 reason = "ratio threshold"
 
 [[n]]
-near = "With exact lengths at k = 10, block-max is faster on four datasets, short queries over large corpora (Quora, Touché-2020, NQ"
+near = "MaxScore is faster than exhaustive scoring at k = 10 on all 13 datasets"
 kind = "definition"
-reason = "cutoff and dataset name; the four are the rows above 1 in the generated table"
+reason = "cutoffs and dataset count; read off the generated table (every MaxScore k = 10 cell above 1, and above block-max except NFCorpus at k = 100)"
 
 [[n]]
-near = "At k = 100 it is faster only on Quora and Touché-2020"
+near = "At k = 100 it is not faster on ArguAna"
 kind = "definition"
-reason = "cutoff and dataset name; read off the generated table"
+reason = "cutoff; the three MaxScore exact-length k = 100 cells at or below 1 in the generated table"
 
 [[n]]
-near = "with Lucene norms FEVER joins them at 1.01x"
-text = "1.01"
-expr = "[c['speedup'] for c in J('wand_equality_fever')['configs'] if c['lucene_norms'] and c['k'] == 10][0]"
-fmt = ".2f"
-
-[[n]]
-near = "so not distinguishable from 1.0x)"
+near = "ratio lands on different sides of 1 in this table"
 kind = "definition"
 reason = "the break-even ratio"
+
+[[n]]
+near = "every dataset at k = 10 and on all but NFCorpus at k = 100"
+kind = "definition"
+reason = "cutoffs; read off the generated table"
+
+[[n]]
+near = "runs up to 1,000 sampled test queries"
+kind = "definition"
+reason = "--max-queries default in bench/wand_profile.py (each file records queries)"
+
+[[n]]
+near = "for MaxScore at k = 10."
+kind = "definition"
+reason = "cutoff"
+
+[[n]]
+near = "a block-max step costs 1,598 ns"
+text = "1,598"
+expr = "[r['ns_per_step'] for r in J('wand_profile_arguana')['configs'] if r['config'] == 'block-max b=128 k=10'][0]"
+fmt = ",.0f"
+
+[[n]]
+near = "against 337 ns for MaxScore, which never"
+text = "337"
+expr = "[r['ns_per_step'] for r in J('wand_profile_arguana')['configs'] if r['config'] == 'maxscore k=10'][0]"
+fmt = ",.0f"
+
+[[n]]
+near = "across 32 to 512 postings per block"
+kind = "definition"
+reason = "the block sizes bench/wand_profile.py sweeps (OTHER_BLOCKS and the default)"
+
+[[n]]
+near = "and at k = 1000 MaxScore is slower"
+kind = "definition"
+reason = "cutoff; read off the generated profile table"
+
+[[n]]
+near = "only in a few one-to-four-term buckets"
+kind = "definition"
+reason = "query-length bucket names in bench/wand_profile.py"
+
+[[n]]
+near = "under 100 ns on ArguAna's"
+kind = "target"
+reason = "the per-step cost goal set for the evaluators"
+
+[[n]]
+near = "ArguAna's 93.5-term queries"
+text = "93.5"
+expr = "[r['totals']['terms'] for r in J('wand_profile_arguana')['configs'] if r['config'] == 'maxscore k=10'][0] / J('wand_profile_arguana')['queries']"
+fmt = ".1f"
+
+[[n]]
+near = "(MaxScore 337 ns, block-max"
+text = "337"
+expr = "[r['ns_per_step'] for r in J('wand_profile_arguana')['configs'] if r['config'] == 'maxscore k=10'][0]"
+fmt = ",.0f"
+
+[[n]]
+near = "block-max 1,598 ns, on a GitHub"
+text = "1,598"
+expr = "[r['ns_per_step'] for r in J('wand_profile_arguana')['configs'] if r['config'] == 'block-max b=128 k=10'][0]"
+fmt = ",.0f"
 
 [[n]]
 near = "does not turn the 0.901 into"
