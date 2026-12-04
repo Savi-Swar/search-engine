@@ -17,7 +17,7 @@ def _index(n: int = 800, seed: int = 1) -> tuple[InvertedIndex, list[str]]:
     return ix, qs
 
 
-def test_evaluators_are_exact_and_default_restored() -> None:
+def test_evaluators_are_exact_and_flags_select_them() -> None:
     ix, qs = _index()
     assert bs.check_exact(ix, qs, [1, 10, 100]) == 0
     bs.set_evaluator(ix, "block_max")
@@ -37,3 +37,21 @@ def test_timing_helpers_and_summary() -> None:
     assert s["one_thread_qps"]["min"] <= s["one_thread_qps"]["median"] <= s["one_thread_qps"]["max"]
     assert 0 < s["p50_ms"] <= s["p99_ms"]
     assert len(bs.top_processes()) <= 10
+
+
+def test_step_clean_needs_load_gate_and_no_busy_foreign_process() -> None:
+    from search_engine.bench.util import foreign_busy, step_clean
+
+    own = "128.0  61376 /Users/x/Projects/se/.venv/bin/python"
+    chrome = "91.8 400000 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome Helper"
+    calm = "12.0 10000 /System/Library/WindowServer"
+    assert foreign_busy([own, calm]) == []
+    assert foreign_busy([own, chrome, calm]) == [chrome]
+    step = {
+        "quiet_gate_met": True,
+        "top_processes_before": [own, calm],
+        "top_processes_after": [calm],
+    }
+    assert step_clean(step)
+    assert not step_clean({**step, "top_processes_after": [chrome]})
+    assert not step_clean({**step, "quiet_gate_met": False})

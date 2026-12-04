@@ -13,10 +13,12 @@ WAND) at every k, in ``--rounds`` interleaved rounds:
 
 A timed step is one round of one dataset: every evaluator at every k, back to
 back, so the evaluators share the machine state they are compared under. Each
-step first waits for the one-minute load average to fall to ``--quiet-load`` (at
-most ``--quiet-wait`` seconds; the wait, the load at the start and whether the
-gate was met are recorded), and records the top processes by CPU before and
-after. Top-k lists of every evaluator are
+step first waits for the one-minute load average to fall to
+``--quiet-load`` and for every other process to drop under 50% CPU (at most
+``--quiet-wait`` seconds; the wait, the start load and whether the gate was met
+are recorded), and records the top processes by CPU before and after. A step
+counts as clean (``util.step_clean``) only if it started under the load gate
+and no other process was above 50% CPU in either capture. Top-k lists of every evaluator are
 checked against exhaustive scoring before any timing.
 """
 
@@ -31,7 +33,7 @@ import time
 
 from search_engine import InvertedIndex
 from search_engine.beir import download, iter_corpus, judged_queries, split_for
-from search_engine.bench.util import machine, percentiles, save
+from search_engine.bench.util import foreign_busy, machine, percentiles, save
 
 EVALUATORS = ("exhaustive", "maxscore", "block_max")
 
@@ -49,15 +51,20 @@ def top_processes() -> list[str]:
 
 
 def cooldown(max_load: float, max_wait_s: float) -> dict:
+    """Wait until the one-minute load is at most ``max_load`` and no other
+    process is above 50% CPU, for at most ``max_wait_s`` seconds."""
     t0 = time.monotonic()
     load = os.getloadavg()[0]
-    while load > max_load and time.monotonic() - t0 < max_wait_s:
+    busy = foreign_busy(top_processes())
+    while (load > max_load or busy) and time.monotonic() - t0 < max_wait_s:
         time.sleep(5)
         load = os.getloadavg()[0]
+        busy = foreign_busy(top_processes())
     return {
         "waited_s": round(time.monotonic() - t0, 1),
         "load1_at_start": round(load, 2),
         "quiet_gate_met": load <= max_load,
+        "foreign_busy_at_start": busy,
     }
 
 

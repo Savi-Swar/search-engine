@@ -1026,36 +1026,75 @@ kind = "definition"
 reason = "--rounds default (recorded as rounds in the file)"
 
 [[n]]
+near = "no other process was above 50% CPU in either capture"
+kind = "definition"
+reason = "FOREIGN_CPU_PCT in bench/util.py"
+
+[[n]]
+near = "Chrome at 92% CPU in a TREC-COVID round"
+text = "92"
+expr = "max(float(l.split()[0]) for g in [r for r in J('bm25_speed')['datasets'] if r['dataset'] == 'trec-covid'][0]['timed_steps'] for l in g['top_processes_before'] if 'Chrome' in l)"
+fmt = ".0f"
+
+[[n]]
+near = "three clean rounds, FiQA (57,638 documents)"
+text = "57,638"
+expr = "[r['docs'] for r in J('bm25_speed')['datasets'] if r['dataset'] == 'fiqa'][0]"
+fmt = ",d"
+
+[[n]]
+near = "the default evaluator answers, on one thread at k = 10,"
+kind = "definition"
+reason = "cutoff"
+
+[[n]]
+near = "On a dataset with three clean rounds"
+kind = "definition"
+reason = "round count (--rounds)"
+
+[[n]]
+near = "4,989 queries per second against"
+text = "4,989"
+expr = "speed_config('fiqa', 'maxscore', 10)['one_thread_qps']['median']"
+fmt = ",.0f"
+
+[[n]]
+near = "against 1,685 for exhaustive scoring"
+text = "1,685"
+expr = "speed_config('fiqa', 'exhaustive', 10)['one_thread_qps']['median']"
+fmt = ",.0f"
+
+[[n]]
+near = "but only one of its three rounds was clean (Chrome above 50% CPU"
+kind = "definition"
+reason = "round counts and the FOREIGN_CPU_PCT threshold; the Clean rounds column of the generated table"
+
+[[n]]
 near = "NQ (2.7 million documents)"
 text = "2.7"
 expr = "[r['docs'] for r in J('bm25_speed')['datasets'] if r['dataset'] == 'nq'][0] / 1e6"
 fmt = ".1f"
 
 [[n]]
-near = "answers 743 queries per second"
+near = "measured 743 against 131"
 text = "743"
 expr = "speed_config('nq', 'maxscore', 10)['one_thread_qps']['median']"
 fmt = ",.0f"
 
 [[n]]
-near = "on one thread at k = 10, with a p99"
-kind = "definition"
-reason = "cutoff"
-
-[[n]]
-near = "with a p99 of 5.82 ms"
+near = "with a p99 of 5.82 ms, but only"
 text = "5.82"
 expr = "speed_config('nq', 'maxscore', 10)['p99_ms']"
 fmt = ".2f"
 
 [[n]]
-near = "against 131 for exhaustive scoring"
+near = "measured 743 against 131, with"
 text = "131"
 expr = "speed_config('nq', 'exhaustive', 10)['one_thread_qps']['median']"
 fmt = ",.0f"
 
 [[n]]
-near = "At k = 100 MaxScore is slower than exhaustive scoring on ArguAna and NFCorpus"
+near = "At k = 100 MaxScore is slightly slower than exhaustive scoring on ArguAna and NFCorpus"
 kind = "definition"
 reason = "cutoff; read off the generated bm25_speed table (one-thread ratio below 1)"
 

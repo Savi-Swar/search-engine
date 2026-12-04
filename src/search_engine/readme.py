@@ -29,6 +29,8 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
+from search_engine.bench.util import step_clean
+
 ROOT = Path(__file__).resolve().parents[2]
 RESULTS = ROOT / "results"
 README = ROOT / "README.md"
@@ -443,23 +445,29 @@ def bm25_speed() -> str:
     d = J("bm25_speed")
     by = {r["dataset"]: r for r in d["datasets"]}
     rows = [
-        "| Dataset | Documents | k | Rounds at quiet gate "
-        "| One thread, q/s: exhaustive | MaxScore | block-max | MaxScore p50 / p99 ms "
+        "| Dataset | Documents | k | Clean rounds "
+        "| One thread, q/s: exhaustive | MaxScore | block-max "
+        "| MaxScore speedup per round, one thread | MaxScore p50 / p99 ms "
         "| All cores, q/s: exhaustive | MaxScore (min to max) |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for name in [n for n in WAND_DATASETS if n in by]:
         r = by[name]
-        met = sum(g["quiet_gate_met"] for g in r["timed_steps"])
+        met = sum(step_clean(g) for g in r["timed_steps"])
         c = {(x["evaluator"], x["k"]): x for x in r["configs"]}
         for k in sorted({x["k"] for x in r["configs"]}):
             ex, ms, bm = c[("exhaustive", k)], c[("maxscore", k)], c[("block_max", k)]
             b = ms["batch_qps"]
+            per = [
+                m["one_thread"]["qps"] / e["one_thread"]["qps"]
+                for m, e in zip(ms["rounds"], ex["rounds"], strict=True)
+            ]
             rows.append(
                 f"| {name} | {r['docs']:,} | {k} | {met} of {len(r['timed_steps'])} "
                 f"| {ex['one_thread_qps']['median']:,.0f} "
                 f"| {ms['one_thread_qps']['median']:,.0f} ({ms['one_thread_speedup']:.2f}x) "
                 f"| {bm['one_thread_qps']['median']:,.0f} ({bm['one_thread_speedup']:.2f}x) "
+                f"| {min(per):.2f}x to {max(per):.2f}x "
                 f"| {ms['p50_ms']:.3f} / {ms['p99_ms']:.3f} "
                 f"| {ex['batch_qps']['median']:,.0f} "
                 f"| {b['median']:,.0f} ({b['min']:,.0f} to {b['max']:,.0f}) |"
