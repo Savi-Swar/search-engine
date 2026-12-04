@@ -20,6 +20,7 @@ Benchmarks (local only, write `results/*.json`, data in gitignored `data/`):
 uv run python -m search_engine.bench.beir_bm25 scifact nfcorpus fiqa --reference results/pyserini_bm25.json
 uv run python -m search_engine.bench.embed --n 100000 --queries 1000
 uv run python -m search_engine.bench.hnsw --vectors data/vectors/arxiv_cs_100000.npy
+scripts/kaggle-deep10m.sh push [SHA] | status | fetch   # DEEP 10M vs hnswlib/FAISS on Kaggle CPU (PARTS="ours hnswlib faiss scaling")
 ```
 
 After editing Rust, run `uv sync` again (or `uv run` which re-syncs) so the extension rebuilds; `uv run --no-sync` skips that.
