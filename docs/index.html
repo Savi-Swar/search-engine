@@ -9,7 +9,7 @@
     </title>
     <meta
       name="description"
-      content="Live demo of a search engine written from the inverted index up: BM25 checked against Lucene on BEIR, a hand-written HNSW vector index, hybrid ranking, spelling correction, autocomplete and AI answers whose citations are checked, over arXiv computer-science abstracts. Open source; every number on the page comes from a committed, reproducible results file."
+      content="Live demo of a search engine written from the inverted index up: BM25 checked against Lucene on BEIR, a hand-written HNSW vector index, hybrid ranking, spelling correction, autocomplete and AI answers with citations (model-judged), over arXiv computer-science abstracts. Open source; every number on the page comes from a committed, reproducible results file."
     />
     <link rel="canonical" href="https://saviturswarup.com/search-engine/" />
     <meta property="og:type" content="website" />
@@ -40,7 +40,7 @@
         "url": "https://saviturswarup.com/search-engine/",
         "applicationCategory": "SearchApplication",
         "operatingSystem": "Any (web browser)",
-        "description": "Search over arXiv computer-science abstracts with BM25, an HNSW vector index, hybrid ranking and AI answers with checked citations, built from scratch.",
+        "description": "Search over arXiv computer-science abstracts with BM25, an HNSW vector index, hybrid ranking and AI answers with model-judged citations, built from scratch.",
         "author": {
           "@type": "Person",
           "name": "Savitur Swarup",
@@ -361,9 +361,9 @@
         </li>
         <li>
           <b>Cited answers</b>: a language model answers from the top passages
-          and must cite them; sentences whose citations do not check out are
-          dropped. Citation precision is measured with a model judge whose error
-          rate is itself measured against published human labels (<a
+          and must cite them; sentences without a citation are dropped. Citation
+          precision is scored by a model judge, and that judge is being
+          validated against published human labels (<a
             href="https://github.com/Savi-Swar/search-engine/blob/main/src/search_engine/answer.py"
             >source</a
           >).
