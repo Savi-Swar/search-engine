@@ -1013,3 +1013,88 @@ near = "swap held 5.4 GB"
 text = "5.4"
 expr = "J('demo_load')['box_at_start']['swap_used_mb'] / 1024"
 fmt = ".1f"
+
+[[n]]
+near = "rebuilt with the code before the fix on a Kaggle CPU kernel, 7 of the 1,000,000 nodes"
+text = "7"
+expr = "J('hnsw_reachability_1000000')['old_graph']['unreachable_before_repair']"
+fmt = "d"
+
+[[n]]
+near = "7 of the 1,000,000 nodes were unreachable"
+text = "1,000,000"
+expr = "J('hnsw_reachability_1000000')['n']"
+fmt = ",d"
+
+[[n]]
+near = "In the 1M graph above"
+kind = "definition"
+reason = "the 1,000,000-vector table above"
+
+[[n]]
+near = "fixed code linked all 7 in"
+text = "7"
+expr = "J('hnsw_reachability_1000000')['old_graph']['repaired']"
+fmt = "d"
+
+[[n]]
+near = "linked all 7 in 1.06 s"
+text = "1.06"
+expr = "J('hnsw_reachability_1000000')['old_graph']['repair_seconds_in_load']"
+fmt = ".2f"
+
+[[n]]
+near = "recall@10 on the 1,000 queries was the same"
+text = "1,000"
+expr = "J('hnsw_reachability_1000000')['num_queries']"
+fmt = ",d"
+
+[[n]]
+near = "every `ef` from 10 (0.8257)"
+text = "0.8257"
+expr = "[r for r in J('hnsw_reachability_1000000')['summary'] if r['ef'] == 10 and r['recall_before'] == r['recall_after']][0]['recall_after']"
+fmt = ".4f"
+
+[[n]]
+near = "to 160 (0.9961)"
+text = "0.9961"
+expr = "[r for r in J('hnsw_reachability_1000000')['summary'] if r['ef'] == 160 and r['recall_before'] == r['recall_after']][0]['recall_after']"
+fmt = ".4f"
+
+[[n]]
+near = "every `ef` from 10 (0.8257) to 160"
+kind = "definition"
+reason = "the ef sweep of bench/hnsw_reachability.py (10, 20, 40, 80, 160)"
+
+[[n]]
+near = "A fresh build with the fixed code found and linked 20."
+text = "20"
+expr = "J('hnsw_reachability_1000000')['fresh_build']['repaired']"
+fmt = "d"
+
+[[n]]
+near = "A test builds 20 indexes in parallel"
+kind = "definition"
+reason = "test_no_node_is_unreachable_after_parallel_builds and every_node_is_reachable_after_parallel_builds run 20 builds"
+
+[[n]]
+near = "that shared four-core runner"
+kind = "definition"
+reason = "machine.cores in the phases of results/hnsw_reachability_1000000.json"
+
+[[n]]
+near = "at `ef` = 20 (10,182 and"
+text = "10,182"
+expr = "J('hnsw_reachability_1000000')['phases']['after'][0]['points'][1]['qps']['median']"
+fmt = ",.0f"
+
+[[n]]
+near = "and 7,257 queries per second"
+text = "7,257"
+expr = "J('hnsw_reachability_1000000')['phases']['after'][1]['points'][1]['qps']['median']"
+fmt = ",.0f"
+
+[[n]]
+near = "disagree with each other at `ef` = 20"
+kind = "definition"
+reason = "a point of the ef sweep"
