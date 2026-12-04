@@ -102,6 +102,23 @@ fn compute_blocks(
     b
 }
 
+/// First index `i` with `xs[i] >= target` in a sorted slice, searched
+/// exponentially from the front: O(log distance) rather than O(log len), which
+/// is what block-max WAND's many short cursor moves need.
+#[inline]
+fn gallop(xs: &[u32], target: u32) -> usize {
+    if xs.first().is_none_or(|&x| x >= target) {
+        return 0;
+    }
+    let mut bound = 1;
+    while bound < xs.len() && xs[bound] < target {
+        bound *= 2;
+    }
+    let lo = bound / 2;
+    let hi = (bound + 1).min(xs.len());
+    lo + xs[lo..hi].partition_point(|&x| x < target)
+}
+
 /// Lucene `SmallFloat.intToByte4` followed by `byte4ToInt`: the document
 /// length Lucene's BM25 actually sees after storing the norm in one byte.
 pub fn lucene_length(len: u32) -> u32 {
@@ -700,7 +717,15 @@ impl InvertedIndex {
             work.steps += 1;
             work.sorts += 1;
             work.sort_len += ord.len() as u64;
-            ord.sort_unstable_by_key(|&i| at(&cursors[i]));
+            // Only the cursors moved last step are out of place, and they only
+            // moved forward: insertion sort is linear on such nearly sorted input.
+            for i in 1..ord.len() {
+                let mut j = i;
+                while j > 0 && at(&cursors[ord[j - 1]]) > at(&cursors[ord[j]]) {
+                    ord.swap(j - 1, j);
+                    j -= 1;
+                }
+            }
             let theta = if heap.len() < k {
                 f32::NEG_INFINITY
             } else {
@@ -732,7 +757,7 @@ impl InvertedIndex {
                 let c = &cursors[i];
                 let (s, e) = nb(c);
                 let from = s + c.pos / self.blocks.size;
-                let bi = from + self.blocks.last_doc[from..e].partition_point(|&l| l < d);
+                let bi = from + gallop(&self.blocks.last_doc[from..e], d);
                 if bi < e {
                     work.block_checks += 1;
                     bsum += self.block_bound(bi, c.w, params, avg);
@@ -796,7 +821,7 @@ impl Cursor<'_> {
     /// Move to the first posting with doc id >= `target`; returns how many
     /// postings it passed.
     fn seek(&mut self, target: u32) -> u64 {
-        let moved = self.docs[self.pos..].partition_point(|&x| x < target);
+        let moved = gallop(&self.docs[self.pos..], target);
         self.pos += moved;
         moved as u64
     }
@@ -1027,6 +1052,18 @@ mod tests {
         use rand::RngExt;
         let u: f64 = rng.random::<f64>();
         format!("w{}x", (u.powi(3) * 300.0) as usize)
+    }
+
+    #[test]
+    fn gallop_finds_the_first_not_less() {
+        let xs: Vec<u32> = (0..300).map(|i| i * 3).collect();
+        for target in 0..=905 {
+            let want = xs.partition_point(|&x| x < target);
+            assert_eq!(gallop(&xs, target), want, "target {target}");
+        }
+        assert_eq!(gallop(&[], 5), 0);
+        assert_eq!(gallop(&[7], 5), 0);
+        assert_eq!(gallop(&[7], 9), 1);
     }
 
     #[test]
