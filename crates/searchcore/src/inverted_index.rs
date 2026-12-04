@@ -38,23 +38,26 @@ pub struct Bm25Params {
     /// Block-max WAND instead of exhaustive document-at-a-time scoring. Same
     /// top-k and scores; fewer documents scored.
     pub block_max: bool,
-    /// MaxScore (Turtle and Flood, 1995) instead: candidates come only from
-    /// the lists that could still lift a document into the top-k, and the
-    /// other lists are probed in order of their bound until the document
-    /// cannot make it. Same top-k and scores. Takes precedence over
-    /// `block_max`.
+    /// MaxScore (Turtle and Flood, 1995), the default: candidates come only
+    /// from the lists that could still lift a document into the top-k, and
+    /// the other lists are probed in order of their bound until the document
+    /// cannot make it. Same top-k and scores as exhaustive scoring. Takes
+    /// precedence over `block_max`; with both off, every posting is scored
+    /// (the reference the equality checks compare against).
     pub maxscore: bool,
 }
 
 impl Default for Bm25Params {
-    /// Pyserini / Anserini defaults, which are what the BEIR reference numbers use.
+    /// Pyserini / Anserini defaults, which are what the BEIR reference numbers
+    /// use, evaluated with MaxScore (exact, so the evaluator never changes a
+    /// result; `bench/wand_equality.py` checks that on all 13 BEIR datasets).
     fn default() -> Self {
         Bm25Params {
             k1: 0.9,
             b: 0.4,
             lucene_norms: false,
             block_max: false,
-            maxscore: false,
+            maxscore: true,
         }
     }
 }
@@ -957,6 +960,15 @@ impl Cursor<'_> {
 mod tests {
     use super::*;
 
+    /// Every posting scored: the reference the pruned evaluators must match.
+    /// (`Bm25Params::default()` uses MaxScore.)
+    fn exhaustive() -> Bm25Params {
+        Bm25Params {
+            maxscore: false,
+            ..Bm25Params::default()
+        }
+    }
+
     fn tiny() -> InvertedIndex {
         let mut b = IndexBuilder::new();
         b.add("d0", "the quick brown fox");
@@ -1205,7 +1217,7 @@ mod tests {
                     .join(" ")
             })
             .collect();
-        let ex = Bm25Params::default();
+        let ex = exhaustive();
         let bm = Bm25Params {
             block_max: true,
             ..ex
@@ -1230,7 +1242,7 @@ mod tests {
     fn eval_stats_count_the_work() {
         let (ix, _) = random_index(5, 2500);
         let q = "w0x w1x w2x w40x";
-        let ex = Bm25Params::default();
+        let ex = exhaustive();
         let bm = Bm25Params {
             block_max: true,
             ..ex
@@ -1373,7 +1385,7 @@ mod tests {
         stats.df.insert("w3x".to_string(), 10);
         let terms = [("w0x", 0.3f32), ("w3x", 2.5), ("w40x", 1.0), ("w7x", 0.0)];
         for k in [1usize, 5, 50] {
-            let p = Bm25Params::default();
+            let p = exhaustive();
             let bmw = Bm25Params {
                 block_max: true,
                 ..p
@@ -1394,10 +1406,55 @@ mod tests {
     }
 
     #[test]
+    fn default_params_use_maxscore_and_match_exhaustive() {
+        let p = Bm25Params::default();
+        assert!(p.maxscore && !p.block_max);
+        let exhaustive = Bm25Params {
+            maxscore: false,
+            ..p
+        };
+        let mut builder = IndexBuilder::new();
+        for (id, text) in [
+            ("a", "rust search engine index"),
+            ("b", "search engine ranking with bm25"),
+            ("c", "an inverted index maps terms to postings"),
+            ("d", "rust rust rust"),
+            ("e", "ranking ranking search"),
+        ] {
+            builder.add(id, text);
+        }
+        let ix = builder.build();
+        // analyzed (stemmed) terms, as query expansion passes them
+        let weighted = [
+            ("rust", 1.5f32),
+            ("search", 0.7),
+            ("index", 1.0),
+            ("rank", 0.3),
+        ];
+        for k in [1, 2, 3, 10] {
+            for q in [
+                "rust search",
+                "index ranking engine",
+                "postings",
+                "nothing here",
+            ] {
+                assert_eq!(
+                    ix.search_with(q, k, p, None, None),
+                    ix.search_with(q, k, exhaustive, None, None)
+                );
+            }
+            assert_eq!(
+                ix.search_weighted(&weighted, k, p, None, None),
+                ix.search_weighted(&weighted, k, exhaustive, None, None)
+            );
+        }
+    }
+
+    #[test]
     fn maxscore_long_queries_match_bit_for_bit_and_skip_work() {
         use rand::RngExt;
         let (ix, mut rng) = random_index(21, 4000);
-        let ex = Bm25Params::default();
+        let ex = exhaustive();
         let ms = Bm25Params {
             maxscore: true,
             ..ex

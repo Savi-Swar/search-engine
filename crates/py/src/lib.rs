@@ -28,7 +28,8 @@ struct PyInvertedIndex {
     lucene_norms: bool,
     /// block-max WAND instead of exhaustive scoring (same results)
     block_max: bool,
-    /// MaxScore instead of either (same results); wins over block_max
+    /// MaxScore (the default; same results); wins over block_max. With both
+    /// off every posting is scored.
     maxscore: bool,
     /// tombstones, one per internal doc id; empty until the first delete
     deleted: Vec<bool>,
@@ -80,7 +81,7 @@ impl PyInvertedIndex {
             b,
             lucene_norms,
             block_max: false,
-            maxscore: false,
+            maxscore: true,
             deleted: Vec::new(),
             num_deleted: 0,
         }
@@ -108,7 +109,8 @@ impl PyInvertedIndex {
         self.block_max
     }
 
-    /// Use MaxScore (same top-k and scores); takes precedence over block_max.
+    /// MaxScore, on by default (same top-k and scores as exhaustive scoring);
+    /// takes precedence over block_max. Turn both off for exhaustive scoring.
     #[setter]
     fn set_maxscore(&mut self, on: bool) {
         self.maxscore = on;
@@ -171,7 +173,7 @@ impl PyInvertedIndex {
             b,
             lucene_norms,
             block_max: false,
-            maxscore: false,
+            maxscore: true,
             deleted: Vec::new(),
             num_deleted: 0,
         })

@@ -27,7 +27,7 @@ After editing Rust, run `uv sync` again (or `uv run` which re-syncs) so the exte
 ## Architecture
 
 - `crates/searchcore/src/analyzer.rs` + `porter.rs`: Lucene `EnglishAnalyzer` clone (UAX#29 words, lowercase, 33 stop words, possessive strip, original Porter stemmer).
-- `crates/searchcore/src/inverted_index.rs`: sorted dictionary, postings as `(doc, tf)` slices, document-at-a-time BM25 (Lucene formula, exact lengths, k1=0.9 b=0.4 default).
+- `crates/searchcore/src/inverted_index.rs`: sorted dictionary, postings as `(doc, tf)` slices, document-at-a-time BM25 (Lucene formula, exact lengths, k1=0.9 b=0.4 default), evaluated with MaxScore by default; block-max WAND (`block_max`) and exhaustive scoring (both flags off) give the same top-k, and tests compare against exhaustive explicitly.
 - `crates/searchcore/src/hnsw.rs`: HNSW with parallel insert (per-node RwLock, merged link sets), heuristic neighbour selection, frozen flat adjacency for lock-free search; cosine, L2, inner product.
 - `src/search_engine/beir.py`, `evaluation.py`: BEIR loading in native format; nDCG@10 / recall@100 matching `trec_eval`.
 - `src/search_engine/bench/`: benchmark scripts; each writes JSON into `results/` and prints a Markdown table.

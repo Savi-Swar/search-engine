@@ -30,8 +30,11 @@ def test_profile_batch_is_exact_and_counts_work():
         return " ".join(f"w{rng.randrange(60)}x" for _ in range(1 + rng.randrange(6)))
 
     qs = [query() for _ in range(30)]
-    ix.block_max = False
+    assert ix.maxscore and not ix.block_max  # MaxScore is the default evaluator
+    ms = ix.profile_batch(qs, k=10)
+    ix.maxscore = False  # exhaustive
     ex = ix.profile_batch(qs, k=10)
+    assert [r[0] for r in ms] == [r[0] for r in ex]
     ix.block_max = True
     for size in (1, 16, 128, 4096):
         ix.block_size = size
