@@ -11,10 +11,12 @@ WAND) at every k, in ``--rounds`` interleaved rounds:
   resulting queries per second;
 * ``search_batch`` over all queries on every core: batch QPS.
 
-Each timed step first waits for the one-minute load average to fall to
-``--quiet-load`` (at most ``--quiet-wait`` seconds; the wait, the load at the
-start and whether the gate was met are recorded), and the top processes by CPU
-are recorded before and after every dataset. Top-k lists of every evaluator are
+A timed step is one round of one dataset: every evaluator at every k, back to
+back, so the evaluators share the machine state they are compared under. Each
+step first waits for the one-minute load average to fall to ``--quiet-load`` (at
+most ``--quiet-wait`` seconds; the wait, the load at the start and whether the
+gate was met are recorded), and records the top processes by CPU before and
+after. Top-k lists of every evaluator are
 checked against exhaustive scoring before any timing.
 """
 
@@ -128,17 +130,17 @@ def run_dataset(name: str, args: argparse.Namespace) -> dict:
     build_s = time.perf_counter() - t0
     mismatches = check_exact(ix, texts, args.k)
     print(f"{name}: {docs:,} docs, {len(texts)} queries, mismatches {mismatches}", flush=True)
-    before = top_processes()
     steps: dict[str, list[dict]] = {}
+    gates = []
     for rnd in range(args.rounds):
+        gate = cooldown(args.quiet_load, args.quiet_wait)
+        gate["top_processes_before"] = top_processes()
         for ev in EVALUATORS:
             set_evaluator(ix, ev)
             for k in args.k:
-                gate = cooldown(args.quiet_load, args.quiet_wait)
                 ix.search_batch(texts[:200], k=k)  # warm-up
                 r = {
                     "round": rnd,
-                    "gate": gate,
                     "one_thread": one_thread(ix, texts, k),
                     "batch_qps": batch(ix, texts, k),
                 }
@@ -146,9 +148,13 @@ def run_dataset(name: str, args: argparse.Namespace) -> dict:
                 print(
                     f"{name} r{rnd} {ev} k={k}: {r['one_thread']['qps']:.0f} q/s one thread, "
                     f"p99 {r['one_thread']['latency_ms']['p99']:.3f} ms, "
-                    f"{r['batch_qps']:.0f} q/s batch (load {gate['load1_at_start']})",
+                    f"{r['batch_qps']:.0f} q/s batch",
                     flush=True,
                 )
+        gate["top_processes_after"] = top_processes()
+        gate["load1_at_end"] = round(os.getloadavg()[0], 2)
+        gates.append(gate)
+        print(f"{name} round {rnd}: gate {gate['quiet_gate_met']} load {gate['load1_at_start']}")
     set_evaluator(ix, "maxscore")
     configs = []
     for key, rounds in steps.items():
@@ -173,9 +179,8 @@ def run_dataset(name: str, args: argparse.Namespace) -> dict:
         "queries_available": len(queries),
         "build_s": build_s,
         "mismatches": mismatches,
-        "top_processes_before": before,
-        "top_processes_after": top_processes(),
-        "quiet_gate_met_all": all(r["gate"]["quiet_gate_met"] for v in steps.values() for r in v),
+        "timed_steps": gates,
+        "quiet_gate_met_all": all(g["quiet_gate_met"] for g in gates),
         "configs": configs,
     }
 
