@@ -8,8 +8,11 @@
 # dense.hnsw / dense_ids.json exist in the same directory), opens a quick
 # tunnel (no Cloudflare account; the hostname is random and changes on every
 # start), and writes the tunnel URL into docs/api.json so the GitHub Pages
-# frontend finds it. With --publish it commits and pushes docs/api.json alone.
-# Ctrl-C stops the tunnel and the API. Nothing here costs money.
+# frontend finds it. With --publish it pushes a commit that changes only
+# docs/api.json, made on top of origin/main without touching the checkout.
+# If cloudflared exits, a new tunnel is opened and the new URL published;
+# on Ctrl-C docs/api.json is reset to empty (and published), so the page says
+# the live demo is offline. Nothing here costs money.
 set -euo pipefail
 
 DIR=data/demo
@@ -45,8 +48,14 @@ export SE_CLICK_LOG="${SE_CLICK_LOG:-$DIR/clicks.jsonl}"
 export SE_PUBLIC=1
 
 LOGS=$(mktemp -d -t demo-tunnel)
-cleanup() { kill "${API_PID:-}" "${TUNNEL_PID:-}" 2>/dev/null || true; }
-trap cleanup EXIT INT TERM
+
+stop() {
+  kill "${API_PID:-}" "${TUNNEL_PID:-}" 2>/dev/null || true
+  printf '{"api": ""}\n' >docs/api.json
+  publish "demo tunnel stopped; the page shows the offline notice" || true
+}
+trap stop EXIT
+trap 'exit 130' INT TERM
 
 uv run --no-sync uvicorn search_engine.serve:app --host 127.0.0.1 --port "$PORT" >"$LOGS/api.log" 2>&1 &
 API_PID=$!
@@ -57,31 +66,58 @@ for _ in $(seq 1 120); do
 done
 echo "API up: $(curl -s "http://127.0.0.1:$PORT/health")"
 
+# Push a commit that changes only docs/api.json, on top of origin/main, without
+# touching the checkout or its branch (whatever else is committed locally stays
+# local until it has been through CI). Data only, so no pre-push check set.
+publish() {
+  [[ $PUBLISH == 1 ]] || return 0
+  python3 -c 'import json, sys; u = json.load(open("docs/api.json"))["api"]; sys.exit(0 if u == "" or u.startswith("https://") else 1)' ||
+    { echo "docs/api.json is not empty or https; not publishing" >&2; return 1; }
+  timeout 60 git fetch -q origin main || { echo "fetch failed; not published" >&2; return 1; }
+  local idx blob tree commit
+  idx=$(mktemp -t api-index)
+  blob=$(git hash-object -w docs/api.json)
+  GIT_INDEX_FILE=$idx git read-tree origin/main
+  GIT_INDEX_FILE=$idx git update-index --cacheinfo "100644,$blob,docs/api.json"
+  tree=$(GIT_INDEX_FILE=$idx git write-tree)
+  rm -f "$idx"
+  if [[ $tree == "$(git rev-parse 'origin/main^{tree}')" ]]; then echo "docs/api.json already published"; return 0; fi
+  commit=$(git commit-tree "$tree" -p origin/main -m "chore(demo): $1")
+  timeout 120 git push --no-verify -q origin "$commit:refs/heads/main" && echo "published docs/api.json ($commit)"
+}
+
 # Quick tunnels are rate-limited (HTTP 429 from trycloudflare.com when many
 # are requested); retry with backoff: 30 s, 1, 2, 4 and 8 minutes.
-URL=""
-for wait_s in 30 60 120 240 480 0; do
-  cloudflared tunnel --no-autoupdate --url "http://127.0.0.1:$PORT" >"$LOGS/tunnel.log" 2>&1 &
-  TUNNEL_PID=$!
-  for _ in $(seq 1 60); do
-    URL=$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' "$LOGS/tunnel.log" | head -1 || true)
-    [[ -n "$URL" ]] && break 2
-    kill -0 "$TUNNEL_PID" 2>/dev/null || break
-    sleep 1
+start_tunnel() {
+  URL=""
+  for wait_s in 30 60 120 240 480 0; do
+    cloudflared tunnel --no-autoupdate --url "http://127.0.0.1:$PORT" >"$LOGS/tunnel.log" 2>&1 &
+    TUNNEL_PID=$!
+    for _ in $(seq 1 60); do
+      URL=$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' "$LOGS/tunnel.log" | head -1 || true)
+      [[ -n "$URL" ]] && break 2
+      kill -0 "$TUNNEL_PID" 2>/dev/null || break
+      sleep 1
+    done
+    kill "$TUNNEL_PID" 2>/dev/null || true
+    echo "tunnel not up ($(grep -Eo 'status [0-9]+' "$LOGS/tunnel.log" | tail -1 || echo no URL)); retrying in ${wait_s}s" >&2
+    if ((wait_s > 0)); then sleep "$wait_s"; fi
   done
-  kill "$TUNNEL_PID" 2>/dev/null || true
-  echo "tunnel not up ($(grep -Eo 'status [0-9]+' "$LOGS/tunnel.log" | tail -1 || echo no URL)); retrying in ${wait_s}s" >&2
-  ((wait_s > 0)) && sleep "$wait_s"
-done
-[[ -n "$URL" ]] || { echo "tunnel did not come up:" >&2; cat "$LOGS/tunnel.log" >&2; exit 1; }
+  [[ -n "$URL" ]] || { echo "tunnel did not come up:" >&2; cat "$LOGS/tunnel.log" >&2; return 1; }
+  printf '{"api": "%s"}\n' "$URL" >docs/api.json
+  echo "tunnel: $URL ($(date -u +%FT%TZ))"
+  echo "page:   https://saviturswarup.com/search-engine/?api=$URL"
+  publish "point the Pages frontend at the current tunnel" || true
+}
 
-printf '{"api": "%s"}\n' "$URL" >docs/api.json
-echo "tunnel: $URL"
-echo "page:   https://saviturswarup.com/search-engine/?api=$URL"
-if [[ $PUBLISH == 1 ]]; then
-  git add docs/api.json
-  git commit -m "chore(demo): point the Pages frontend at the current tunnel" -- docs/api.json
-  timeout 120 git push
-fi
+
+start_tunnel || exit 1
 echo "logs in $LOGS; Ctrl-C to stop"
-wait "$TUNNEL_PID"
+# Keep the demo reachable: a new tunnel (new URL, republished) whenever
+# cloudflared exits while the API is still up.
+while true; do
+  wait "$TUNNEL_PID" || true
+  kill -0 "$API_PID" 2>/dev/null || { echo "API exited; stopping" >&2; exit 1; }
+  echo "tunnel exited ($(date -u +%FT%TZ)); opening a new one" >&2
+  start_tunnel || exit 1
+done

@@ -366,7 +366,7 @@ text = "8"
 expr = "J('demo_load')['runs'][1]['concurrency']"
 
 [[n]]
-near = "serves 533 QPS"
+near = "did at least 533 QPS"
 text = "533"
 expr = "J('demo_load')['runs'][1]['qps']"
 fmt = ".0f"

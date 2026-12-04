@@ -255,7 +255,7 @@ A dense index (`dense.hnsw` + `dense_ids.json` in the same directory) adds the d
 | GIL released | 32 | 377 | 47.3 / 437.4 | 39.2 | 0 |
 <!-- END GENERATED: demo_load -->
 
-With one client, p99 is 31.4 ms end to end, so **the quarter's target (demo p99 under 100 ms) is met**; with 8 concurrent clients the fixed server serves 533 QPS at a p99 of 42.8 ms, against 109 QPS and 115.9 ms before. Two caveats are recorded in the results files. Another session's compiler and tests kept about three cores busy during the "GIL released" run, so those rows are a lower bound and a clean rerun is queued. At 32 clients the server's own p99 stays at 39.2 ms while the client p99 climbs, so the remaining limit there is queueing in the single uvicorn process, not search.
+With one client, p99 is 31.4 ms end to end, so **the quarter's target (demo p99 under 100 ms) is met**; contention can only have raised that number. Throughput after the fix is not a headline result: another session's compiler and tests kept about three cores busy during the "GIL released" run (recorded in `results/demo_load.json`), so its rows are a lower bound. Even so, with 8 concurrent clients the fixed server did at least 533 QPS at a p99 of 42.8 ms, against 109 QPS and 115.9 ms before; a clean rerun is queued for a timing slot. At 32 clients the server's own p99 stays at 39.2 ms while the client p99 climbs, so the remaining limit there is queueing in the single uvicorn process, not search.
 
 ## How to run
 
