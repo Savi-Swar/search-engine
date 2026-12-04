@@ -1,0 +1,64 @@
+{
+  "generated_at": "2026-12-04T19:10:47+00:00",
+  "dataset": "touche2020",
+  "evaluator": "maxscore",
+  "machine": {
+    "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.43",
+    "python": "3.12.16",
+    "machine": "x86_64",
+    "loadavg_at_start": [
+      0.96044921875,
+      0.62939453125,
+      0.27978515625
+    ],
+    "rayon_threads": "all",
+    "extension_build": "release",
+    "heavy_processes": []
+  },
+  "docs": 382545,
+  "build_s": 41.583152463999966,
+  "configs": [
+    {
+      "lucene_norms": false,
+      "k": 10,
+      "exhaustive_s": 0.08926623199999995,
+      "maxscore_s": 0.007702676999997493,
+      "queries": 49,
+      "mismatches": 0,
+      "speedup": 11.588988088171034,
+      "first_mismatches": []
+    },
+    {
+      "lucene_norms": false,
+      "k": 100,
+      "exhaustive_s": 0.09022708200001262,
+      "maxscore_s": 0.016955295999991904,
+      "queries": 49,
+      "mismatches": 0,
+      "speedup": 5.321468997064734,
+      "first_mismatches": []
+    },
+    {
+      "lucene_norms": true,
+      "k": 10,
+      "exhaustive_s": 0.09482714699998951,
+      "maxscore_s": 0.008405442999958268,
+      "queries": 49,
+      "mismatches": 0,
+      "speedup": 11.281635840069383,
+      "first_mismatches": []
+    },
+    {
+      "lucene_norms": true,
+      "k": 100,
+      "exhaustive_s": 0.09708331699999917,
+      "maxscore_s": 0.017985292999981084,
+      "queries": 49,
+      "mismatches": 0,
+      "speedup": 5.3979280181924905,
+      "first_mismatches": []
+    }
+  ],
+  "all_equal": true,
+  "timing_note": "same-process relative timing on a shared runner; not a headline latency"
+}

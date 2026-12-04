@@ -7,11 +7,13 @@ use rayon::prelude::*;
 
 use searchcore::hnsw::{Hnsw as RsHnsw, HnswParams, Metric};
 use searchcore::inverted_index::{
-    Bm25Params, CollectionStats, IndexBuilder, InvertedIndex as RsIndex,
+    Bm25Params, CollectionStats, EvalStats, IndexBuilder, InvertedIndex as RsIndex,
 };
 use searchcore::query::{Autocomplete as RsAutocomplete, Speller as RsSpeller};
 use std::collections::HashMap;
 
+// One per index object, so the size difference between variants costs nothing.
+#[allow(clippy::large_enum_variant)]
 enum IndexState {
     Building(IndexBuilder),
     Built(RsIndex),
@@ -26,6 +28,9 @@ struct PyInvertedIndex {
     lucene_norms: bool,
     /// block-max WAND instead of exhaustive scoring (same results)
     block_max: bool,
+    /// MaxScore (the default; same results); wins over block_max. With both
+    /// off every posting is scored.
+    maxscore: bool,
     /// tombstones, one per internal doc id; empty until the first delete
     deleted: Vec<bool>,
     num_deleted: usize,
@@ -56,6 +61,7 @@ impl PyInvertedIndex {
             b: self.b,
             lucene_norms: self.lucene_norms,
             block_max: self.block_max,
+            maxscore: self.maxscore,
         }
     }
 
@@ -75,6 +81,7 @@ impl PyInvertedIndex {
             b,
             lucene_norms,
             block_max: false,
+            maxscore: true,
             deleted: Vec::new(),
             num_deleted: 0,
         }
@@ -100,6 +107,18 @@ impl PyInvertedIndex {
     #[getter]
     fn get_block_max(&self) -> bool {
         self.block_max
+    }
+
+    /// MaxScore, on by default (same top-k and scores as exhaustive scoring);
+    /// takes precedence over block_max. Turn both off for exhaustive scoring.
+    #[setter]
+    fn set_maxscore(&mut self, on: bool) {
+        self.maxscore = on;
+    }
+
+    #[getter]
+    fn get_maxscore(&self) -> bool {
+        self.maxscore
     }
 
     fn add(&mut self, doc_id: &str, text: &str) -> PyResult<()> {
@@ -154,6 +173,7 @@ impl PyInvertedIndex {
             b,
             lucene_norms,
             block_max: false,
+            maxscore: true,
             deleted: Vec::new(),
             num_deleted: 0,
         })
@@ -251,6 +271,76 @@ impl PyInvertedIndex {
                 .map(|h| (idx.ext_id(h.doc).to_string(), h.score))
                 .collect()
         }))
+    }
+
+    /// Postings per block of the block-max metadata (default 128). Setting it
+    /// recomputes the metadata; results do not change.
+    #[getter]
+    fn get_block_size(&self) -> PyResult<usize> {
+        Ok(self.built()?.block_size())
+    }
+
+    #[setter]
+    fn set_block_size(&mut self, size: usize) -> PyResult<()> {
+        if size == 0 {
+            return Err(PyValueError::new_err("block size must be positive"));
+        }
+        match self.state.as_mut() {
+            Some(IndexState::Built(i)) => {
+                i.set_block_size(size);
+                Ok(())
+            }
+            _ => Err(PyValueError::new_err("call build() first")),
+        }
+    }
+
+    /// Profile queries one at a time on one thread with the GIL released:
+    /// per query, the internal doc ids and score bits of the top-k (for exact
+    /// comparison), the wall time in nanoseconds, and the work counters.
+    #[pyo3(signature = (queries, k = 10))]
+    #[allow(clippy::type_complexity)]
+    fn profile_batch(
+        &self,
+        py: Python<'_>,
+        queries: Vec<String>,
+        k: usize,
+    ) -> PyResult<Vec<(Vec<(u32, u32)>, u64, HashMap<&'static str, u64>)>> {
+        let idx = self.built()?;
+        let (p, del) = (self.params(), self.tombstones());
+        let rows = py.detach(|| {
+            queries
+                .iter()
+                .map(|q| {
+                    let mut w = EvalStats::default();
+                    let t = std::time::Instant::now();
+                    let hits = idx.search_with_stats(q, k, p, None, del, &mut w);
+                    let ns = t.elapsed().as_nanos() as u64;
+                    let top = hits.iter().map(|h| (h.doc, h.score.to_bits())).collect();
+                    (top, ns, w)
+                })
+                .collect::<Vec<_>>()
+        });
+        Ok(rows
+            .into_iter()
+            .map(|(top, ns, w)| {
+                let m = HashMap::from([
+                    ("terms", w.terms),
+                    ("postings_total", w.postings_total),
+                    ("scored", w.scored),
+                    ("postings_scored", w.postings_scored),
+                    ("steps", w.steps),
+                    ("pivot_scan", w.pivot_scan),
+                    ("sorts", w.sorts),
+                    ("sort_len", w.sort_len),
+                    ("block_checks", w.block_checks),
+                    ("block_skips", w.block_skips),
+                    ("seeks", w.seeks),
+                    ("postings_skipped", w.postings_skipped),
+                    ("heap_pushes", w.heap_pushes),
+                ]);
+                (top, ns, m)
+            })
+            .collect())
     }
 
     /// Top-k for many queries, evaluated in parallel with the GIL released.

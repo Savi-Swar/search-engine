@@ -10,6 +10,9 @@ so the file lists the first ones it finds.
 
 Also records each evaluator's batch time in the same process, as a relative
 comparison only: on a shared CI runner these are not headline latencies.
+``--evaluator maxscore`` checks MaxScore the same way instead (output
+``maxscore_equality_<dataset>``).
+
 Built to run as a GitHub Actions matrix (``.github/workflows/beir-sweep.yml``),
 one dataset per job.
 """
@@ -30,7 +33,7 @@ def compare(a: list, b: list) -> bool:
     )
 
 
-def run(name: str) -> dict:
+def run(name: str, evaluator: str = "block_max") -> dict:
     info = machine()
     d = download(name)
     queries, _ = judged_queries(d, split_for(name))
@@ -45,27 +48,30 @@ def run(name: str) -> dict:
     texts = [queries[q] for q in queries]
     qids = list(queries)
     configs = []
+    # The reference is exhaustive scoring: both evaluator flags off (MaxScore is
+    # the index default).
+    ix.maxscore = ix.block_max = False
     for norms in (False, True):
         ix.lucene_norms = norms
         for k in (10, 100):
             row: dict = {"lucene_norms": norms, "k": k}
             hits = {}
             for bm in (False, True):
-                ix.block_max = bm
+                setattr(ix, evaluator, bm)
                 t = time.perf_counter()
                 hits[bm] = ix.search_batch(texts, k=k)
-                row["block_max_s" if bm else "exhaustive_s"] = time.perf_counter() - t
+                row[f"{evaluator}_s" if bm else "exhaustive_s"] = time.perf_counter() - t
             bad = [i for i in range(len(texts)) if not compare(hits[False][i], hits[True][i])]
             row["queries"] = len(texts)
             row["mismatches"] = len(bad)
             row["speedup"] = (
-                row["exhaustive_s"] / row["block_max_s"] if row["block_max_s"] else None
+                row["exhaustive_s"] / row[f"{evaluator}_s"] if row[f"{evaluator}_s"] else None
             )
             row["first_mismatches"] = [
                 {
                     "qid": qids[i],
                     "exhaustive": [list(h) for h in hits[False][i][:5]],
-                    "block_max": [list(h) for h in hits[True][i][:5]],
+                    evaluator: [list(h) for h in hits[True][i][:5]],
                 }
                 for i in bad[:5]
             ]
@@ -75,10 +81,11 @@ def run(name: str) -> dict:
                 f"speedup {row['speedup']:.2f}x",
                 flush=True,
             )
-    ix.block_max = False
+    ix.block_max, ix.maxscore = False, True  # back to the defaults
     ix.lucene_norms = False
     return {
         "dataset": name,
+        "evaluator": evaluator,
         "machine": info,
         "docs": docs,
         "build_s": build_s,
@@ -91,10 +98,12 @@ def run(name: str) -> dict:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("dataset")
+    ap.add_argument("--evaluator", choices=("block_max", "maxscore"), default="block_max")
     ap.add_argument("--out", default=None)
     args = ap.parse_args()
-    payload = run(args.dataset)
-    print(f"wrote {save(args.out or f'wand_equality_{args.dataset}', payload)}")
+    payload = run(args.dataset, args.evaluator)
+    prefix = "wand_equality" if args.evaluator == "block_max" else "maxscore_equality"
+    print(f"wrote {save(args.out or f'{prefix}_{args.dataset}', payload)}")
     if not payload["all_equal"]:
         raise SystemExit(1)
 

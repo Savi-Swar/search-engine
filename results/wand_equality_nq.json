@@ -1,60 +1,61 @@
 {
-  "generated_at": "2026-12-04T17:46:18+00:00",
+  "generated_at": "2026-12-04T19:17:22+00:00",
   "dataset": "nq",
+  "evaluator": "block_max",
   "machine": {
     "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.43",
     "python": "3.12.16",
     "machine": "x86_64",
     "loadavg_at_start": [
-      1.0986328125,
-      0.53173828125,
-      0.212890625
+      1.0693359375,
+      0.37744140625,
+      0.1357421875
     ],
     "rayon_threads": "all",
     "extension_build": "release",
     "heavy_processes": []
   },
   "docs": 2681468,
-  "build_s": 95.96827000399998,
+  "build_s": 98.991644055,
   "configs": [
     {
       "lucene_norms": false,
       "k": 10,
-      "exhaustive_s": 18.660584018999998,
-      "block_max_s": 14.322763031000022,
+      "exhaustive_s": 19.959290110999973,
+      "block_max_s": 7.568160057,
       "queries": 3452,
       "mismatches": 0,
-      "speedup": 1.3028620231034505,
+      "speedup": 2.6372711412913468,
       "first_mismatches": []
     },
     {
       "lucene_norms": false,
       "k": 100,
-      "exhaustive_s": 19.059822138999948,
-      "block_max_s": 23.231224448000034,
+      "exhaustive_s": 20.386793278000027,
+      "block_max_s": 12.041636100000005,
       "queries": 3452,
       "mismatches": 0,
-      "speedup": 0.820439843007965,
+      "speedup": 1.6930251926480337,
       "first_mismatches": []
     },
     {
       "lucene_norms": true,
       "k": 10,
-      "exhaustive_s": 19.9000655399999,
-      "block_max_s": 14.324218346000066,
+      "exhaustive_s": 21.54389189799997,
+      "block_max_s": 7.624160117999963,
       "queries": 3452,
       "mismatches": 0,
-      "speedup": 1.3892601368755908,
+      "speedup": 2.8257396965125063,
       "first_mismatches": []
     },
     {
       "lucene_norms": true,
       "k": 100,
-      "exhaustive_s": 20.361444152000104,
-      "block_max_s": 22.68471372800002,
+      "exhaustive_s": 21.49830757999996,
+      "block_max_s": 12.375646533999998,
       "queries": 3452,
       "mismatches": 0,
-      "speedup": 0.897584355533115,
+      "speedup": 1.7371462186591216,
       "first_mismatches": []
     }
   ],
