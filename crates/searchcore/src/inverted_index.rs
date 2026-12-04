@@ -948,6 +948,62 @@ mod tests {
     }
 
     #[test]
+    fn scores_do_not_depend_on_query_term_order() {
+        // Regression: terms used to be summed in the caller's order, which
+        // search_with takes from a HashMap, so the same query could round a
+        // score differently from call to call (and between evaluators).
+        let (ix, _) = random_index(3, 2500);
+        let words: Vec<String> = (0..7).map(|i| format!("w{}x", 1 + 13 * i)).collect();
+        let base: Vec<(&str, f32)> = words
+            .iter()
+            .enumerate()
+            .map(|(i, w)| (w.as_str(), 1.0 + (i % 3) as f32 * 0.37))
+            .collect();
+        for (k1, b) in [(0.0, 0.5), (0.9, 0.4), (1.2, 0.75)] {
+            for block_max in [false, true] {
+                let p = Bm25Params {
+                    k1,
+                    b,
+                    lucene_norms: false,
+                    block_max,
+                };
+                let want = ix.search_weighted(&base, 100, p, None, None);
+                assert!(!want.is_empty());
+                // Every rotation, forwards and reversed: same hits, same bits.
+                for r in 0..base.len() {
+                    let mut terms = base.clone();
+                    terms.rotate_left(r);
+                    assert_eq!(ix.search_weighted(&terms, 100, p, None, None), want);
+                    terms.reverse();
+                    assert_eq!(ix.search_weighted(&terms, 100, p, None, None), want);
+                }
+                let exhaustive = Bm25Params {
+                    block_max: false,
+                    ..p
+                };
+                assert_eq!(ix.search_weighted(&base, 100, exhaustive, None, None), want);
+            }
+            // Many calls through the HashMap path give bit-identical results.
+            let q = words.join(" ");
+            let p = Bm25Params {
+                k1,
+                b,
+                lucene_norms: false,
+                block_max: false,
+            };
+            let first = ix.search_with(&q, 100, p, None, None);
+            for _ in 0..50 {
+                assert_eq!(ix.search_with(&q, 100, p, None, None), first);
+                let bmw = Bm25Params {
+                    block_max: true,
+                    ..p
+                };
+                assert_eq!(ix.search_with(&q, 100, bmw, None, None), first);
+            }
+        }
+    }
+
+    #[test]
     fn block_max_wand_matches_with_global_stats_and_weights() {
         let (ix, _) = random_index(9, 3000);
         let mut stats = CollectionStats {
