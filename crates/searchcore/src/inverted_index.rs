@@ -5,6 +5,16 @@
 //! an external-id table. Build is single-pass with an in-memory map; query
 //! evaluation is document-at-a-time over the matching posting lists with a
 //! bounded min-heap for the top-k.
+//!
+//! With `Bm25Params::block_max` set, evaluation uses block-max WAND (Ding and
+//! Suel, SIGIR 2011): each posting list is cut into blocks of `BLOCK`
+//! postings, and each block keeps its last doc id, largest tf and smallest
+//! document length. BM25 rises with tf and falls with document length for any
+//! `k1 >= 0` and `b` in `[0, 1]`, so those two numbers give an upper bound on
+//! the block's term score whatever the parameters, the collection statistics
+//! or the norm quantisation (Lucene's one-byte lengths are monotone too).
+//! Documents whose bound cannot beat the current k-th score are skipped. The
+//! result is the same top-k with the same scores as exhaustive evaluation.
 
 use crate::analyzer::Analyzer;
 use crate::io::*;
@@ -25,6 +35,9 @@ pub struct Bm25Params {
     /// `SmallFloat.intToByte4`: exact below 40, 4 significant bits above).
     /// Off by default; on, it reproduces Lucene's lossy length normalisation.
     pub lucene_norms: bool,
+    /// Block-max WAND instead of exhaustive document-at-a-time scoring. Same
+    /// top-k and scores; fewer documents scored.
+    pub block_max: bool,
 }
 
 impl Default for Bm25Params {
@@ -34,8 +47,49 @@ impl Default for Bm25Params {
             k1: 0.9,
             b: 0.4,
             lucene_norms: false,
+            block_max: false,
         }
     }
+}
+
+/// Postings per block for block-max WAND.
+pub const BLOCK: usize = 128;
+
+/// Per-block metadata, computed from the postings (not stored in the file).
+/// Term `i`'s blocks are `offsets[i]..offsets[i + 1]` in the other vectors.
+#[derive(Default)]
+struct Blocks {
+    offsets: Vec<u64>,
+    last_doc: Vec<u32>,
+    max_tf: Vec<u32>,
+    min_len: Vec<u32>,
+}
+
+fn compute_blocks(offsets: &[u64], docs: &[u32], tfs: &[u32], doc_len: &[u32]) -> Blocks {
+    let mut b = Blocks {
+        offsets: Vec::with_capacity(offsets.len()),
+        ..Blocks::default()
+    };
+    b.offsets.push(0);
+    for w in offsets.windows(2) {
+        let (start, end) = (w[0] as usize, w[1] as usize);
+        let mut i = start;
+        while i < end {
+            let j = (i + BLOCK).min(end);
+            b.last_doc.push(docs[j - 1]);
+            b.max_tf.push(tfs[i..j].iter().copied().max().unwrap_or(0));
+            b.min_len.push(
+                docs[i..j]
+                    .iter()
+                    .map(|&d| doc_len[d as usize])
+                    .min()
+                    .unwrap_or(0),
+            );
+            i = j;
+        }
+        b.offsets.push(b.last_doc.len() as u64);
+    }
+    b
 }
 
 /// Lucene `SmallFloat.intToByte4` followed by `byte4ToInt`: the document
@@ -134,6 +188,7 @@ impl IndexBuilder {
             self.doc_len.iter().map(|&l| l as f64).sum::<f64>() / n as f64
         };
         let ext_index = index_ext_ids(&self.ext_ids);
+        let blocks = compute_blocks(&offsets, &docs, &tfs, &self.doc_len);
         InvertedIndex {
             analyzer: self.analyzer,
             dict,
@@ -144,6 +199,7 @@ impl IndexBuilder {
             avg_doc_len: avg as f32,
             ext_ids: self.ext_ids,
             ext_index,
+            blocks,
         }
     }
 }
@@ -160,6 +216,8 @@ pub struct InvertedIndex {
     ext_ids: Vec<String>,
     /// external id -> internal doc id, built on construction (not stored)
     ext_index: HashMap<String, u32>,
+    /// block-max metadata, built on construction (not stored)
+    blocks: Blocks,
 }
 
 #[derive(PartialEq)]
@@ -235,6 +293,7 @@ impl InvertedIndex {
             ));
         }
         let ext_index = index_ext_ids(&ext_ids);
+        let blocks = compute_blocks(&offsets, &docs, &tfs, &doc_len);
         Ok(InvertedIndex {
             analyzer: Analyzer::new(),
             dict,
@@ -245,6 +304,7 @@ impl InvertedIndex {
             avg_doc_len,
             ext_ids,
             ext_index,
+            blocks,
         })
     }
 
@@ -289,9 +349,16 @@ impl InvertedIndex {
     }
 
     fn postings(&self, term: &str) -> Option<(&[u32], &[u32])> {
-        let i = self.dict.binary_search_by(|t| t.as_str().cmp(term)).ok()?;
+        self.term_id(term).map(|i| self.postings_of(i))
+    }
+
+    fn term_id(&self, term: &str) -> Option<usize> {
+        self.dict.binary_search_by(|t| t.as_str().cmp(term)).ok()
+    }
+
+    fn postings_of(&self, i: usize) -> (&[u32], &[u32]) {
         let (s, e) = (self.offsets[i] as usize, self.offsets[i + 1] as usize);
-        Some((&self.docs[s..e], &self.tfs[s..e]))
+        (&self.docs[s..e], &self.tfs[s..e])
     }
 
     /// Lucene's BM25 idf: ln(1 + (N - n + 0.5) / (n + 0.5)).
@@ -351,15 +418,10 @@ impl InvertedIndex {
             _ => (self.num_docs() as u64, self.avg_doc_len),
         };
         let counts = terms.iter().filter(|(_, w)| *w > 0.0);
-        struct Cursor<'a> {
-            docs: &'a [u32],
-            tfs: &'a [u32],
-            pos: usize,
-            w: f32,
-        }
         let mut cursors: Vec<Cursor> = counts
             .filter_map(|(t, c)| {
-                self.postings(t).map(|(docs, tfs)| {
+                self.term_id(t).map(|id| {
+                    let (docs, tfs) = self.postings_of(id);
                     let df = stats
                         .and_then(|s| s.df.get(*t).copied())
                         .unwrap_or(docs.len() as u64);
@@ -368,6 +430,7 @@ impl InvertedIndex {
                         tfs,
                         pos: 0,
                         w: c * Self::idf(n, df),
+                        term: id,
                     }
                 })
             })
@@ -375,14 +438,79 @@ impl InvertedIndex {
         if cursors.is_empty() {
             return Vec::new();
         }
-        let k1 = params.k1;
-        let b = params.b;
         let avg = avg.max(f32::MIN_POSITIVE);
+        let heap = if params.block_max {
+            self.block_max_wand(&mut cursors, k, params, avg, deleted)
+        } else {
+            self.exhaustive(&mut cursors, k, params, avg, deleted)
+        };
+        let mut out: Vec<Hit> = heap
+            .into_iter()
+            .map(|HeapItem(s, d)| Hit { doc: d, score: s })
+            .collect();
+        out.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.doc.cmp(&b.doc)));
+        out
+    }
+
+    /// BM25 `norm` term for a document: `k1 * (1 - b + b * dl / avg)`.
+    #[inline]
+    fn norm(&self, raw_len: u32, params: Bm25Params, avg: f32) -> f32 {
+        let dl = if params.lucene_norms {
+            lucene_length(raw_len)
+        } else {
+            raw_len
+        } as f32;
+        params.k1 * (1.0 - params.b + params.b * dl / avg)
+    }
+
+    /// Sum of the term scores of every cursor positioned on `doc`, in cursor
+    /// order (the same order, so the same float result, in both evaluators),
+    /// advancing those cursors past it.
+    #[inline]
+    fn score_and_advance(
+        &self,
+        cursors: &mut [Cursor],
+        doc: u32,
+        params: Bm25Params,
+        avg: f32,
+    ) -> f32 {
+        let norm = self.norm(self.doc_len[doc as usize], params, avg);
+        let k1 = params.k1;
+        let mut score = 0.0f32;
+        for c in cursors.iter_mut() {
+            if c.pos < c.docs.len() && c.docs[c.pos] == doc {
+                let tf = c.tfs[c.pos] as f32;
+                score += c.w * tf * (k1 + 1.0) / (tf + norm);
+                c.pos += 1;
+            }
+        }
+        score
+    }
+
+    fn offer(heap: &mut BinaryHeap<HeapItem>, k: usize, score: f32, doc: u32) {
+        if heap.len() < k {
+            heap.push(HeapItem(score, doc));
+        } else if let Some(top) = heap.peek()
+            && (score > top.0 || (score == top.0 && doc < top.1))
+        {
+            heap.pop();
+            heap.push(HeapItem(score, doc));
+        }
+    }
+
+    fn exhaustive(
+        &self,
+        cursors: &mut [Cursor],
+        k: usize,
+        params: Bm25Params,
+        avg: f32,
+        deleted: Option<&[bool]>,
+    ) -> BinaryHeap<HeapItem> {
         let mut heap: BinaryHeap<HeapItem> = BinaryHeap::with_capacity(k + 1);
         loop {
             // Next candidate = min current doc over cursors.
             let mut cand = u32::MAX;
-            for c in &cursors {
+            for c in cursors.iter() {
                 if c.pos < c.docs.len() {
                     cand = cand.min(c.docs[c.pos]);
                 }
@@ -398,36 +526,142 @@ impl InvertedIndex {
                 }
                 continue;
             }
-            let raw = self.doc_len[cand as usize];
-            let dl = if params.lucene_norms {
-                lucene_length(raw)
+            let score = self.score_and_advance(cursors, cand, params, avg);
+            Self::offer(&mut heap, k, score, cand);
+        }
+        heap
+    }
+
+    /// Upper bound of one block's term score for a cursor with weight `w`.
+    #[inline]
+    fn block_bound(&self, block: usize, w: f32, params: Bm25Params, avg: f32) -> f32 {
+        let tf = self.blocks.max_tf[block] as f32;
+        let norm = self.norm(self.blocks.min_len[block], params, avg);
+        w * tf * (params.k1 + 1.0) / (tf + norm)
+    }
+
+    /// Block-max WAND. Documents are evaluated in increasing doc-id order, as
+    /// in `exhaustive`, and every document whose score could enter the top-k
+    /// is evaluated, so the heap ends up identical.
+    fn block_max_wand(
+        &self,
+        cursors: &mut [Cursor],
+        k: usize,
+        params: Bm25Params,
+        avg: f32,
+        deleted: Option<&[bool]>,
+    ) -> BinaryHeap<HeapItem> {
+        let mut heap: BinaryHeap<HeapItem> = BinaryHeap::with_capacity(k + 1);
+        let nb = |c: &Cursor| {
+            (
+                self.blocks.offsets[c.term] as usize,
+                self.blocks.offsets[c.term + 1] as usize,
+            )
+        };
+        // Whole-list bound per cursor: the largest block bound.
+        let list_ub: Vec<f32> = cursors
+            .iter()
+            .map(|c| {
+                let (s, e) = nb(c);
+                (s..e)
+                    .map(|bi| self.block_bound(bi, c.w, params, avg))
+                    .fold(0.0, f32::max)
+            })
+            .collect();
+        // Bounds are compared with a small relative margin so float rounding
+        // in a bound can never skip a document that would enter the heap; the
+        // margin only costs a few extra evaluations.
+        let can_beat = |bound: f32, theta: f32| bound * (1.0 + 1e-5) + 1e-6 > theta;
+        let at = |c: &Cursor| c.docs.get(c.pos).copied().unwrap_or(u32::MAX);
+        let mut ord: Vec<usize> = (0..cursors.len()).collect();
+        loop {
+            ord.sort_unstable_by_key(|&i| at(&cursors[i]));
+            let theta = if heap.len() < k {
+                f32::NEG_INFINITY
             } else {
-                raw
-            } as f32;
-            let norm = k1 * (1.0 - b + b * dl / avg);
-            let mut score = 0.0f32;
-            for c in cursors.iter_mut() {
-                if c.pos < c.docs.len() && c.docs[c.pos] == cand {
-                    let tf = c.tfs[c.pos] as f32;
-                    score += c.w * tf * (k1 + 1.0) / (tf + norm);
-                    c.pos += 1;
+                heap.peek().map_or(f32::NEG_INFINITY, |t| t.0)
+            };
+            // Pivot: the first position where the list bounds so far can beat theta.
+            let mut acc = 0.0f32;
+            let mut pivot = None;
+            for (r, &i) in ord.iter().enumerate() {
+                if at(&cursors[i]) == u32::MAX {
+                    break;
+                }
+                acc += list_ub[i];
+                if can_beat(acc, theta) {
+                    pivot = Some(r);
+                    break;
                 }
             }
-            if heap.len() < k {
-                heap.push(HeapItem(score, cand));
-            } else if let Some(top) = heap.peek()
-                && (score > top.0 || (score == top.0 && cand < top.1))
-            {
-                heap.pop();
-                heap.push(HeapItem(score, cand));
+            let Some(mut p) = pivot else { break };
+            let d = at(&cursors[ord[p]]);
+            while p + 1 < ord.len() && at(&cursors[ord[p + 1]]) == d {
+                p += 1;
+            }
+            // Block bounds of the blocks that would hold d.
+            let mut bsum = 0.0f32;
+            let mut boundary = u32::MAX;
+            for &i in &ord[..=p] {
+                let c = &cursors[i];
+                let (s, e) = nb(c);
+                let from = s + c.pos / BLOCK;
+                let bi = from + self.blocks.last_doc[from..e].partition_point(|&l| l < d);
+                if bi < e {
+                    bsum += self.block_bound(bi, c.w, params, avg);
+                    boundary = boundary.min(self.blocks.last_doc[bi]);
+                }
+            }
+            if can_beat(bsum, theta) {
+                if at(&cursors[ord[0]]) == d {
+                    if deleted.is_some_and(|del| del[d as usize]) {
+                        for c in cursors.iter_mut() {
+                            if at(c) == d {
+                                c.pos += 1;
+                            }
+                        }
+                    } else {
+                        let score = self.score_and_advance(cursors, d, params, avg);
+                        Self::offer(&mut heap, k, score, d);
+                    }
+                } else {
+                    for &i in &ord[..p] {
+                        if at(&cursors[i]) < d {
+                            cursors[i].seek(d);
+                        }
+                    }
+                }
+            } else {
+                // Nothing up to the end of the shortest of these blocks can
+                // beat theta, nor anything before the next list's document.
+                let mut next = boundary.saturating_add(1);
+                if p + 1 < ord.len() {
+                    next = next.min(at(&cursors[ord[p + 1]]));
+                }
+                for &i in &ord[..=p] {
+                    if at(&cursors[i]) < next {
+                        cursors[i].seek(next);
+                    }
+                }
             }
         }
-        let mut out: Vec<Hit> = heap
-            .into_iter()
-            .map(|HeapItem(s, d)| Hit { doc: d, score: s })
-            .collect();
-        out.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.doc.cmp(&b.doc)));
-        out
+        heap
+    }
+}
+
+struct Cursor<'a> {
+    docs: &'a [u32],
+    tfs: &'a [u32],
+    pos: usize,
+    w: f32,
+    /// term id, for the block metadata
+    term: usize,
+}
+
+impl Cursor<'_> {
+    /// Move to the first posting with doc id >= `target`.
+    fn seek(&mut self, target: u32) {
+        self.pos += self.docs[self.pos..].partition_point(|&x| x < target);
     }
 }
 
@@ -637,5 +871,104 @@ mod tests {
     #[test]
     fn unknown_terms_return_nothing() {
         assert!(tiny().search("zebra", 5, Bm25Params::default()).is_empty());
+    }
+
+    /// A Zipf-like random corpus big enough for many blocks per common term.
+    fn random_index(seed: u64, ndocs: usize) -> (InvertedIndex, rand::rngs::StdRng) {
+        use rand::{RngExt, SeedableRng};
+        let mut rng = rand::rngs::StdRng::seed_from_u64(seed);
+        let mut b = IndexBuilder::new();
+        for d in 0..ndocs {
+            let len = 3 + rng.random_range(0..60usize);
+            let text: Vec<String> = (0..len).map(|_| random_word(&mut rng)).collect();
+            b.add(&format!("d{d}"), &text.join(" "));
+        }
+        (b.build(), rng)
+    }
+
+    fn random_word(rng: &mut rand::rngs::StdRng) -> String {
+        use rand::RngExt;
+        let u: f64 = rng.random::<f64>();
+        format!("w{}x", (u.powi(3) * 300.0) as usize)
+    }
+
+    #[test]
+    fn block_max_wand_matches_exhaustive_exactly() {
+        use rand::RngExt;
+        let settings = [(0.9, 0.4), (1.2, 0.75), (0.0, 0.5), (2.0, 1.0), (0.9, 0.0)];
+        for seed in 0..4u64 {
+            let ndocs = 1500 + 400 * seed as usize;
+            let (ix, mut rng) = random_index(seed, ndocs);
+            let deleted: Vec<bool> = (0..ndocs).map(|_| rng.random::<f64>() < 0.05).collect();
+            for qn in 0..40 {
+                let q: Vec<String> = (0..1 + qn % 6).map(|_| random_word(&mut rng)).collect();
+                let q = q.join(" ");
+                let (k1, b) = settings[qn % settings.len()];
+                for k in [1usize, 10, 100] {
+                    for lucene_norms in [false, true] {
+                        for del in [None, Some(deleted.as_slice())] {
+                            let p = Bm25Params {
+                                k1,
+                                b,
+                                lucene_norms,
+                                block_max: false,
+                            };
+                            let bmw = Bm25Params {
+                                block_max: true,
+                                ..p
+                            };
+                            assert_eq!(
+                                ix.search_with(&q, k, p, None, del),
+                                ix.search_with(&q, k, bmw, None, del),
+                                "seed {seed}, query {q:?}, k {k}, k1 {k1}, b {b}, norms {lucene_norms}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn block_max_wand_matches_with_global_stats_and_weights() {
+        let (ix, _) = random_index(9, 3000);
+        let mut stats = CollectionStats {
+            num_docs: 50_000,
+            total_len: ix.total_len() * 16,
+            df: HashMap::new(),
+        };
+        stats.df.insert("w0x".to_string(), 30_000);
+        stats.df.insert("w3x".to_string(), 10);
+        let terms = [("w0x", 0.3f32), ("w3x", 2.5), ("w40x", 1.0), ("w7x", 0.0)];
+        for k in [1usize, 5, 50] {
+            let p = Bm25Params::default();
+            let bmw = Bm25Params {
+                block_max: true,
+                ..p
+            };
+            assert_eq!(
+                ix.search_weighted(&terms, k, p, Some(&stats), None),
+                ix.search_weighted(&terms, k, bmw, Some(&stats), None)
+            );
+        }
+    }
+
+    #[test]
+    fn blocks_cover_every_posting() {
+        let (ix, _) = random_index(3, 2000);
+        let bl = &ix.blocks;
+        assert_eq!(bl.offsets.len(), ix.dict.len() + 1);
+        for t in 0..ix.dict.len() {
+            let (docs, tfs) = ix.postings_of(t);
+            let (s, e) = (bl.offsets[t] as usize, bl.offsets[t + 1] as usize);
+            assert_eq!(e - s, docs.len().div_ceil(BLOCK));
+            for (j, chunk) in docs.chunks(BLOCK).enumerate() {
+                let tchunk = &tfs[j * BLOCK..j * BLOCK + chunk.len()];
+                assert_eq!(bl.last_doc[s + j], *chunk.last().unwrap());
+                assert_eq!(bl.max_tf[s + j], *tchunk.iter().max().unwrap());
+                let min_len = chunk.iter().map(|&d| ix.doc_len[d as usize]).min().unwrap();
+                assert_eq!(bl.min_len[s + j], min_len);
+            }
+        }
     }
 }
