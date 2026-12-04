@@ -1,43 +1,27 @@
 {
-  "generated_at": "2026-12-04T04:21:11+00:00",
+  "generated_at": "2026-12-04T17:17:15+00:00",
   "machine": {
     "platform": "macOS-27.2.1-arm64-arm-64bit",
     "python": "3.12.16",
     "machine": "arm64",
     "loadavg_at_start": [
-      8.3369140625,
-      5.84912109375,
-      4.8447265625
+      6.0078125,
+      4.7109375,
+      4.4111328125
     ],
     "rayon_threads": "all",
     "extension_build": "release",
     "cpu": "Apple M4",
     "cores": 10,
     "memory_gb": 16.0,
-    "swap_used_gb": 4.329404296875,
-    "memory_free_pct": 69,
+    "swap_used_gb": 5.16015625,
+    "memory_free_pct": 84,
     "bg_work": false,
-    "slot_gate": {
-      "step": "load",
-      "kind": "plain",
-      "memory_free_pct_before": 64,
-      "swap_mb_start": 4489.31
-    },
     "heavy_processes": [
       {
         "command": "python",
-        "cpu_pct": 308.7,
-        "rss_gb": 1.44
-      },
-      {
-        "command": "rustc",
-        "cpu_pct": 127.8,
-        "rss_gb": 0.23
-      },
-      {
-        "command": "Google Chrome Helper (Aperitif Renderer)",
-        "cpu_pct": 31.6,
-        "rss_gb": 1.29
+        "cpu_pct": 354.3,
+        "rss_gb": 2.35
       }
     ]
   },
@@ -59,74 +43,91 @@
       "k": 10,
       "concurrency": 1,
       "seconds": 30.0,
-      "requests": 2938,
+      "requests": 3170,
       "errors": 0,
-      "qps": 97.92192284418407,
+      "qps": 105.62189120217103,
       "external_latency_ms": {
-        "p50": 8.856958000251325,
-        "p90": 18.767624998872634,
-        "p99": 31.391625001560897,
-        "max": 79.40470800167532,
-        "n": 2938
+        "p50": 8.152083995810244,
+        "p90": 17.80566699744668,
+        "p99": 28.80525000364287,
+        "max": 57.89783300133422,
+        "n": 3170
       },
       "server_took_ms": {
-        "p50": 7.782250002492219,
-        "p90": 17.694083999231225,
-        "p99": 29.830875002517132,
-        "max": 74.09924999956274,
-        "n": 2938
+        "p50": 7.334458001423627,
+        "p90": 16.94537499861326,
+        "p99": 28.01545800321037,
+        "max": 45.5419579957379,
+        "n": 3170
       },
-      "client_cpu_pct": 4.575272902957249
+      "client_cpu_pct": 3.8167109195544464
     },
     {
       "mode": "bm25",
       "k": 10,
       "concurrency": 8,
       "seconds": 30.0,
-      "requests": 16005,
+      "requests": 17343,
       "errors": 0,
-      "qps": 533.2707350546412,
+      "qps": 577.8824754048945,
       "external_latency_ms": {
-        "p50": 13.14249999995809,
-        "p90": 26.628625000739703,
-        "p99": 42.83654200116871,
-        "max": 104.98150000057649,
-        "n": 16005
+        "p50": 12.168458997621201,
+        "p90": 25.088249996770173,
+        "p99": 39.54974999942351,
+        "max": 109.45662499580067,
+        "n": 17343
       },
       "server_took_ms": {
-        "p50": 10.484166999958688,
-        "p90": 23.884416001237696,
-        "p99": 39.43266599890194,
-        "max": 102.76320900084102,
-        "n": 16005
+        "p50": 10.224666999420151,
+        "p90": 23.02945900009945,
+        "p99": 37.171500000113156,
+        "max": 68.1808329973137,
+        "n": 17343
       },
-      "client_cpu_pct": 50.646871924587956
+      "client_cpu_pct": 43.31850987052464
     },
     {
       "mode": "bm25",
       "k": 10,
       "concurrency": 32,
       "seconds": 30.0,
-      "requests": 11338,
+      "requests": 11256,
       "errors": 0,
-      "qps": 376.867806091121,
+      "qps": 374.35283434483523,
       "external_latency_ms": {
-        "p50": 47.30299999937415,
-        "p90": 203.1066669987922,
-        "p99": 437.40641700060223,
-        "max": 1049.0900840013637,
-        "n": 11338
+        "p50": 52.13437500060536,
+        "p90": 199.10662499751197,
+        "p99": 409.1366669963463,
+        "max": 763.8062499972875,
+        "n": 11256
       },
       "server_took_ms": {
-        "p50": 9.394291999342386,
-        "p90": 21.894375000556465,
-        "p99": 39.20670800289372,
-        "max": 83.08158399813692,
-        "n": 11338
+        "p50": 8.281458998681046,
+        "p90": 18.802541999320965,
+        "p99": 30.933707996155135,
+        "max": 55.00600000232225,
+        "n": 11256
       },
-      "client_cpu_pct": 67.34206260345498
+      "client_cpu_pct": 62.054155078699914
     }
   ],
-  "contention": "HARD window with 30 s notice, but other sessions' builds ran through it: two rustc and one clang at about 97% CPU each when it began, two rustc at the end (storage-engine). About three of ten cores were busy, so these numbers are a lower bound for this server; a clean rerun is queued.",
-  "compared_with": "demo_load_gil_held.json (same harness, before single-query search released the GIL)"
+  "contention": "Clean rerun in a HARD window with 60 s notice, the API's index loaded beforehand. At the start (box_at_start) the 1-minute load was 2.88 and the only process above 50% CPU was this session's own Kaggle CLI call (51% of one core). The machine block was recorded by load.py after the runs, so its load average and its heavy process (the API server under test) are the test's own load. Supersedes the 04:21Z run, which other sessions' builds overlapped.",
+  "compared_with": "demo_load_gil_held.json (same harness, before single-query search released the GIL)",
+  "box_at_start": {
+    "source": "the timing wrapper's uptime / memory_pressure / vm.swapusage / ps, after the 60 s notice and before the first request",
+    "loadavg": [
+      2.88,
+      4.04,
+      4.18
+    ],
+    "memory_free_pct": 84,
+    "swap_used_mb": 5504.5,
+    "processes_over_50pct_cpu": [
+      {
+        "command": "kaggle CLI (python, this session's push-retry loop)",
+        "cpu_pct": 51.3,
+        "rss_mb": 61
+      }
+    ]
+  }
 }

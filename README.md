@@ -246,7 +246,7 @@ A dense index (`dense.hnsw` + `dense_ids.json` in the same directory) adds the d
 
 ### Demo latency
 
-`search_engine.bench.load` drives the API over HTTP on this Mac with SciDocs queries (paper titles, the corpus's domain) against the 2M-document BM25 index, `k = 10`, 30 s per concurrency level, in a timing window in which other sessions were asked to pause; the file records `bg_work: false`, but the processes it lists show that not all of them did (below). The first measurement showed throughput flat at every concurrency: the single-query search binding held Python's GIL while it searched, so FastAPI's worker threads took turns. It now releases the GIL like the batch call does (`crates/py/src/lib.rs`, BM25 and HNSW), and the same harness was run again.
+`search_engine.bench.load` drives the API over HTTP on this Mac with SciDocs queries (paper titles, the corpus's domain) against the 2M-document BM25 index, `k = 10`, 30 s per concurrency level, in a timing window with the other sessions paused (the GIL-released rows are a clean rerun: the 1-minute load was 2.88 when it started, `box_at_start` in the results file). It is one client machine talking to the API on the same Mac, BM25 only, not through the tunnel. The first measurement showed throughput flat at every concurrency: the single-query search binding held Python's GIL while it searched, so FastAPI's worker threads took turns. It now releases the GIL like the batch call does (`crates/py/src/lib.rs`, BM25 and HNSW), and the same harness was run again.
 
 <!-- BEGIN GENERATED: demo_load -->
 | Server | Clients | QPS | p50 / p99 ms, client | p99 ms, server | Errors |
@@ -254,12 +254,12 @@ A dense index (`dense.hnsw` + `dense_ids.json` in the same directory) adds the d
 | GIL held | 1 | 105 | 8.3 / 29.6 | 28.8 | 0 |
 | GIL held | 8 | 109 | 73.3 / 115.9 | 56.9 | 0 |
 | GIL held | 32 | 105 | 301.0 / 550.6 | 119.2 | 0 |
-| GIL released | 1 | 98 | 8.9 / 31.4 | 29.8 | 0 |
-| GIL released | 8 | 533 | 13.1 / 42.8 | 39.4 | 0 |
-| GIL released | 32 | 377 | 47.3 / 437.4 | 39.2 | 0 |
+| GIL released | 1 | 106 | 8.2 / 28.8 | 28.0 | 0 |
+| GIL released | 8 | 578 | 12.2 / 39.5 | 37.2 | 0 |
+| GIL released | 32 | 374 | 52.1 / 409.1 | 30.9 | 0 |
 <!-- END GENERATED: demo_load -->
 
-With one client, p99 is 31.4 ms end to end, so **the quarter's target (demo p99 under 100 ms) is met**; contention can only have raised that number. Throughput after the fix is not a headline result: the 1-minute load was 8.34 when the "GIL released" run started, with another session's compiler among the busy processes recorded in `results/demo_load.json`, so its rows are a lower bound. Even so, with 8 concurrent clients the fixed server did at least 533 QPS at a p99 of 42.8 ms, against 109 QPS and 115.9 ms before; a clean rerun is queued for a timing slot. At 32 clients the server's own p99 stays at 39.2 ms while the client p99 climbs, so the remaining limit there is queueing in the single uvicorn process, not search.
+With one client, p99 is 28.8 ms end to end, so **the quarter's target (demo p99 under 100 ms) is met** on this setup. With 8 concurrent clients the fixed server does 578 QPS at a p99 of 39.5 ms, against 109 QPS and 115.9 ms before; the GIL-held baseline ran while another session's compaction kept most of a core busy, so that comparison is not like for like. At 32 clients the server's own p99 stays at 30.9 ms while the client p99 climbs to 409.1 ms, so the remaining limit there is queueing in the single uvicorn process, not search.
 
 ## How to run
 

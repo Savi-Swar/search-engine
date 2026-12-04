@@ -270,7 +270,7 @@ expr = "max(abs(a['recall@10'] - b['recall@10']) for a, b in zip(J('hnsw_100000'
 fmt = ".4f"
 
 [[n]]
-near = "every point at 100k and"
+near = "0.0092 at 100k and"
 text = "100"
 expr = "J('hnsw_100000')['n'] // 1000"
 
@@ -281,7 +281,7 @@ expr = "max(abs(a['recall@10'] - b['recall@10']) for a, b in zip(J('hnsw_1000000
 fmt = ".4f"
 
 [[n]]
-near = "0.004 at 1M, as expected"
+near = "0.0039 at 1M, as expected"
 text = "1"
 expr = "J('hnsw_1000000')['n'] // 1_000_000"
 
@@ -350,8 +350,8 @@ expr = "J('demo_load')['runs'][0]['seconds']"
 fmt = ".0f"
 
 [[n]]
-near = "p99 is 31.4 ms end to end"
-text = "31.4"
+near = "p99 is 28.8 ms end to end"
+text = "28.8"
 expr = "J('demo_load')['runs'][0]['external_latency_ms']['p99']"
 fmt = ".1f"
 
@@ -361,19 +361,19 @@ kind = "target"
 reason = "roadmap target restated"
 
 [[n]]
-near = "with 8 concurrent clients"
+near = "With 8 concurrent clients"
 text = "8"
 expr = "J('demo_load')['runs'][1]['concurrency']"
 
 [[n]]
-near = "did at least 533 QPS"
-text = "533"
+near = "server does 578 QPS"
+text = "578"
 expr = "J('demo_load')['runs'][1]['qps']"
 fmt = ".0f"
 
 [[n]]
-near = "p99 of 42.8 ms"
-text = "42.8"
+near = "p99 of 39.5 ms"
+text = "39.5"
 expr = "J('demo_load')['runs'][1]['external_latency_ms']['p99']"
 fmt = ".1f"
 
@@ -395,8 +395,8 @@ text = "32"
 expr = "J('demo_load')['runs'][2]['concurrency']"
 
 [[n]]
-near = "p99 stays at 39.2 ms"
-text = "39.2"
+near = "p99 stays at 30.9 ms"
+text = "30.9"
 expr = "J('demo_load')['runs'][2]['server_took_ms']['p99']"
 fmt = ".1f"
 
@@ -885,7 +885,23 @@ text = "100"
 expr = "nums(J('demo_examples')['corpus'])[0] // 1000"
 
 [[n]]
-near = "load was 8.34 when"
-text = "8.34"
-expr = "load1('demo_load')"
+near = "load was 2.88 when"
+text = "2.88"
+expr = "J('demo_load')['box_at_start']['loadavg'][0]"
 fmt = ".2f"
+
+[[n]]
+near = "client p99 climbs to 409.1 ms"
+text = "409.1"
+expr = "J('demo_load')['runs'][2]['external_latency_ms']['p99']"
+fmt = ".1f"
+
+[[n]]
+near = "query-understanding and 3B answer runs"
+kind = "definition"
+reason = "model size"
+
+[[n]]
+near = "clean rerun: the 1-minute load"
+kind = "definition"
+reason = "the load-average window (vm.loadavg's first value)"

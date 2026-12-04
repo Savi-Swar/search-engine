@@ -107,11 +107,12 @@ def main() -> None:
     args = ap.parse_args()
     queries = load_queries(args.queries)
     health = httpx.get(f"{args.url}/health", timeout=30).json()
+    info = machine()  # before the runs: afterwards the load average includes our own load
     runs = [
         asyncio.run(run(args.url, queries, args.mode, args.k, c, args.seconds, args.warmup))
         for c in args.concurrency
     ]
-    payload = {"machine": machine(), "url": args.url, "server_health": health, "runs": runs}
+    payload = {"machine": info, "url": args.url, "server_health": health, "runs": runs}
     path = save(args.out, payload)
     print(
         "| concurrency | QPS | external p50 / p99 ms | server p50 / p99 ms "
