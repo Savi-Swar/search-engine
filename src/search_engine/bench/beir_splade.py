@@ -66,9 +66,10 @@ def main() -> None:
     ap.add_argument("--doc-top-k", type=int, default=256)
     ap.add_argument("--batch", type=int, default=64)
     ap.add_argument("--max-length", type=int, default=256)
+    ap.add_argument("--amp", action="store_true", help="float16 encoder on CUDA")
     args = ap.parse_args()
 
-    model = Splade(args.model, max_length=args.max_length)
+    model = Splade(args.model, max_length=args.max_length, amp=args.amp)
     rows = [run_dataset(n, model, args.doc_top_k, args.batch) for n in args.datasets]
 
     bm25_path = RESULTS_DIR / "beir_bm25.json"
@@ -96,6 +97,7 @@ def main() -> None:
             if k in ("base", "steps", "batch", "lambda_q", "lambda_d", "seconds", "generated_at")
         },
         "doc_top_k": args.doc_top_k,
+        "amp_float16": model.amp,
         "results": rows,
         "mean_delta_ndcg10_points": statistics.mean(deltas) if deltas else None,
     }

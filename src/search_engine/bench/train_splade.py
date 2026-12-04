@@ -1,4 +1,4 @@
-"""Train a SPLADE model on MS MARCO triples on this Mac.
+"""Train a SPLADE model on MS MARCO triples (on this Mac or a Kaggle T4).
 
     uv run python -m search_engine.bench.train_splade \\
         --triples data/msmarco/triplet.parquet --base distilbert/distilbert-base-uncased \\
@@ -64,6 +64,7 @@ def main() -> None:
     ap.add_argument("--log-every", type=int, default=50)
     ap.add_argument("--seed", type=int, default=13)
     ap.add_argument("--max-hours", type=float, default=None, help="stop (and save) after this")
+    ap.add_argument("--amp", action="store_true", help="float16 autocast + loss scaling (CUDA)")
     args = ap.parse_args()
 
     import torch
@@ -71,7 +72,8 @@ def main() -> None:
     torch.manual_seed(args.seed)
     info = machine()
     triples = load_triples(args.triples, args.steps * args.batch, args.seed)
-    model = Splade(args.base, max_length=args.d_len)
+    model = Splade(args.base, max_length=args.d_len, amp=args.amp)
+    scaler = torch.amp.GradScaler("cuda", enabled=model.amp)
     model.model.train()
     opt = torch.optim.AdamW(model.model.parameters(), lr=args.lr, weight_decay=0.01)
 
@@ -99,9 +101,11 @@ def main() -> None:
         reg = w * (args.lambda_q * flops(q) + args.lambda_d * flops(d))
         loss = rank_loss + reg
         opt.zero_grad(set_to_none=True)
-        loss.backward()
+        scaler.scale(loss).backward()
+        scaler.unscale_(opt)
         torch.nn.utils.clip_grad_norm_(model.model.parameters(), 1.0)
-        opt.step()
+        scaler.step(opt)  # skipped if loss scaling overflowed
+        scaler.update()
         sched.step()
         window.append(rank_loss.item())
         if (step + 1) % args.log_every == 0:
@@ -134,6 +138,7 @@ def main() -> None:
     payload = {
         "machine": info,
         "device": model.device,
+        "amp_float16": model.amp,
         "base": args.base,
         "base_revision": DISTILBERT["revision"] if args.base == DISTILBERT["repo"] else None,
         "triples": str(args.triples),

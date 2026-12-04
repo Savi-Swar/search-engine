@@ -7,6 +7,9 @@
 #                          (same script, JUDGE_SET=closer)
 #   KIND=judge3            both judges on constructed in-domain negatives
 #                          (same script, JUDGE_SET=negatives)
+#   KIND=splade            train SPLADE, then BEIR on the smaller datasets
+#                          (scripts/kaggle_splade.py; the model lands in
+#                          data/models/splade-distilbert-kaggle on fetch)
 #
 #   scripts/kaggle-answer-eval.sh push [SHA]   # SHA must be on GitHub; default origin/main
 #   scripts/kaggle-answer-eval.sh status
@@ -25,7 +28,8 @@ case "$KIND" in
   judge) SLUG=search-engine-judge-validation SCRIPT=scripts/kaggle_judge_validation.py SET=public ;;
   judge2) SLUG=search-engine-judge-closer SCRIPT=scripts/kaggle_judge_validation.py SET=closer ;;
   judge3) SLUG=search-engine-judge-negatives SCRIPT=scripts/kaggle_judge_validation.py SET=negatives ;;
-  *) echo "KIND must be answer, judge, judge2 or judge3" >&2; exit 2 ;;
+  splade) SLUG=search-engine-splade SCRIPT=scripts/kaggle_splade.py ;;
+  *) echo "KIND must be answer, judge, judge2, judge3 or splade" >&2; exit 2 ;;
 esac
 KERNEL="$USER_SLUG/$SLUG"
 
@@ -79,12 +83,18 @@ EOF
     kaggle kernels output "$KERNEL" -p "$DIR" >/dev/null
     find "$DIR" -maxdepth 2 -type f | sort
     for f in "$DIR"/out/answer_eval_7b*.json "$DIR"/answer_eval_7b*.json \
-      "$DIR"/out/judge_validation_*.json "$DIR"/out/judge_negatives_*.json; do
+      "$DIR"/out/judge_validation_*.json "$DIR"/out/judge_negatives_*.json \
+      "$DIR"/out/splade_train.json "$DIR"/out/beir_splade.json; do
       [[ -f $f ]] && cp "$f" results/
     done
     for f in "$DIR"/out/judgements_answer_eval_7b*.jsonl "$DIR"/judgements_answer_eval_7b*.jsonl; do
       [[ -f $f ]] && cp "$f" eval/answers/
     done
+    if [[ -d $DIR/out/splade-distilbert ]]; then
+      mkdir -p data/models
+      rm -rf data/models/splade-distilbert-kaggle
+      cp -R "$DIR/out/splade-distilbert" data/models/splade-distilbert-kaggle
+    fi
     echo "copied results from $DIR"
     ;;
   *)
