@@ -7,6 +7,12 @@
 # Phase 1 (the queued benchmarks): build demo hnsw100k hnsw1m bm25 load answer
 # Phase 2 (models and training):   v2gen v2draft rejudge splade rerank ltr rm3 freshness
 #
+# Bench protocol v2: the lock line is "<session> <start> <mode> <what>". Timing
+# steps (HNSW, the demo load test, freshness latency) run HARD, when every
+# other session pauses; everything else (quality evals, builds, training) runs
+# SOFT, when others may build and test on the efficiency cores. Each step's
+# results record bg_work (SE_BG_WORK): true under SOFT, false under HARD.
+#
 # Each step logs to data/logs/night/<step>.log and appends its exit status to
 # status.log; a failed step does not stop the rest. The script checks the box
 # (load, swap, heavy foreign processes), refuses to start if another session
@@ -85,7 +91,22 @@ if [[ -f "$LOCK" ]] && ! grep -q '^search-engine ' "$LOCK"; then
   echo "bench lock held by someone else: $(cat "$LOCK")" >&2
   exit 1
 fi
-echo "search-engine $(date -u +%FT%TZ) ${STEPS[*]}" >"$LOCK"
+START=$(date -u +%FT%TZ)
+# mode HARD|SOFT WHAT: rewrite the lock line and set SE_BG_WORK for the step.
+HARD_NOTICE_S=${HARD_NOTICE_S:-30}
+CUR_MODE=""
+mode() {
+  echo "search-engine $START $1 $2" >"$LOCK"
+  if [[ $1 == HARD ]]; then export SE_BG_WORK=0; else export SE_BG_WORK=1; fi
+  echo "lock $1 $2 $(date -u +%FT%TZ)" >>"$LOGS/status.log"
+  # Give waiting sessions time to see HARD and pause, then record the box.
+  if [[ $1 == HARD && $CUR_MODE != HARD ]]; then
+    sleep "$HARD_NOTICE_S"
+    box | tee "$LOGS/box-hard-$(date +%H%M%S).log"
+  fi
+  CUR_MODE=$1
+}
+mode SOFT "${STEPS[*]}"
 box | tee "$LOGS/box-start-$(date +%H%M).log"
 
 kill_tree() {
@@ -141,6 +162,10 @@ run_model() {
 
 for step in "${STEPS[@]}"; do
   case $step in
+    hnsw100k | hnsw1m | load | freshness) mode HARD "$step (timing)" ;;
+    *) mode SOFT "$step" ;;
+  esac
+  case $step in
     build)
       # Release extension for every number below (CLAUDE.md: never a debug build).
       run build uv sync --group bench --reinstall-package search-engine ;;
@@ -167,7 +192,7 @@ for step in "${STEPS[@]}"; do
       api=$!
       for _ in $(seq 1 600); do curl -sf http://127.0.0.1:8011/health >/dev/null && break; sleep 1; done
       run load "${PY[@]}" search_engine.bench.load --url http://127.0.0.1:8011 \
-        --queries data/beir/scidocs/queries.jsonl --concurrency 1 8 32 --seconds 30 --out demo_load
+        --queries data/beir/scidocs/queries.jsonl --concurrency 1 8 32 --seconds 30 --out "${LOAD_OUT:-demo_load}"
       echo "load api rss: $(ps -axo rss=,command= | awk '/uvicorn .*port 8011/ && !/awk/ {print $1}' | sort -n | tail -1) KB" | tee -a "$LOGS/status.log"
       kill "$api"; wait "$api" 2>/dev/null ;;
     answer)

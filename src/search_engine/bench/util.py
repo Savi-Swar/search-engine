@@ -57,6 +57,12 @@ def box() -> dict[str, Any]:
         out["memory_free_pct"] = memory_free_pct(mp)
     except (OSError, subprocess.CalledProcessError):
         pass
+    # Bench protocol v2: whether other sessions were allowed to build and test
+    # (on the efficiency cores) while this ran. Timing from a bg_work run is
+    # never quoted as a headline number.
+    bg = os.environ.get("SE_BG_WORK")
+    if bg is not None:
+        out["bg_work"] = bg.lower() in ("1", "true", "yes")
     # The slot runner's gate readings for this step (scripts/night-slot.sh).
     gate = os.environ.get("SE_SLOT_GATE")
     if gate:
