@@ -38,6 +38,12 @@ pub struct Bm25Params {
     /// Block-max WAND instead of exhaustive document-at-a-time scoring. Same
     /// top-k and scores; fewer documents scored.
     pub block_max: bool,
+    /// MaxScore (Turtle and Flood, 1995) instead: candidates come only from
+    /// the lists that could still lift a document into the top-k, and the
+    /// other lists are probed in order of their bound until the document
+    /// cannot make it. Same top-k and scores. Takes precedence over
+    /// `block_max`.
+    pub maxscore: bool,
 }
 
 impl Default for Bm25Params {
@@ -48,6 +54,7 @@ impl Default for Bm25Params {
             b: 0.4,
             lucene_norms: false,
             block_max: false,
+            maxscore: false,
         }
     }
 }
@@ -561,7 +568,9 @@ impl InvertedIndex {
         work.terms += cursors.len() as u64;
         work.postings_total += cursors.iter().map(|c| c.docs.len() as u64).sum::<u64>();
         let avg = avg.max(f32::MIN_POSITIVE);
-        let heap = if params.block_max {
+        let heap = if params.maxscore {
+            self.maxscore(&mut cursors, k, params, avg, deleted, work)
+        } else if params.block_max {
             self.block_max_wand(&mut cursors, k, params, avg, deleted, work)
         } else {
             self.exhaustive(&mut cursors, k, params, avg, deleted, work)
@@ -677,6 +686,128 @@ impl InvertedIndex {
         w * tf * (params.k1 + 1.0) / (tf + norm)
     }
 
+    /// Whole-list score bound per cursor: the largest of its block bounds.
+    fn list_bounds(&self, cursors: &[Cursor], params: Bm25Params, avg: f32) -> Vec<f32> {
+        cursors
+            .iter()
+            .map(|c| {
+                let (s, e) = (
+                    self.blocks.offsets[c.term] as usize,
+                    self.blocks.offsets[c.term + 1] as usize,
+                );
+                (s..e)
+                    .map(|bi| self.block_bound(bi, c.w, params, avg))
+                    .fold(0.0, f32::max)
+            })
+            .collect()
+    }
+
+    /// MaxScore. Lists are ordered by their score bound; the shortest prefix
+    /// of low-bound lists whose bounds together cannot beat the k-th best
+    /// score so far is "non-essential": a document found only there cannot
+    /// enter the top-k. Candidates are the essential lists' documents in
+    /// increasing order, so no per-step cursor ordering is needed. A
+    /// candidate's essential scores are added, then the non-essential lists,
+    /// largest bound first, are moved to it one by one while the partial
+    /// score plus the remaining bounds could still beat the threshold. Every
+    /// document that could enter the heap is fully scored, in increasing doc
+    /// order, with the same summation order as `exhaustive`, so the heap ends
+    /// up identical.
+    fn maxscore(
+        &self,
+        cursors: &mut [Cursor],
+        k: usize,
+        params: Bm25Params,
+        avg: f32,
+        deleted: Option<&[bool]>,
+        work: &mut EvalStats,
+    ) -> BinaryHeap<HeapItem> {
+        let mut heap: BinaryHeap<HeapItem> = BinaryHeap::with_capacity(k + 1);
+        let mut parts: Vec<(usize, f32)> = Vec::with_capacity(cursors.len());
+        let ub = self.list_bounds(cursors, params, avg);
+        let n = cursors.len();
+        let mut ord: Vec<usize> = (0..n).collect();
+        ord.sort_by(|&a, &b| ub[a].total_cmp(&ub[b]).then(a.cmp(&b)));
+        // prefix[i]: sum of the i smallest list bounds
+        let mut prefix = vec![0.0f32; n + 1];
+        for (i, &c) in ord.iter().enumerate() {
+            prefix[i + 1] = prefix[i] + ub[c];
+        }
+        let can_beat = |bound: f32, theta: f32| bound * (1.0 + 1e-5) + 1e-6 > theta;
+        let at = |c: &Cursor| c.docs.get(c.pos).copied().unwrap_or(u32::MAX);
+        let k1 = params.k1;
+        let mut theta = f32::NEG_INFINITY;
+        // ord[..ne] are the non-essential lists
+        let mut ne = 0;
+        loop {
+            let mut d = u32::MAX;
+            for &i in &ord[ne..] {
+                work.pivot_scan += 1;
+                d = d.min(at(&cursors[i]));
+            }
+            if d == u32::MAX {
+                break;
+            }
+            work.steps += 1;
+            if deleted.is_some_and(|del| del[d as usize]) {
+                for &i in &ord[ne..] {
+                    if at(&cursors[i]) == d {
+                        cursors[i].pos += 1;
+                    }
+                }
+                continue;
+            }
+            let norm = self.norm(self.doc_len[d as usize], params, avg);
+            parts.clear();
+            let mut partial = 0.0f32;
+            for &i in &ord[ne..] {
+                let c = &mut cursors[i];
+                if at(c) == d {
+                    let tf = c.tfs[c.pos] as f32;
+                    let contrib = c.w * tf * (k1 + 1.0) / (tf + norm);
+                    parts.push((c.rank, contrib));
+                    partial += contrib;
+                    c.pos += 1;
+                }
+            }
+            let mut alive = true;
+            for j in (0..ne).rev() {
+                if !can_beat(partial + prefix[j + 1], theta) {
+                    alive = false;
+                    work.block_skips += 1;
+                    break;
+                }
+                let c = &mut cursors[ord[j]];
+                if at(c) < d {
+                    work.seeks += 1;
+                    work.postings_skipped += c.seek(d);
+                }
+                if at(c) == d {
+                    let tf = c.tfs[c.pos] as f32;
+                    let contrib = c.w * tf * (k1 + 1.0) / (tf + norm);
+                    parts.push((c.rank, contrib));
+                    partial += contrib;
+                    c.pos += 1;
+                }
+            }
+            if !alive {
+                continue;
+            }
+            work.scored += 1;
+            work.postings_scored += parts.len() as u64;
+            parts.sort_unstable_by_key(|p| p.0);
+            let score = parts.iter().fold(0.0f32, |acc, p| acc + p.1);
+            work.heap_pushes += Self::offer(&mut heap, k, score, d);
+            if heap.len() >= k {
+                theta = heap.peek().map_or(f32::NEG_INFINITY, |t| t.0);
+                while ne < n && !can_beat(prefix[ne + 1], theta) {
+                    ne += 1;
+                }
+            }
+        }
+        heap
+    }
+
     /// Block-max WAND. Documents are evaluated in increasing doc-id order, as
     /// in `exhaustive`, and every document whose score could enter the top-k
     /// is evaluated, so the heap ends up identical.
@@ -697,16 +828,7 @@ impl InvertedIndex {
                 self.blocks.offsets[c.term + 1] as usize,
             )
         };
-        // Whole-list bound per cursor: the largest block bound.
-        let list_ub: Vec<f32> = cursors
-            .iter()
-            .map(|c| {
-                let (s, e) = nb(c);
-                (s..e)
-                    .map(|bi| self.block_bound(bi, c.w, params, avg))
-                    .fold(0.0, f32::max)
-            })
-            .collect();
+        let list_ub = self.list_bounds(cursors, params, avg);
         // Bounds are compared with a small relative margin so float rounding
         // in a bound can never skip a document that would enter the heap; the
         // margin only costs a few extra evaluations.
@@ -1154,11 +1276,21 @@ mod tests {
                                 b,
                                 lucene_norms,
                                 block_max: false,
+                                maxscore: false,
                             };
                             let bmw = Bm25Params {
                                 block_max: true,
                                 ..p
                             };
+                            let ms = Bm25Params {
+                                maxscore: true,
+                                ..p
+                            };
+                            assert_eq!(
+                                ix.search_with(&q, k, p, None, del),
+                                ix.search_with(&q, k, ms, None, del),
+                                "maxscore: seed {seed}, query {q:?}, k {k}, k1 {k1}, b {b}"
+                            );
                             assert_eq!(
                                 ix.search_with(&q, k, p, None, del),
                                 ix.search_with(&q, k, bmw, None, del),
@@ -1190,6 +1322,7 @@ mod tests {
                     b,
                     lucene_norms: false,
                     block_max,
+                    maxscore: false,
                 };
                 let want = ix.search_weighted(&base, 100, p, None, None);
                 assert!(!want.is_empty());
@@ -1214,6 +1347,7 @@ mod tests {
                 b,
                 lucene_norms: false,
                 block_max: false,
+                maxscore: false,
             };
             let first = ix.search_with(&q, 100, p, None, None);
             for _ in 0..50 {
@@ -1248,7 +1382,45 @@ mod tests {
                 ix.search_weighted(&terms, k, p, Some(&stats), None),
                 ix.search_weighted(&terms, k, bmw, Some(&stats), None)
             );
+            let ms = Bm25Params {
+                maxscore: true,
+                ..p
+            };
+            assert_eq!(
+                ix.search_weighted(&terms, k, p, Some(&stats), None),
+                ix.search_weighted(&terms, k, ms, Some(&stats), None)
+            );
         }
+    }
+
+    #[test]
+    fn maxscore_long_queries_match_bit_for_bit_and_skip_work() {
+        use rand::RngExt;
+        let (ix, mut rng) = random_index(21, 4000);
+        let ex = Bm25Params::default();
+        let ms = Bm25Params {
+            maxscore: true,
+            ..ex
+        };
+        let (mut we, mut wm) = (EvalStats::default(), EvalStats::default());
+        for _ in 0..30 {
+            let n = 20 + rng.random_range(0..80usize);
+            let q: Vec<String> = (0..n).map(|_| random_word(&mut rng)).collect();
+            let q = q.join(" ");
+            for k in [1, 10, 100, 1000] {
+                let a = ix.search_with_stats(&q, k, ex, None, None, &mut we);
+                let b = ix.search_with_stats(&q, k, ms, None, None, &mut wm);
+                assert_eq!(a.len(), b.len());
+                for (x, y) in a.iter().zip(&b) {
+                    assert_eq!(
+                        (x.doc, x.score.to_bits()),
+                        (y.doc, y.score.to_bits()),
+                        "{q}"
+                    );
+                }
+            }
+        }
+        assert!(wm.scored < we.scored && wm.postings_scored < we.postings_scored);
     }
 
     #[test]

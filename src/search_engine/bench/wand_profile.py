@@ -8,7 +8,8 @@ at a time on one thread through each configuration of a fixed grid:
 
 * exhaustive at k = 10, 100, 1000;
 * block-max at block size 128 (the default) and k = 10, 100, 1000;
-* block-max at block sizes 32, 64, 256, 512 and k = 10, 1000.
+* block-max at block sizes 32, 64, 256, 512 and k = 10, 1000;
+* MaxScore (list bounds from 128-posting blocks) at k = 10, 100, 1000.
 
 Each configuration records, per query, the wall time and exact work counters
 (``EvalStats`` in ``inverted_index.rs``: documents and postings scored, pivot
@@ -54,17 +55,26 @@ COUNTERS = (
 )
 
 
-def grid() -> list[tuple[int | None, int]]:
-    """(block size or None for exhaustive, k), grouped so block sizes change rarely."""
-    configs: list[tuple[int | None, int]] = [(None, k) for k in KS]
+MAXSCORE = "maxscore"
+
+
+def grid() -> list[tuple[int | str | None, int]]:
+    """(block size, None for exhaustive or "maxscore"; k), grouped so block
+    sizes change rarely."""
+    configs: list[tuple[int | str | None, int]] = [(None, k) for k in KS]
+    configs += [(MAXSCORE, k) for k in KS]
     configs += [(DEFAULT_BLOCK, k) for k in KS]
     for b in OTHER_BLOCKS:
         configs += [(b, 10), (b, 1000)]
     return configs
 
 
-def label(block: int | None, k: int) -> str:
-    return f"exhaustive k={k}" if block is None else f"block-max b={block} k={k}"
+def label(block: int | str | None, k: int) -> str:
+    if block is None:
+        return f"exhaustive k={k}"
+    if block == MAXSCORE:
+        return f"maxscore k={k}"
+    return f"block-max b={block} k={k}"
 
 
 def bucket_of(terms: int) -> str:
@@ -89,8 +99,10 @@ def summarize(runs: dict, n_rounds: int) -> list[dict]:
         ratios = [e / b for e, b in zip(ex_med_ns, med_ns, strict=True) if b]
         row = {
             "config": label(block, k),
-            "evaluator": "exhaustive" if block is None else "block_max",
-            "block_size": block,
+            "evaluator": "exhaustive"
+            if block is None
+            else (MAXSCORE if block == MAXSCORE else "block_max"),
+            "block_size": DEFAULT_BLOCK if block == MAXSCORE else block,
             "k": k,
             "queries": len(r["work"]),
             "mismatches": r.get("mismatches", 0),
@@ -155,9 +167,11 @@ def run(name: str, max_queries: int, rounds: int, seed: int) -> dict:
     configs = grid()
     for rnd in range(rounds):
         for block, k in configs:
-            ix.block_max = block is not None
-            if block is not None and ix.block_size != block:
-                ix.block_size = block
+            ix.maxscore = block == MAXSCORE
+            ix.block_max = block is not None and block != MAXSCORE
+            size = DEFAULT_BLOCK if block in (None, MAXSCORE) else block
+            if ix.block_size != size:
+                ix.block_size = size
             rows = ix.profile_batch(texts, k=k)
             r = runs.setdefault((block, k), {"ns": [], "work": None})
             r["ns"].append([ns for _, ns, _ in rows])
@@ -174,11 +188,11 @@ def run(name: str, max_queries: int, rounds: int, seed: int) -> dict:
         if block is not None:
             want = runs[(None, k)]["top"]
             r["mismatches"] = sum(a != b for a, b in zip(r["top"], want, strict=True))
-    ix.block_max = False
+    ix.block_max = ix.maxscore = False
     ix.block_size = DEFAULT_BLOCK
     summary = summarize(runs, rounds)
     for row in summary:
-        if row["evaluator"] == "block_max":
+        if row["evaluator"] != "exhaustive":
             print(
                 f"{name} {row['config']}: speedup {row['speedup_median']:.2f}x, "
                 f"scored {row['scored_fraction']:.3f}, skip rate {row['block_skip_rate']:.2f}, "
