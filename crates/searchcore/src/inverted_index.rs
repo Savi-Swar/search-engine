@@ -419,7 +419,8 @@ impl InvertedIndex {
         };
         let counts = terms.iter().filter(|(_, w)| *w > 0.0);
         let mut cursors: Vec<Cursor> = counts
-            .filter_map(|(t, c)| {
+            .enumerate()
+            .filter_map(|(rank, (t, c))| {
                 self.term_id(t).map(|id| {
                     let (docs, tfs) = self.postings_of(id);
                     let df = stats
@@ -431,6 +432,7 @@ impl InvertedIndex {
                         pos: 0,
                         w: c * Self::idf(n, df),
                         term: id,
+                        rank,
                     }
                 })
             })
@@ -463,9 +465,10 @@ impl InvertedIndex {
         params.k1 * (1.0 - params.b + params.b * dl / avg)
     }
 
-    /// Sum of the term scores of every cursor positioned on `doc`, in cursor
-    /// order (the same order, so the same float result, in both evaluators),
-    /// advancing those cursors past it.
+    /// Sum of the term scores of every cursor positioned on `doc`, in query
+    /// order (`Cursor::rank`), advancing those cursors past it. Block-max WAND
+    /// keeps its cursors sorted by document, so summing in cursor order would
+    /// round differently from the exhaustive evaluator (off by an ulp).
     #[inline]
     fn score_and_advance(
         &self,
@@ -473,18 +476,22 @@ impl InvertedIndex {
         doc: u32,
         params: Bm25Params,
         avg: f32,
+        parts: &mut Vec<(usize, f32)>,
     ) -> f32 {
         let norm = self.norm(self.doc_len[doc as usize], params, avg);
         let k1 = params.k1;
-        let mut score = 0.0f32;
+        parts.clear();
         for c in cursors.iter_mut() {
             if c.pos < c.docs.len() && c.docs[c.pos] == doc {
                 let tf = c.tfs[c.pos] as f32;
-                score += c.w * tf * (k1 + 1.0) / (tf + norm);
+                parts.push((c.rank, c.w * tf * (k1 + 1.0) / (tf + norm)));
                 c.pos += 1;
             }
         }
-        score
+        if !parts.is_sorted_by_key(|p| p.0) {
+            parts.sort_unstable_by_key(|p| p.0);
+        }
+        parts.iter().fold(0.0f32, |acc, p| acc + p.1)
     }
 
     fn offer(heap: &mut BinaryHeap<HeapItem>, k: usize, score: f32, doc: u32) {
@@ -507,6 +514,7 @@ impl InvertedIndex {
         deleted: Option<&[bool]>,
     ) -> BinaryHeap<HeapItem> {
         let mut heap: BinaryHeap<HeapItem> = BinaryHeap::with_capacity(k + 1);
+        let mut parts: Vec<(usize, f32)> = Vec::with_capacity(cursors.len());
         loop {
             // Next candidate = min current doc over cursors.
             let mut cand = u32::MAX;
@@ -526,7 +534,7 @@ impl InvertedIndex {
                 }
                 continue;
             }
-            let score = self.score_and_advance(cursors, cand, params, avg);
+            let score = self.score_and_advance(cursors, cand, params, avg, &mut parts);
             Self::offer(&mut heap, k, score, cand);
         }
         heap
@@ -552,6 +560,7 @@ impl InvertedIndex {
         deleted: Option<&[bool]>,
     ) -> BinaryHeap<HeapItem> {
         let mut heap: BinaryHeap<HeapItem> = BinaryHeap::with_capacity(k + 1);
+        let mut parts: Vec<(usize, f32)> = Vec::with_capacity(cursors.len());
         let nb = |c: &Cursor| {
             (
                 self.blocks.offsets[c.term] as usize,
@@ -621,7 +630,7 @@ impl InvertedIndex {
                             }
                         }
                     } else {
-                        let score = self.score_and_advance(cursors, d, params, avg);
+                        let score = self.score_and_advance(cursors, d, params, avg, &mut parts);
                         Self::offer(&mut heap, k, score, d);
                     }
                 } else {
@@ -656,6 +665,9 @@ struct Cursor<'a> {
     w: f32,
     /// term id, for the block metadata
     term: usize,
+    /// position in the query: term scores are summed in this order, so the
+    /// float sum is the same whatever order a strategy keeps its cursors in
+    rank: usize,
 }
 
 impl Cursor<'_> {
