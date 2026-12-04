@@ -66,6 +66,8 @@ Given the top-n reranked passages, an LLM writes an answer where every sentence 
 
 The model is pluggable and the default costs nothing: a local open model through Ollama. Two things were learnt building this and are kept as rules. First, the judge is part of the measurement and has to be calibrated: every run judges a sample of sentences against the abstract that contains them (must be yes), against a random abstract (must be no) and against the abstract's nearest BM25 neighbour (a topically related hard negative), and the three rates are stored next to the precision number. An NLI cross-encoder (`cross-encoder/nli-deberta-v3-base`) was tried as a deterministic judge and rejected: it rejected most sentences literally contained in the passage, probably because abstract-length premises are far from its training distribution. That probe was not saved, so no number is quoted. Second, a small model copies whatever citation example the prompt shows; a literal `[1][3]` in the instructions produced citations of exactly passages 1 and 3 on more than half of all kept sentences regardless of content (the README's answer table has the count). The prompt describes the format without a concrete example.
 
+**Answer layer v2** (`search_engine.answer_v2`) keeps v1's drafting prompt and adds three steps. A planning call asks whether the question needs facts about more than one thing and, if so, for up to two search queries, retrieved separately and interleaved so both halves of a comparison reach the draft. A verification pass checks every drafted sentence against its cited passages with the judge's own support prompt; a sentence survives if one cited passage supports it, with its citations cut to those that do. If nothing survives, the layer refuses ("not supported by the retrieved passages") instead of answering weakly. The verifier is a model, so it moves errors rather than removing them: the evaluation (`bench/answer_eval_v2.py`) judges with a model, reports the unsupported-claim rate next to the abstention rate (refusing everything would score zero unsupported claims), and runs on three sets: single-hop, multi-hop (questions written from an abstract and its nearest BM25 neighbour) and out-of-corpus (questions from non-CS abstracts, where refusal is usually right).
+
 ### 2.7 Serving
 
 FastAPI process holding the Rust indexes in memory (`search_engine.serve`, configured by `SE_*` environment variables). Endpoints:
@@ -81,6 +83,22 @@ FastAPI process holding the Rust indexes in memory (`search_engine.serve`, confi
 `search_engine.coordinator` serves the same `/search` over shard groups. Latency is measured in-process at the handler and externally with a load generator (`bench/load.py`); both are reported. CORS is open (`SE_CORS_ORIGINS` narrows it) because the demo frontend is a static page on another origin and the API exposes only public read-only search plus anonymous click logging.
 
 The public demo is a static page on GitHub Pages and this API on the Mac behind a free Cloudflare quick tunnel (`scripts/demo-tunnel.sh`). Nothing is hosted or paid for; the trade-off is that the demo is up only while the laptop runs it. The page therefore has an offline state: when no API answers its health check it shows recorded searches (`results/demo_examples.json`) labelled as recorded, and in every state it renders the measured-results tables from the committed `results/*.json` at load time, so the site never carries a number the results files do not (`tests/test_site.py`). Exposed through the tunnel, the API runs with `SE_PUBLIC=1`: a route allowlist (read-only search endpoints and click logging), capped inputs, a per-client sliding-window rate limit keyed on `CF-Connecting-IP`, a click-log size cap, and `/answer` off so strangers cannot drive the laptop's GPU.
+
+### 2.8 Freshness: incremental crawl
+
+`search_engine.crawl` polls the arXiv API (newest `cs.*` submissions and revisions, at most one request every three seconds as arXiv asks) and feeds new papers into a live index whose first segment is the prebuilt demo index (`LiveIndex.open(base=...)`): no rebuild of the 2M documents, deletes of base documents are tombstones in the live directory, and merges fold only the crawled segments. A revision replaces the older version under the same arXiv id. `/health` reports the crawler and `/recent` lists what it added. The measured quantity (`bench/freshness.py`) is fetch-to-searchable time, and a poll counts only if every added paper is then found by its own title. arXiv announces once a day, so "visible within 60 s" is a property of this pipeline, not of how fresh arXiv itself is.
+
+### 2.9 Learned sparse retrieval
+
+A SPLADE-style model (`search_engine.splade`) is trained here on MS MARCO triples with BM25 hard negatives: InfoNCE over the positive, the hard negative and the rest of the batch, plus the FLOPS regulariser on both sides, ramped up quadratically. Vectors are max-pooled `log(1 + relu(MLM logits))` over the vocabulary, documents pruned to their heaviest terms. Evaluation is an exact sparse dot product over BEIR (`bench/beir_splade.py`), reported against our own committed BM25 per dataset. Training runs on the laptop GPU, so the step count is far below the published models'; the result is reported whatever it is.
+
+### 2.10 Query rewriting
+
+Pseudo-relevance feedback with RM3 (`search_engine.rewrite`), Anserini's default settings (10 feedback documents, 10 expansion terms, original weight 0.5), over a weighted BM25 search added to the Rust core (`InvertedIndex.search_weighted`: integer weights reproduce plain search exactly, a tested property). `bench/beir_rm3.py` reports it against plain BM25 per dataset from the same index; RM3 is known to help some collections and hurt others.
+
+### 2.11 Learning to rank from clicks
+
+`search_engine.ltr` turns clicks into skip-above preference pairs (a clicked result over every unclicked result shown above it, which corrects for position bias without a click model) and fits a linear ranker with logistic loss on feature differences, over a candidate pool from BM25, BM25 without length normalisation and the bi-encoder. `bench/ltr_sim.py` is the offline stand-in for real traffic: cascade users with misclicks generate the training log on the BEIR train queries against the offline ranker, and the trained ranker is interleaved against it on the disjoint test queries. Real-user numbers need real users and are not claimed.
 
 ## 3. Corpus plan
 
@@ -120,7 +138,9 @@ Later roadmap rows built early (README "Targets" has the same list):
 | ------------------- | --------------------------------------------------- | ---------------------------------------------- |
 | Query understanding | autocomplete p99 under 10 ms                        | built and measured at 100k titles              |
 | Live index          | updates visible within 60 s                         | built and measured at 120k documents           |
-| Interleaving        | click-trained ranker wins 55% or more of pairs      | harness built, checked with simulated users    |
+| Interleaving        | click-trained ranker wins 55% or more of pairs      | harness and click-trained ranker built; simulated users only |
+| Learned sparse      | +4 nDCG@10 over BM25 on BEIR                        | trainer and evaluation built                   |
+| Answer layer v2     | 95% citation precision, under 2% unsupported claims | built; evaluation with model judges            |
 | Distributed index   | 50M documents, 10k QPS, p99 under 50 ms             | coordinator built and tested in-process only   |
 
 ## 6. Risks
@@ -134,7 +154,7 @@ Later roadmap rows built early (README "Targets" has the same list):
 
 ## 7. Out of scope this quarter
 
-Built ahead of schedule and no longer out of scope: sharding and replication, query understanding, click logging with interleaving, incremental (live) index updates, and the public-demo path. Still later-quarter items: the learned-sparse retriever and the trained reranker (need a GPU slot), online learning-to-rank from real clicks (needs real traffic), product quantisation, and the 100M-vector point (section 8).
+Built ahead of schedule and no longer out of scope: sharding and replication, query understanding, click logging with interleaving, incremental (live) index updates, and the public-demo path. Still open: the fine-tuned reranker, learning to rank from real (not simulated) clicks, which needs real traffic, product quantisation, the 50M-document corpus (needs more than one machine) and the 100M-vector point (section 8).
 
 ## 8. The 100M-vector study, scaled to this machine
 

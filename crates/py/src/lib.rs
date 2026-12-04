@@ -209,6 +209,25 @@ impl PyInvertedIndex {
             .collect())
     }
 
+    /// Top-k for analyzed terms with a weight each (``analyze`` gives the
+    /// terms); used for query expansion.
+    #[pyo3(signature = (terms, k = 10, stats = None))]
+    fn search_weighted(
+        &self,
+        terms: Vec<(String, f32)>,
+        k: usize,
+        stats: Option<PyStats>,
+    ) -> PyResult<Vec<(String, f32)>> {
+        let idx = self.built()?;
+        let st = to_stats(stats);
+        let borrowed: Vec<(&str, f32)> = terms.iter().map(|(t, w)| (t.as_str(), *w)).collect();
+        Ok(idx
+            .search_weighted(&borrowed, k, self.params(), st.as_ref(), self.tombstones())
+            .into_iter()
+            .map(|h| (idx.ext_id(h.doc).to_string(), h.score))
+            .collect())
+    }
+
     /// Top-k for many queries, evaluated in parallel with the GIL released.
     #[pyo3(signature = (queries, k = 10, stats = None))]
     fn search_batch(

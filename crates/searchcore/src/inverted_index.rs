@@ -318,19 +318,39 @@ impl InvertedIndex {
         stats: Option<&CollectionStats>,
         deleted: Option<&[bool]>,
     ) -> Vec<Hit> {
-        let (n, avg) = match stats {
-            Some(s) if s.num_docs > 0 => (s.num_docs, s.total_len as f32 / s.num_docs as f32),
-            _ => (self.num_docs() as u64, self.avg_doc_len),
-        };
         let toks = self.analyzer.analyze(query);
         if toks.is_empty() || k == 0 {
             return Vec::new();
         }
-        // Collect (postings, weight) per distinct term; weight = count in query * idf.
+        // Weight per distinct term = its count in the query (times idf below).
         let mut counts: HashMap<&str, f32> = HashMap::new();
         for t in &toks {
             *counts.entry(t.as_str()).or_insert(0.0) += 1.0;
         }
+        let terms: Vec<(&str, f32)> = counts.into_iter().collect();
+        self.search_weighted(&terms, k, params, stats, deleted)
+    }
+
+    /// BM25 over already-analyzed terms with a query weight each: a term
+    /// contributes `weight * idf * tf-saturation`. With integer weights equal
+    /// to term counts this is exactly `search_with`; fractional weights are
+    /// what query expansion (RM3) produces. Terms with weight <= 0 are skipped.
+    pub fn search_weighted(
+        &self,
+        terms: &[(&str, f32)],
+        k: usize,
+        params: Bm25Params,
+        stats: Option<&CollectionStats>,
+        deleted: Option<&[bool]>,
+    ) -> Vec<Hit> {
+        if k == 0 {
+            return Vec::new();
+        }
+        let (n, avg) = match stats {
+            Some(s) if s.num_docs > 0 => (s.num_docs, s.total_len as f32 / s.num_docs as f32),
+            _ => (self.num_docs() as u64, self.avg_doc_len),
+        };
+        let counts = terms.iter().filter(|(_, w)| *w > 0.0);
         struct Cursor<'a> {
             docs: &'a [u32],
             tfs: &'a [u32],
@@ -338,7 +358,6 @@ impl InvertedIndex {
             w: f32,
         }
         let mut cursors: Vec<Cursor> = counts
-            .iter()
             .filter_map(|(t, c)| {
                 self.postings(t).map(|(docs, tfs)| {
                     let df = stats
@@ -422,6 +441,32 @@ mod tests {
         b.add("d1", "the quick quick dog");
         b.add("d2", "a lazy dog sleeps all day long under the sun");
         b.build()
+    }
+
+    #[test]
+    fn weighted_search_matches_counts_and_scales() {
+        let ix = tiny();
+        let p = Bm25Params::default();
+        let plain = ix.search_with("quick dog dog", 3, p, None, None);
+        let weighted = ix.search_weighted(&[("quick", 1.0), ("dog", 2.0)], 3, p, None, None);
+        assert_eq!(plain.len(), weighted.len());
+        for (a, b) in plain.iter().zip(&weighted) {
+            assert_eq!(a.doc, b.doc);
+            assert!((a.score - b.score).abs() < 1e-5);
+        }
+        // Halving every weight halves every score; zero weights are ignored.
+        let half = ix.search_weighted(
+            &[("quick", 0.5), ("dog", 1.0), ("fox", 0.0)],
+            3,
+            p,
+            None,
+            None,
+        );
+        for (a, b) in weighted.iter().zip(&half) {
+            assert_eq!(a.doc, b.doc);
+            assert!((a.score / 2.0 - b.score).abs() < 1e-5);
+        }
+        assert!(ix.search_weighted(&[], 3, p, None, None).is_empty());
     }
 
     #[test]
