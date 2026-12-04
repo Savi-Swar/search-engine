@@ -765,7 +765,18 @@ impl InvertedIndex {
                 }
             }
             if can_beat(bsum, theta) {
-                if at(&cursors[ord[0]]) == d {
+                // Bring the lagging cursors up to d. If they all land on it,
+                // d is evaluated now: the next step would pick the same pivot
+                // and pass the same block check, so this only saves the step.
+                let mut aligned = true;
+                for &i in &ord[..p] {
+                    if at(&cursors[i]) < d {
+                        work.seeks += 1;
+                        work.postings_skipped += cursors[i].seek(d);
+                        aligned &= at(&cursors[i]) == d;
+                    }
+                }
+                if aligned {
                     if deleted.is_some_and(|del| del[d as usize]) {
                         for c in cursors.iter_mut() {
                             if at(c) == d {
@@ -776,13 +787,6 @@ impl InvertedIndex {
                         let score =
                             self.score_and_advance(cursors, d, params, avg, &mut parts, work);
                         work.heap_pushes += Self::offer(&mut heap, k, score, d);
-                    }
-                } else {
-                    for &i in &ord[..p] {
-                        if at(&cursors[i]) < d {
-                            work.seeks += 1;
-                            work.postings_skipped += cursors[i].seek(d);
-                        }
                     }
                 }
             } else {
