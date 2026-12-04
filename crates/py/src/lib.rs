@@ -369,6 +369,12 @@ impl PyHnsw {
         self.inner.repaired()
     }
 
+    /// Nodes that were unreachable before that repair.
+    #[getter]
+    fn unreachable_before_repair(&self) -> usize {
+        self.inner.unreachable_before_repair()
+    }
+
     #[getter]
     fn memory_bytes(&self) -> usize {
         self.inner.memory_bytes()

@@ -47,6 +47,7 @@ def test_no_node_is_unreachable_after_parallel_builds(data: np.ndarray) -> None:
         idx = Hnsw(data, m=16, ef_construction=200, metric="l2")
         assert idx.unreachable == 0
         repaired += idx.repaired
+        assert idx.unreachable_before_repair >= idx.repaired
     assert repaired > 0  # the builds did produce orphans, so the repair ran
 
 

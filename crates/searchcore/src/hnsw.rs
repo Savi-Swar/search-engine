@@ -369,6 +369,8 @@ pub struct Hnsw {
     upper: Vec<Vec<Vec<u32>>>,
     /// nodes the reachability repair had to link (at build or load)
     repaired: usize,
+    /// nodes with no layer-0 path from the entry point before that repair
+    unreachable_before_repair: usize,
 }
 
 impl Hnsw {
@@ -418,6 +420,7 @@ impl Hnsw {
             len0: Vec::new(),
             upper: Vec::new(),
             repaired: 0,
+            unreachable_before_repair: 0,
         };
         if n == 0 {
             return hnsw;
@@ -453,7 +456,7 @@ impl Hnsw {
         hnsw.adj0 = adj0;
         hnsw.len0 = len0;
         hnsw.upper = upper;
-        hnsw.repaired = hnsw.repair_reachability();
+        (hnsw.unreachable_before_repair, hnsw.repaired) = hnsw.repair_reachability();
         hnsw
     }
 
@@ -528,9 +531,10 @@ impl Hnsw {
             len0,
             upper,
             repaired: 0,
+            unreachable_before_repair: 0,
         };
         // Files written before the repair pass existed may hold orphans.
-        h.repaired = h.repair_reachability();
+        (h.unreachable_before_repair, h.repaired) = h.repair_reachability();
         Ok(h)
     }
 
@@ -543,6 +547,13 @@ impl Hnsw {
     /// Nodes the reachability repair linked when this index was built or loaded.
     pub fn repaired(&self) -> usize {
         self.repaired
+    }
+
+    /// Nodes that had no layer-0 path from the entry point when this index
+    /// was built or loaded, before the repair (linking one orphan can make a
+    /// whole cut-off group reachable, so this is at least `repaired`).
+    pub fn unreachable_before_repair(&self) -> usize {
+        self.unreachable_before_repair
     }
 
     /// Layer-0 reachability from the entry point, and each node's in-degree
@@ -576,13 +587,15 @@ impl Hnsw {
     /// Candidates come from a search, which only ever visits reachable nodes.
     /// Repeats until nothing is unreachable (replacing a link can, rarely, cut
     /// off a cycle); returns how many nodes were linked.
-    fn repair_reachability(&mut self) -> usize {
+    fn repair_reachability(&mut self) -> (usize, usize) {
         let n = self.len();
         let mut linked = 0;
+        let mut before = None;
         for _round in 0..16 {
             let (mut reach, mut indeg) = self.reachable_from_entry();
+            before.get_or_insert_with(|| reach.iter().filter(|r| !**r).count());
             if reach.iter().all(|&r| r) {
-                return linked;
+                return (before.unwrap_or(0), linked);
             }
             for u in 0..n as u32 {
                 if reach[u as usize] {
@@ -619,7 +632,7 @@ impl Hnsw {
             0,
             "reachability repair did not converge"
         );
-        linked
+        (before.unwrap_or(0), linked)
     }
 
     /// Add the layer-0 link `r -> u`. Returns false if `r`'s list is full and
@@ -835,6 +848,7 @@ mod tests {
                 let idx = Hnsw::build(data.clone(), dim, p);
                 assert_eq!(idx.unreachable(), 0);
                 repaired += idx.repaired();
+                assert!(idx.unreachable_before_repair() >= idx.repaired());
                 // every node finds itself once it is reachable
                 let found = (0..n as u32)
                     .filter(|&i| idx.search(idx.store.vec(i), 1, 64)[0].0 == i)
@@ -875,6 +889,7 @@ mod tests {
         let loaded = Hnsw::load(&path).unwrap();
         assert_eq!(loaded.unreachable(), 0);
         assert!(loaded.repaired() >= 1);
+        assert!(loaded.unreachable_before_repair() >= loaded.repaired());
         assert_eq!(loaded.search(loaded.store.vec(target), 1, 64)[0].0, target);
         std::fs::remove_dir_all(&dir).ok();
     }
