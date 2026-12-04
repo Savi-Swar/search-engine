@@ -1,0 +1,115 @@
+name: questions
+
+# Generates the answer-eval question sets on free GitHub runners instead of the
+# shared Mac: 1,000 single-hop questions split over 20 jobs, plus the multi-hop
+# and out-of-corpus sets, each written by Qwen2.5-7B-Instruct on CPU at the
+# pinned Ollama digest. Triggered by pushing a branch named gen/<anything> or by
+# hand; the merged sets come back as the "question-sets" artifact and are
+# committed with their provenance. The questions are model-written.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["gen/**"]
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        job:
+          [
+            s0,
+            s1,
+            s2,
+            s3,
+            s4,
+            s5,
+            s6,
+            s7,
+            s8,
+            s9,
+            s10,
+            s11,
+            s12,
+            s13,
+            s14,
+            s15,
+            s16,
+            s17,
+            s18,
+            s19,
+            multihop,
+            ooc,
+          ]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - run: uv python install 3.12
+      - name: Build the package
+        run: |
+          uv sync
+          uv pip install --python .venv/bin/python 'pyarrow>=18'
+      - name: arXiv shards (pinned, sha256-checked)
+        run: uv run --no-sync python -m search_engine.bench.fetch_arxiv
+      - name: Ollama and the pinned model
+        run: |
+          curl -fsSL https://ollama.com/install.sh -o /tmp/ollama.sh
+          sh /tmp/ollama.sh
+          (ollama serve > /tmp/ollama.log 2>&1 &)
+          for i in $(seq 60); do curl -sf localhost:11434/api/tags >/dev/null && break; sleep 1; done
+          model=$(uv run --no-sync python -c "from search_engine.pins import OLLAMA_ANSWER as a; print(a['model'])")
+          pinned=$(uv run --no-sync python -c "from search_engine.pins import OLLAMA_ANSWER as a; print(a['digest'])")
+          ollama pull "$model"
+          got=$(curl -s localhost:11434/api/tags | python3 -c "import json,sys; print({m['name']: m['digest'] for m in json.load(sys.stdin)['models']}['$model'])")
+          [ "$got" = "$pinned" ] || { echo "digest $got != pinned $pinned"; exit 1; }
+          echo "MODEL=$model" >> "$GITHUB_ENV"
+      - name: Generate
+        env:
+          SE_LLM_BACKEND: ollama
+        run: |
+          job="${{ matrix.job }}"
+          py="uv run --no-sync python -m search_engine.bench.answer_eval_v2 --model $MODEL --generate"
+          case "${{ matrix.job }}" in
+            multihop) $py --only multihop --n-multihop 100 ;;
+            ooc) $py --only out_of_corpus --n-ooc 100 ;;
+            s*) $py --only single_1k --n-single 1000 --shard "${job#s}/20" ;;
+          esac
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: questions-${{ matrix.job }}
+          path: eval/answers/questions_*.jsonl
+
+  merge:
+    needs: generate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: parts
+          pattern: questions-*
+          merge-multiple: true
+      - name: Concatenate the single-hop shards in id order
+        run: |
+          python3 - <<'EOF'
+          import json, pathlib
+          rows = []
+          for p in sorted(pathlib.Path("parts").glob("questions_1k.part*.jsonl")):
+              rows += [json.loads(x) for x in p.read_text().splitlines() if x.strip()]
+          rows.sort(key=lambda r: int(r["id"][1:]))
+          assert len(rows) == 1000 and len({r["id"] for r in rows}) == 1000, len(rows)
+          pathlib.Path("parts/questions_1k.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+          EOF
+      - uses: actions/upload-artifact@v4
+        with:
+          name: question-sets
+          path: |
+            parts/questions_1k.jsonl
+            parts/questions_multihop.jsonl
+            parts/questions_out_of_corpus.jsonl

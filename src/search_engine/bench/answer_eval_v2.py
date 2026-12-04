@@ -217,6 +217,19 @@ def main() -> None:
     ap.add_argument("--limit", type=int, default=None, help="questions per set")
     ap.add_argument("--generate", action="store_true", help="write the multi-hop and OOC sets")
     ap.add_argument("--n-single", type=int, default=0, help="also write questions_1k.jsonl")
+    ap.add_argument(
+        "--only",
+        nargs="+",
+        choices=["single_1k", "multihop", "out_of_corpus"],
+        help="with --generate: only these sets (default: multihop and out_of_corpus, plus "
+        "single_1k if --n-single)",
+    )
+    ap.add_argument(
+        "--shard",
+        default="0/1",
+        help="with --generate: I/N writes every N-th single-hop question from the I-th "
+        "into questions_1k.part<I>.jsonl, for a parallel matrix",
+    )
     ap.add_argument("--n-multihop", type=int, default=100)
     ap.add_argument("--n-ooc", type=int, default=50)
     ap.add_argument("--seed", type=int, default=11)
@@ -230,16 +243,25 @@ def main() -> None:
     ix = build_index(texts, titles, DATA / "indexes" / f"arxiv_cs_{args.corpus}.idx")
     llm = ollama(args.model)
     if args.generate:
-        if args.n_single:
+        only = set(args.only or (["single_1k"] if args.n_single else []))
+        only |= set() if args.only else {"multihop", "out_of_corpus"}
+
+        def write(name: str, rows: list[dict]) -> None:
+            (EVAL_DIR / name).write_text("".join(json.dumps(q) + "\n" for q in rows))
+            print(f"wrote {len(rows)} questions to {name}")
+
+        if "single_1k" in only:
+            i, m = (int(x) for x in args.shard.split("/"))
             # seed 7 is answer_eval's: the first 200 sampled abstracts are its set's
-            qs = generate_questions(llm, texts, titles, args.n_single, seed=7)
-            (EVAL_DIR / SETS["single_1k"]).write_text("".join(json.dumps(q) + "\n" for q in qs))
-            print(f"wrote {len(qs)} single-hop questions")
-        mh = generate_multihop(llm, ix, titles, texts, args.n_multihop, args.seed)
-        (EVAL_DIR / SETS["multihop"]).write_text("".join(json.dumps(q) + "\n" for q in mh))
-        ooc = generate_out_of_corpus(llm, args.n_ooc, args.seed)
-        (EVAL_DIR / SETS["out_of_corpus"]).write_text("".join(json.dumps(q) + "\n" for q in ooc))
-        print(f"wrote {len(mh)} multi-hop and {len(ooc)} out-of-corpus questions")
+            qs = generate_questions(llm, texts, titles, args.n_single, seed=7, shard=(i, m))
+            write(SETS["single_1k"] if m == 1 else f"questions_1k.part{i}.jsonl", qs)
+        if "multihop" in only:
+            write(
+                SETS["multihop"],
+                generate_multihop(llm, ix, titles, texts, args.n_multihop, args.seed),
+            )
+        if "out_of_corpus" in only:
+            write(SETS["out_of_corpus"], generate_out_of_corpus(llm, args.n_ooc, args.seed))
         return
 
     verifier = ollama(args.verifier) if args.verifier else llm

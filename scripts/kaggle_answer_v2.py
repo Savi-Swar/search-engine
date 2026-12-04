@@ -6,9 +6,11 @@ at a pinned commit, builds the package, downloads the pinned arXiv shards
 (sha256-checked), installs Ollama and pulls Qwen2.5-7B-Instruct at the pinned
 digest. Phases (``bench/answer_eval_v2.py``):
 
-1. ``generate``: the model writes the question sets: 1,000 single-hop
-   questions (``questions_1k.jsonl``), 100 multi-hop and 100 out-of-corpus.
-   The questions are model-written, by the same model that answers them.
+1. ``generate``: unless the commit already has them (normally written by the
+   GitHub Actions matrix, ``.github/workflows/questions.yml``), the model
+   writes the question sets: 1,000 single-hop questions
+   (``questions_1k.jsonl``), 100 multi-hop and 100 out-of-corpus. The
+   questions are model-written, by the same model that answers them.
 2. ``draft``: layer v1 and layer v2 (planning, sentence verification,
    refusal) answer every question, unjudged.
 3. ``judge``: the same 7B judge whose error against public human labels is
@@ -141,7 +143,9 @@ def main() -> int:
         raise SystemExit(f"{QWEN} digest {digests[QWEN]} != pinned {QWEN_DIGEST}; not running")
     env = dict(ENV, SE_LLM_BACKEND="ollama", SE_RUN_ENV=run_env(digests))
     py = f"uv run --no-sync python -m search_engine.bench.answer_eval_v2 --model {QWEN}"
-    sh(f"{py} --generate --n-single 1000 --n-multihop 100 --n-ooc 100", cwd=REPO, env=env)
+    sets = [f"{REPO}/eval/answers/questions_{n}.jsonl" for n in ("1k", "multihop", "out_of_corpus")]
+    if not all(os.path.exists(f) for f in sets):  # normally committed from the Actions run
+        sh(f"{py} --generate --n-single 1000 --n-multihop 100 --n-ooc 100", cwd=REPO, env=env)
     collect()
     rc = 0
     for layer in ("v1", "v2"):
