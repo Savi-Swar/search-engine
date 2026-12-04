@@ -217,6 +217,42 @@ def answer_eval() -> str:
     return "\n".join(rows)
 
 
+WAND_DATASETS = (
+    "scifact",
+    "nfcorpus",
+    "arguana",
+    "scidocs",
+    "fiqa",
+    "trec-covid",
+    "touche2020",
+    "quora",
+    "nq",
+    "dbpedia-entity",
+    "hotpotqa",
+    "fever",
+    "climate-fever",
+)
+
+
+def wand_equality() -> str:
+    """Block-max WAND against exhaustive BM25: exactness and same-job time ratio."""
+    rows = [
+        "| Dataset | Documents | Queries | Top-k lists compared | Mismatches "
+        "| Speed vs exhaustive, k = 10 | k = 100 |",
+        "|---|---:|---:|---:|---:|---:|---:|",
+    ]
+    for name in WAND_DATASETS:
+        d = J(f"wand_equality_{name}")
+        cs = d["configs"]
+        exact = {c["k"]: c for c in cs if not c["lucene_norms"]}
+        rows.append(
+            f"| {name} | {d['docs']:,} | {cs[0]['queries']:,} | {sum(c['queries'] for c in cs):,} "
+            f"| {sum(c['mismatches'] for c in cs)} | {exact[10]['speedup']:.2f}x "
+            f"| {exact[100]['speedup']:.2f}x |"
+        )
+    return "\n".join(rows)
+
+
 def query_understanding() -> str:
     q = J("query_understanding")
     sp, ac = q["speller"], q["autocomplete"]
@@ -309,6 +345,7 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "query_understanding": query_understanding,
     "live_index": live_index,
     "interleaving_sim": interleaving_sim,
+    "wand_equality": wand_equality,
 }
 
 BLOCK = re.compile(
