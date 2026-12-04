@@ -15,7 +15,7 @@ From the roadmap. The first block is this quarter's scope; the rest are later ro
 | Inverted index + BM25 | within 1.0 nDCG@10 of Lucene on 5 BEIR datasets | Pyserini BM25 (`k1 = 0.9`, `b = 0.4`) |
 | HNSW (no FAISS, no hnswlib in serving) | recall@10 ≥ 0.95 on 1M vectors at 5k QPS, p99 < 20 ms | brute force; hnswlib for build time and memory |
 | Hybrid fusion + reranker | +5 nDCG@10 over BM25 | our BM25 |
-| Answer layer with citations | 90% citation precision on 200 questions | hand judgements |
+| Answer layer with citations | 90% citation precision on 200 questions | model judge, itself measured against public human labels (none ours) |
 | arXiv demo, 2M documents | end-to-end p99 < 100 ms | load generator |
 | Query understanding (later row) | autocomplete p99 < 10 ms | none |
 | Live index (later row) | updates visible within 60 s | none |
@@ -140,7 +140,7 @@ Reading: at `ef = 40` our index reaches recall@10 of 0.985 at 43,960 QPS on 100k
 
 ### Answer layer: citation precision (model-judged)
 
-Corpus: the first 100,000 arXiv `cs.*` abstracts, BM25 top-5 passages per question. Questions: 200, one per sampled abstract, written by the local model from the abstract (`eval/answers/questions.jsonl`, provenance recorded); the source abstract is in the top-5 for all of them. Answer model and judge are free local models through Ollama. The metric is citation precision: of the (sentence, cited passage) pairs, the fraction the judge marks as supported. **The roadmap metric is human-judged; every number here is model-judged.** All 745 distinct judged pairs from the runs below are in `eval/answers/judgements_todo.jsonl` for labelling (HANDOFF item 2). Each run can also calibrate its judge: a sentence against the abstract that contains it (must be yes), against a random abstract (must be no), and against the abstract's nearest BM25 neighbour (a hard negative).
+Corpus: the first 100,000 arXiv `cs.*` abstracts, BM25 top-5 passages per question. Questions: 200, one per sampled abstract, written by the local model from the abstract (`eval/answers/questions.jsonl`, provenance recorded); the source abstract is in the top-5 for all of them. Answer model and judge are free local models through Ollama. The metric is citation precision: of the (sentence, cited passage) pairs, the fraction the judge marks as supported. **The roadmap metric is human-judged; every number here is model-judged.** None of the labels used anywhere in this section are ours: instead of hand-labelling, the judges themselves are measured against published human labels (below). Each run can also calibrate its judge: a sentence against the abstract that contains it (must be yes), against a random abstract (must be no), and against the abstract's nearest BM25 neighbour (a hard negative).
 
 <!-- BEGIN GENERATED: answer_eval -->
 | Answer model | Judge | Questions | Abstained | Cited pairs | Precision | Judge calibration (contained / random / neighbour) | Note |
@@ -155,11 +155,47 @@ Corpus: the first 100,000 arXiv `cs.*` abstracts, BM25 top-5 passages per questi
 
 \* That calibration used the first sentence of an abstract against the rest of it as the positive; first sentences are background that the rest does not entail, so it measured the test set, not the judge. The contained-sentence calibration replaced it from the next run on.
 
-Reading: **on the full 200 questions the 7B model's answers, judged by the same 7B model, reach a model-judged citation precision of 0.901 (95% interval 0.859 to 0.939, resampling the 185 questions that have a cited pair; the Wilson interval over the 263 pairs, 0.859 to 0.932, ignores that pairs from one answer are correlated), which cannot be told apart from the 90% target at this sample size.** A judge from another model family (Llama 3.1 8B) puts the same pairs at 0.943 and gives the 7B judge's verdict on 92.0% of them, but when both judges accept most pairs, most of that agreement is chance: Cohen's kappa is 0.45. Of the 26 pairs the 7B judge rejected, Llama also rejected 10 and accepted 16, and it rejected 5 that the 7B judge accepted. Llama is the more lenient judge, not a confirmation (`results/answer_eval_7b_stats.json`, from `bench/answer_stats.py`). Neither is a human label, so the roadmap metric is still open until the pairs are labelled. The 7B judge passes its calibration (1.00 on contained sentences and random abstracts, 0.96 on the BM25-neighbour hard negatives). The 3B model is far below, and the judge matters as much as the answerer: the same 3B answers score 0.238 with the 3B judge and 0.769 with the 7B one, though the second is only 20 questions.
+Reading: **on the full 200 questions the 7B model's answers, judged by the same 7B model, reach a model-judged citation precision of 0.901 (95% interval 0.859 to 0.939, resampling the 185 questions that have a cited pair; the Wilson interval over the 263 pairs, 0.859 to 0.932, ignores that pairs from one answer are correlated), which cannot be told apart from the 90% target at this sample size.** A judge from another model family (Llama 3.1 8B) puts the same pairs at 0.943 and gives the 7B judge's verdict on 92.0% of them, but when both judges accept most pairs, most of that agreement is chance: Cohen's kappa is 0.45. Of the 26 pairs the 7B judge rejected, Llama also rejected 10 and accepted 16, and it rejected 5 that the 7B judge accepted. Llama is the more lenient judge, not a confirmation (`results/answer_eval_7b_stats.json`, from `bench/answer_stats.py`). Neither is a human label; how well each judge agrees with human annotators is measured in the next subsection, and that measurement does not turn the 0.901 into a human-equivalent number. The 7B judge passes its calibration (1.00 on contained sentences and random abstracts, 0.96 on the BM25-neighbour hard negatives). The 3B model is far below, and the judge matters as much as the answerer: the same 3B answers score 0.238 with the 3B judge and 0.769 with the 7B one, though the second is only 20 questions.
 
 The full run did not fit this machine: next to the other projects' work, loading the 7B model pushed swap up by more than the benchmark protocol allows. It ran instead on Kaggle's free T4 (`scripts/kaggle_answer_eval.py`, pushed by `scripts/kaggle-answer-eval.sh`), one model at a time, in 639 s for the 200 questions. The kernel clones this repository at a pinned commit, downloads the arXiv shards from a pinned Hugging Face commit and checks their sha256, freezes the questions, each question's top-5 passages and the calibration items with `answer_eval --export-inputs` (committed as `eval/answers/inputs_answer_eval.json.gz`), refuses to run if the Qwen model's digest differs from the one the local runs used (the Llama digest was recorded by this run and pinned afterwards), and records the GPU, commit and digests in each result. Negative results kept: the parroted example in the first row, and an NLI cross-encoder (`cross-encoder/nli-deberta-v3-base`) tried as a deterministic judge, which rejected most literally contained sentences; that probe was not saved, so it is reported without a number.
 
 Script: `uv run python -m search_engine.bench.answer_eval --n 200 --model qwen2.5:7b-instruct` writes `results/answer_eval.json` (a partial file every 10 questions) and `eval/answers/judgements_answer_eval.jsonl`; `bench/export_judgements.py` merges every committed run into the labelling file; `--rejudge <file> --judge-model <m>` re-scores a run's pairs with another judge.
+
+#### The judges against public human labels
+
+Neither judge's verdicts are labels of ours, and no pair was labelled by hand. Instead both judges were run on 4,769 (sentence, cited passage) items that people have already labelled in published datasets: ALCE's human citation evaluation (sentences written by LLM answer systems, each citation scored fully, partly or not supporting; "supported" here means fully, the judge's own instruction) and the permissively licensed sources of AttributionBench (claim, evidence, attributable or not). Items, licences and the selection rules are in `eval/judge_validation/` (`bench/judge_validation.py`); the run is a Kaggle T4 kernel at pinned model digests. Precision, recall and specificity are the judge's, with Wilson 95% intervals, against the human label.
+
+<!-- BEGIN GENERATED: judge_validation -->
+| Judge | Human labels | Items | Human: supported | Judge precision | Judge recall | Judge specificity | Cohen's kappa |
+|---|---|---:|---:|---:|---:|---:|---:|
+| qwen2.5 7B | all sources | 4,769 | 53.0% | 0.757 (0.740 to 0.772) | 0.814 (0.798 to 0.829) | 0.705 (0.686 to 0.723) | 0.52 |
+| qwen2.5 7B | ALCE | 2,525 | 53.7% | 0.762 (0.740 to 0.783) | 0.863 (0.843 to 0.880) | 0.688 (0.661 to 0.714) | 0.56 |
+| qwen2.5 7B | AttributionBench (5 sources) | 2,244 | 52.2% | 0.749 (0.724 to 0.773) | 0.758 (0.732 to 0.781) | 0.723 (0.695 to 0.749) | 0.48 |
+| llama3.1 8B | all sources | 4,769 | 53.0% | 0.641 (0.625 to 0.656) | 0.923 (0.912 to 0.933) | 0.417 (0.397 to 0.438) | 0.35 |
+| llama3.1 8B | ALCE | 2,525 | 53.7% | 0.639 (0.618 to 0.660) | 0.932 (0.917 to 0.944) | 0.391 (0.363 to 0.419) | 0.33 |
+| llama3.1 8B | AttributionBench (5 sources) | 2,244 | 52.2% | 0.643 (0.620 to 0.666) | 0.912 (0.895 to 0.927) | 0.447 (0.417 to 0.477) | 0.37 |
+
+| Source (licence) | Items | Human: supported | qwen2.5 7B kappa | llama3.1 8B kappa |
+|---|---:|---:|---:|---:|
+| ALCE-asqa, MIT | 862 | 62.5% | 0.51 | 0.30 |
+| ALCE-eli5, MIT | 1,663 | 49.1% | 0.57 | 0.34 |
+| AttrScore-GenSearch, MIT | 162 | 50.0% | 0.62 | 0.60 |
+| AttributedQA, Apache-2.0 | 221 | 49.3% | 0.71 | 0.57 |
+| ExpertQA, MIT | 500 | 47.0% | 0.21 | 0.14 |
+| HAGRID, Apache-2.0 | 858 | 52.8% | 0.55 | 0.45 |
+| Stanford-GenSearch, MIT | 503 | 58.4% | 0.47 | 0.27 |
+
+| Judge of our 263 pairs | Error rates from | Accepts our pairs | Accept rate its measured errors allow | Correction |
+|---|---|---:|---:|---|
+| qwen2.5 7B | all sources | 0.901 | 0.295 to 0.814 | not identifiable: the rates do not transfer |
+| qwen2.5 7B | ALCE only | 0.901 | 0.312 to 0.863 | not identifiable: the rates do not transfer |
+| qwen2.5 7B | AttributionBench only | 0.901 | 0.277 to 0.758 | not identifiable: the rates do not transfer |
+| llama3.1 8B | all sources | 0.943 | 0.583 to 0.923 | not identifiable: the rates do not transfer |
+| llama3.1 8B | ALCE only | 0.943 | 0.609 to 0.932 | not identifiable: the rates do not transfer |
+| llama3.1 8B | AttributionBench only | 0.943 | 0.553 to 0.912 | not identifiable: the rates do not transfer |
+<!-- END GENERATED: judge_validation -->
+
+Reading: **the 7B judge agrees with human annotators moderately (Cohen's kappa 0.52), and the Llama 8B re-judge less (0.35)**: Llama accepts most of what people reject, which is why it scored our pairs higher. Agreement varies by source, lowest on ExpertQA. The last table is the reason there is no corrected citation precision. If a judge erred on our pairs as it does on the human-labelled data, its accept rate on them would have to lie between one minus its specificity and its recall. The 7B judge accepts 0.901 of our pairs, above its measured recall of 0.814, so its error rates on other systems' Wikipedia and web citations are not its error rates on our arXiv pairs (which are easier for it: short abstracts that often contain the sentence almost verbatim). The check above uses point estimates. Resampling our questions and the validation items together, the 7B judge's accept rate falls inside its allowed range in 0.01% of resamples (5% on ALCE alone), so the refutation is not sampling noise; the Llama judge's falls inside in 27% on ALCE, so there the correction is not refuted, only uninformative. The Rogan-Gladen correction would clip at 1.0 and say nothing, so it is recorded as not identifiable, with no corrected value (`results/answer_eval_7b_corrected.json`), and the roadmap's human-judged 90% stays unmeasured.
 
 ### Query understanding: spelling correction and autocomplete
 
@@ -298,7 +334,7 @@ The answer layer needs a language model. The default is a free local one through
 - The machine is shared. Results files record the machine state at the start (load average, swap, free memory, foreign processes above 50% CPU or 1 GB), and from the second version of the shared benchmark protocol whether other sessions were allowed to build meanwhile (`bg_work`); interference that happened anyway is written into the file (`contention`).
 - `f32` vectors only, held in RAM, at a measured 1,669 bytes per 384-dimensional vector including the graph. The 100M-vector study is scaled to this 16 GB machine (1M arXiv vectors, then the DEEP 10M benchmark against hnswlib and FAISS); the plan and the memory math are in `DESIGN.md` section 8, and the 100M point is not claimed.
 - The reranker is zero-shot and hurts two of three datasets after fusion; the fine-tuned reranker and the learned-sparse retriever are not built.
-- Citation precision is judged by 3B, 7B and 8B models, not by a human, until `eval/answers/judgements_todo.jsonl` is labelled.
+- Citation precision is judged by 3B, 7B and 8B models, not by a human. The judges' agreement with human annotators is measured on public data from other systems, and it does not transfer to our pairs, so no human-equivalent citation precision is claimed.
 - Not backed by a committed artifact: the NLI-judge negative result (reported without a number) and the hnswlib NEON remark (from hnswlib's build, not measured here).
 - The analyzer is English only and matches Lucene's English analysis chain, not a multilingual one.
 
