@@ -3,7 +3,57 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>search-engine: arXiv search, built from the inverted index up</title>
+    <title>
+      search-engine: open-source search with cited AI answers, built from
+      scratch (live demo)
+    </title>
+    <meta
+      name="description"
+      content="Live demo of a search engine written from the inverted index up: BM25 checked against Lucene on BEIR, a hand-written HNSW vector index, hybrid ranking, spelling correction, autocomplete and AI answers whose citations are checked, over arXiv computer-science abstracts. Open source; every number on the page comes from a committed, reproducible results file."
+    />
+    <link rel="canonical" href="https://saviturswarup.com/search-engine/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Savitur Swarup" />
+    <meta
+      property="og:url"
+      content="https://saviturswarup.com/search-engine/"
+    />
+    <meta
+      property="og:title"
+      content="search-engine: search with cited AI answers, built from scratch"
+    />
+    <meta
+      property="og:description"
+      content="BM25, HNSW, hybrid ranking and cited answers over arXiv CS abstracts, written from scratch and measured against Lucene and hnswlib. Try a search."
+    />
+    <meta name="twitter:card" content="summary" />
+    <meta name="theme-color" content="#0b57d0" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='6.5' cy='6.5' r='4.5' fill='none' stroke='%230b57d0' stroke-width='2'/%3E%3Cpath d='M10 10l4.5 4.5' stroke='%230b57d0' stroke-width='2'/%3E%3C/svg%3E"
+    />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "search-engine",
+        "url": "https://saviturswarup.com/search-engine/",
+        "applicationCategory": "SearchApplication",
+        "operatingSystem": "Any (web browser)",
+        "description": "Search over arXiv computer-science abstracts with BM25, an HNSW vector index, hybrid ranking and AI answers with checked citations, built from scratch.",
+        "author": {
+          "@type": "Person",
+          "name": "Savitur Swarup",
+          "url": "https://saviturswarup.com"
+        },
+        "isBasedOn": {
+          "@type": "SoftwareSourceCode",
+          "codeRepository": "https://github.com/Savi-Swar/search-engine",
+          "programmingLanguage": ["Rust", "Python"],
+          "license": "https://opensource.org/license/mit"
+        }
+      }
+    </script>
     <style>
       :root {
         --fg: #1a1a1a;
@@ -229,6 +279,12 @@
         color: var(--muted);
         font-size: 12px;
       }
+      .how li {
+        margin: 6px 0;
+      }
+      #share {
+        margin-top: 8px;
+      }
       details {
         margin-top: 28px;
         color: var(--muted);
@@ -277,6 +333,47 @@
       <div id="examples"></div>
       <div id="recent"></div>
       <div id="out"></div>
+
+      <h2>How it works</h2>
+      <ul class="how">
+        <li>
+          <b>Inverted index and BM25</b>, in Rust: a clone of Lucene's English
+          analyzer (Porter stemmer included), postings with term frequencies,
+          document-at-a-time scoring with Lucene's BM25 formula. Checked against
+          Lucene on the public BEIR datasets (<a
+            href="https://github.com/Savi-Swar/search-engine/blob/main/crates/searchcore/src/inverted_index.rs"
+            >source</a
+          >).
+        </li>
+        <li>
+          <b>HNSW vector index</b>, also hand-written: parallel insertion,
+          heuristic neighbour selection, a frozen adjacency list for lock-free
+          search; compared with hnswlib on recall, speed, memory and build time
+          (<a
+            href="https://github.com/Savi-Swar/search-engine/blob/main/crates/searchcore/src/hnsw.rs"
+            >source</a
+          >).
+        </li>
+        <li>
+          <b>Hybrid ranking</b>: BM25 and dense results fused with reciprocal
+          rank fusion, plus spelling correction (symmetric-delete) and
+          autocomplete for the query box.
+        </li>
+        <li>
+          <b>Cited answers</b>: a language model answers from the top passages
+          and must cite them; sentences whose citations do not check out are
+          dropped. Citation precision is measured with a model judge whose error
+          rate is itself measured against published human labels (<a
+            href="https://github.com/Savi-Swar/search-engine/blob/main/src/search_engine/answer.py"
+            >source</a
+          >).
+        </li>
+        <li>
+          <b>Reproducible numbers</b>: every figure on this page and in the
+          README is read from a results file committed with the code that
+          produced it, and records the machine and settings it ran on.
+        </li>
+      </ul>
 
       <h2>Measured results</h2>
       <p class="meta">
@@ -354,6 +451,27 @@
           return cache[name];
         }
 
+        // A "Copy link" button under the search box once the address bar
+        // holds a search, so a result page is easy to share.
+        function shareLink() {
+          let b = $("share");
+          if (!b) {
+            b = document.createElement("button");
+            b.type = "button";
+            b.id = "share";
+            b.onclick = async () => {
+              try {
+                await navigator.clipboard.writeText(location.href);
+                b.textContent = "Link copied";
+              } catch {
+                b.textContent = "Copy the address bar to share";
+              }
+            };
+            $("f").after(b);
+          }
+          b.textContent = "Copy link to this search";
+        }
+
         // ---- live API ---------------------------------------------------
 
         async function connect() {
@@ -388,6 +506,13 @@
             }
             status.textContent = `Live: ${h.lexical_docs.toLocaleString("en-US")} documents, modes ${modes.join(", ")}${experiment ? "; interleaving experiment running" : ""}.`;
             showRecent();
+            const want = params.get("mode");
+            if (
+              [...$("mode").options].some(
+                (o) => o.value === want && !o.disabled,
+              )
+            )
+              $("mode").value = want;
             if (params.get("q")) {
               q.value = params.get("q");
               $("f").requestSubmit();
@@ -463,10 +588,13 @@
         async function showSimilar(docId, title) {
           status.textContent = "Finding similar papers…";
           try {
-            const data = await api(`/similar?doc_id=${encodeURIComponent(docId)}&k=10`);
+            const data = await api(
+              `/similar?doc_id=${encodeURIComponent(docId)}&k=10`,
+            );
             render(data, false);
             out.querySelector(".meta").innerHTML =
-              `Papers like <b>${esc(title || docId)}</b>: ` + out.querySelector(".meta").innerHTML;
+              `Papers like <b>${esc(title || docId)}</b>: ` +
+              out.querySelector(".meta").innerHTML;
             status.textContent = "";
           } catch (e) {
             status.innerHTML = `<span class="err">${esc(e.message)}</span>`;
@@ -521,7 +649,9 @@
           // The address bar holds the search, so a result page can be shared.
           const url = new URL(location.href);
           url.searchParams.set("q", text);
+          if (live) url.searchParams.set("mode", $("mode").value);
           history.replaceState(null, "", url);
+          shareLink();
           if (!live) {
             const e = recorded?.examples.find(
               (x) => x.query.toLowerCase() === text.toLowerCase(),
