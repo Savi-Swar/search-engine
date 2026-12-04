@@ -518,8 +518,37 @@ def lines(path: str) -> int:
     return len((ROOT / path).read_text().splitlines())
 
 
+def bucket_wins() -> tuple[int, list[tuple[str, str, int]]]:
+    """Profile query-length buckets at k = 10: how many there are, and the
+    (dataset, bucket, queries) where block-max beat MaxScore."""
+    total, wins = 0, []
+    for name in WAND_DATASETS:
+        c = {r["config"]: r for r in J(f"wand_profile_{name}")["configs"]}
+        bm = c["block-max b=128 k=10"]["by_query_terms"]
+        for bucket, m in c["maxscore k=10"]["by_query_terms"].items():
+            total += 1
+            if bm[bucket]["speedup"] > m["speedup"]:
+                wins.append((name, bucket, m["queries"]))
+    return total, wins
+
+
+def profile_config(name: str, config: str) -> dict:
+    return next(r for r in J(f"wand_profile_{name}")["configs"] if r["config"] == config)
+
+
+def equality_speedup(prefix: str, name: str, k: int, norms: bool = False) -> float:
+    return next(
+        c["speedup"]
+        for c in J(f"{prefix}_equality_{name}")["configs"]
+        if c["k"] == k and c["lucene_norms"] == norms
+    )
+
+
 SAFE = {
     "J": J,
+    "bucket_wins": bucket_wins,
+    "profile_config": profile_config,
+    "equality_speedup": equality_speedup,
     "nums": nums,
     "lines": lines,
     "load1": load1,

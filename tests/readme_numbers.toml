@@ -862,9 +862,38 @@ kind = "definition"
 reason = "the break-even ratio"
 
 [[n]]
-near = "every dataset at k = 10 and on all but NFCorpus at k = 100"
+near = "and faster than block-max on every dataset at k = 10. At k = 100 it is ahead of block-max on 12 of 13"
 kind = "definition"
-reason = "cutoffs; read off the generated table"
+reason = "cutoffs and counts; read off the generated table (MaxScore above block-max in every exact-length row except NFCorpus at k = 100)"
+
+[[n]]
+near = "too close to call (0.88x against"
+text = "0.88"
+expr = "equality_speedup('maxscore', 'nfcorpus', 100)"
+fmt = ".2f"
+
+[[n]]
+near = "against 0.90x in this table"
+text = "0.90"
+expr = "equality_speedup('wand', 'nfcorpus', 100)"
+fmt = ".2f"
+
+[[n]]
+near = "0.94x against 0.72x in the profile"
+text = "0.94"
+expr = "profile_config('nfcorpus', 'maxscore k=100')['speedup_median']"
+fmt = ".2f"
+
+[[n]]
+near = "against 0.72x in the profile below"
+text = "0.72"
+expr = "profile_config('nfcorpus', 'block-max b=128 k=100')['speedup_median']"
+fmt = ".2f"
+
+[[n]]
+near = "MaxScore-against-exhaustive side at k = 10."
+kind = "definition"
+reason = "cutoff"
 
 [[n]]
 near = "runs up to 1,000 sampled test queries"
@@ -899,9 +928,33 @@ kind = "definition"
 reason = "cutoff; read off the generated profile table"
 
 [[n]]
-near = "only in a few one-to-four-term buckets"
+near = "Block-max beats MaxScore in 4 of the"
+text = "4"
+expr = "len(bucket_wins()[1])"
+fmt = "d"
+
+[[n]]
+near = "of the 53 dataset-and-length buckets"
+text = "53"
+expr = "bucket_wins()[0]"
+fmt = "d"
+
+[[n]]
+near = "NFCorpus's 15 queries with no indexed term"
+text = "15"
+expr = "[q for d, b, q in bucket_wins()[1] if d == 'nfcorpus' and b == '0'][0]"
+fmt = "d"
+
+[[n]]
+near = "and FEVER at 1 to 2 terms, and Climate-FEVER at 3 to 4 terms"
 kind = "definition"
-reason = "query-length bucket names in bench/wand_profile.py"
+reason = "query-length bucket names in bench/wand_profile.py (1-2, 3-4)"
+
+[[n]]
+near = "at 3 to 4 terms (18 queries)"
+text = "18"
+expr = "[q for d, b, q in bucket_wins()[1] if d == 'climate-fever'][0]"
+fmt = "d"
 
 [[n]]
 near = "under 100 ns on ArguAna's"
