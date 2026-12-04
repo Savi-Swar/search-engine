@@ -156,8 +156,8 @@ def parroting() -> dict[str, int]:
 
 
 def model(name: str) -> str:
-    """``ollama:qwen2.5:7b-instruct`` -> ``qwen2.5 7B``."""
-    m = re.search(r"(qwen[\d.]+):(\d+)b", name)
+    """``ollama:qwen2.5:7b-instruct`` -> ``qwen2.5 7B``; ``ollama:llama3.1:8b`` -> ``llama3.1 8B``."""
+    m = re.search(r"((?:qwen|llama)[\d.]+):(\d+)b", name)
     return f"{m.group(1)} {m.group(2)}B" if m else name
 
 
@@ -179,7 +179,9 @@ def answer_eval() -> str:
         f"{J('answer_eval_3b')['abstained'] / J('answer_eval_3b')['num_questions']:.1%} "
         "of questions although the source abstract was retrieved for all of them",
         "answer_eval_probe20_3b_judge7b": "3B answers, larger judge",
-        "answer_eval_probe20_7b": "the configuration the full run will use",
+        "answer_eval_probe20_7b": "20-question probe of the full run's setup",
+        "answer_eval_7b": "the full run, on a free Kaggle T4 from frozen inputs "
+        "(`machine.run_env`: GPU, commit, model digests)",
     }
     for name, note in notes.items():
         r = J(name)
@@ -199,6 +201,13 @@ def answer_eval() -> str:
             f"| {model(r['llm'])} | {model(r['judge'])} | {r['num_questions']} | {r['abstained']} "
             f"| {r['cited_pairs']} | {r['citation_precision_model_judged']:.3f} | {cal} | {note} |"
         )
+    src, rj = J("answer_eval_7b"), J("answer_eval_7b_judge_llama8b")
+    rows.append(
+        f"| {model(src['llm'])} | {model(rj['judge'])} | {src['num_questions']} "
+        f"| {src['abstained']} | {rj['cited_pairs']} | {rj['citation_precision_model_judged']:.3f} "
+        f"| not run | the full run's pairs re-judged by a model from another family; same "
+        f"verdict as the 7B judge on {rj['agreement_with_source_judge']:.1%} of pairs |"
+    )
     return "\n".join(rows)
 
 

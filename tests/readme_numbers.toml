@@ -414,8 +414,8 @@ text = "200"
 expr = "J('answer_eval_3b')['num_questions']"
 
 [[n]]
-near = "All 507 distinct judged pairs"
-text = "507"
+near = "All 745 distinct judged pairs"
+text = "745"
 expr = "lines('eval/answers/judgements_todo.jsonl')"
 
 [[n]]
@@ -424,9 +424,90 @@ kind = "definition"
 reason = "item number in HANDOFF.md"
 
 [[n]]
-near = "the 7B model is on track for the 90% target and the 3B model is not"
+near = "on the full 200 questions"
+text = "200"
+expr = "J('answer_eval_7b')['num_questions']"
+
+[[n]]
+near = "questions the 7B model reaches"
 kind = "definition"
-reason = "model sizes (qwen2.5 3B and 7B, named in each results file's llm field) and the roadmap target"
+reason = "model size (qwen2.5 7B, the llm field of answer_eval_7b.json)"
+
+[[n]]
+near = "citation precision of 0.901,"
+text = "0.901"
+expr = "J('answer_eval_7b')['citation_precision_model_judged']"
+fmt = ".3f"
+
+[[n]]
+near = "at the 90% target"
+kind = "target"
+reason = "roadmap target restated"
+
+[[n]]
+near = "(Llama 3.1 8B)"
+kind = "definition"
+reason = "model name and size (the judge field of answer_eval_7b_judge_llama8b.json)"
+
+[[n]]
+near = "the same 263 pairs"
+text = "263"
+expr = "J('answer_eval_7b_judge_llama8b')['cited_pairs']"
+
+[[n]]
+near = "pairs at 0.943**"
+text = "0.943"
+expr = "J('answer_eval_7b_judge_llama8b')['citation_precision_model_judged']"
+fmt = ".3f"
+
+[[n]]
+near = "agreeing with the 7B judge's"
+kind = "definition"
+reason = "model size"
+
+[[n]]
+near = "verdict on 92.0% of them"
+text = "92.0"
+expr = "J('answer_eval_7b_judge_llama8b')['agreement_with_source_judge'] * 100"
+fmt = ".1f"
+
+[[n]]
+near = "The 7B judge passes its calibration"
+kind = "definition"
+reason = "model size"
+
+[[n]]
+near = "(1.00 on contained sentences"
+text = "1.00"
+expr = "J('answer_eval_7b')['judge_calibration']['true_positive_rate_contained']"
+fmt = ".2f"
+
+[[n]]
+near = "random abstracts, 0.96 on"
+text = "0.96"
+expr = "J('answer_eval_7b')['judge_calibration']['true_negative_rate_bm25_neighbour']"
+fmt = ".2f"
+
+[[n]]
+near = "The 3B model is far below"
+kind = "definition"
+reason = "model size"
+
+[[n]]
+near = "loading the 7B model pushed swap"
+kind = "definition"
+reason = "model size"
+
+[[n]]
+near = "in 639 s for"
+text = "639"
+expr = "J('answer_eval_7b')['seconds']"
+fmt = ".0f"
+
+[[n]]
+near = "s for the 200 questions"
+text = "200"
+expr = "J('answer_eval_7b')['num_questions']"
 
 [[n]]
 near = "the same 3B answers score"
@@ -459,27 +540,6 @@ reason = "model size"
 near = "the second is only 20 questions"
 text = "20"
 expr = "J('answer_eval_probe20_3b_judge7b')['num_questions']"
-
-[[n]]
-near = "The 20-question 7B probe"
-text = "20"
-expr = "J('answer_eval_probe20_7b')['num_questions']"
-
-[[n]]
-near = "-question 7B probe"
-kind = "definition"
-reason = "model size"
-
-[[n]]
-near = "probe took 196 s"
-text = "196"
-expr = "J('answer_eval_probe20_7b')['seconds']"
-fmt = ".0f"
-
-[[n]]
-near = "so the 200-question 7B run is about half an hour"
-kind = "definition"
-reason = "size and model of the planned run; half an hour is ten times the 196 s probe"
 
 [[n]]
 near = "a partial file every 10 questions"
@@ -733,14 +793,9 @@ kind = "definition"
 reason = "thresholds of the shared benchmark protocol (bench/util.py heavy_processes)"
 
 [[n]]
-near = "judged by local 3B and 7B models"
+near = "judged by 3B, 7B and 8B models"
 kind = "definition"
 reason = "model sizes"
-
-[[n]]
-near = "the full 200-question 7B run has not happened yet"
-kind = "definition"
-reason = "size and model of the planned run"
 
 # -- Demo ----------------------------------------------------------------------
 
