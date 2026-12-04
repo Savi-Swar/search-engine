@@ -194,19 +194,25 @@ impl PyInvertedIndex {
     /// collection statistics `(num_docs, total_len, {term: df})` for scoring a
     /// segment or shard consistently with its siblings.
     #[pyo3(signature = (query, k = 10, stats = None))]
+    ///
+    /// The GIL is released while the index is searched, so a threaded server
+    /// (FastAPI runs sync handlers on a thread pool) searches in parallel.
     fn search(
         &self,
+        py: Python<'_>,
         query: &str,
         k: usize,
         stats: Option<PyStats>,
     ) -> PyResult<Vec<(String, f32)>> {
         let idx = self.built()?;
         let st = to_stats(stats);
-        Ok(idx
-            .search_with(query, k, self.params(), st.as_ref(), self.tombstones())
-            .into_iter()
-            .map(|h| (idx.ext_id(h.doc).to_string(), h.score))
-            .collect())
+        let (p, del) = (self.params(), self.tombstones());
+        Ok(py.detach(|| {
+            idx.search_with(query, k, p, st.as_ref(), del)
+                .into_iter()
+                .map(|h| (idx.ext_id(h.doc).to_string(), h.score))
+                .collect()
+        }))
     }
 
     /// Top-k for analyzed terms with a weight each (``analyze`` gives the
@@ -214,18 +220,21 @@ impl PyInvertedIndex {
     #[pyo3(signature = (terms, k = 10, stats = None))]
     fn search_weighted(
         &self,
+        py: Python<'_>,
         terms: Vec<(String, f32)>,
         k: usize,
         stats: Option<PyStats>,
     ) -> PyResult<Vec<(String, f32)>> {
         let idx = self.built()?;
         let st = to_stats(stats);
+        let (p, del) = (self.params(), self.tombstones());
         let borrowed: Vec<(&str, f32)> = terms.iter().map(|(t, w)| (t.as_str(), *w)).collect();
-        Ok(idx
-            .search_weighted(&borrowed, k, self.params(), st.as_ref(), self.tombstones())
-            .into_iter()
-            .map(|h| (idx.ext_id(h.doc).to_string(), h.score))
-            .collect())
+        Ok(py.detach(|| {
+            idx.search_weighted(&borrowed, k, p, st.as_ref(), del)
+                .into_iter()
+                .map(|h| (idx.ext_id(h.doc).to_string(), h.score))
+                .collect()
+        }))
     }
 
     /// Top-k for many queries, evaluated in parallel with the GIL released.
@@ -366,7 +375,8 @@ impl PyHnsw {
         if dim != self.inner.dim() {
             return Err(PyValueError::new_err("query dimension mismatch"));
         }
-        let r = self.inner.search(&q, k, ef);
+        let inner = &self.inner;
+        let r = py.detach(|| inner.search(&q, k, ef));
         Ok(r.iter()
             .map(|x| x.0)
             .collect::<Vec<_>>()
