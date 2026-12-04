@@ -1220,24 +1220,24 @@ expr = "J('answer_eval_7b_corrected')['judges']['source']['pooled']['observed_pr
 fmt = ".3f"
 
 [[n]]
-near = "SciFact drops 469 claims"
+near = "SciFact drops 469 claim-abstract pairs"
 text = "469"
 expr = "J('judge_validation_closer_qwen7b')['selection']['SciFact_skipped']['abstract longer than the judge window']"
 fmt = ",d"
 
 [[n]]
-near = "(3,531 with several"
+near = "skipping 3,531 with none or several"
 text = "3,531"
 expr = "J('judge_validation_closer_qwen7b')['selection']['ExpertQA_skipped']['not exactly one cited evidence']"
 fmt = ",d"
 
 [[n]]
-near = "and 1,302 with none are skipped"
+near = "and 1,302 more whose single passage is empty"
 text = "1,302"
 expr = "J('judge_validation_closer_qwen7b')['selection']['ExpertQA_skipped']['empty evidence']"
 fmt = ",d"
 
 [[n]]
-near = "keeps only claims with exactly one cited evidence passage"
+near = "keeps only claims with exactly one usable evidence passage"
 kind = "definition"
 reason = "selection rule in bench/judge_validation.py export_closer"
