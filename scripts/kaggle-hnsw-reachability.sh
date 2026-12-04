@@ -55,7 +55,7 @@ EOF
     ;;
   fetch)
     DIR=$(mktemp -d -t kaggle-hnsw-out)
-    kaggle kernels output "$KERNEL" -p "$DIR" >/dev/null
+    kaggle kernels output "$KERNEL" -p "$DIR" --file-pattern "^out/" -q >/dev/null
     uv run --no-sync python -m search_engine.bench.hnsw_reachability report --src "$DIR/out" \
       --out results/hnsw_reachability_1000000.json
     ;;

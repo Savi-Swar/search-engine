@@ -30,8 +30,10 @@ FILES = {  # sha256 of data/vectors/arxiv_cs_1000000{,.queries,.truth10}.npy
         "a5f43cf587c4ef5632da7557f9ead01298dde805355d7c493ffbd70aa4e28158"
     ),
 }
-WORK = "/kaggle/working"
-OUT = f"{WORK}/out"
+# Checkouts, builds and the graph live outside /kaggle/working, which is the
+# kernel output; only the phase JSONs go there.
+WORK = "/tmp/se"
+OUT = "/kaggle/working/out"
 ENV = dict(os.environ, PATH=f"{os.path.expanduser('~/.cargo/bin')}:{os.environ['PATH']}")
 
 
@@ -66,6 +68,7 @@ def checkout(sha: str, name: str) -> str:
 
 def main() -> None:
     os.makedirs(OUT, exist_ok=True)
+    os.makedirs(WORK, exist_ok=True)
     data = data_dir()
     vectors = f"{data}/arxiv_cs_1000000.npy"
     sh("curl -sSf https://sh.rustup.rs -o /tmp/rustup.sh")
