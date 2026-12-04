@@ -395,7 +395,7 @@ text = "32"
 expr = "J('demo_load')['runs'][2]['concurrency']"
 
 [[n]]
-near = "p99 stays at 30.9 ms"
+near = "p99 stays at 30.9 ms while"
 text = "30.9"
 expr = "J('demo_load')['runs'][2]['server_took_ms']['p99']"
 fmt = ".1f"
@@ -902,6 +902,29 @@ kind = "definition"
 reason = "model size"
 
 [[n]]
-near = "clean rerun: the 1-minute load"
+near = "not fully quiet: the 1-minute load"
 kind = "definition"
 reason = "the load-average window (vm.loadavg's first value)"
+
+[[n]]
+near = "over the protocol's 2.5 gate"
+text = "2.5"
+expr = "J('demo_load')['box_at_start']['quiet_gate_load1_max']"
+fmt = ".1f"
+
+[[n]]
+near = "uvicorn process. At 32 concurrent"
+text = "32"
+expr = "J('demo_load')['runs'][2]['concurrency']"
+
+[[n]]
+near = "own p99 stays at 30.9 ms but"
+text = "30.9"
+expr = "J('demo_load')['runs'][2]['server_took_ms']['p99']"
+fmt = ".1f"
+
+[[n]]
+near = "client p99 is 409.1 ms: requests"
+text = "409.1"
+expr = "J('demo_load')['runs'][2]['external_latency_ms']['p99']"
+fmt = ".1f"

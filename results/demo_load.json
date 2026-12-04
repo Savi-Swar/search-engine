@@ -111,7 +111,7 @@
       "client_cpu_pct": 62.054155078699914
     }
   ],
-  "contention": "Clean rerun in a HARD window with 60 s notice, the API's index loaded beforehand. At the start (box_at_start) the 1-minute load was 2.88 and the only process above 50% CPU was this session's own Kaggle CLI call (51% of one core). The machine block was recorded by load.py after the runs, so its load average and its heavy process (the API server under test) are the test's own load. Supersedes the 04:21Z run, which other sessions' builds overlapped.",
+  "contention": "Rerun in a HARD window with 60 s notice, the API's index loaded beforehand. The quiet gate was not met: the 1-minute load was 2.88 at the start, over the protocol's 2.5, and this session's own Kaggle CLI retry loop was at 51% of one core (box_at_start). No other process was above 50% CPU. The machine block was recorded by load.py after the runs, so its load average and heavy process (the API server under test) are the test's own load. Supersedes the 04:21Z run, which other sessions' builds overlapped.",
   "compared_with": "demo_load_gil_held.json (same harness, before single-query search released the GIL)",
   "box_at_start": {
     "source": "the timing wrapper's uptime / memory_pressure / vm.swapusage / ps, after the 60 s notice and before the first request",
@@ -128,6 +128,8 @@
         "cpu_pct": 51.3,
         "rss_mb": 61
       }
-    ]
+    ],
+    "quiet_gate_load1_max": 2.5,
+    "quiet_gate_met": false
   }
 }
