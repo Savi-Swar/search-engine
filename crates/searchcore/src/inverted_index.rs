@@ -52,21 +52,31 @@ impl Default for Bm25Params {
     }
 }
 
-/// Postings per block for block-max WAND.
+/// Postings per block for block-max WAND, by default
+/// (`InvertedIndex::set_block_size` changes it).
 pub const BLOCK: usize = 128;
 
 /// Per-block metadata, computed from the postings (not stored in the file).
 /// Term `i`'s blocks are `offsets[i]..offsets[i + 1]` in the other vectors.
 #[derive(Default)]
 struct Blocks {
+    /// postings per block
+    size: usize,
     offsets: Vec<u64>,
     last_doc: Vec<u32>,
     max_tf: Vec<u32>,
     min_len: Vec<u32>,
 }
 
-fn compute_blocks(offsets: &[u64], docs: &[u32], tfs: &[u32], doc_len: &[u32]) -> Blocks {
+fn compute_blocks(
+    offsets: &[u64],
+    docs: &[u32],
+    tfs: &[u32],
+    doc_len: &[u32],
+    size: usize,
+) -> Blocks {
     let mut b = Blocks {
+        size,
         offsets: Vec::with_capacity(offsets.len()),
         ..Blocks::default()
     };
@@ -75,7 +85,7 @@ fn compute_blocks(offsets: &[u64], docs: &[u32], tfs: &[u32], doc_len: &[u32]) -
         let (start, end) = (w[0] as usize, w[1] as usize);
         let mut i = start;
         while i < end {
-            let j = (i + BLOCK).min(end);
+            let j = (i + size).min(end);
             b.last_doc.push(docs[j - 1]);
             b.max_tf.push(tfs[i..j].iter().copied().max().unwrap_or(0));
             b.min_len.push(
@@ -188,7 +198,7 @@ impl IndexBuilder {
             self.doc_len.iter().map(|&l| l as f64).sum::<f64>() / n as f64
         };
         let ext_index = index_ext_ids(&self.ext_ids);
-        let blocks = compute_blocks(&offsets, &docs, &tfs, &self.doc_len);
+        let blocks = compute_blocks(&offsets, &docs, &tfs, &self.doc_len, BLOCK);
         InvertedIndex {
             analyzer: self.analyzer,
             dict,
@@ -218,6 +228,53 @@ pub struct InvertedIndex {
     ext_index: HashMap<String, u32>,
     /// block-max metadata, built on construction (not stored)
     blocks: Blocks,
+}
+
+/// Work counters of query evaluation, for profiling the two evaluators.
+/// Counts are exact and machine-independent, unlike times.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct EvalStats {
+    /// query terms that have a posting list
+    pub terms: u64,
+    /// postings in those lists: what exhaustive evaluation reads
+    pub postings_total: u64,
+    /// documents fully scored
+    pub scored: u64,
+    /// term scores computed (one per matching posting of a scored document)
+    pub postings_scored: u64,
+    /// loop steps: candidate documents (exhaustive) or pivot steps (block-max)
+    pub steps: u64,
+    /// cursors visited in pivot selection, summed over steps
+    pub pivot_scan: u64,
+    /// cursor-order sorts and the cursors they sorted, summed
+    pub sorts: u64,
+    pub sort_len: u64,
+    /// block bounds looked up, and steps where they could not beat theta
+    pub block_checks: u64,
+    pub block_skips: u64,
+    /// cursor seeks (binary searches in a posting list) and postings they passed
+    pub seeks: u64,
+    pub postings_skipped: u64,
+    /// documents pushed into the top-k heap
+    pub heap_pushes: u64,
+}
+
+impl std::ops::AddAssign for EvalStats {
+    fn add_assign(&mut self, o: Self) {
+        self.terms += o.terms;
+        self.postings_total += o.postings_total;
+        self.scored += o.scored;
+        self.postings_scored += o.postings_scored;
+        self.steps += o.steps;
+        self.pivot_scan += o.pivot_scan;
+        self.sorts += o.sorts;
+        self.sort_len += o.sort_len;
+        self.block_checks += o.block_checks;
+        self.block_skips += o.block_skips;
+        self.seeks += o.seeks;
+        self.postings_skipped += o.postings_skipped;
+        self.heap_pushes += o.heap_pushes;
+    }
 }
 
 #[derive(PartialEq)]
@@ -293,7 +350,7 @@ impl InvertedIndex {
             ));
         }
         let ext_index = index_ext_ids(&ext_ids);
-        let blocks = compute_blocks(&offsets, &docs, &tfs, &doc_len);
+        let blocks = compute_blocks(&offsets, &docs, &tfs, &doc_len, BLOCK);
         Ok(InvertedIndex {
             analyzer: Analyzer::new(),
             dict,
@@ -385,6 +442,19 @@ impl InvertedIndex {
         stats: Option<&CollectionStats>,
         deleted: Option<&[bool]>,
     ) -> Vec<Hit> {
+        self.search_with_stats(query, k, params, stats, deleted, &mut EvalStats::default())
+    }
+
+    /// `search_with`, adding the evaluation's work to `work`.
+    pub fn search_with_stats(
+        &self,
+        query: &str,
+        k: usize,
+        params: Bm25Params,
+        stats: Option<&CollectionStats>,
+        deleted: Option<&[bool]>,
+        work: &mut EvalStats,
+    ) -> Vec<Hit> {
         let toks = self.analyzer.analyze(query);
         if toks.is_empty() || k == 0 {
             return Vec::new();
@@ -395,7 +465,19 @@ impl InvertedIndex {
             *counts.entry(t.as_str()).or_insert(0.0) += 1.0;
         }
         let terms: Vec<(&str, f32)> = counts.into_iter().collect();
-        self.search_weighted(&terms, k, params, stats, deleted)
+        self.search_weighted_stats(&terms, k, params, stats, deleted, work)
+    }
+
+    /// Postings per block of the block-max metadata.
+    pub fn block_size(&self) -> usize {
+        self.blocks.size
+    }
+
+    /// Recompute the block-max metadata with `size` postings per block.
+    /// Results do not change, only how much block-max WAND can skip.
+    pub fn set_block_size(&mut self, size: usize) {
+        assert!(size > 0, "block size must be positive");
+        self.blocks = compute_blocks(&self.offsets, &self.docs, &self.tfs, &self.doc_len, size);
     }
 
     /// BM25 over already-analyzed terms with a query weight each: a term
@@ -409,6 +491,19 @@ impl InvertedIndex {
         params: Bm25Params,
         stats: Option<&CollectionStats>,
         deleted: Option<&[bool]>,
+    ) -> Vec<Hit> {
+        self.search_weighted_stats(terms, k, params, stats, deleted, &mut EvalStats::default())
+    }
+
+    /// `search_weighted`, adding the evaluation's work to `work`.
+    pub fn search_weighted_stats(
+        &self,
+        terms: &[(&str, f32)],
+        k: usize,
+        params: Bm25Params,
+        stats: Option<&CollectionStats>,
+        deleted: Option<&[bool]>,
+        work: &mut EvalStats,
     ) -> Vec<Hit> {
         if k == 0 {
             return Vec::new();
@@ -446,11 +541,13 @@ impl InvertedIndex {
         if cursors.is_empty() {
             return Vec::new();
         }
+        work.terms += cursors.len() as u64;
+        work.postings_total += cursors.iter().map(|c| c.docs.len() as u64).sum::<u64>();
         let avg = avg.max(f32::MIN_POSITIVE);
         let heap = if params.block_max {
-            self.block_max_wand(&mut cursors, k, params, avg, deleted)
+            self.block_max_wand(&mut cursors, k, params, avg, deleted, work)
         } else {
-            self.exhaustive(&mut cursors, k, params, avg, deleted)
+            self.exhaustive(&mut cursors, k, params, avg, deleted, work)
         };
         let mut out: Vec<Hit> = heap
             .into_iter()
@@ -483,6 +580,7 @@ impl InvertedIndex {
         params: Bm25Params,
         avg: f32,
         parts: &mut Vec<(usize, f32)>,
+        work: &mut EvalStats,
     ) -> f32 {
         let norm = self.norm(self.doc_len[doc as usize], params, avg);
         let k1 = params.k1;
@@ -494,20 +592,26 @@ impl InvertedIndex {
                 c.pos += 1;
             }
         }
+        work.scored += 1;
+        work.postings_scored += parts.len() as u64;
         if !parts.is_sorted_by_key(|p| p.0) {
             parts.sort_unstable_by_key(|p| p.0);
         }
         parts.iter().fold(0.0f32, |acc, p| acc + p.1)
     }
 
-    fn offer(heap: &mut BinaryHeap<HeapItem>, k: usize, score: f32, doc: u32) {
+    fn offer(heap: &mut BinaryHeap<HeapItem>, k: usize, score: f32, doc: u32) -> u64 {
         if heap.len() < k {
             heap.push(HeapItem(score, doc));
+            1
         } else if let Some(top) = heap.peek()
             && (score > top.0 || (score == top.0 && doc < top.1))
         {
             heap.pop();
             heap.push(HeapItem(score, doc));
+            1
+        } else {
+            0
         }
     }
 
@@ -518,6 +622,7 @@ impl InvertedIndex {
         params: Bm25Params,
         avg: f32,
         deleted: Option<&[bool]>,
+        work: &mut EvalStats,
     ) -> BinaryHeap<HeapItem> {
         let mut heap: BinaryHeap<HeapItem> = BinaryHeap::with_capacity(k + 1);
         let mut parts: Vec<(usize, f32)> = Vec::with_capacity(cursors.len());
@@ -532,6 +637,7 @@ impl InvertedIndex {
             if cand == u32::MAX {
                 break;
             }
+            work.steps += 1;
             if deleted.is_some_and(|d| d[cand as usize]) {
                 for c in cursors.iter_mut() {
                     if c.pos < c.docs.len() && c.docs[c.pos] == cand {
@@ -540,8 +646,8 @@ impl InvertedIndex {
                 }
                 continue;
             }
-            let score = self.score_and_advance(cursors, cand, params, avg, &mut parts);
-            Self::offer(&mut heap, k, score, cand);
+            let score = self.score_and_advance(cursors, cand, params, avg, &mut parts, work);
+            work.heap_pushes += Self::offer(&mut heap, k, score, cand);
         }
         heap
     }
@@ -564,6 +670,7 @@ impl InvertedIndex {
         params: Bm25Params,
         avg: f32,
         deleted: Option<&[bool]>,
+        work: &mut EvalStats,
     ) -> BinaryHeap<HeapItem> {
         let mut heap: BinaryHeap<HeapItem> = BinaryHeap::with_capacity(k + 1);
         let mut parts: Vec<(usize, f32)> = Vec::with_capacity(cursors.len());
@@ -590,6 +697,9 @@ impl InvertedIndex {
         let at = |c: &Cursor| c.docs.get(c.pos).copied().unwrap_or(u32::MAX);
         let mut ord: Vec<usize> = (0..cursors.len()).collect();
         loop {
+            work.steps += 1;
+            work.sorts += 1;
+            work.sort_len += ord.len() as u64;
             ord.sort_unstable_by_key(|&i| at(&cursors[i]));
             let theta = if heap.len() < k {
                 f32::NEG_INFINITY
@@ -600,6 +710,7 @@ impl InvertedIndex {
             let mut acc = 0.0f32;
             let mut pivot = None;
             for (r, &i) in ord.iter().enumerate() {
+                work.pivot_scan += 1;
                 if at(&cursors[i]) == u32::MAX {
                     break;
                 }
@@ -620,9 +731,10 @@ impl InvertedIndex {
             for &i in &ord[..=p] {
                 let c = &cursors[i];
                 let (s, e) = nb(c);
-                let from = s + c.pos / BLOCK;
+                let from = s + c.pos / self.blocks.size;
                 let bi = from + self.blocks.last_doc[from..e].partition_point(|&l| l < d);
                 if bi < e {
+                    work.block_checks += 1;
                     bsum += self.block_bound(bi, c.w, params, avg);
                     boundary = boundary.min(self.blocks.last_doc[bi]);
                 }
@@ -636,17 +748,20 @@ impl InvertedIndex {
                             }
                         }
                     } else {
-                        let score = self.score_and_advance(cursors, d, params, avg, &mut parts);
-                        Self::offer(&mut heap, k, score, d);
+                        let score =
+                            self.score_and_advance(cursors, d, params, avg, &mut parts, work);
+                        work.heap_pushes += Self::offer(&mut heap, k, score, d);
                     }
                 } else {
                     for &i in &ord[..p] {
                         if at(&cursors[i]) < d {
-                            cursors[i].seek(d);
+                            work.seeks += 1;
+                            work.postings_skipped += cursors[i].seek(d);
                         }
                     }
                 }
             } else {
+                work.block_skips += 1;
                 // Nothing up to the end of the shortest of these blocks can
                 // beat theta, nor anything before the next list's document.
                 let mut next = boundary.saturating_add(1);
@@ -655,7 +770,8 @@ impl InvertedIndex {
                 }
                 for &i in &ord[..=p] {
                     if at(&cursors[i]) < next {
-                        cursors[i].seek(next);
+                        work.seeks += 1;
+                        work.postings_skipped += cursors[i].seek(next);
                     }
                 }
             }
@@ -677,9 +793,12 @@ struct Cursor<'a> {
 }
 
 impl Cursor<'_> {
-    /// Move to the first posting with doc id >= `target`.
-    fn seek(&mut self, target: u32) {
-        self.pos += self.docs[self.pos..].partition_point(|&x| x < target);
+    /// Move to the first posting with doc id >= `target`; returns how many
+    /// postings it passed.
+    fn seek(&mut self, target: u32) -> u64 {
+        let moved = self.docs[self.pos..].partition_point(|&x| x < target);
+        self.pos += moved;
+        moved as u64
     }
 }
 
@@ -908,6 +1027,70 @@ mod tests {
         use rand::RngExt;
         let u: f64 = rng.random::<f64>();
         format!("w{}x", (u.powi(3) * 300.0) as usize)
+    }
+
+    #[test]
+    fn block_size_changes_work_not_results() {
+        use rand::RngExt;
+        let (mut ix, mut rng) = random_index(11, 3000);
+        let queries: Vec<String> = (0..40)
+            .map(|_| {
+                let n = 1 + rng.random_range(0..9usize);
+                (0..n)
+                    .map(|_| random_word(&mut rng))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+            .collect();
+        let ex = Bm25Params::default();
+        let bm = Bm25Params {
+            block_max: true,
+            ..ex
+        };
+        for k in [1, 10, 100] {
+            let want: Vec<Vec<Hit>> = queries.iter().map(|q| ix.search(q, k, ex)).collect();
+            for size in [1, 3, 17, 128, 1000, 100_000] {
+                ix.set_block_size(size);
+                assert_eq!(ix.block_size(), size);
+                for (q, w) in queries.iter().zip(&want) {
+                    let got = ix.search(q, k, bm);
+                    assert_eq!(got.len(), w.len(), "k={k} size={size} q={q}");
+                    for (a, b) in got.iter().zip(w) {
+                        assert_eq!((a.doc, a.score.to_bits()), (b.doc, b.score.to_bits()));
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn eval_stats_count_the_work() {
+        let (ix, _) = random_index(5, 2500);
+        let q = "w0x w1x w2x w40x";
+        let ex = Bm25Params::default();
+        let bm = Bm25Params {
+            block_max: true,
+            ..ex
+        };
+        let mut we = EvalStats::default();
+        let e = ix.search_with_stats(q, 10, ex, None, None, &mut we);
+        let mut wb = EvalStats::default();
+        let b = ix.search_with_stats(q, 10, bm, None, None, &mut wb);
+        assert_eq!(e.len(), b.len());
+        // exhaustive scores every posting of every matching document once
+        assert_eq!(we.terms, 4);
+        assert_eq!(we.postings_scored, we.postings_total);
+        assert_eq!(we.steps, we.scored);
+        assert_eq!((we.seeks, we.block_checks, we.sorts), (0, 0, 0));
+        // block-max sees the same lists and scores a subset of the documents
+        assert_eq!((wb.terms, wb.postings_total), (we.terms, we.postings_total));
+        assert!(wb.scored < we.scored, "{wb:?} vs {we:?}");
+        assert!(wb.postings_scored + wb.postings_skipped <= wb.postings_total);
+        assert_eq!(wb.sorts, wb.steps);
+        // stats add up across queries
+        let mut sum = we;
+        sum += wb;
+        assert_eq!(sum.scored, we.scored + wb.scored);
     }
 
     #[test]
