@@ -32,6 +32,8 @@ class Autocomplete:
 class InvertedIndex:
     def __init__(self, k1: float = 0.9, b: float = 0.4, lucene_norms: bool = False) -> None: ...
     lucene_norms: bool
+    block_max: bool
+    maxscore: bool
     def add(self, doc_id: str, text: str) -> None: ...
     def save(self, path: str) -> None: ...
     @staticmethod
@@ -63,6 +65,10 @@ class InvertedIndex:
     def search_batch(
         self, queries: list[str], k: int = 10, stats: Stats | None = None
     ) -> list[list[tuple[str, float]]]: ...
+    block_size: int
+    def profile_batch(
+        self, queries: list[str], k: int = 10
+    ) -> list[tuple[list[tuple[int, int]], int, dict[str, int]]]: ...
 
 class Hnsw:
     def __init__(

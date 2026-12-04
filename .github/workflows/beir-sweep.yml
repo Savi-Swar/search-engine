@@ -46,9 +46,16 @@ jobs:
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
       - name: Block-max WAND vs exhaustive, exact top-k
         run: uv run --no-sync python -m search_engine.bench.wand_equality ${{ matrix.dataset }}
+      - name: MaxScore vs exhaustive, exact top-k
+        if: always()
+        run: >-
+          uv run --no-sync python -m search_engine.bench.wand_equality ${{ matrix.dataset }}
+          --evaluator maxscore
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: wand_equality_${{ matrix.dataset }}
-          path: results/wand_equality_${{ matrix.dataset }}.json
+          path: |
+            results/wand_equality_${{ matrix.dataset }}.json
+            results/maxscore_equality_${{ matrix.dataset }}.json
           if-no-files-found: warn

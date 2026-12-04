@@ -64,29 +64,54 @@ Mean gap to Lucene over the 13 datasets: -0.06 nDCG@10 points with exact documen
 
 Scripts: `RAYON_NUM_THREADS=1 uv run python -m search_engine.bench.beir_bm25 scifact nfcorpus fiqa --reference results/pyserini_bm25.json` measures the datasets named and merges them into `results/beir_bm25.json`; `bench/analyzer_agreement.py` takes a Lucene token file (generator in the test's docstring).
 
-### Block-max WAND: exact, and not yet faster
+### Exact dynamic pruning: MaxScore is faster on all 13 BEIR datasets
 
-Block-max WAND (`Bm25Params::block_max`, off by default) skips blocks of 128 postings whose best possible score cannot enter the top k. It must return exactly what exhaustive document-at-a-time scoring returns. `bench/wand_equality.py` checks that on every BEIR test query at k = 10 and k = 100, with exact lengths and with Lucene's quantised norms, comparing document ids and the bits of every score; `.github/workflows/beir-sweep.yml` runs it as one GitHub Actions job per dataset. The speed columns are the ratio of exhaustive to block-max batch time in the same job, once with exact document lengths (the default) and once with Lucene's quantised norms (above 1 means block-max is faster). They come from shared CI runners, so they are relative only, not latencies.
+Two evaluators skip documents that cannot enter the top k, both off by default. Block-max WAND (`Bm25Params::block_max`) skips blocks of 128 postings whose best possible score cannot enter the top k. MaxScore (`Bm25Params::maxscore`, Turtle and Flood 1995) draws candidates only from the lists that could still lift a document into the top k and probes the other lists, largest bound first, only while the document could still make it. Both must return exactly what exhaustive document-at-a-time scoring returns. `bench/wand_equality.py --evaluator block_max|maxscore` checks that on every BEIR test query at k = 10 and k = 100, with exact lengths and with Lucene's quantised norms, comparing document ids and the bits of every score; `.github/workflows/beir-sweep.yml` runs both as one GitHub Actions job per dataset. A speed column is exhaustive batch time over the evaluator's batch time in the same job (above 1 means the evaluator is faster), one run per cell on a shared CI runner: relative, not a latency. The block-max columns use exact lengths; its Lucene-norms ratios are in the same files.
 
 <!-- BEGIN GENERATED: wand_equality -->
-| Dataset | Documents | Queries | Top-k lists compared | Mismatches | Speed, exact lengths, k = 10 | k = 100 | Speed, Lucene norms, k = 10 | k = 100 |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| scifact | 5,183 | 300 | 1,200 | 0 | 0.73x | 0.57x | 0.66x | 0.51x |
-| nfcorpus | 3,633 | 323 | 1,292 | 0 | 0.86x | 0.74x | 0.79x | 0.79x |
-| arguana | 8,674 | 1,406 | 5,624 | 0 | 0.38x | 0.21x | 0.37x | 0.22x |
-| scidocs | 25,657 | 1,000 | 4,000 | 0 | 0.82x | 0.61x | 0.73x | 0.55x |
-| fiqa | 57,638 | 648 | 2,592 | 0 | 0.64x | 0.50x | 0.69x | 0.53x |
-| trec-covid | 171,332 | 50 | 200 | 0 | 0.68x | 0.51x | 0.64x | 0.50x |
-| touche2020 | 382,545 | 49 | 196 | 0 | 2.39x | 1.26x | 2.31x | 1.30x |
-| quora | 522,931 | 10,000 | 40,000 | 0 | 2.17x | 1.25x | 2.10x | 1.25x |
-| nq | 2,681,468 | 3,452 | 13,808 | 0 | 1.30x | 0.82x | 1.39x | 0.90x |
-| dbpedia-entity | 4,635,922 | 400 | 1,600 | 0 | 1.06x | 0.70x | 1.07x | 0.75x |
-| hotpotqa | 5,233,329 | 7,405 | 29,620 | 0 | 0.75x | 0.60x | 0.75x | 0.59x |
-| fever | 5,416,568 | 6,666 | 26,664 | 0 | 0.89x | 0.67x | 1.01x | 0.70x |
-| climate-fever | 5,416,593 | 1,535 | 6,140 | 0 | 0.52x | 0.40x | 0.59x | 0.43x |
+| Dataset | Documents | Queries | Top-k lists compared | Mismatches | Block-max, exact lengths, k = 10 | k = 100 | MaxScore, exact lengths, k = 10 | k = 100 | MaxScore, Lucene norms, k = 10 | k = 100 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| scifact | 5,183 | 300 | 2,400 | 0 | 0.83x | 0.68x | 1.90x | 0.99x | 1.89x | 1.04x |
+| nfcorpus | 3,633 | 323 | 2,584 | 0 | 1.08x | 0.90x | 1.58x | 0.88x | 1.40x | 0.85x |
+| arguana | 8,674 | 1,406 | 11,248 | 0 | 0.60x | 0.39x | 1.22x | 0.90x | 1.20x | 0.87x |
+| scidocs | 25,657 | 1,000 | 8,000 | 0 | 1.04x | 0.77x | 2.73x | 1.44x | 2.75x | 1.40x |
+| fiqa | 57,638 | 648 | 5,184 | 0 | 1.07x | 0.83x | 3.10x | 1.85x | 3.23x | 1.77x |
+| trec-covid | 171,332 | 50 | 400 | 0 | 1.20x | 0.82x | 3.93x | 2.40x | 3.84x | 2.59x |
+| touche2020 | 382,545 | 49 | 392 | 0 | 4.05x | 2.37x | 11.59x | 5.32x | 11.28x | 5.40x |
+| quora | 522,931 | 10,000 | 80,000 | 0 | 3.94x | 2.17x | 8.53x | 4.26x | 8.42x | 4.38x |
+| nq | 2,681,468 | 3,452 | 27,616 | 0 | 2.64x | 1.69x | 4.89x | 2.85x | 5.08x | 2.83x |
+| dbpedia-entity | 4,635,922 | 400 | 3,200 | 0 | 2.37x | 1.55x | 3.90x | 2.81x | 4.37x | 2.50x |
+| hotpotqa | 5,233,329 | 7,405 | 59,240 | 0 | 1.73x | 1.34x | 3.11x | 2.27x | 2.87x | 2.18x |
+| fever | 5,416,568 | 6,666 | 53,328 | 0 | 2.08x | 1.41x | 3.87x | 2.54x | 3.62x | 2.71x |
+| climate-fever | 5,416,593 | 1,535 | 12,280 | 0 | 1.24x | 1.02x | 2.63x | 1.94x | 2.56x | 1.90x |
 <!-- END GENERATED: wand_equality -->
 
-Every list matches. Speed is a negative result for now. With exact lengths at k = 10, block-max is faster on four datasets, short queries over large corpora (Quora, Touché-2020, NQ, DBpedia-Entity), and slower on the other nine; with Lucene norms FEVER joins them at 1.01x (one run per cell and no noise floor recorded, so not distinguishable from 1.0x), leaving it slower on eight. At k = 100 it is faster only on Quora and Touché-2020 in both configurations. It is worst on ArguAna, whose queries are whole arguments with many terms. The implementation re-sorts all cursors and binary-searches each cursor's block metadata on every step, which costs more than it skips when queries are long or k is large. Until a version beats exhaustive scoring on these runs it stays off.
+Every list matches for both evaluators. MaxScore is faster than exhaustive scoring at k = 10 on all 13 datasets, with exact lengths and with Lucene norms, and faster than block-max on every dataset at k = 10. At k = 100 it is ahead of block-max on 12 of 13; NFCorpus is too close to call (0.88x against 0.90x in this table, 0.94x against 0.72x in the profile below). Each cell is one run, so these claims rest on this table and the profile run together, which agree on every MaxScore-against-exhaustive side at k = 10. At k = 100 it is not faster on ArguAna, NFCorpus and SciFact with exact lengths. Block-max, with this version's cheaper cursor steps, is clearly ahead of exhaustive scoring only where queries are short and the corpus is large, and stays slower on ArguAna and SciFact; on FiQA, NFCorpus and SciDocs its ratio lands on different sides of 1 in this table and in the profile below, so those cells say nothing.
+
+**Where the time goes.** `bench/wand_profile.py` (`.github/workflows/wand-profile.yml`, one job per dataset) runs up to 1,000 sampled test queries one at a time through exhaustive scoring, MaxScore and block-max at several k and block sizes, three interleaved rounds, with exact work counters per query (`EvalStats`: documents scored, cursor steps, sorts, block checks, seeks). Every top-k list again matches exhaustive. Speeds are the median over rounds; the spread column is the largest over the smallest round ratio for MaxScore at k = 10.
+
+<!-- BEGIN GENERATED: wand_profile -->
+| Dataset | Queries | Terms per query | Block-max k = 10 | k = 1000 | MaxScore k = 10 | k = 100 | k = 1000 | Round spread, MaxScore k = 10 | Documents scored, block-max / MaxScore (k = 10) | ns per step, block-max / MaxScore (k = 10) | Block-max k = 10, block size 32 to 512 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| scifact | 300 | 9.3 | 0.78x | 0.61x | 1.56x | 0.96x | 0.82x | 5.3% | 6.8% / 4.7% | 201 / 99 | 0.77x to 0.79x |
+| nfcorpus | 323 | 2.7 | 0.87x | 0.72x | 1.26x | 0.94x | 0.87x | 13.2% | 24.1% / 24.7% | 100 / 71 | 0.86x to 0.94x |
+| arguana | 1,000 | 93.5 | 0.66x | 0.42x | 1.28x | 0.93x | 0.75x | 1.0% | 4.3% / 1.0% | 1,598 / 337 | 0.66x to 0.68x |
+| scidocs | 1,000 | 7.7 | 0.86x | 0.57x | 2.47x | 1.42x | 0.93x | 1.0% | 2.9% / 1.8% | 142 / 48 | 0.86x to 0.94x |
+| fiqa | 648 | 8.0 | 0.93x | 0.60x | 2.70x | 1.64x | 1.03x | 1.6% | 3.0% / 0.9% | 144 / 44 | 0.92x to 0.93x |
+| trec-covid | 50 | 8.2 | 1.10x | 0.64x | 3.75x | 2.30x | 1.26x | 3.7% | 1.5% / 0.4% | 199 / 50 | 1.06x to 1.12x |
+| touche2020 | 49 | 5.0 | 3.71x | 1.23x | 8.35x | 4.43x | 2.02x | 4.1% | 0.7% / 0.2% | 129 / 39 | 3.25x to 3.77x |
+| quora | 1,000 | 6.7 | 3.16x | 1.17x | 7.79x | 4.10x | 1.87x | 0.8% | 0.8% / 0.7% | 111 / 35 | 3.03x to 3.25x |
+| nq | 1,000 | 6.3 | 2.35x | 1.02x | 4.60x | 2.71x | 1.65x | 3.0% | 0.4% / 0.2% | 112 / 31 | 2.26x to 2.42x |
+| dbpedia-entity | 400 | 4.5 | 2.29x | 1.05x | 3.48x | 2.31x | 1.49x | 11.7% | 0.5% / 0.9% | 106 / 52 | 2.19x to 2.40x |
+| hotpotqa | 1,000 | 10.7 | 1.57x | 0.98x | 3.09x | 2.29x | 1.65x | 5.7% | 0.3% / 0.1% | 147 / 45 | 1.52x to 1.64x |
+| fever | 1,000 | 5.8 | 1.94x | 0.91x | 3.16x | 2.22x | 1.55x | 20.4% | 0.6% / 0.4% | 104 / 52 | 1.87x to 2.02x |
+| climate-fever | 1,000 | 13.7 | 1.15x | 0.73x | 2.29x | 1.77x | 1.37x | 3.3% | 0.6% / 0.1% | 194 / 59 | 1.11x to 1.19x |
+<!-- END GENERATED: wand_profile -->
+
+- Outside NFCorpus, whose short queries match a quarter of its small corpus, both evaluators score a few percent of the documents exhaustive scoring does or less, yet block-max is slower on several datasets. Its cost is per step: every step reorders the cursors and checks block bounds, and that work grows with the number of query terms. On ArguAna, whose queries are whole arguments, a block-max step costs 1,598 ns against 337 ns for MaxScore, which never reorders cursors.
+- Block size is not the fix: across 32 to 512 postings per block (last column) the ratio changes far less than it does between the two evaluators.
+- Larger k costs both evaluators: the k-th best score is lower, so less is skipped, and at k = 1000 MaxScore is slower than exhaustive scoring on ArguAna, NFCorpus, SciDocs and SciFact.
+- No per-query choice. The profile also splits each configuration by query length (`by_query_terms` in the files). Block-max beats MaxScore in 4 of the 53 dataset-and-length buckets: NFCorpus's 15 queries with no indexed term, DBpedia-Entity and FEVER at 1 to 2 terms, and Climate-FEVER at 3 to 4 terms (18 queries). Only the Climate-FEVER margin is larger than its dataset's round spread, and a bucket's own noise is larger than its dataset's, so picking an evaluator per query is not supported by this data and is not built.
 
 ### Hybrid fusion and reranking on BEIR (nDCG@10)
 
@@ -361,6 +386,7 @@ The answer layer needs a language model. The default is a free local one through
 - Citation precision is judged by 3B, 7B and 8B models, not by a human. The judges' agreement with human annotators is measured on public data from other systems, and it does not transfer to our pairs, so no human-equivalent citation precision is claimed.
 - Not backed by a committed artifact: the NLI-judge negative result (reported without a number) and the hnswlib NEON remark (from hnswlib's build, not measured here).
 - The analyzer is English only and matches Lucene's English analysis chain, not a multilingual one.
+- Long queries stay slow per step. Neither pruned evaluator gets a cursor step under 100 ns on ArguAna's 93.5-term queries (MaxScore 337 ns, block-max 1,598 ns, on a GitHub Actions runner); the per-step work grows with the number of query terms.
 
 ## License
 
