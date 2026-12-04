@@ -66,27 +66,27 @@ Scripts: `RAYON_NUM_THREADS=1 uv run python -m search_engine.bench.beir_bm25 sci
 
 ### Block-max WAND: exact, and not yet faster
 
-Block-max WAND (`Bm25Params::block_max`, off by default) skips blocks of 128 postings whose best possible score cannot enter the top k. It must return exactly what exhaustive document-at-a-time scoring returns. `bench/wand_equality.py` checks that on every BEIR test query at k = 10 and k = 100, with exact lengths and with Lucene's quantised norms, comparing document ids and the bits of every score; `.github/workflows/beir-sweep.yml` runs it as one GitHub Actions job per dataset. The speed columns are the ratio of the two evaluators' batch times in the same job (above 1 means block-max is faster). They come from shared CI runners, so they are relative only, not latencies.
+Block-max WAND (`Bm25Params::block_max`, off by default) skips blocks of 128 postings whose best possible score cannot enter the top k. It must return exactly what exhaustive document-at-a-time scoring returns. `bench/wand_equality.py` checks that on every BEIR test query at k = 10 and k = 100, with exact lengths and with Lucene's quantised norms, comparing document ids and the bits of every score; `.github/workflows/beir-sweep.yml` runs it as one GitHub Actions job per dataset. The speed columns are the ratio of exhaustive to block-max batch time in the same job, once with exact document lengths (the default) and once with Lucene's quantised norms (above 1 means block-max is faster). They come from shared CI runners, so they are relative only, not latencies.
 
 <!-- BEGIN GENERATED: wand_equality -->
-| Dataset | Documents | Queries | Top-k lists compared | Mismatches | Speed vs exhaustive, k = 10 | k = 100 |
-|---|---:|---:|---:|---:|---:|---:|
-| scifact | 5,183 | 300 | 1,200 | 0 | 0.73x | 0.57x |
-| nfcorpus | 3,633 | 323 | 1,292 | 0 | 0.86x | 0.74x |
-| arguana | 8,674 | 1,406 | 5,624 | 0 | 0.38x | 0.21x |
-| scidocs | 25,657 | 1,000 | 4,000 | 0 | 0.82x | 0.61x |
-| fiqa | 57,638 | 648 | 2,592 | 0 | 0.64x | 0.50x |
-| trec-covid | 171,332 | 50 | 200 | 0 | 0.68x | 0.51x |
-| touche2020 | 382,545 | 49 | 196 | 0 | 2.39x | 1.26x |
-| quora | 522,931 | 10,000 | 40,000 | 0 | 2.17x | 1.25x |
-| nq | 2,681,468 | 3,452 | 13,808 | 0 | 1.30x | 0.82x |
-| dbpedia-entity | 4,635,922 | 400 | 1,600 | 0 | 1.06x | 0.70x |
-| hotpotqa | 5,233,329 | 7,405 | 29,620 | 0 | 0.75x | 0.60x |
-| fever | 5,416,568 | 6,666 | 26,664 | 0 | 0.89x | 0.67x |
-| climate-fever | 5,416,593 | 1,535 | 6,140 | 0 | 0.52x | 0.40x |
+| Dataset | Documents | Queries | Top-k lists compared | Mismatches | Speed, exact lengths, k = 10 | k = 100 | Speed, Lucene norms, k = 10 | k = 100 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| scifact | 5,183 | 300 | 1,200 | 0 | 0.73x | 0.57x | 0.66x | 0.51x |
+| nfcorpus | 3,633 | 323 | 1,292 | 0 | 0.86x | 0.74x | 0.79x | 0.79x |
+| arguana | 8,674 | 1,406 | 5,624 | 0 | 0.38x | 0.21x | 0.37x | 0.22x |
+| scidocs | 25,657 | 1,000 | 4,000 | 0 | 0.82x | 0.61x | 0.73x | 0.55x |
+| fiqa | 57,638 | 648 | 2,592 | 0 | 0.64x | 0.50x | 0.69x | 0.53x |
+| trec-covid | 171,332 | 50 | 200 | 0 | 0.68x | 0.51x | 0.64x | 0.50x |
+| touche2020 | 382,545 | 49 | 196 | 0 | 2.39x | 1.26x | 2.31x | 1.30x |
+| quora | 522,931 | 10,000 | 40,000 | 0 | 2.17x | 1.25x | 2.10x | 1.25x |
+| nq | 2,681,468 | 3,452 | 13,808 | 0 | 1.30x | 0.82x | 1.39x | 0.90x |
+| dbpedia-entity | 4,635,922 | 400 | 1,600 | 0 | 1.06x | 0.70x | 1.07x | 0.75x |
+| hotpotqa | 5,233,329 | 7,405 | 29,620 | 0 | 0.75x | 0.60x | 0.75x | 0.59x |
+| fever | 5,416,568 | 6,666 | 26,664 | 0 | 0.89x | 0.67x | 1.01x | 0.70x |
+| climate-fever | 5,416,593 | 1,535 | 6,140 | 0 | 0.52x | 0.40x | 0.59x | 0.43x |
 <!-- END GENERATED: wand_equality -->
 
-Every list matches. Speed is a negative result for now: at k = 10 block-max is faster on four datasets, short queries over large corpora (Quora, Touché-2020, NQ, DBpedia-Entity), and slower on the other nine; at k = 100 it is faster only on Quora and Touché-2020. It is worst on ArguAna, whose queries are whole arguments with many terms. The implementation re-sorts all cursors and binary-searches each cursor's block metadata on every step, which costs more than it skips when queries are long or k is large. Until a version beats exhaustive scoring on these runs it stays off.
+Every list matches. Speed is a negative result for now. With exact lengths at k = 10, block-max is faster on four datasets, short queries over large corpora (Quora, Touché-2020, NQ, DBpedia-Entity), and slower on the other nine; with Lucene norms FEVER joins them at 1.01x, which is within runner noise, so it is slower on eight. At k = 100 it is faster only on Quora and Touché-2020 in both configurations. It is worst on ArguAna, whose queries are whole arguments with many terms. The implementation re-sorts all cursors and binary-searches each cursor's block metadata on every step, which costs more than it skips when queries are long or k is large. Until a version beats exhaustive scoring on these runs it stays off.
 
 ### Hybrid fusion and reranking on BEIR (nDCG@10)
 

@@ -238,17 +238,17 @@ def wand_equality() -> str:
     """Block-max WAND against exhaustive BM25: exactness and same-job time ratio."""
     rows = [
         "| Dataset | Documents | Queries | Top-k lists compared | Mismatches "
-        "| Speed vs exhaustive, k = 10 | k = 100 |",
-        "|---|---:|---:|---:|---:|---:|---:|",
+        "| Speed, exact lengths, k = 10 | k = 100 | Speed, Lucene norms, k = 10 | k = 100 |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for name in WAND_DATASETS:
         d = J(f"wand_equality_{name}")
         cs = d["configs"]
-        exact = {c["k"]: c for c in cs if not c["lucene_norms"]}
+        sp = {(c["lucene_norms"], c["k"]): c["speedup"] for c in cs}
         rows.append(
             f"| {name} | {d['docs']:,} | {cs[0]['queries']:,} | {sum(c['queries'] for c in cs):,} "
-            f"| {sum(c['mismatches'] for c in cs)} | {exact[10]['speedup']:.2f}x "
-            f"| {exact[100]['speedup']:.2f}x |"
+            f"| {sum(c['mismatches'] for c in cs)} | {sp[(False, 10)]:.2f}x "
+            f"| {sp[(False, 100)]:.2f}x | {sp[(True, 10)]:.2f}x | {sp[(True, 100)]:.2f}x |"
         )
     return "\n".join(rows)
 

@@ -900,11 +900,17 @@ kind = "definition"
 reason = "ratio threshold"
 
 [[n]]
-near = "at k = 10 block-max is faster on four datasets, short queries over large corpora (Quora, Touché-2020, NQ"
+near = "With exact lengths at k = 10, block-max is faster on four datasets, short queries over large corpora (Quora, Touché-2020, NQ"
 kind = "definition"
 reason = "cutoff and dataset name; the four are the rows above 1 in the generated table"
 
 [[n]]
-near = "at k = 100 it is faster only on Quora and Touché-2020"
+near = "At k = 100 it is faster only on Quora and Touché-2020"
 kind = "definition"
 reason = "cutoff and dataset name; read off the generated table"
+
+[[n]]
+near = "with Lucene norms FEVER joins them at 1.01x"
+text = "1.01"
+expr = "[c['speedup'] for c in J('wand_equality_fever')['configs'] if c['lucene_norms'] and c['k'] == 10][0]"
+fmt = ".2f"
