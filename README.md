@@ -86,7 +86,7 @@ Block-max WAND (`Bm25Params::block_max`, off by default) skips blocks of 128 pos
 | climate-fever | 5,416,593 | 1,535 | 6,140 | 0 | 0.52x | 0.40x | 0.59x | 0.43x |
 <!-- END GENERATED: wand_equality -->
 
-Every list matches. Speed is a negative result for now. With exact lengths at k = 10, block-max is faster on four datasets, short queries over large corpora (Quora, Touché-2020, NQ, DBpedia-Entity), and slower on the other nine; with Lucene norms FEVER joins them at 1.01x, which is within runner noise, so it is slower on eight. At k = 100 it is faster only on Quora and Touché-2020 in both configurations. It is worst on ArguAna, whose queries are whole arguments with many terms. The implementation re-sorts all cursors and binary-searches each cursor's block metadata on every step, which costs more than it skips when queries are long or k is large. Until a version beats exhaustive scoring on these runs it stays off.
+Every list matches. Speed is a negative result for now. With exact lengths at k = 10, block-max is faster on four datasets, short queries over large corpora (Quora, Touché-2020, NQ, DBpedia-Entity), and slower on the other nine; with Lucene norms FEVER joins them at 1.01x (one run per cell and no noise floor recorded, so not distinguishable from 1.0x), leaving it slower on eight. At k = 100 it is faster only on Quora and Touché-2020 in both configurations. It is worst on ArguAna, whose queries are whole arguments with many terms. The implementation re-sorts all cursors and binary-searches each cursor's block metadata on every step, which costs more than it skips when queries are long or k is large. Until a version beats exhaustive scoring on these runs it stays off.
 
 ### Hybrid fusion and reranking on BEIR (nDCG@10)
 

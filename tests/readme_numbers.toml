@@ -914,3 +914,8 @@ near = "with Lucene norms FEVER joins them at 1.01x"
 text = "1.01"
 expr = "[c['speedup'] for c in J('wand_equality_fever')['configs'] if c['lucene_norms'] and c['k'] == 10][0]"
 fmt = ".2f"
+
+[[n]]
+near = "so not distinguishable from 1.0x)"
+kind = "definition"
+reason = "the break-even ratio"
