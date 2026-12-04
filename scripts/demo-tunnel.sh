@@ -57,13 +57,21 @@ for _ in $(seq 1 120); do
 done
 echo "API up: $(curl -s "http://127.0.0.1:$PORT/health")"
 
-cloudflared tunnel --no-autoupdate --url "http://127.0.0.1:$PORT" >"$LOGS/tunnel.log" 2>&1 &
-TUNNEL_PID=$!
+# Quick tunnels are rate-limited (HTTP 429 from trycloudflare.com when many
+# are requested); retry with backoff: 30 s, 1, 2, 4 and 8 minutes.
 URL=""
-for _ in $(seq 1 60); do
-  URL=$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' "$LOGS/tunnel.log" | head -1 || true)
-  [[ -n "$URL" ]] && break
-  sleep 1
+for wait_s in 30 60 120 240 480 0; do
+  cloudflared tunnel --no-autoupdate --url "http://127.0.0.1:$PORT" >"$LOGS/tunnel.log" 2>&1 &
+  TUNNEL_PID=$!
+  for _ in $(seq 1 60); do
+    URL=$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' "$LOGS/tunnel.log" | head -1 || true)
+    [[ -n "$URL" ]] && break 2
+    kill -0 "$TUNNEL_PID" 2>/dev/null || break
+    sleep 1
+  done
+  kill "$TUNNEL_PID" 2>/dev/null || true
+  echo "tunnel not up ($(grep -Eo 'status [0-9]+' "$LOGS/tunnel.log" | tail -1 || echo no URL)); retrying in ${wait_s}s" >&2
+  ((wait_s > 0)) && sleep "$wait_s"
 done
 [[ -n "$URL" ]] || { echo "tunnel did not come up:" >&2; cat "$LOGS/tunnel.log" >&2; exit 1; }
 
