@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Run the 200-question answer eval on a free Kaggle T4 (scripts/kaggle_answer_eval.py).
+#
+#   scripts/kaggle-answer-eval.sh push [SHA]   # SHA must be on GitHub; default origin/main
+#   scripts/kaggle-answer-eval.sh status
+#   scripts/kaggle-answer-eval.sh fetch        # kernel output -> results/ and eval/answers/
+#
+# Uses the kaggle CLI with the token in ~/.kaggle (never copied anywhere). The
+# kernel is private, GPU (T4) + internet, on the free tier: nothing here costs
+# money. Models and digests come from src/search_engine/pins.py.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+USER_SLUG=${KAGGLE_USER:-saviturswarup1}
+KERNEL="$USER_SLUG/search-engine-answer-eval"
+
+pin() { uv run --no-sync python -c "from search_engine.pins import $1; print($1['$2'])"; }
+
+case "${1:-}" in
+  push)
+    SHA=${2:-$(git rev-parse origin/main)}
+    git fetch -q origin
+    [[ -n $(git branch -r --contains "$SHA") ]] || { echo "$SHA is not on GitHub; push it first" >&2; exit 1; }
+    git cat-file -e "$SHA:src/search_engine/pins.py" ||
+      { echo "$SHA: no pins.py" >&2; exit 1; }
+    DIR=$(mktemp -d -t kaggle-answer-eval)
+    sed -e "s/__SHA__/$SHA/" -e "s/__QWEN__/$(pin OLLAMA_ANSWER model)/" \
+      -e "s/__QWEN_DIGEST__/$(pin OLLAMA_ANSWER digest)/" -e "s/__LLAMA__/$(pin OLLAMA_JUDGE model)/" \
+      scripts/kaggle_answer_eval.py >"$DIR/run.py"
+    grep -q "__[A-Z_]*__\"" "$DIR/run.py" && { echo "unfilled placeholder in run.py" >&2; exit 1; }
+    cat >"$DIR/kernel-metadata.json" <<EOF
+{
+  "id": "$KERNEL",
+  "title": "search-engine-answer-eval",
+  "code_file": "run.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "machine_shape": "NvidiaTeslaT4",
+  "dataset_sources": [],
+  "kernel_sources": [],
+  "competition_sources": [],
+  "model_sources": []
+}
+EOF
+    kaggle kernels push -p "$DIR"
+    echo "pushed $KERNEL at $SHA ($DIR)"
+    ;;
+  status)
+    kaggle kernels status "$KERNEL"
+    ;;
+  fetch)
+    DIR=$(mktemp -d -t kaggle-answer-eval-out)
+    kaggle kernels output "$KERNEL" -p "$DIR" >/dev/null
+    find "$DIR" -maxdepth 2 -type f | sort
+    for f in "$DIR"/out/answer_eval_7b*.json "$DIR"/answer_eval_7b*.json; do
+      [[ -f $f ]] && cp "$f" results/
+    done
+    for f in "$DIR"/out/judgements_answer_eval_7b*.jsonl "$DIR"/judgements_answer_eval_7b*.jsonl; do
+      [[ -f $f ]] && cp "$f" eval/answers/
+    done
+    echo "copied results from $DIR"
+    ;;
+  *)
+    echo "usage: $0 push [SHA] | status | fetch" >&2
+    exit 2
+    ;;
+esac

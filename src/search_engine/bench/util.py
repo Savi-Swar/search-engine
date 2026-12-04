@@ -63,6 +63,14 @@ def box() -> dict[str, Any]:
     bg = os.environ.get("SE_BG_WORK")
     if bg is not None:
         out["bg_work"] = bg.lower() in ("1", "true", "yes")
+    # Where a remote run happened (the Kaggle kernel sets this: GPU, image,
+    # commit, model digests), so a result says what machine it came from.
+    run_env = os.environ.get("SE_RUN_ENV")
+    if run_env:
+        try:
+            out["run_env"] = json.loads(run_env)
+        except ValueError:
+            out["run_env"] = run_env
     # The slot runner's gate readings for this step (scripts/night-slot.sh).
     gate = os.environ.get("SE_SLOT_GATE")
     if gate:
