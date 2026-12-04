@@ -1,0 +1,3364 @@
+{
+  "generated_at": "2026-12-04T21:26:48+00:00",
+  "machine": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "python": "3.12.16",
+    "machine": "arm64",
+    "loadavg_at_start": [
+      3.66259765625,
+      4.03369140625,
+      4.03125
+    ],
+    "rayon_threads": "all",
+    "extension_build": "release",
+    "cpu": "Apple M4",
+    "cores": 10,
+    "memory_gb": 16.0,
+    "swap_used_gb": 2.5107421875,
+    "memory_free_pct": 67,
+    "heavy_processes": [
+      {
+        "command": "Google Chrome",
+        "cpu_pct": 76.5,
+        "rss_gb": 0.37
+      }
+    ],
+    "bg_work": false
+  },
+  "params": {
+    "k1": 0.9,
+    "b": 0.4,
+    "lucene_norms": false
+  },
+  "rounds": 3,
+  "query_sample_seed": 0,
+  "note": "one machine, timed steps interleaved across evaluators and rounds; one-thread numbers are per query, batch numbers use every core",
+  "datasets": [
+    {
+      "dataset": "scifact",
+      "docs": 5183,
+      "queries": 300,
+      "queries_available": 300,
+      "build_s": 0.3204117919958662,
+      "mismatches": 0,
+      "timed_steps": [
+        {
+          "waited_s": 55.0,
+          "load1_at_start": 2.39,
+          "quiet_gate_met": true,
+          "top_processes_before": [
+            "3.8  71280 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+            "3.7 432112 /Applications/Claude.app/Contents/MacOS/Claude",
+            "3.6 342272 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "2.9  64480 /Applications/Claude.app/Contents/Frameworks/Claude Helper.app/Contents/MacOS/Claude Helper",
+            "2.8 1020512 /Applications/Claude.app/Contents/Frameworks/Claude Helper (Renderer).app/Contents/MacOS/Claude Helper (Renderer)",
+            "2.3 380128 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "1.3  41232 /System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN",
+            "0.6 379664 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "0.6  16576 /usr/libexec/runningboardd",
+            "0.4 384320 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude"
+          ],
+          "top_processes_after": [
+            "128.0  61376 /Users/savi/Projects/search-engine-bm25speed/.venv/bin/python",
+            "1.8 342272 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "1.8  41232 /System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN",
+            "1.7  71280 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+            "1.7 432112 /Applications/Claude.app/Contents/MacOS/Claude",
+            "1.6  25712 /usr/libexec/airportd",
+            "1.3 380128 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "1.2 1020528 /Applications/Claude.app/Contents/Frameworks/Claude Helper (Renderer).app/Contents/MacOS/Claude Helper (Renderer)",
+            "0.9  64480 /Applications/Claude.app/Contents/Frameworks/Claude Helper.app/Contents/MacOS/Claude Helper",
+            "0.8  46080 /System/Library/CoreServices/ControlCenter.app/Contents/MacOS/ControlCenter"
+          ],
+          "load1_at_end": 2.39
+        },
+        {
+          "waited_s": 0.0,
+          "load1_at_start": 2.39,
+          "quiet_gate_met": true,
+          "top_processes_before": [
+            "128.0  61376 /Users/savi/Projects/search-engine-bm25speed/.venv/bin/python",
+            "1.8 342272 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "1.8  41232 /System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN",
+            "1.7  71280 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+            "1.7 432112 /Applications/Claude.app/Contents/MacOS/Claude",
+            "1.6  25712 /usr/libexec/airportd",
+            "1.3 380128 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "1.2 1020528 /Applications/Claude.app/Contents/Frameworks/Claude Helper (Renderer).app/Contents/MacOS/Claude Helper (Renderer)",
+            "0.9  64480 /Applications/Claude.app/Contents/Frameworks/Claude Helper.app/Contents/MacOS/Claude Helper",
+            "0.8  46080 /System/Library/CoreServices/ControlCenter.app/Contents/MacOS/ControlCenter"
+          ],
+          "top_processes_after": [
+            "200.1  61392 /Users/savi/Projects/search-engine-bm25speed/.venv/bin/python",
+            "2.4 342784 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "1.5 100704 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif Renderer).app/Contents/MacOS/Google Chrome Helper (Aperitif Renderer)",
+            "1.1  41232 /System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN",
+            "1.0 432112 /Applications/Claude.app/Contents/MacOS/Claude",
+            "1.0 380128 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "0.7  71280 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+            "0.5 1020544 /Applications/Claude.app/Contents/Frameworks/Claude Helper (Renderer).app/Contents/MacOS/Claude Helper (Renderer)",
+            "0.5 379664 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "0.4  25712 /usr/libexec/airportd"
+          ],
+          "load1_at_end": 2.39
+        },
+        {
+          "waited_s": 0.0,
+          "load1_at_start": 2.39,
+          "quiet_gate_met": true,
+          "top_processes_before": [
+            "200.1  61392 /Users/savi/Projects/search-engine-bm25speed/.venv/bin/python",
+            "2.4 342784 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "1.5 100704 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif Renderer).app/Contents/MacOS/Google Chrome Helper (Aperitif Renderer)",
+            "1.1  41232 /System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN",
+            "1.0 432112 /Applications/Claude.app/Contents/MacOS/Claude",
+            "1.0 380128 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "0.7  71280 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+            "0.5 1020544 /Applications/Claude.app/Contents/Frameworks/Claude Helper (Renderer).app/Contents/MacOS/Claude Helper (Renderer)",
+            "0.5 379664 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "0.4  25712 /usr/libexec/airportd"
+          ],
+          "top_processes_after": [
+            "195.9  61408 /Users/savi/Projects/search-engine-bm25speed/.venv/bin/python",
+            "1.9 342784 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "1.1  10784 /usr/libexec/searchpartyd",
+            "1.0 380528 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "0.9  21392 /usr/sbin/bluetoothd",
+            "0.8 100704 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif Renderer).app/Contents/MacOS/Google Chrome Helper (Aperitif Renderer)",
+            "0.8 432112 /Applications/Claude.app/Contents/MacOS/Claude",
+            "0.7  41232 /System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN",
+            "0.7  16016 /usr/libexec/locationd",
+            "0.5  71280 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer"
+          ],
+          "load1_at_end": 2.39
+        }
+      ],
+      "quiet_gate_met_all": true,
+      "configs": [
+        {
+          "evaluator": "exhaustive",
+          "k": 10,
+          "one_thread_qps": {
+            "median": 15624.830730791533,
+            "min": 13035.80300332297,
+            "max": 15633.311709691014
+          },
+          "p50_ms": 0.05745899397879839,
+          "p99_ms": 0.17645800107857212,
+          "batch_qps": {
+            "median": 88408.6271721632,
+            "min": 88303.46950575734,
+            "max": 89214.9264736353
+          },
+          "one_thread_speedup": 1.0,
+          "batch_speedup": 1.0,
+          "rounds": [
+            {
+              "round": 0,
+              "one_thread": {
+                "qps": 13035.80300332297,
+                "latency_ms": {
+                  "p50": 0.06833299994468689,
+                  "p90": 0.13758300337940454,
+                  "p99": 0.21320800442481413,
+                  "max": 0.2347089975955896,
+                  "n": 300
+                }
+              },
+              "batch_qps": 88408.6271721632
+            },
+            {
+              "round": 1,
+              "one_thread": {
+                "qps": 15633.311709691014,
+                "latency_ms": {
+                  "p50": 0.05624999903375283,
+                  "p90": 0.11783400259446353,
+                  "p99": 0.17645800107857212,
+                  "max": 0.21016700338805094,
+                  "n": 300
+                }
+              },
+              "batch_qps": 89214.9264736353
+            },
+            {
+              "round": 2,
+              "one_thread": {
+                "qps": 15624.830730791533,
+                "latency_ms": {
+                  "p50": 0.05745899397879839,
+                  "p90": 0.11499999527586624,
+                  "p99": 0.16362500173272565,
+                  "max": 0.18304100376553833,
+                  "n": 300
+                }
+              },
+              "batch_qps": 88303.46950575734
+            }
+          ]
+        },
+        {
+          "evaluator": "exhaustive",
+          "k": 100,
+          "one_thread_qps": {
+            "median": 12663.303856864386,
+            "min": 12279.522704195686,
+            "max": 12678.400412733536
+          },
+          "p50_ms": 0.07191600161604583,
+          "p99_ms": 0.1936249973368831,
+          "batch_qps": {
+            "median": 55913.64104061692,
+            "min": 54204.62574455761,
+            "max": 55981.89924576892
+          },
+          "one_thread_speedup": 1.0,
+          "batch_speedup": 1.0,
+          "rounds": [
+            {
+              "round": 0,
+              "one_thread": {
+                "qps": 12279.522704195686,
+                "latency_ms": {
+                  "p50": 0.0742920019547455,
+                  "p90": 0.13541699445340782,
+                  "p99": 0.1936249973368831,
+                  "max": 0.21733299945481122,
+                  "n": 300
+                }
+              },
+              "batch_qps": 55913.64104061692
+            },
+            {
+              "round": 1,
+              "one_thread": {
+                "qps": 12663.303856864386,
+                "latency_ms": {
+                  "p50": 0.07191600161604583,
+                  "p90": 0.13041700003668666,
+                  "p99": 0.18549999367678538,
+                  "max": 0.20787500398000702,
+                  "n": 300
+                }
+              },
+              "batch_qps": 54204.62574455761
+            },
+            {
+              "round": 2,
+              "one_thread": {
+                "qps": 12678.400412733536,
+                "latency_ms": {
+                  "p50": 0.06974999996600673,
+                  "p90": 0.12925000191899016,
+                  "p99": 0.19395799608901143,
+                  "max": 0.21175000438233837,
+                  "n": 300
+                }
+              },
+              "batch_qps": 55981.89924576892
+            }
+          ]
+        },
+        {
+          "evaluator": "maxscore",
+          "k": 10,
+          "one_thread_qps": {
+            "median": 28389.93577183251,
+            "min": 28290.986765164696,
+            "max": 28829.75415053259
+          },
+          "p50_ms": 0.029499999072868377,
+          "p99_ms": 0.10574999760137871,
+          "batch_qps": {
+            "median": 148285.44935323377,
+            "min": 135943.9403488271,
+            "max": 150401.04438766872
+          },
+          "one_thread_speedup": 1.816975573110373,
+          "batch_speedup": 1.6772735206539175,
+          "rounds": [
+            {
+              "round": 0,
+              "one_thread": {
+                "qps": 28829.75415053259,
+                "latency_ms": {
+                  "p50": 0.02937500539701432,
+                  "p90": 0.06229199789231643,
+                  "p99": 0.10458299948368222,
+                  "max": 0.11145899770781398,
+                  "n": 300
+                }
+              },
+              "batch_qps": 135943.9403488271
+            },
+            {
+              "round": 1,
+              "one_thread": {
+                "qps": 28389.93577183251,
+                "latency_ms": {
+                  "p50": 0.03024999750778079,
+                  "p90": 0.0625829998170957,
+                  "p99": 0.10737499542301521,
+                  "max": 0.11345899838488549,
+                  "n": 300
+                }
+              },
+              "batch_qps": 150401.04438766872
+            },
+            {
+              "round": 2,
+              "one_thread": {
+                "qps": 28290.986765164696,
+                "latency_ms": {
+                  "p50": 0.029499999072868377,
+                  "p90": 0.06454200047301129,
+                  "p99": 0.10574999760137871,
+                  "max": 0.12033399980282411,
+                  "n": 300
+                }
+              },
+              "batch_qps": 148285.44935323377
+            }
+          ]
+        },
+        {
+          "evaluator": "maxscore",
+          "k": 100,
+          "one_thread_qps": {
+            "median": 13173.181402165868,
+            "min": 12964.610586745606,
+            "max": 13303.056758856597
+          },
+          "p50_ms": 0.06874999962747097,
+          "p99_ms": 0.18545900093158707,
+          "batch_qps": {
+            "median": 59137.09512214659,
+            "min": 58861.038906446534,
+            "max": 59468.74194887206
+          },
+          "one_thread_speedup": 1.0402641799537247,
+          "batch_speedup": 1.0576505843929582,
+          "rounds": [
+            {
+              "round": 0,
+              "one_thread": {
+                "qps": 13303.056758856597,
+                "latency_ms": {
+                  "p50": 0.06804199801990762,
+                  "p90": 0.12404100561980158,
+                  "p99": 0.18066700431518257,
+                  "max": 0.19137500203214586,
+                  "n": 300
+                }
+              },
+              "batch_qps": 58861.038906446534
+            },
+            {
+              "round": 1,
+              "one_thread": {
+                "qps": 12964.610586745606,
+                "latency_ms": {
+                  "p50": 0.07049999840091914,
+                  "p90": 0.1253750015166588,
+                  "p99": 0.18545900093158707,
+                  "max": 0.20391699945321307,
+                  "n": 300
+                }
+              },
+              "batch_qps": 59468.74194887206
+            },
+            {
+              "round": 2,
+              "one_thread": {
+                "qps": 13173.181402165868,
+                "latency_ms": {
+                  "p50": 0.06874999962747097,
+                  "p90": 0.12391700147418305,
+                  "p99": 0.18729200382949784,
+                  "max": 0.19312500080559403,
+                  "n": 300
+                }
+              },
+              "batch_qps": 59137.09512214659
+            }
+          ]
+        },
+        {
+          "evaluator": "block_max",
+          "k": 10,
+          "one_thread_qps": {
+            "median": 12170.837666839985,
+            "min": 12162.614153361335,
+            "max": 12178.701992157128
+          },
+          "p50_ms": 0.06829199992353097,
+          "p99_ms": 0.26699999580159783,
+          "batch_qps": {
+            "median": 68655.7771050179,
+            "min": 68591.02609279926,
+            "max": 69968.80555997894
+          },
+          "one_thread_speedup": 0.7789420491356214,
+          "batch_speedup": 0.776573274589148,
+          "rounds": [
+            {
+              "round": 0,
+              "one_thread": {
+                "qps": 12162.614153361335,
+                "latency_ms": {
+                  "p50": 0.06983299681451172,
+                  "p90": 0.15995799913071096,
+                  "p99": 0.26699999580159783,
+                  "max": 0.27570899692364037,
+                  "n": 300
+                }
+              },
+              "batch_qps": 68591.02609279926
+            },
+            {
+              "round": 1,
+              "one_thread": {
+                "qps": 12178.701992157128,
+                "latency_ms": {
+                  "p50": 0.06795900117140263,
+                  "p90": 0.15545799396932125,
+                  "p99": 0.2606249981909059,
+                  "max": 0.2945000014733523,
+                  "n": 300
+                }
+              },
+              "batch_qps": 68655.7771050179
+            },
+            {
+              "round": 2,
+              "one_thread": {
+                "qps": 12170.837666839985,
+                "latency_ms": {
+                  "p50": 0.06829199992353097,
+                  "p90": 0.15537500439677387,
+                  "p99": 0.26958300441037863,
+                  "max": 0.2876660000765696,
+                  "n": 300
+                }
+              },
+              "batch_qps": 69968.80555997894
+            }
+          ]
+        },
+        {
+          "evaluator": "block_max",
+          "k": 100,
+          "one_thread_qps": {
+            "median": 7556.698856062077,
+            "min": 7468.2210387385385,
+            "max": 7571.05759360715
+          },
+          "p50_ms": 0.11449999874457717,
+          "p99_ms": 0.3618339978856966,
+          "batch_qps": {
+            "median": 37611.65960182167,
+            "min": 36341.24576228868,
+            "max": 37716.27928164679
+          },
+          "one_thread_speedup": 0.596739914123266,
+          "batch_speedup": 0.6726741257021649,
+          "rounds": [
+            {
+              "round": 0,
+              "one_thread": {
+                "qps": 7556.698856062077,
+                "latency_ms": {
+                  "p50": 0.11208399519091472,
+                  "p90": 0.24904100428102538,
+                  "p99": 0.3591249987948686,
+                  "max": 0.4012499994132668,
+                  "n": 300
+                }
+              },
+              "batch_qps": 37611.65960182167
+            },
+            {
+              "round": 1,
+              "one_thread": {
+                "qps": 7468.2210387385385,
+                "latency_ms": {
+                  "p50": 0.11604099563555792,
+                  "p90": 0.24500000290572643,
+                  "p99": 0.3798750040004961,
+                  "max": 0.4083340027136728,
+                  "n": 300
+                }
+              },
+              "batch_qps": 36341.24576228868
+            },
+            {
+              "round": 2,
+              "one_thread": {
+                "qps": 7571.05759360715,
+                "latency_ms": {
+                  "p50": 0.11449999874457717,
+                  "p90": 0.24545800260966644,
+                  "p99": 0.3618339978856966,
+                  "max": 0.39991599624045193,
+                  "n": 300
+                }
+              },
+              "batch_qps": 37716.27928164679
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "dataset": "nfcorpus",
+      "docs": 3633,
+      "queries": 323,
+      "queries_available": 323,
+      "build_s": 0.17526629100029822,
+      "mismatches": 0,
+      "timed_steps": [
+        {
+          "waited_s": 0.0,
+          "load1_at_start": 2.39,
+          "quiet_gate_met": true,
+          "top_processes_before": [
+            "166.8  64912 /Users/savi/Projects/search-engine-bm25speed/.venv/bin/python",
+            "11.6 343568 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "4.3 1022608 /Applications/Claude.app/Contents/Frameworks/Claude Helper (Renderer).app/Contents/MacOS/Claude Helper (Renderer)",
+            "2.8 432160 /Applications/Claude.app/Contents/MacOS/Claude",
+            "1.6  16016 /usr/libexec/locationd",
+            "0.8 380528 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "0.7  41232 /System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN",
+            "0.3  10784 /usr/libexec/searchpartyd",
+            "0.3  71280 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+            "0.2  21392 /usr/sbin/bluetoothd"
+          ],
+          "top_processes_after": [
+            "163.7  64944 /Users/savi/Projects/search-engine-bm25speed/.venv/bin/python",
+            "7.7 343568 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "2.9 1022608 /Applications/Claude.app/Contents/Frameworks/Claude Helper (Renderer).app/Contents/MacOS/Claude Helper (Renderer)",
+            "1.8 432160 /Applications/Claude.app/Contents/MacOS/Claude",
+            "1.2  16016 /usr/libexec/locationd",
+            "0.7 380528 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "0.6  41232 /System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN",
+            "0.4  21392 /usr/sbin/bluetoothd",
+            "0.3  10784 /usr/libexec/searchpartyd",
+            "0.1   1968 /usr/libexec/clocksyncd"
+          ],
+          "load1_at_end": 2.39
+        },
+        {
+          "waited_s": 0.0,
+          "load1_at_start": 2.39,
+          "quiet_gate_met": true,
+          "top_processes_before": [
+            "163.7  64944 /Users/savi/Projects/search-engine-bm25speed/.venv/bin/python",
+            "7.7 343568 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "2.9 1022608 /Applications/Claude.app/Contents/Frameworks/Claude Helper (Renderer).app/Contents/MacOS/Claude Helper (Renderer)",
+            "1.8 432160 /Applications/Claude.app/Contents/MacOS/Claude",
+            "1.2  16016 /usr/libexec/locationd",
+            "0.7 380528 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "0.6  41232 /System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN",
+            "0.4  21392 /usr/sbin/bluetoothd",
+            "0.3  10784 /usr/libexec/searchpartyd",
+            "0.1   1968 /usr/libexec/clocksyncd"
+          ],
+          "top_processes_after": [
+            "163.7  64944 /Users/savi/Projects/search-engine-bm25speed/.venv/bin/python",
+            "7.7 343568 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "2.9 1022608 /Applications/Claude.app/Contents/Frameworks/Claude Helper (Renderer).app/Contents/MacOS/Claude Helper (Renderer)",
+            "1.8 432160 /Applications/Claude.app/Contents/MacOS/Claude",
+            "1.2  16016 /usr/libexec/locationd",
+            "0.7 380528 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "0.6  41232 /System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN",
+            "0.4  21392 /usr/sbin/bluetoothd",
+            "0.3  10784 /usr/libexec/searchpartyd",
+            "0.1   1968 /usr/libexec/clocksyncd"
+          ],
+          "load1_at_end": 2.39
+        },
+        {
+          "waited_s": 0.0,
+          "load1_at_start": 2.39,
+          "quiet_gate_met": true,
+          "top_processes_before": [
+            "163.7  64944 /Users/savi/Projects/search-engine-bm25speed/.venv/bin/python",
+            "7.7 343568 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "2.9 1022608 /Applications/Claude.app/Contents/Frameworks/Claude Helper (Renderer).app/Contents/MacOS/Claude Helper (Renderer)",
+            "1.8 432160 /Applications/Claude.app/Contents/MacOS/Claude",
+            "0.7  16016 /usr/libexec/locationd",
+            "0.7 380528 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "0.5  17456 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mds",
+            "0.4  41232 /System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN",
+            "0.4  21392 /usr/sbin/bluetoothd",
+            "0.2  71280 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer"
+          ],
+          "top_processes_after": [
+            "139.8  64960 /Users/savi/Projects/search-engine-bm25speed/.venv/bin/python",
+            "4.8 343568 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "1.4 1022608 /Applications/Claude.app/Contents/Frameworks/Claude Helper (Renderer).app/Contents/MacOS/Claude Helper (Renderer)",
+            "1.3 432160 /Applications/Claude.app/Contents/MacOS/Claude",
+            "0.7  16016 /usr/libexec/locationd",
+            "0.6 380528 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "0.6 122672 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif).app/Contents/MacOS/Google Chrome Helper (Aperitif)",
+            "0.5  17456 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mds",
+            "0.4  41232 /System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN",
+            "0.2  71280 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer"
+          ],
+          "load1_at_end": 2.39
+        }
+      ],
+      "quiet_gate_met_all": true,
+      "configs": [
+        {
+          "evaluator": "exhaustive",
+          "k": 10,
+          "one_thread_qps": {
+            "median": 108136.73706893985,
+            "min": 107328.26052506328,
+            "max": 109579.74646765017
+          },
+          "p50_ms": 0.005250003596302122,
+          "p99_ms": 0.05075000080978498,
+          "batch_qps": {
+            "median": 401034.9900158663,
+            "min": 389822.1434558856,
+            "max": 435970.9830581235
+          },
+          "one_thread_speedup": 1.0,
+          "batch_speedup": 1.0,
+          "rounds": [
+            {
+              "round": 0,
+              "one_thread": {
+                "qps": 108136.73706893985,
+                "latency_ms": {
+                  "p50": 0.005125002644490451,
+                  "p90": 0.02183399919886142,
+                  "p99": 0.05075000080978498,
+                  "max": 0.06966599903535098,
+                  "n": 323
+                }
+              },
+              "batch_qps": 389822.1434558856
+            },
+            {
+              "round": 1,
+              "one_thread": {
+                "qps": 107328.26052506328,
+                "latency_ms": {
+                  "p50": 0.005292000423651189,
+                  "p90": 0.02300000051036477,
+                  "p99": 0.056291995861101896,
+                  "max": 0.06837500404799357,
+                  "n": 323
+                }
+              },
+              "batch_qps": 435970.9830581235
+            },
+            {
+              "round": 2,
+              "one_thread": {
+                "qps": 109579.74646765017,
+                "latency_ms": {
+                  "p50": 0.005250003596302122,
+                  "p90": 0.021749998268205673,
+                  "p99": 0.04920799983665347,
+                  "max": 0.07529200229328126,
+                  "n": 323
+                }
+              },
+              "batch_qps": 401034.9900158663
+            }
+          ]
+        },
+        {
+          "evaluator": "exhaustive",
+          "k": 100,
+          "one_thread_qps": {
+            "median": 63020.28317975469,
+            "min": 62594.37605988223,
+            "max": 63345.75413755521
+          },
+          "p50_ms": 0.01237499964190647,
+          "p99_ms": 0.061708997236564755,
+          "batch_qps": {
+            "median": 162080.73492145218,
+            "min": 157907.6022369456,
+            "max": 162152.01317429024
+          },
+          "one_thread_speedup": 1.0,
+          "batch_speedup": 1.0,
+          "rounds": [
+            {
+              "round": 0,
+              "one_thread": {
+                "qps": 63345.75413755521,
+                "latency_ms": {
+                  "p50": 0.01237499964190647,
+                  "p90": 0.035416000173427165,
+                  "p99": 0.06170800043037161,
+                  "max": 0.08395799522986636,
+                  "n": 323
+                }
+              },
+              "batch_qps": 157907.6022369456
+            },
+            {
+              "round": 1,
+              "one_thread": {
+                "qps": 62594.37605988223,
+                "latency_ms": {
+                  "p50": 0.01237499964190647,
+                  "p90": 0.03550000110408291,
+                  "p99": 0.061708997236564755,
+                  "max": 0.08183300087694079,
+                  "n": 323
+                }
+              },
+              "batch_qps": 162152.01317429024
+            },
+            {
+              "round": 2,
+              "one_thread": {
+                "qps": 63020.28317975469,
+                "latency_ms": {
+                  "p50": 0.012208998668938875,
+                  "p90": 0.034417003917042166,
+                  "p99": 0.06229100108612329,
+                  "max": 0.08470800094073638,
+                  "n": 323
+                }
+              },
+              "batch_qps": 162080.73492145218
+            }
+          ]
+        },
+        {
+          "evaluator": "maxscore",
+          "k": 10,
+          "one_thread_qps": {
+            "median": 150360.7490959521,
+            "min": 145087.02983776992,
+            "max": 151199.5320725847
+          },
+          "p50_ms": 0.004749999789055437,
+          "p99_ms": 0.030999995942693204,
+          "batch_qps": {
+            "median": 525203.2482129035,
+            "min": 498552.9614970305,
+            "max": 533994.6268694189
+          },
+          "one_thread_speedup": 1.3904687081513603,
+          "batch_speedup": 1.3096195127316066,
+          "rounds": [
+            {
+              "round": 0,
+              "one_thread": {
+                "qps": 150360.7490959521,
+                "latency_ms": {
+                  "p50": 0.004583002009894699,
+                  "p90": 0.015249999705702066,
+                  "p99": 0.030999995942693204,
+                  "max": 0.03875000402331352,
+                  "n": 323
+                }
+              },
+              "batch_qps": 533994.6268694189
+            },
+            {
+              "round": 1,
+              "one_thread": {
+                "qps": 151199.5320725847,
+                "latency_ms": {
+                  "p50": 0.004749999789055437,
+                  "p90": 0.014958000974729657,
+                  "p99": 0.0301670006592758,
+                  "max": 0.03858399577438831,
+                  "n": 323
+                }
+              },
+              "batch_qps": 498552.9614970305
+            },
+            {
+              "round": 2,
+              "one_thread": {
+                "qps": 145087.02983776992,
+                "latency_ms": {
+                  "p50": 0.004749999789055437,
+                  "p90": 0.015709003491792828,
+                  "p99": 0.03362500137882307,
+                  "max": 0.041332998080179095,
+                  "n": 323
+                }
+              },
+              "batch_qps": 525203.2482129035
+            }
+          ]
+        },
+        {
+          "evaluator": "maxscore",
+          "k": 100,
+          "one_thread_qps": {
+            "median": 61396.14070128885,
+            "min": 60119.117735603315,
+            "max": 61832.97441295829
+          },
+          "p50_ms": 0.013249999028630555,
+          "p99_ms": 0.07020799966994673,
+          "batch_qps": {
+            "median": 158317.19140583603,
+            "min": 156650.34022895453,
+            "max": 163224.0541022762
+          },
+          "one_thread_speedup": 0.9742282580065017,
+          "batch_speedup": 0.976779821997722,
+          "rounds": [
+            {
+              "round": 0,
+              "one_thread": {
+                "qps": 61396.14070128885,
+                "latency_ms": {
+                  "p50": 0.013249999028630555,
+                  "p90": 0.03579199983505532,
+                  "p99": 0.07020799966994673,
+                  "max": 0.0898750004125759,
+                  "n": 323
+                }
+              },
+              "batch_qps": 158317.19140583603
+            },
+            {
+              "round": 1,
+              "one_thread": {
+                "qps": 61832.97441295829,
+                "latency_ms": {
+                  "p50": 0.01274999522138387,
+                  "p90": 0.03566699888324365,
+                  "p99": 0.07079200440784916,
+                  "max": 0.0836670005810447,
+                  "n": 323
+                }
+              },
+              "batch_qps": 163224.0541022762
+            },
+            {
+              "round": 2,
+              "one_thread": {
+                "qps": 60119.117735603315,
+                "latency_ms": {
+                  "p50": 0.013625001884065568,
+                  "p90": 0.03691700112540275,
+                  "p99": 0.0687909996486269,
+                  "max": 0.08520799747202545,
+                  "n": 323
+                }
+              },
+              "batch_qps": 156650.34022895453
+            }
+          ]
+        },
+        {
+          "evaluator": "block_max",
+          "k": 10,
+          "one_thread_qps": {
+            "median": 99383.33109514188,
+            "min": 94235.50073457479,
+            "max": 101390.33448627559
+          },
+          "p50_ms": 0.00549999822396785,
+          "p99_ms": 0.06337500235531479,
+          "batch_qps": {
+            "median": 362734.2754512194,
+            "min": 337204.74896315846,
+            "max": 380802.373932749
+          },
+          "one_thread_speedup": 0.9190524311065771,
+          "batch_speedup": 0.9044953295393712,
+          "rounds": [
+            {
+              "round": 0,
+              "one_thread": {
+                "qps": 94235.50073457479,
+                "latency_ms": {
+                  "p50": 0.006000002031214535,
+                  "p90": 0.02654200216056779,
+                  "p99": 0.06441699952119961,
+                  "max": 0.0875409969012253,
+                  "n": 323
+                }
+              },
+              "batch_qps": 380802.373932749
+            },
+            {
+              "round": 1,
+              "one_thread": {
+                "qps": 99383.33109514188,
+                "latency_ms": {
+                  "p50": 0.005333000444807112,
+                  "p90": 0.025458000891376287,
+                  "p99": 0.06337500235531479,
+                  "max": 0.08641700696898624,
+                  "n": 323
+                }
+              },
+              "batch_qps": 362734.2754512194
+            },
+            {
+              "round": 2,
+              "one_thread": {
+                "qps": 101390.33448627559,
+                "latency_ms": {
+                  "p50": 0.00549999822396785,
+                  "p90": 0.02516699896659702,
+                  "p99": 0.06112499977461994,
+                  "max": 0.08637500286567956,
+                  "n": 323
+                }
+              },
+              "batch_qps": 337204.74896315846
+            }
+          ]
+        },
+        {
+          "evaluator": "block_max",
+          "k": 100,
+          "one_thread_qps": {
+            "median": 48055.04992582547,
+            "min": 47192.03726539603,
+            "max": 48086.3493821066
+          },
+          "p50_ms": 0.01445900124963373,
+          "p99_ms": 0.10204099817201495,
+          "batch_qps": {
+            "median": 140651.38539176126,
+            "min": 138782.96335159204,
+            "max": 145977.68207030615
+          },
+          "one_thread_speedup": 0.7625330687384659,
+          "batch_speedup": 0.8677859553137142,
+          "rounds": [
+            {
+              "round": 0,
+              "one_thread": {
+                "qps": 48055.04992582547,
+                "latency_ms": {
+                  "p50": 0.01445900124963373,
+                  "p90": 0.04983299731975421,
+                  "p99": 0.10041700443252921,
+                  "max": 0.14124999870546162,
+                  "n": 323
+                }
+              },
+              "batch_qps": 138782.96335159204
+            },
+            {
+              "round": 1,
+              "one_thread": {
+                "qps": 47192.03726539603,
+                "latency_ms": {
+                  "p50": 0.014666999049950391,
+                  "p90": 0.050541006203275174,
+                  "p99": 0.10204099817201495,
+                  "max": 0.1531669986434281,
+                  "n": 323
+                }
+              },
+              "batch_qps": 140651.38539176126
+            },
+            {
+              "round": 2,
+              "one_thread": {
+                "qps": 48086.3493821066,
+                "latency_ms": {
+                  "p50": 0.013917000615037978,
+                  "p90": 0.04975000047124922,
+                  "p99": 0.10891700367210433,
+                  "max": 0.1417499952367507,
+                  "n": 323
+                }
+              },
+              "batch_qps": 145977.68207030615
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "dataset": "arguana",
+      "docs": 8674,
+      "queries": 1000,
+      "queries_available": 1406,
+      "build_s": 0.2931400839952403,
+      "mismatches": 0,
+      "timed_steps": [
+        {
+          "waited_s": 30.0,
+          "load1_at_start": 2.5,
+          "quiet_gate_met": true,
+          "top_processes_before": [
+            "60.6 679136 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif Renderer).app/Contents/MacOS/Google Chrome Helper (Aperitif Renderer)",
+            "4.2 301728 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "3.4 372480 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "2.8 418848 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "2.3  37168 /System/Library/CoreServices/Finder.app/Contents/MacOS/Finder",
+            "1.1 437936 /Applications/Claude.app/Contents/MacOS/Claude",
+            "0.8  19968 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mdworker_shared",
+            "0.8 231120 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "0.7  15088 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mdworker_shared",
+            "0.7 385424 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude"
+          ],
+          "top_processes_after": [
+            "795.5  72736 /Users/savi/Projects/search-engine-bm25speed/.venv/bin/python",
+            "15.4 183024 /System/Applications/Photo Booth.app/Contents/MacOS/Photo Booth",
+            "10.8  62464 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+            "10.7  20064 /usr/libexec/cameracaptured",
+            "4.1 330016 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "2.6 339136 /Applications/Claude.app/Contents/MacOS/Claude",
+            "1.2  15920 /usr/libexec/locationd",
+            "0.6   3552 /usr/libexec/corebrightnessd",
+            "0.5  19040 /usr/libexec/coreduetd",
+            "0.4  41056 /System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN"
+          ],
+          "load1_at_end": 2.87
+        },
+        {
+          "waited_s": 90.1,
+          "load1_at_start": 2.31,
+          "quiet_gate_met": true,
+          "top_processes_before": [
+            "6.0  46144 /System/Library/CoreServices/Finder.app/Contents/MacOS/Finder",
+            "2.6 303920 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "2.6 342960 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "1.0 301424 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "1.0  77392 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif).app/Contents/MacOS/Google Chrome Helper (Aperitif)",
+            "0.9 366976 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "0.7 350464 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "0.6  76544 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+            "0.6   7808 /usr/libexec/ContinuityCaptureAgent",
+            "0.6 358112 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude"
+          ],
+          "top_processes_after": [
+            "809.0  64384 /Users/savi/Projects/search-engine-bm25speed/.venv/bin/python",
+            "1.7  46128 /System/Library/CoreServices/Finder.app/Contents/MacOS/Finder",
+            "1.2  16320 /usr/libexec/searchpartyd",
+            "0.7 368720 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "0.6  19520 /sbin/launchd",
+            "0.6  15920 /usr/libexec/locationd",
+            "0.5 339888 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "0.5   6480 /usr/libexec/networkserviceproxy",
+            "0.4  12048 /usr/libexec/dasd",
+            "0.4   6576 /usr/libexec/UserEventAgent"
+          ],
+          "load1_at_end": 2.16
+        },
+        {
+          "waited_s": 0.0,
+          "load1_at_start": 2.16,
+          "quiet_gate_met": true,
+          "top_processes_before": [
+            "809.0  64384 /Users/savi/Projects/search-engine-bm25speed/.venv/bin/python",
+            "1.7  46128 /System/Library/CoreServices/Finder.app/Contents/MacOS/Finder",
+            "1.2  16320 /usr/libexec/searchpartyd",
+            "0.7 368720 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "0.6  19520 /sbin/launchd",
+            "0.6  15920 /usr/libexec/locationd",
+            "0.5 339888 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "0.5   6480 /usr/libexec/networkserviceproxy",
+            "0.4  12048 /usr/libexec/dasd",
+            "0.4   6576 /usr/libexec/UserEventAgent"
+          ],
+          "top_processes_after": [
+            "757.0  64272 /Users/savi/Projects/search-engine-bm25speed/.venv/bin/python",
+            "16.9  73536 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+            "15.3 562144 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif Renderer).app/Contents/MacOS/Google Chrome Helper (Aperitif Renderer)",
+            "10.6 128512 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif).app/Contents/MacOS/Google Chrome Helper (Aperitif)",
+            "5.4 346672 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "4.0  28720 /usr/sbin/coreaudiod",
+            "1.1  15040 /usr/libexec/airportd",
+            "0.5  43728 /System/Library/CoreServices/ControlCenter.app/Contents/MacOS/ControlCenter",
+            "0.4   7264 /System/Library/CoreServices/WiFiAgent.app/Contents/MacOS/WiFiAgent",
+            "0.3  55712 /opt/homebrew/Cellar/python@3.13/3.13.18/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+          ],
+          "load1_at_end": 2.87
+        }
+      ],
+      "quiet_gate_met_all": true,
+      "configs": [
+        {
+          "evaluator": "exhaustive",
+          "k": 10,
+          "one_thread_qps": {
+            "median": 786.1493843045421,
+            "min": 762.2503153797328,
+            "max": 787.799946624768
+          },
+          "p50_ms": 1.202999999804888,
+          "p99_ms": 2.9324999995878898,
+          "batch_qps": {
+            "median": 5270.93485397415,
+            "min": 5233.290267685854,
+            "max": 5272.2154776424595
+          },
+          "one_thread_speedup": 1.0,
+          "batch_speedup": 1.0,
+          "rounds": [
+            {
+              "round": 0,
+              "one_thread": {
+                "qps": 787.799946624768,
+                "latency_ms": {
+                  "p50": 1.202999999804888,
+                  "p90": 1.8767079964163713,
+                  "p99": 2.9324999995878898,
+                  "max": 4.647457993996795,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 5270.93485397415
+            },
+            {
+              "round": 1,
+              "one_thread": {
+                "qps": 786.1493843045421,
+                "latency_ms": {
+                  "p50": 1.2004160016658716,
+                  "p90": 1.8793339986586943,
+                  "p99": 2.912000003561843,
+                  "max": 4.713916998298373,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 5272.2154776424595
+            },
+            {
+              "round": 2,
+              "one_thread": {
+                "qps": 762.2503153797328,
+                "latency_ms": {
+                  "p50": 1.2444160020095296,
+                  "p90": 1.9461659976514056,
+                  "p99": 3.0264590022852644,
+                  "max": 4.782874995726161,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 5233.290267685854
+            }
+          ]
+        },
+        {
+          "evaluator": "exhaustive",
+          "k": 100,
+          "one_thread_qps": {
+            "median": 760.6402879809672,
+            "min": 733.9361334260169,
+            "max": 770.3195370869496
+          },
+          "p50_ms": 1.2329169985605404,
+          "p99_ms": 3.0764580005779862,
+          "batch_qps": {
+            "median": 4991.169797199017,
+            "min": 4984.8305376529615,
+            "max": 5000.518803846902
+          },
+          "one_thread_speedup": 1.0,
+          "batch_speedup": 1.0,
+          "rounds": [
+            {
+              "round": 0,
+              "one_thread": {
+                "qps": 770.3195370869496,
+                "latency_ms": {
+                  "p50": 1.2285000047995709,
+                  "p90": 1.917125002364628,
+                  "p99": 2.895165998779703,
+                  "max": 4.798042005859315,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 5000.518803846902
+            },
+            {
+              "round": 1,
+              "one_thread": {
+                "qps": 760.6402879809672,
+                "latency_ms": {
+                  "p50": 1.2329169985605404,
+                  "p90": 1.948749995790422,
+                  "p99": 3.0764580005779862,
+                  "max": 4.78691599710146,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 4991.169797199017
+            },
+            {
+              "round": 2,
+              "one_thread": {
+                "qps": 733.9361334260169,
+                "latency_ms": {
+                  "p50": 1.277458002732601,
+                  "p90": 2.009249998081941,
+                  "p99": 3.27520800055936,
+                  "max": 6.127334003394935,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 4984.8305376529615
+            }
+          ]
+        },
+        {
+          "evaluator": "maxscore",
+          "k": 10,
+          "one_thread_qps": {
+            "median": 1018.0978343675208,
+            "min": 1017.7240459035398,
+            "max": 1040.9493874781087
+          },
+          "p50_ms": 0.9065000049304217,
+          "p99_ms": 2.4798329977784306,
+          "batch_qps": {
+            "median": 6265.006648624602,
+            "min": 5142.759797682581,
+            "max": 6645.732609049871
+          },
+          "one_thread_speedup": 1.2950437343001537,
+          "batch_speedup": 1.1885949688604,
+          "rounds": [
+            {
+              "round": 0,
+              "one_thread": {
+                "qps": 1018.0978343675208,
+                "latency_ms": {
+                  "p50": 0.9065000049304217,
+                  "p90": 1.561292003316339,
+                  "p99": 2.627415997267235,
+                  "max": 3.9647500016144477,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 5142.759797682581
+            },
+            {
+              "round": 1,
+              "one_thread": {
+                "qps": 1040.9493874781087,
+                "latency_ms": {
+                  "p50": 0.8860410016495734,
+                  "p90": 1.5376670053228736,
+                  "p99": 2.3496249996242113,
+                  "max": 3.749833005713299,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 6645.732609049871
+            },
+            {
+              "round": 2,
+              "one_thread": {
+                "qps": 1017.7240459035398,
+                "latency_ms": {
+                  "p50": 0.9095419954974204,
+                  "p90": 1.5750000020489097,
+                  "p99": 2.4798329977784306,
+                  "max": 3.503416999592446,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 6265.006648624602
+            }
+          ]
+        },
+        {
+          "evaluator": "maxscore",
+          "k": 100,
+          "one_thread_qps": {
+            "median": 710.3571434674463,
+            "min": 479.8645918872888,
+            "max": 737.3208233814184
+          },
+          "p50_ms": 1.3360419980017468,
+          "p99_ms": 3.7192079980741255,
+          "batch_qps": {
+            "median": 4053.3406168691067,
+            "min": 3424.2597924683996,
+            "max": 4766.59947636559
+          },
+          "one_thread_speedup": 0.9338936612902905,
+          "batch_speedup": 0.8121023290259112,
+          "rounds": [
+            {
+              "round": 0,
+              "one_thread": {
+                "qps": 479.8645918872888,
+                "latency_ms": {
+                  "p50": 1.6277920003631152,
+                  "p90": 3.2921249949140474,
+                  "p99": 8.10829200054286,
+                  "max": 56.0170829994604,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 3424.2597924683996
+            },
+            {
+              "round": 1,
+              "one_thread": {
+                "qps": 737.3208233814184,
+                "latency_ms": {
+                  "p50": 1.2800000040442683,
+                  "p90": 2.051458002824802,
+                  "p99": 3.268916996603366,
+                  "max": 5.52429099479923,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 4766.59947636559
+            },
+            {
+              "round": 2,
+              "one_thread": {
+                "qps": 710.3571434674463,
+                "latency_ms": {
+                  "p50": 1.3360419980017468,
+                  "p90": 2.1132910042069852,
+                  "p99": 3.7192079980741255,
+                  "max": 5.930917002842762,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 4053.3406168691067
+            }
+          ]
+        },
+        {
+          "evaluator": "block_max",
+          "k": 10,
+          "one_thread_qps": {
+            "median": 411.3924370108259,
+            "min": 410.92118244604046,
+            "max": 423.0734009756437
+          },
+          "p50_ms": 2.121583995176479,
+          "p99_ms": 7.0732910025981255,
+          "batch_qps": {
+            "median": 2660.2675385547773,
+            "min": 2176.866402849696,
+            "max": 2663.1613568731723
+          },
+          "one_thread_speedup": 0.5233005904784361,
+          "batch_speedup": 0.5047050688833696,
+          "rounds": [
+            {
+              "round": 0,
+              "one_thread": {
+                "qps": 410.92118244604046,
+                "latency_ms": {
+                  "p50": 2.138125004421454,
+                  "p90": 4.081582999788225,
+                  "p99": 7.0732910025981255,
+                  "max": 12.43866699951468,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 2660.2675385547773
+            },
+            {
+              "round": 1,
+              "one_thread": {
+                "qps": 423.0734009756437,
+                "latency_ms": {
+                  "p50": 2.076249998935964,
+                  "p90": 4.011625002021901,
+                  "p99": 6.913457997143269,
+                  "max": 11.99895799800288,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 2663.1613568731723
+            },
+            {
+              "round": 2,
+              "one_thread": {
+                "qps": 411.3924370108259,
+                "latency_ms": {
+                  "p50": 2.121583995176479,
+                  "p90": 4.093708004802465,
+                  "p99": 7.259915997565258,
+                  "max": 12.13116700091632,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 2176.866402849696
+            }
+          ]
+        },
+        {
+          "evaluator": "block_max",
+          "k": 100,
+          "one_thread_qps": {
+            "median": 302.1811168609792,
+            "min": 294.23523661363043,
+            "max": 307.3107695524419
+          },
+          "p50_ms": 2.9514159978134558,
+          "p99_ms": 9.351749999041203,
+          "batch_qps": {
+            "median": 1880.2517770745799,
+            "min": 1869.070665358867,
+            "max": 1969.8548192194398
+          },
+          "one_thread_speedup": 0.3972720373030523,
+          "batch_speedup": 0.3767156505334188,
+          "rounds": [
+            {
+              "round": 0,
+              "one_thread": {
+                "qps": 302.1811168609792,
+                "latency_ms": {
+                  "p50": 2.9514159978134558,
+                  "p90": 5.46645799477119,
+                  "p99": 9.351749999041203,
+                  "max": 20.13658399664564,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 1880.2517770745799
+            },
+            {
+              "round": 1,
+              "one_thread": {
+                "qps": 307.3107695524419,
+                "latency_ms": {
+                  "p50": 2.9049159929854795,
+                  "p90": 5.386625001847278,
+                  "p99": 9.26304099994013,
+                  "max": 19.09529200202087,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 1969.8548192194398
+            },
+            {
+              "round": 2,
+              "one_thread": {
+                "qps": 294.23523661363043,
+                "latency_ms": {
+                  "p50": 3.0147500001476146,
+                  "p90": 5.541332997381687,
+                  "p99": 9.646083002735395,
+                  "max": 19.68558299995493,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 1869.070665358867
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "dataset": "fiqa",
+      "docs": 57638,
+      "queries": 648,
+      "queries_available": 648,
+      "build_s": 1.4060434169950895,
+      "mismatches": 0,
+      "timed_steps": [
+        {
+          "waited_s": 25.0,
+          "load1_at_start": 2.44,
+          "quiet_gate_met": true,
+          "top_processes_before": [
+            "19.5  74704 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+            "17.3 659648 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif Renderer).app/Contents/MacOS/Google Chrome Helper (Aperitif Renderer)",
+            "15.5  77440 /Applications/Docker.app/Contents/MacOS/com.docker.backend",
+            "10.0 128448 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif).app/Contents/MacOS/Google Chrome Helper (Aperitif)",
+            "4.4 358432 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "2.4 327744 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "1.4 417008 /Applications/Claude.app/Contents/MacOS/Claude",
+            "1.3  38960 /System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN",
+            "0.4    976 sleep",
+            "0.4   2384 /bin/zsh"
+          ],
+          "top_processes_after": [
+            "128.7 154816 /Users/savi/Projects/search-engine-bm25speed/.venv/bin/python",
+            "33.2 675968 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif Renderer).app/Contents/MacOS/Google Chrome Helper (Aperitif Renderer)",
+            "22.3  74976 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+            "7.5 128096 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif).app/Contents/MacOS/Google Chrome Helper (Aperitif)",
+            "4.2 358432 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "0.9  41408 /System/Library/CoreServices/loginwindow.app/Contents/MacOS/loginwindow",
+            "0.9  38960 /System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN",
+            "0.7  29328 /System/Library/CoreServices/MenuBarAgent.app/Contents/MacOS/MenuBarAgent",
+            "0.6 327792 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "0.5  82608 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif).app/Contents/MacOS/Google Chrome Helper (Aperitif)"
+          ],
+          "load1_at_end": 2.44
+        },
+        {
+          "waited_s": 0.0,
+          "load1_at_start": 2.44,
+          "quiet_gate_met": true,
+          "top_processes_before": [
+            "341.2 154816 /Users/savi/Projects/search-engine-bm25speed/.venv/bin/python",
+            "23.3 675968 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif Renderer).app/Contents/MacOS/Google Chrome Helper (Aperitif Renderer)",
+            "20.7  74976 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+            "6.5 128096 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif).app/Contents/MacOS/Google Chrome Helper (Aperitif)",
+            "5.7 358432 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "1.6  41408 /System/Library/CoreServices/loginwindow.app/Contents/MacOS/loginwindow",
+            "1.2  29328 /System/Library/CoreServices/MenuBarAgent.app/Contents/MacOS/MenuBarAgent",
+            "0.7  38960 /System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN",
+            "0.6   7984 /System/Library/CoreServices/UniversalControl.app/Contents/MacOS/UniversalControl",
+            "0.6 327792 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude"
+          ],
+          "top_processes_after": [
+            "250.3 154816 /Users/savi/Projects/search-engine-bm25speed/.venv/bin/python",
+            "36.3 671856 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif Renderer).app/Contents/MacOS/Google Chrome Helper (Aperitif Renderer)",
+            "22.0  75168 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+            "16.7 129680 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif).app/Contents/MacOS/Google Chrome Helper (Aperitif)",
+            "4.6  28768 /usr/sbin/coreaudiod",
+            "2.9  30240 /System/Library/CoreServices/MenuBarAgent.app/Contents/MacOS/MenuBarAgent",
+            "2.2 363328 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "1.3  19088 /System/Library/Frameworks/VideoToolbox.framework/Versions/A/XPCServices/VTDecoderXPCService.xpc/Contents/MacOS/VTDecoderXPCService",
+            "1.0  19344 /usr/libexec/runningboardd",
+            "0.6  39024 /System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN"
+          ],
+          "load1_at_end": 2.32
+        },
+        {
+          "waited_s": 0.0,
+          "load1_at_start": 2.32,
+          "quiet_gate_met": true,
+          "top_processes_before": [
+            "250.3 154816 /Users/savi/Projects/search-engine-bm25speed/.venv/bin/python",
+            "36.3 671952 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif Renderer).app/Contents/MacOS/Google Chrome Helper (Aperitif Renderer)",
+            "22.0  75168 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+            "16.7 129680 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif).app/Contents/MacOS/Google Chrome Helper (Aperitif)",
+            "4.6  28768 /usr/sbin/coreaudiod",
+            "2.9  30240 /System/Library/CoreServices/MenuBarAgent.app/Contents/MacOS/MenuBarAgent",
+            "2.2 363328 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "1.3  19088 /System/Library/Frameworks/VideoToolbox.framework/Versions/A/XPCServices/VTDecoderXPCService.xpc/Contents/MacOS/VTDecoderXPCService",
+            "1.0  19344 /usr/libexec/runningboardd",
+            "0.6  39024 /System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN"
+          ],
+          "top_processes_after": [
+            "356.5 154816 /Users/savi/Projects/search-engine-bm25speed/.venv/bin/python",
+            "35.3 675056 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif Renderer).app/Contents/MacOS/Google Chrome Helper (Aperitif Renderer)",
+            "33.4  75392 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+            "16.8 127792 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif).app/Contents/MacOS/Google Chrome Helper (Aperitif)",
+            "6.9 364672 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "4.3  28784 /usr/sbin/coreaudiod",
+            "3.4  21424 /System/Library/Frameworks/VideoToolbox.framework/Versions/A/XPCServices/VTDecoderXPCService.xpc/Contents/MacOS/VTDecoderXPCService",
+            "1.8 343200 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "1.8 317776 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "0.6  41408 /System/Library/CoreServices/loginwindow.app/Contents/MacOS/loginwindow"
+          ],
+          "load1_at_end": 2.32
+        }
+      ],
+      "quiet_gate_met_all": true,
+      "configs": [
+        {
+          "evaluator": "exhaustive",
+          "k": 10,
+          "one_thread_qps": {
+            "median": 1684.5412655912974,
+            "min": 1677.840584374589,
+            "max": 1719.7585364475253
+          },
+          "p50_ms": 0.5171250013518147,
+          "p99_ms": 1.6131670054164715,
+          "batch_qps": {
+            "median": 10688.799255131928,
+            "min": 10449.09888390413,
+            "max": 11113.493119169592
+          },
+          "one_thread_speedup": 1.0,
+          "batch_speedup": 1.0,
+          "rounds": [
+            {
+              "round": 0,
+              "one_thread": {
+                "qps": 1719.7585364475253,
+                "latency_ms": {
+                  "p50": 0.5137499974807724,
+                  "p90": 1.0945000030915253,
+                  "p99": 1.5463329982594587,
+                  "max": 2.096333002555184,
+                  "n": 648
+                }
+              },
+              "batch_qps": 10449.09888390413
+            },
+            {
+              "round": 1,
+              "one_thread": {
+                "qps": 1677.840584374589,
+                "latency_ms": {
+                  "p50": 0.5291659981594421,
+                  "p90": 1.1090410043834709,
+                  "p99": 1.6131670054164715,
+                  "max": 2.398666998487897,
+                  "n": 648
+                }
+              },
+              "batch_qps": 11113.493119169592
+            },
+            {
+              "round": 2,
+              "one_thread": {
+                "qps": 1684.5412655912974,
+                "latency_ms": {
+                  "p50": 0.5171250013518147,
+                  "p90": 1.1119170012534596,
+                  "p99": 1.6185830027097836,
+                  "max": 2.170665997255128,
+                  "n": 648
+                }
+              },
+              "batch_qps": 10688.799255131928
+            }
+          ]
+        },
+        {
+          "evaluator": "exhaustive",
+          "k": 100,
+          "one_thread_qps": {
+            "median": 1601.594179392722,
+            "min": 1559.334106576037,
+            "max": 1625.2266272574072
+          },
+          "p50_ms": 0.5520830018213019,
+          "p99_ms": 1.6314170061377808,
+          "batch_qps": {
+            "median": 9995.770925441337,
+            "min": 9607.531735232531,
+            "max": 10018.275312158332
+          },
+          "one_thread_speedup": 1.0,
+          "batch_speedup": 1.0,
+          "rounds": [
+            {
+              "round": 0,
+              "one_thread": {
+                "qps": 1625.2266272574072,
+                "latency_ms": {
+                  "p50": 0.541749999683816,
+                  "p90": 1.1226670030737296,
+                  "p99": 1.5841249987715855,
+                  "max": 2.198834001319483,
+                  "n": 648
+                }
+              },
+              "batch_qps": 10018.275312158332
+            },
+            {
+              "round": 1,
+              "one_thread": {
+                "qps": 1559.334106576037,
+                "latency_ms": {
+                  "p50": 0.5638750008074567,
+                  "p90": 1.2027499979012646,
+                  "p99": 1.7186670011142269,
+                  "max": 2.63687499682419,
+                  "n": 648
+                }
+              },
+              "batch_qps": 9995.770925441337
+            },
+            {
+              "round": 2,
+              "one_thread": {
+                "qps": 1601.594179392722,
+                "latency_ms": {
+                  "p50": 0.5520830018213019,
+                  "p90": 1.146415997936856,
+                  "p99": 1.6314170061377808,
+                  "max": 2.189416998589877,
+                  "n": 648
+                }
+              },
+              "batch_qps": 9607.531735232531
+            }
+          ]
+        },
+        {
+          "evaluator": "maxscore",
+          "k": 10,
+          "one_thread_qps": {
+            "median": 4989.047961908416,
+            "min": 4933.299581902176,
+            "max": 5045.749805761238
+          },
+          "p50_ms": 0.1687499971012585,
+          "p99_ms": 0.649583998892922,
+          "batch_qps": {
+            "median": 32522.43396383531,
+            "min": 32306.98335706863,
+            "max": 33481.52352169363
+          },
+          "one_thread_speedup": 2.9616656260167016,
+          "batch_speedup": 3.0426648669840604,
+          "rounds": [
+            {
+              "round": 0,
+              "one_thread": {
+                "qps": 5045.749805761238,
+                "latency_ms": {
+                  "p50": 0.1664589944994077,
+                  "p90": 0.3862079975078814,
+                  "p99": 0.649583998892922,
+                  "max": 0.9312500042142347,
+                  "n": 648
+                }
+              },
+              "batch_qps": 32522.43396383531
+            },
+            {
+              "round": 1,
+              "one_thread": {
+                "qps": 4933.299581902176,
+                "latency_ms": {
+                  "p50": 0.1708330019027926,
+                  "p90": 0.39208299858728424,
+                  "p99": 0.6537909939652309,
+                  "max": 0.9542090047034435,
+                  "n": 648
+                }
+              },
+              "batch_qps": 33481.52352169363
+            },
+            {
+              "round": 2,
+              "one_thread": {
+                "qps": 4989.047961908416,
+                "latency_ms": {
+                  "p50": 0.1687499971012585,
+                  "p90": 0.3862919984385371,
+                  "p99": 0.6400410056812689,
+                  "max": 0.8927919989218935,
+                  "n": 648
+                }
+              },
+              "batch_qps": 32306.98335706863
+            }
+          ]
+        },
+        {
+          "evaluator": "maxscore",
+          "k": 100,
+          "one_thread_qps": {
+            "median": 2785.206535391652,
+            "min": 2774.737758056624,
+            "max": 2786.8455625255483
+          },
+          "p50_ms": 0.32879100035643205,
+          "p99_ms": 0.9934169938787818,
+          "batch_qps": {
+            "median": 16935.273254529617,
+            "min": 15933.740425199883,
+            "max": 17370.71357075387
+          },
+          "one_thread_speedup": 1.7390213895805497,
+          "batch_speedup": 1.6942438338023322,
+          "rounds": [
+            {
+              "round": 0,
+              "one_thread": {
+                "qps": 2785.206535391652,
+                "latency_ms": {
+                  "p50": 0.32787500094855204,
+                  "p90": 0.6177500035846606,
+                  "p99": 0.9937499999068677,
+                  "max": 1.4169999994919635,
+                  "n": 648
+                }
+              },
+              "batch_qps": 15933.740425199883
+            },
+            {
+              "round": 1,
+              "one_thread": {
+                "qps": 2786.8455625255483,
+                "latency_ms": {
+                  "p50": 0.32879100035643205,
+                  "p90": 0.6227499980013818,
+                  "p99": 0.9867080007097684,
+                  "max": 1.4606670010834932,
+                  "n": 648
+                }
+              },
+              "batch_qps": 17370.71357075387
+            },
+            {
+              "round": 2,
+              "one_thread": {
+                "qps": 2774.737758056624,
+                "latency_ms": {
+                  "p50": 0.33158300357172266,
+                  "p90": 0.6271250022109598,
+                  "p99": 0.9934169938787818,
+                  "max": 1.4143749940558337,
+                  "n": 648
+                }
+              },
+              "batch_qps": 16935.273254529617
+            }
+          ]
+        },
+        {
+          "evaluator": "block_max",
+          "k": 10,
+          "one_thread_qps": {
+            "median": 1490.624935289949,
+            "min": 1463.6016598082745,
+            "max": 1535.643581435864
+          },
+          "p50_ms": 0.5632500033243559,
+          "p99_ms": 2.2472089985967614,
+          "batch_qps": {
+            "median": 9242.173836678356,
+            "min": 8980.993349615082,
+            "max": 9625.412228387411
+          },
+          "one_thread_speedup": 0.8848847848002815,
+          "batch_speedup": 0.8646596887148933,
+          "rounds": [
+            {
+              "round": 0,
+              "one_thread": {
+                "qps": 1535.643581435864,
+                "latency_ms": {
+                  "p50": 0.5473329947562888,
+                  "p90": 1.3315830001374707,
+                  "p99": 2.202499999839347,
+                  "max": 3.58316700294381,
+                  "n": 648
+                }
+              },
+              "batch_qps": 9625.412228387411
+            },
+            {
+              "round": 1,
+              "one_thread": {
+                "qps": 1463.6016598082745,
+                "latency_ms": {
+                  "p50": 0.5657500005327165,
+                  "p90": 1.3709159975405782,
+                  "p99": 2.542958995036315,
+                  "max": 4.790917002537753,
+                  "n": 648
+                }
+              },
+              "batch_qps": 8980.993349615082
+            },
+            {
+              "round": 2,
+              "one_thread": {
+                "qps": 1490.624935289949,
+                "latency_ms": {
+                  "p50": 0.5632500033243559,
+                  "p90": 1.3645829967572354,
+                  "p99": 2.2472089985967614,
+                  "max": 3.629165999882389,
+                  "n": 648
+                }
+              },
+              "batch_qps": 9242.173836678356
+            }
+          ]
+        },
+        {
+          "evaluator": "block_max",
+          "k": 100,
+          "one_thread_qps": {
+            "median": 1100.7500558437669,
+            "min": 1099.584671420957,
+            "max": 1112.7260463570256
+          },
+          "p50_ms": 0.785625001299195,
+          "p99_ms": 2.7501250006025657,
+          "batch_qps": {
+            "median": 6584.22278186956,
+            "min": 5762.56539147782,
+            "max": 6762.965308683775
+          },
+          "one_thread_speedup": 0.6872840011576087,
+          "batch_speedup": 0.6587008476866282,
+          "rounds": [
+            {
+              "round": 0,
+              "one_thread": {
+                "qps": 1100.7500558437669,
+                "latency_ms": {
+                  "p50": 0.7659999973839149,
+                  "p90": 1.7396249968442135,
+                  "p99": 3.0134999979054555,
+                  "max": 4.136915995331947,
+                  "n": 648
+                }
+              },
+              "batch_qps": 6762.965308683775
+            },
+            {
+              "round": 1,
+              "one_thread": {
+                "qps": 1112.7260463570256,
+                "latency_ms": {
+                  "p50": 0.785625001299195,
+                  "p90": 1.7366669999319129,
+                  "p99": 2.6981250048265792,
+                  "max": 4.179333001957275,
+                  "n": 648
+                }
+              },
+              "batch_qps": 6584.22278186956
+            },
+            {
+              "round": 2,
+              "one_thread": {
+                "qps": 1099.584671420957,
+                "latency_ms": {
+                  "p50": 0.7901249991846271,
+                  "p90": 1.7621250008232892,
+                  "p99": 2.7501250006025657,
+                  "max": 4.118374999961816,
+                  "n": 648
+                }
+              },
+              "batch_qps": 5762.56539147782
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "dataset": "trec-covid",
+      "docs": 171332,
+      "queries": 50,
+      "queries_available": 50,
+      "build_s": 6.3769662079939735,
+      "mismatches": 0,
+      "timed_steps": [
+        {
+          "waited_s": 0.0,
+          "load1_at_start": 2.44,
+          "quiet_gate_met": true,
+          "top_processes_before": [
+            "273.2 365744 /Users/savi/Projects/search-engine-bm25speed/.venv/bin/python",
+            "53.2 155312 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif Renderer).app/Contents/MacOS/Google Chrome Helper (Aperitif Renderer)",
+            "34.9 380208 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "32.3  70928 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+            "15.9 128672 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif).app/Contents/MacOS/Google Chrome Helper (Aperitif)",
+            "10.9 159760 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif Renderer).app/Contents/MacOS/Google Chrome Helper (Aperitif Renderer)",
+            "9.1 112560 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif Renderer).app/Contents/MacOS/Google Chrome Helper (Aperitif Renderer)",
+            "7.0  29520 /System/Library/CoreServices/MenuBarAgent.app/Contents/MacOS/MenuBarAgent",
+            "5.4  65808 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif Renderer).app/Contents/MacOS/Google Chrome Helper (Aperitif Renderer)",
+            "4.8 638176 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif Renderer).app/Contents/MacOS/Google Chrome Helper (Aperitif Renderer)"
+          ],
+          "top_processes_after": [
+            "223.0 354496 /Users/savi/Projects/search-engine-bm25speed/.venv/bin/python",
+            "128.9  65488 /System/Library/Frameworks/Metal.framework/Versions/A/XPCServices/MTLCompilerService.xpc/Contents/MacOS/MTLCompilerService",
+            "55.1 297344 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif Renderer).app/Contents/MacOS/Google Chrome Helper (Aperitif Renderer)",
+            "38.6  29040 /System/Library/CoreServices/MenuBarAgent.app/Contents/MacOS/MenuBarAgent",
+            "31.7 387520 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "21.0  68336 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+            "12.3  81552 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif).app/Contents/MacOS/Google Chrome Helper (Aperitif)",
+            "11.7 160048 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif Renderer).app/Contents/MacOS/Google Chrome Helper (Aperitif Renderer)",
+            "10.7 140640 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif).app/Contents/MacOS/Google Chrome Helper (Aperitif)",
+            "10.6  65760 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif Renderer).app/Contents/MacOS/Google Chrome Helper (Aperitif Renderer)"
+          ],
+          "load1_at_end": 2.44
+        },
+        {
+          "waited_s": 0.0,
+          "load1_at_start": 2.44,
+          "quiet_gate_met": true,
+          "top_processes_before": [
+            "134.2 336176 /Users/savi/Projects/search-engine-bm25speed/.venv/bin/python",
+            "100.9  49712 /System/Library/Frameworks/Metal.framework/Versions/A/XPCServices/MTLCompilerService.xpc/Contents/MacOS/MTLCompilerService",
+            "91.8 295392 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif Renderer).app/Contents/MacOS/Google Chrome Helper (Aperitif Renderer)",
+            "42.2 358320 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "26.9  80688 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif).app/Contents/MacOS/Google Chrome Helper (Aperitif)",
+            "24.7  28752 /System/Library/CoreServices/MenuBarAgent.app/Contents/MacOS/MenuBarAgent",
+            "20.7  65968 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+            "17.4 112304 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif Renderer).app/Contents/MacOS/Google Chrome Helper (Aperitif Renderer)",
+            "12.5 127344 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif).app/Contents/MacOS/Google Chrome Helper (Aperitif)",
+            "10.3  97184 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif Renderer).app/Contents/MacOS/Google Chrome Helper (Aperitif Renderer)"
+          ],
+          "top_processes_after": [
+            "167.8 314128 /Users/savi/Projects/search-engine-bm25speed/.venv/bin/python",
+            "39.5  54160 /opt/homebrew/Cellar/python@3.13/3.13.18/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python",
+            "37.3 417808 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "31.5 340128 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif Renderer).app/Contents/MacOS/Google Chrome Helper (Aperitif Renderer)",
+            "30.1  52192 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+            "25.7 123408 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif).app/Contents/MacOS/Google Chrome Helper (Aperitif)",
+            "23.3  58768 /System/Library/Frameworks/Metal.framework/Versions/A/XPCServices/MTLCompilerService.xpc/Contents/MacOS/MTLCompilerService",
+            "22.3  94816 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif).app/Contents/MacOS/Google Chrome Helper (Aperitif)",
+            "11.0  15168 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mdworker_shared",
+            "9.4  17600 /System/Library/PrivateFrameworks/IMCore.framework/imagent.app/Contents/MacOS/imagent"
+          ],
+          "load1_at_end": 2.44
+        },
+        {
+          "waited_s": 0.0,
+          "load1_at_start": 2.44,
+          "quiet_gate_met": true,
+          "top_processes_before": [
+            "167.8 314272 /Users/savi/Projects/search-engine-bm25speed/.venv/bin/python",
+            "39.5  54160 /opt/homebrew/Cellar/python@3.13/3.13.18/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python",
+            "37.3 417856 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "31.5 340128 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif Renderer).app/Contents/MacOS/Google Chrome Helper (Aperitif Renderer)",
+            "30.1  52192 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+            "25.7 123408 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif).app/Contents/MacOS/Google Chrome Helper (Aperitif)",
+            "23.3  59648 /System/Library/Frameworks/Metal.framework/Versions/A/XPCServices/MTLCompilerService.xpc/Contents/MacOS/MTLCompilerService",
+            "22.3  94816 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif).app/Contents/MacOS/Google Chrome Helper (Aperitif)",
+            "11.0  15168 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mdworker_shared",
+            "9.4  17600 /System/Library/PrivateFrameworks/IMCore.framework/imagent.app/Contents/MacOS/imagent"
+          ],
+          "top_processes_after": [
+            "235.6 314304 /Users/savi/Projects/search-engine-bm25speed/.venv/bin/python",
+            "43.6  52240 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+            "27.6 348864 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif Renderer).app/Contents/MacOS/Google Chrome Helper (Aperitif Renderer)",
+            "25.6 124224 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif).app/Contents/MacOS/Google Chrome Helper (Aperitif)",
+            "21.0  54336 /opt/homebrew/Cellar/python@3.13/3.13.18/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python",
+            "4.0  52400 /System/Library/Frameworks/Metal.framework/Versions/A/XPCServices/MTLCompilerService.xpc/Contents/MacOS/MTLCompilerService",
+            "3.9 419216 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "3.3  25680 /usr/sbin/coreaudiod",
+            "3.1  36592 /System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN",
+            "2.2  35152 /opt/homebrew/bin/tailscaled"
+          ],
+          "load1_at_end": 2.44
+        }
+      ],
+      "quiet_gate_met_all": true,
+      "configs": [
+        {
+          "evaluator": "exhaustive",
+          "k": 10,
+          "one_thread_qps": {
+            "median": 482.9900935263136,
+            "min": 94.27424576445507,
+            "max": 487.7033738945247
+          },
+          "p50_ms": 1.8626250021043234,
+          "p99_ms": 6.202500000654254,
+          "batch_qps": {
+            "median": 1899.9185961348371,
+            "min": 673.4539601251589,
+            "max": 2086.093060963065
+          },
+          "one_thread_speedup": 1.0,
+          "batch_speedup": 1.0,
+          "rounds": [
+            {
+              "round": 0,
+              "one_thread": {
+                "qps": 487.7033738945247,
+                "latency_ms": {
+                  "p50": 1.8329169979551807,
+                  "p90": 3.0903340011718683,
+                  "p99": 5.750541000452358,
+                  "max": 5.750541000452358,
+                  "n": 50
+                }
+              },
+              "batch_qps": 2086.093060963065
+            },
+            {
+              "round": 1,
+              "one_thread": {
+                "qps": 94.27424576445507,
+                "latency_ms": {
+                  "p50": 5.357374997402076,
+                  "p90": 20.27266700315522,
+                  "p99": 117.57962499541463,
+                  "max": 117.57962499541463,
+                  "n": 50
+                }
+              },
+              "batch_qps": 673.4539601251589
+            },
+            {
+              "round": 2,
+              "one_thread": {
+                "qps": 482.9900935263136,
+                "latency_ms": {
+                  "p50": 1.8626250021043234,
+                  "p90": 3.2573339994996786,
+                  "p99": 6.202500000654254,
+                  "max": 6.202500000654254,
+                  "n": 50
+                }
+              },
+              "batch_qps": 1899.9185961348371
+            }
+          ]
+        },
+        {
+          "evaluator": "exhaustive",
+          "k": 100,
+          "one_thread_qps": {
+            "median": 436.8721530044173,
+            "min": 103.43849371904062,
+            "max": 504.2735061539511
+          },
+          "p50_ms": 2.031332995102275,
+          "p99_ms": 6.028709001839161,
+          "batch_qps": {
+            "median": 2148.7470118634265,
+            "min": 1206.5612609906805,
+            "max": 2637.4901179963535
+          },
+          "one_thread_speedup": 1.0,
+          "batch_speedup": 1.0,
+          "rounds": [
+            {
+              "round": 0,
+              "one_thread": {
+                "qps": 436.8721530044173,
+                "latency_ms": {
+                  "p50": 2.031332995102275,
+                  "p90": 3.5482499952195212,
+                  "p99": 6.028709001839161,
+                  "max": 6.028709001839161,
+                  "n": 50
+                }
+              },
+              "batch_qps": 2148.7470118634265
+            },
+            {
+              "round": 1,
+              "one_thread": {
+                "qps": 103.43849371904062,
+                "latency_ms": {
+                  "p50": 5.076084002212156,
+                  "p90": 18.59541700105183,
+                  "p99": 138.36641600209987,
+                  "max": 138.36641600209987,
+                  "n": 50
+                }
+              },
+              "batch_qps": 1206.5612609906805
+            },
+            {
+              "round": 2,
+              "one_thread": {
+                "qps": 504.2735061539511,
+                "latency_ms": {
+                  "p50": 1.855707996583078,
+                  "p90": 2.7484160018502735,
+                  "p99": 5.95620900276117,
+                  "max": 5.95620900276117,
+                  "n": 50
+                }
+              },
+              "batch_qps": 2637.4901179963535
+            }
+          ]
+        },
+        {
+          "evaluator": "maxscore",
+          "k": 10,
+          "one_thread_qps": {
+            "median": 2010.3937356506103,
+            "min": 1765.1679205264636,
+            "max": 2068.8906662236122
+          },
+          "p50_ms": 0.441041003796272,
+          "p99_ms": 1.8783749983413145,
+          "batch_qps": {
+            "median": 10615.240208804476,
+            "min": 10111.223456833946,
+            "max": 11257.034805260595
+          },
+          "one_thread_speedup": 4.162391242794885,
+          "batch_speedup": 5.587207910065171,
+          "rounds": [
+            {
+              "round": 0,
+              "one_thread": {
+                "qps": 2068.8906662236122,
+                "latency_ms": {
+                  "p50": 0.4060830033267848,
+                  "p90": 0.8155420000548474,
+                  "p99": 1.836832998378668,
+                  "max": 1.836832998378668,
+                  "n": 50
+                }
+              },
+              "batch_qps": 11257.034805260595
+            },
+            {
+              "round": 1,
+              "one_thread": {
+                "qps": 1765.1679205264636,
+                "latency_ms": {
+                  "p50": 0.4580409949994646,
+                  "p90": 0.9489170042797923,
+                  "p99": 2.4780000021564774,
+                  "max": 2.4780000021564774,
+                  "n": 50
+                }
+              },
+              "batch_qps": 10111.223456833946
+            },
+            {
+              "round": 2,
+              "one_thread": {
+                "qps": 2010.3937356506103,
+                "latency_ms": {
+                  "p50": 0.441041003796272,
+                  "p90": 0.7829999958630651,
+                  "p99": 1.8783749983413145,
+                  "max": 1.8783749983413145,
+                  "n": 50
+                }
+              },
+              "batch_qps": 10615.240208804476
+            }
+          ]
+        },
+        {
+          "evaluator": "maxscore",
+          "k": 100,
+          "one_thread_qps": {
+            "median": 1022.4530693566118,
+            "min": 940.2752930422863,
+            "max": 1191.3034939968086
+          },
+          "p50_ms": 0.7774589976179413,
+          "p99_ms": 3.9774999968358316,
+          "batch_qps": {
+            "median": 5413.379170341381,
+            "min": 4702.968505185276,
+            "max": 6805.190402606508
+          },
+          "one_thread_speedup": 2.3403942373646176,
+          "batch_speedup": 2.51931899867859,
+          "rounds": [
+            {
+              "round": 0,
+              "one_thread": {
+                "qps": 1022.4530693566118,
+                "latency_ms": {
+                  "p50": 0.7774589976179413,
+                  "p90": 1.3257090031402186,
+                  "p99": 4.4823749994975515,
+                  "max": 4.4823749994975515,
+                  "n": 50
+                }
+              },
+              "batch_qps": 4702.968505185276
+            },
+            {
+              "round": 1,
+              "one_thread": {
+                "qps": 940.2752930422863,
+                "latency_ms": {
+                  "p50": 0.8632090030005202,
+                  "p90": 2.0982500063837506,
+                  "p99": 3.9774999968358316,
+                  "max": 3.9774999968358316,
+                  "n": 50
+                }
+              },
+              "batch_qps": 5413.379170341381
+            },
+            {
+              "round": 2,
+              "one_thread": {
+                "qps": 1191.3034939968086,
+                "latency_ms": {
+                  "p50": 0.7357499998761341,
+                  "p90": 1.2522090037236921,
+                  "p99": 2.710875000047963,
+                  "max": 2.710875000047963,
+                  "n": 50
+                }
+              },
+              "batch_qps": 6805.190402606508
+            }
+          ]
+        },
+        {
+          "evaluator": "block_max",
+          "k": 10,
+          "one_thread_qps": {
+            "median": 465.6403952314622,
+            "min": 398.2339629910255,
+            "max": 553.348825030337
+          },
+          "p50_ms": 1.81170799623942,
+          "p99_ms": 9.124541997152846,
+          "batch_qps": {
+            "median": 2710.6882429621564,
+            "min": 1068.775717383094,
+            "max": 2997.1153359067735
+          },
+          "one_thread_speedup": 0.9640785628372186,
+          "batch_speedup": 1.4267391500229198,
+          "rounds": [
+            {
+              "round": 0,
+              "one_thread": {
+                "qps": 398.2339629910255,
+                "latency_ms": {
+                  "p50": 2.219124995463062,
+                  "p90": 3.8765419958508573,
+                  "p99": 9.124541997152846,
+                  "max": 9.124541997152846,
+                  "n": 50
+                }
+              },
+              "batch_qps": 1068.775717383094
+            },
+            {
+              "round": 1,
+              "one_thread": {
+                "qps": 465.6403952314622,
+                "latency_ms": {
+                  "p50": 1.81170799623942,
+                  "p90": 3.213666997908149,
+                  "p99": 9.776625003723893,
+                  "max": 9.776625003723893,
+                  "n": 50
+                }
+              },
+              "batch_qps": 2710.6882429621564
+            },
+            {
+              "round": 2,
+              "one_thread": {
+                "qps": 553.348825030337,
+                "latency_ms": {
+                  "p50": 1.4652079989900813,
+                  "p90": 2.9676670019398443,
+                  "p99": 8.199124997190665,
+                  "max": 8.199124997190665,
+                  "n": 50
+                }
+              },
+              "batch_qps": 2997.1153359067735
+            }
+          ]
+        },
+        {
+          "evaluator": "block_max",
+          "k": 100,
+          "one_thread_qps": {
+            "median": 348.71840094361147,
+            "min": 314.25442352858784,
+            "max": 418.1878248656563
+          },
+          "p50_ms": 2.0587920007528737,
+          "p99_ms": 11.941000004298985,
+          "batch_qps": {
+            "median": 2130.1674607943073,
+            "min": 1461.053784995742,
+            "max": 2218.7749362965556
+          },
+          "one_thread_speedup": 0.7982161338172669,
+          "batch_speedup": 0.9913533091766784,
+          "rounds": [
+            {
+              "round": 0,
+              "one_thread": {
+                "qps": 314.25442352858784,
+                "latency_ms": {
+                  "p50": 2.4806669971439987,
+                  "p90": 5.204332999710459,
+                  "p99": 11.941000004298985,
+                  "max": 11.941000004298985,
+                  "n": 50
+                }
+              },
+              "batch_qps": 1461.053784995742
+            },
+            {
+              "round": 1,
+              "one_thread": {
+                "qps": 348.71840094361147,
+                "latency_ms": {
+                  "p50": 2.0587920007528737,
+                  "p90": 4.362082996522076,
+                  "p99": 17.624667001655325,
+                  "max": 17.624667001655325,
+                  "n": 50
+                }
+              },
+              "batch_qps": 2130.1674607943073
+            },
+            {
+              "round": 2,
+              "one_thread": {
+                "qps": 418.1878248656563,
+                "latency_ms": {
+                  "p50": 1.8190420014434494,
+                  "p90": 3.726375005498994,
+                  "p99": 9.445416995731648,
+                  "max": 9.445416995731648,
+                  "n": 50
+                }
+              },
+              "batch_qps": 2218.7749362965556
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "dataset": "quora",
+      "docs": 522931,
+      "queries": 1000,
+      "queries_available": 10000,
+      "build_s": 2.1543131250000442,
+      "mismatches": 0,
+      "timed_steps": [
+        {
+          "waited_s": 180.1,
+          "load1_at_start": 3.31,
+          "quiet_gate_met": false,
+          "top_processes_before": [
+            "49.4  51680 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+            "27.8 599520 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif Renderer).app/Contents/MacOS/Google Chrome Helper (Aperitif Renderer)",
+            "25.0 130336 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif).app/Contents/MacOS/Google Chrome Helper (Aperitif)",
+            "15.5 526320 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "6.8 455104 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif Renderer).app/Contents/MacOS/Google Chrome Helper (Aperitif Renderer)",
+            "1.5  38224 /System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN",
+            "1.1  11584 /System/Library/Frameworks/VideoToolbox.framework/Versions/A/XPCServices/VTDecoderXPCService.xpc/Contents/MacOS/VTDecoderXPCService",
+            "0.9  14656 /usr/libexec/airportd",
+            "0.9 241952 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "0.9 149184 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif Renderer).app/Contents/MacOS/Google Chrome Helper (Aperitif Renderer)"
+          ],
+          "top_processes_after": [
+            "396.8 104976 /Users/savi/Projects/search-engine-bm25speed/.venv/bin/python",
+            "36.2  52784 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+            "23.1  14480 /sbin/launchd",
+            "18.9 624176 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif Renderer).app/Contents/MacOS/Google Chrome Helper (Aperitif Renderer)",
+            "14.0 528336 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "13.4 128160 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif).app/Contents/MacOS/Google Chrome Helper (Aperitif)",
+            "8.0 111088 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif).app/Contents/MacOS/Google Chrome Helper (Aperitif)",
+            "6.3 459008 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif Renderer).app/Contents/MacOS/Google Chrome Helper (Aperitif Renderer)",
+            "4.8  38272 /System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN",
+            "3.1 160176 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif Renderer).app/Contents/MacOS/Google Chrome Helper (Aperitif Renderer)"
+          ],
+          "load1_at_end": 4.0
+        },
+        {
+          "waited_s": 180.1,
+          "load1_at_start": 4.36,
+          "quiet_gate_met": false,
+          "top_processes_before": [
+            "33.6  19712 /sbin/launchd",
+            "0.6  34304 /usr/libexec/airportd",
+            "0.5  11264 /usr/libexec/secd",
+            "0.4  71584 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+            "0.4  18032 /usr/libexec/locationd",
+            "0.3  56256 /System/Library/CoreServices/ControlCenter.app/Contents/MacOS/ControlCenter",
+            "0.3 338736 /Applications/Claude.app/Contents/MacOS/Claude",
+            "0.2 994992 /Applications/Claude.app/Contents/Frameworks/Claude Helper (Renderer).app/Contents/MacOS/Claude Helper (Renderer)",
+            "0.2  42800 /System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN",
+            "0.1   2896 /usr/libexec/findmydeviced"
+          ],
+          "top_processes_after": [
+            "405.5 105024 /Users/savi/Projects/search-engine-bm25speed/.venv/bin/python",
+            "4.2  71552 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+            "1.6 338768 /Applications/Claude.app/Contents/MacOS/Claude",
+            "0.6 997184 /Applications/Claude.app/Contents/Frameworks/Claude Helper (Renderer).app/Contents/MacOS/Claude Helper (Renderer)",
+            "0.4 166016 /System/Library/CoreServices/loginwindow.app/Contents/MacOS/loginwindow",
+            "0.3  31200 /System/Library/CoreServices/MenuBarAgent.app/Contents/MacOS/MenuBarAgent",
+            "0.3 168400 /Applications/Claude.app/Contents/Frameworks/Claude Helper (Renderer).app/Contents/MacOS/Claude Helper (Renderer)",
+            "0.1   2048 /usr/libexec/clocksyncd",
+            "0.1  24000 /usr/sbin/bluetoothd",
+            "0.1  56608 /System/Library/CoreServices/ControlCenter.app/Contents/MacOS/ControlCenter"
+          ],
+          "load1_at_end": 4.33
+        },
+        {
+          "waited_s": 95.1,
+          "load1_at_start": 2.47,
+          "quiet_gate_met": true,
+          "top_processes_before": [
+            "5.0 818368 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif Renderer).app/Contents/MacOS/Google Chrome Helper (Aperitif Renderer)",
+            "2.1 140800 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif).app/Contents/MacOS/Google Chrome Helper (Aperitif)",
+            "1.5  50528 /usr/sbin/coreaudiod",
+            "0.9  71504 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+            "0.7  16800 /usr/libexec/runningboardd",
+            "0.4 542672 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "0.4 117568 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif).app/Contents/MacOS/Google Chrome Helper (Aperitif)",
+            "0.4 420176 /Applications/Claude.app/Contents/MacOS/Claude",
+            "0.3 316992 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "0.2  55968 /System/Library/CoreServices/ControlCenter.app/Contents/MacOS/ControlCenter"
+          ],
+          "top_processes_after": [
+            "500.2 105040 /Users/savi/Projects/search-engine-bm25speed/.venv/bin/python",
+            "6.5  70160 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+            "5.3 803568 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif Renderer).app/Contents/MacOS/Google Chrome Helper (Aperitif Renderer)",
+            "3.9 488112 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "2.0 156368 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif).app/Contents/MacOS/Google Chrome Helper (Aperitif)",
+            "0.2  42688 /System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN",
+            "0.1    976 sleep",
+            "0.1   2480 /bin/zsh",
+            "0.1   2032 /usr/libexec/clocksyncd",
+            "0.1  45904 /Applications/Docker.app/Contents/MacOS/Docker Desktop.app/Contents/MacOS/Docker Desktop"
+          ],
+          "load1_at_end": 2.55
+        }
+      ],
+      "quiet_gate_met_all": false,
+      "configs": [
+        {
+          "evaluator": "exhaustive",
+          "k": 10,
+          "one_thread_qps": {
+            "median": 498.08136989276255,
+            "min": 471.5476405754704,
+            "max": 501.2676640659233
+          },
+          "p50_ms": 1.8971250028698705,
+          "p99_ms": 5.6062090006889775,
+          "batch_qps": {
+            "median": 3010.940248403507,
+            "min": 2751.3940109814844,
+            "max": 3115.8257529127604
+          },
+          "one_thread_speedup": 1.0,
+          "batch_speedup": 1.0,
+          "rounds": [
+            {
+              "round": 0,
+              "one_thread": {
+                "qps": 471.5476405754704,
+                "latency_ms": {
+                  "p50": 1.9880420004483312,
+                  "p90": 4.006499999377411,
+                  "p99": 6.118083001638297,
+                  "max": 8.74429200484883,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 2751.3940109814844
+            },
+            {
+              "round": 1,
+              "one_thread": {
+                "qps": 501.2676640659233,
+                "latency_ms": {
+                  "p50": 1.895624998724088,
+                  "p90": 3.7131670032977127,
+                  "p99": 5.547749999095686,
+                  "max": 8.198000003176276,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 3115.8257529127604
+            },
+            {
+              "round": 2,
+              "one_thread": {
+                "qps": 498.08136989276255,
+                "latency_ms": {
+                  "p50": 1.8971250028698705,
+                  "p90": 3.7262500045471825,
+                  "p99": 5.6062090006889775,
+                  "max": 9.529416995064821,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 3010.940248403507
+            }
+          ]
+        },
+        {
+          "evaluator": "exhaustive",
+          "k": 100,
+          "one_thread_qps": {
+            "median": 478.8785812945916,
+            "min": 462.32418141321807,
+            "max": 488.8339928317603
+          },
+          "p50_ms": 1.9465840014163405,
+          "p99_ms": 5.923709002672695,
+          "batch_qps": {
+            "median": 2899.2587320243006,
+            "min": 2587.416118811608,
+            "max": 2955.237394468734
+          },
+          "one_thread_speedup": 1.0,
+          "batch_speedup": 1.0,
+          "rounds": [
+            {
+              "round": 0,
+              "one_thread": {
+                "qps": 462.32418141321807,
+                "latency_ms": {
+                  "p50": 2.0033749970025383,
+                  "p90": 4.004124995844904,
+                  "p99": 6.255667001823895,
+                  "max": 8.733125003345776,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 2587.416118811608
+            },
+            {
+              "round": 1,
+              "one_thread": {
+                "qps": 488.8339928317603,
+                "latency_ms": {
+                  "p50": 1.939125002536457,
+                  "p90": 3.7920419999863952,
+                  "p99": 5.611291002423968,
+                  "max": 8.264666998002212,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 2955.237394468734
+            },
+            {
+              "round": 2,
+              "one_thread": {
+                "qps": 478.8785812945916,
+                "latency_ms": {
+                  "p50": 1.9465840014163405,
+                  "p90": 3.8655829994240776,
+                  "p99": 5.923709002672695,
+                  "max": 9.194459002173971,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 2899.2587320243006
+            }
+          ]
+        },
+        {
+          "evaluator": "maxscore",
+          "k": 10,
+          "one_thread_qps": {
+            "median": 4338.66614412995,
+            "min": 4211.473533820808,
+            "max": 4432.227099041026
+          },
+          "p50_ms": 0.15100000018719584,
+          "p99_ms": 1.126666997151915,
+          "batch_qps": {
+            "median": 25232.799068659988,
+            "min": 24269.046651498014,
+            "max": 27659.361136213218
+          },
+          "one_thread_speedup": 8.710757732344154,
+          "batch_speedup": 8.380371906097835,
+          "rounds": [
+            {
+              "round": 0,
+              "one_thread": {
+                "qps": 4211.473533820808,
+                "latency_ms": {
+                  "p50": 0.1532500027678907,
+                  "p90": 0.5092499995953403,
+                  "p99": 1.167082999018021,
+                  "max": 2.466083999024704,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 24269.046651498014
+            },
+            {
+              "round": 1,
+              "one_thread": {
+                "qps": 4432.227099041026,
+                "latency_ms": {
+                  "p50": 0.14616599946748465,
+                  "p90": 0.4935000033583492,
+                  "p99": 1.1176249972777441,
+                  "max": 2.4042920049396344,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 27659.361136213218
+            },
+            {
+              "round": 2,
+              "one_thread": {
+                "qps": 4338.66614412995,
+                "latency_ms": {
+                  "p50": 0.15100000018719584,
+                  "p90": 0.48970799980452284,
+                  "p99": 1.126666997151915,
+                  "max": 2.4766669957898557,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 25232.799068659988
+            }
+          ]
+        },
+        {
+          "evaluator": "maxscore",
+          "k": 100,
+          "one_thread_qps": {
+            "median": 2069.930888739168,
+            "min": 1985.1908061284587,
+            "max": 2151.6273295379037
+          },
+          "p50_ms": 0.3722500041476451,
+          "p99_ms": 1.920333997986745,
+          "batch_qps": {
+            "median": 11497.986414771622,
+            "min": 11272.548535499736,
+            "max": 12930.372581248434
+          },
+          "one_thread_speedup": 4.322454521025674,
+          "batch_speedup": 3.9658366077399294,
+          "rounds": [
+            {
+              "round": 0,
+              "one_thread": {
+                "qps": 1985.1908061284587,
+                "latency_ms": {
+                  "p50": 0.39145899791037664,
+                  "p90": 0.9868749984889291,
+                  "p99": 2.0661669987021014,
+                  "max": 3.6819579981965944,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 11272.548535499736
+            },
+            {
+              "round": 1,
+              "one_thread": {
+                "qps": 2151.6273295379037,
+                "latency_ms": {
+                  "p50": 0.3613330045482144,
+                  "p90": 0.921666003705468,
+                  "p99": 1.9161249947501346,
+                  "max": 3.4008329967036843,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 12930.372581248434
+            },
+            {
+              "round": 2,
+              "one_thread": {
+                "qps": 2069.930888739168,
+                "latency_ms": {
+                  "p50": 0.3722500041476451,
+                  "p90": 0.9452500016777776,
+                  "p99": 1.920333997986745,
+                  "max": 3.5027080011786893,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 11497.986414771622
+            }
+          ]
+        },
+        {
+          "evaluator": "block_max",
+          "k": 10,
+          "one_thread_qps": {
+            "median": 1527.4435780100312,
+            "min": 1418.2305866520255,
+            "max": 1535.683428061914
+          },
+          "p50_ms": 0.41779099410632625,
+          "p99_ms": 3.57333300053142,
+          "batch_qps": {
+            "median": 8454.461102020567,
+            "min": 7583.791396281148,
+            "max": 9357.27603283946
+          },
+          "one_thread_speedup": 3.066654708123075,
+          "batch_speedup": 2.807913941999806,
+          "rounds": [
+            {
+              "round": 0,
+              "one_thread": {
+                "qps": 1418.2305866520255,
+                "latency_ms": {
+                  "p50": 0.45304100058274344,
+                  "p90": 1.582999997481238,
+                  "p99": 3.90716599940788,
+                  "max": 7.929207997221965,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 7583.791396281148
+            },
+            {
+              "round": 1,
+              "one_thread": {
+                "qps": 1535.683428061914,
+                "latency_ms": {
+                  "p50": 0.4142079997109249,
+                  "p90": 1.4704580025863834,
+                  "p99": 3.521583006659057,
+                  "max": 7.460249995347112,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 9357.27603283946
+            },
+            {
+              "round": 2,
+              "one_thread": {
+                "qps": 1527.4435780100312,
+                "latency_ms": {
+                  "p50": 0.41779099410632625,
+                  "p90": 1.4887500001350418,
+                  "p99": 3.57333300053142,
+                  "max": 7.551791000878438,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 8454.461102020567
+            }
+          ]
+        },
+        {
+          "evaluator": "block_max",
+          "k": 100,
+          "one_thread_qps": {
+            "median": 920.1584282799731,
+            "min": 787.1467853089379,
+            "max": 947.0896526930297
+          },
+          "p50_ms": 0.7557089993497357,
+          "p99_ms": 4.8245420039165765,
+          "batch_qps": {
+            "median": 5145.5361382975425,
+            "min": 4590.484759614914,
+            "max": 5643.266558866072
+          },
+          "one_thread_speedup": 1.9214858718308798,
+          "batch_speedup": 1.7747764562926267,
+          "rounds": [
+            {
+              "round": 0,
+              "one_thread": {
+                "qps": 787.1467853089379,
+                "latency_ms": {
+                  "p50": 0.8616660052211955,
+                  "p90": 2.7368749942979775,
+                  "p99": 6.221540999831632,
+                  "max": 10.735208001278806,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 4590.484759614914
+            },
+            {
+              "round": 1,
+              "one_thread": {
+                "qps": 947.0896526930297,
+                "latency_ms": {
+                  "p50": 0.7249169939314015,
+                  "p90": 2.3051249954733066,
+                  "p99": 4.632791999028996,
+                  "max": 9.055832997546531,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 5145.5361382975425
+            },
+            {
+              "round": 2,
+              "one_thread": {
+                "qps": 920.1584282799731,
+                "latency_ms": {
+                  "p50": 0.7557089993497357,
+                  "p90": 2.309583993337583,
+                  "p99": 4.8245420039165765,
+                  "max": 9.161333000520244,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 5643.266558866072
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "dataset": "nq",
+      "docs": 2681468,
+      "queries": 1000,
+      "queries_available": 3452,
+      "build_s": 45.458521750006184,
+      "mismatches": 0,
+      "timed_steps": [
+        {
+          "waited_s": 135.1,
+          "load1_at_start": 2.37,
+          "quiet_gate_met": true,
+          "top_processes_before": [
+            "24.7 808224 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif Renderer).app/Contents/MacOS/Google Chrome Helper (Aperitif Renderer)",
+            "23.2  57712 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+            "11.6 122976 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif).app/Contents/MacOS/Google Chrome Helper (Aperitif)",
+            "7.9 1149696 /Users/savi/Projects/search-engine-bm25speed/.venv/bin/python",
+            "3.6 358336 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "3.4 210896 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "1.4  12112 /System/Library/Frameworks/VideoToolbox.framework/Versions/A/XPCServices/VTDecoderXPCService.xpc/Contents/MacOS/VTDecoderXPCService",
+            "0.9 100096 /Applications/Docker.app/Contents/MacOS/com.docker.backend",
+            "0.9  34736 /System/Library/CoreServices/loginwindow.app/Contents/MacOS/loginwindow",
+            "0.6  40624 /System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN"
+          ],
+          "top_processes_after": [
+            "808.9 777712 /Users/savi/Projects/search-engine-bm25speed/.venv/bin/python",
+            "51.9 521088 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif Renderer).app/Contents/MacOS/Google Chrome Helper (Aperitif Renderer)",
+            "25.1  68112 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+            "10.6  14064 /sbin/launchd",
+            "10.1   4016 /usr/libexec/corebrightnessd",
+            "9.0 325248 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "7.2 159616 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif).app/Contents/MacOS/Google Chrome Helper (Aperitif)",
+            "6.8 208432 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif Renderer).app/Contents/MacOS/Google Chrome Helper (Aperitif Renderer)",
+            "6.1  51824 /Applications/Docker.app/Contents/MacOS/com.docker.backend",
+            "5.0  47424 /System/Library/CoreServices/ControlCenter.app/Contents/MacOS/ControlCenter"
+          ],
+          "load1_at_end": 4.0
+        },
+        {
+          "waited_s": 110.1,
+          "load1_at_start": 2.42,
+          "quiet_gate_met": true,
+          "top_processes_before": [
+            "24.7 221440 /System/Applications/Photo Booth.app/Contents/MacOS/Photo Booth",
+            "22.2  67280 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+            "20.4  23840 /usr/libexec/cameracaptured",
+            "1.0   3712 /usr/libexec/corebrightnessd",
+            "0.6  26688 /usr/libexec/sharingd",
+            "0.4 235040 /Applications/Claude.app/Contents/MacOS/Claude",
+            "0.4   3280 /usr/libexec/milod",
+            "0.4  18592 /usr/libexec/logd",
+            "0.4 319648 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "0.3 427952 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif Renderer).app/Contents/MacOS/Google Chrome Helper (Aperitif Renderer)"
+          ],
+          "top_processes_after": [
+            "877.6 774944 /Users/savi/Projects/search-engine-bm25speed/.venv/bin/python",
+            "13.9 611776 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif Renderer).app/Contents/MacOS/Google Chrome Helper (Aperitif Renderer)",
+            "11.7  65440 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+            "11.5 328592 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "4.9 387408 /Applications/Claude.app/Contents/Frameworks/Claude Helper (Renderer).app/Contents/MacOS/Claude Helper (Renderer)",
+            "3.8 276000 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif Renderer).app/Contents/MacOS/Google Chrome Helper (Aperitif Renderer)",
+            "3.8 179184 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif Renderer).app/Contents/MacOS/Google Chrome Helper (Aperitif Renderer)",
+            "3.0 197424 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "2.2 100384 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif).app/Contents/MacOS/Google Chrome Helper (Aperitif)",
+            "1.8  87504 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif).app/Contents/MacOS/Google Chrome Helper (Aperitif)"
+          ],
+          "load1_at_end": 2.83
+        },
+        {
+          "waited_s": 30.0,
+          "load1_at_start": 2.42,
+          "quiet_gate_met": true,
+          "top_processes_before": [
+            "32.9 734208 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif Renderer).app/Contents/MacOS/Google Chrome Helper (Aperitif Renderer)",
+            "23.7  66640 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+            "11.5  96640 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif).app/Contents/MacOS/Google Chrome Helper (Aperitif)",
+            "7.7 331968 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "4.7   8880 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+            "4.7  40080 /System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN",
+            "4.0 282272 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif).app/Contents/MacOS/Google Chrome Helper (Aperitif)",
+            "2.1   9856 /usr/libexec/PerfPowerServices",
+            "1.1  36240 /System/Library/CoreServices/loginwindow.app/Contents/MacOS/loginwindow",
+            "0.8  29136 /System/Library/CoreServices/MenuBarAgent.app/Contents/MacOS/MenuBarAgent"
+          ],
+          "top_processes_after": [
+            "776.0 778064 /Users/savi/Projects/search-engine-bm25speed/.venv/bin/python",
+            "70.4 1019280 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif Renderer).app/Contents/MacOS/Google Chrome Helper (Aperitif Renderer)",
+            "21.9  60640 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+            "13.3  91568 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif).app/Contents/MacOS/Google Chrome Helper (Aperitif)",
+            "9.3 317184 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "6.6 345200 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif).app/Contents/MacOS/Google Chrome Helper (Aperitif)",
+            "4.7  39872 /System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN",
+            "3.1  51280 /opt/homebrew/Cellar/python@3.13/3.13.18/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python",
+            "1.7 202528 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+            "1.3  34320 /System/Library/CoreServices/loginwindow.app/Contents/MacOS/loginwindow"
+          ],
+          "load1_at_end": 2.97
+        }
+      ],
+      "quiet_gate_met_all": true,
+      "configs": [
+        {
+          "evaluator": "exhaustive",
+          "k": 10,
+          "one_thread_qps": {
+            "median": 130.70248901522234,
+            "min": 129.13651357106554,
+            "max": 132.09638861543942
+          },
+          "p50_ms": 6.562082999153063,
+          "p99_ms": 20.50841600430431,
+          "batch_qps": {
+            "median": 832.407540075775,
+            "min": 810.8715987858999,
+            "max": 832.7893019264701
+          },
+          "one_thread_speedup": 1.0,
+          "batch_speedup": 1.0,
+          "rounds": [
+            {
+              "round": 0,
+              "one_thread": {
+                "qps": 132.09638861543942,
+                "latency_ms": {
+                  "p50": 6.5011249971576035,
+                  "p90": 13.85524999932386,
+                  "p99": 20.12129200011259,
+                  "max": 44.22470799909206,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 832.407540075775
+            },
+            {
+              "round": 1,
+              "one_thread": {
+                "qps": 129.13651357106554,
+                "latency_ms": {
+                  "p50": 6.6793340010917746,
+                  "p90": 14.05466700089164,
+                  "p99": 20.7097500024247,
+                  "max": 30.04737499577459,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 810.8715987858999
+            },
+            {
+              "round": 2,
+              "one_thread": {
+                "qps": 130.70248901522234,
+                "latency_ms": {
+                  "p50": 6.562082999153063,
+                  "p90": 14.035375003004447,
+                  "p99": 20.50841600430431,
+                  "max": 29.68945800239453,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 832.7893019264701
+            }
+          ]
+        },
+        {
+          "evaluator": "exhaustive",
+          "k": 100,
+          "one_thread_qps": {
+            "median": 128.9488988408656,
+            "min": 117.85075345218141,
+            "max": 129.92807441658624
+          },
+          "p50_ms": 6.735832997947,
+          "p99_ms": 20.898624999972526,
+          "batch_qps": {
+            "median": 823.5238202333735,
+            "min": 810.6971764866354,
+            "max": 834.0433996545808
+          },
+          "one_thread_speedup": 1.0,
+          "batch_speedup": 1.0,
+          "rounds": [
+            {
+              "round": 0,
+              "one_thread": {
+                "qps": 117.85075345218141,
+                "latency_ms": {
+                  "p50": 7.088250000379048,
+                  "p90": 15.535915998043492,
+                  "p99": 29.23204199760221,
+                  "max": 87.14195799984736,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 823.5238202333735
+            },
+            {
+              "round": 1,
+              "one_thread": {
+                "qps": 129.92807441658624,
+                "latency_ms": {
+                  "p50": 6.638708000537008,
+                  "p90": 13.849208000465296,
+                  "p99": 20.898624999972526,
+                  "max": 30.235958001867402,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 834.0433996545808
+            },
+            {
+              "round": 2,
+              "one_thread": {
+                "qps": 128.9488988408656,
+                "latency_ms": {
+                  "p50": 6.735832997947,
+                  "p90": 14.089292002609,
+                  "p99": 20.5534999986412,
+                  "max": 29.720124999585096,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 810.6971764866354
+            }
+          ]
+        },
+        {
+          "evaluator": "maxscore",
+          "k": 10,
+          "one_thread_qps": {
+            "median": 743.349760743231,
+            "min": 726.6379981499576,
+            "max": 746.6570760874336
+          },
+          "p50_ms": 0.9763749985722825,
+          "p99_ms": 5.82320799730951,
+          "batch_qps": {
+            "median": 4033.487351063568,
+            "min": 3719.720323469562,
+            "max": 4341.4185496043165
+          },
+          "one_thread_speedup": 5.687342041792764,
+          "batch_speedup": 4.8455680143123105,
+          "rounds": [
+            {
+              "round": 0,
+              "one_thread": {
+                "qps": 726.6379981499576,
+                "latency_ms": {
+                  "p50": 1.0022079950431362,
+                  "p90": 2.926707995356992,
+                  "p99": 5.92029100516811,
+                  "max": 9.92562499595806,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 4033.487351063568
+            },
+            {
+              "round": 1,
+              "one_thread": {
+                "qps": 746.6570760874336,
+                "latency_ms": {
+                  "p50": 0.9701669987407513,
+                  "p90": 2.8509999974630773,
+                  "p99": 5.786707995866891,
+                  "max": 9.675542001787107,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 3719.720323469562
+            },
+            {
+              "round": 2,
+              "one_thread": {
+                "qps": 743.349760743231,
+                "latency_ms": {
+                  "p50": 0.9763749985722825,
+                  "p90": 2.852833000360988,
+                  "p99": 5.82320799730951,
+                  "max": 9.704625001177192,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 4341.4185496043165
+            }
+          ]
+        },
+        {
+          "evaluator": "maxscore",
+          "k": 100,
+          "one_thread_qps": {
+            "median": 417.1761068324751,
+            "min": 414.0037742084174,
+            "max": 420.7888929710918
+          },
+          "p50_ms": 1.9505840027704835,
+          "p99_ms": 7.835917000193149,
+          "batch_qps": {
+            "median": 2495.843640373183,
+            "min": 2489.2291614495525,
+            "max": 2595.8995580689225
+          },
+          "one_thread_speedup": 3.2352048802472324,
+          "batch_speedup": 3.0306878551077014,
+          "rounds": [
+            {
+              "round": 0,
+              "one_thread": {
+                "qps": 414.0037742084174,
+                "latency_ms": {
+                  "p50": 1.964292001503054,
+                  "p90": 4.679833000409417,
+                  "p99": 8.00520800112281,
+                  "max": 13.212915997428354,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 2489.2291614495525
+            },
+            {
+              "round": 1,
+              "one_thread": {
+                "qps": 420.7888929710918,
+                "latency_ms": {
+                  "p50": 1.9371669986867346,
+                  "p90": 4.655500000808388,
+                  "p99": 7.706707998295315,
+                  "max": 13.162832998204976,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 2495.843640373183
+            },
+            {
+              "round": 2,
+              "one_thread": {
+                "qps": 417.1761068324751,
+                "latency_ms": {
+                  "p50": 1.9505840027704835,
+                  "p90": 4.645082997740246,
+                  "p99": 7.835917000193149,
+                  "max": 13.239500003692228,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 2595.8995580689225
+            }
+          ]
+        },
+        {
+          "evaluator": "block_max",
+          "k": 10,
+          "one_thread_qps": {
+            "median": 299.36930374900936,
+            "min": 299.14423807812415,
+            "max": 304.4510051947005
+          },
+          "p50_ms": 2.3199999995995313,
+          "p99_ms": 13.899666999350302,
+          "batch_qps": {
+            "median": 1880.070607995546,
+            "min": 1823.0616869594767,
+            "max": 1901.1729139672143
+          },
+          "one_thread_speedup": 2.290463678271216,
+          "batch_speedup": 2.2585939188205826,
+          "rounds": [
+            {
+              "round": 0,
+              "one_thread": {
+                "qps": 299.14423807812415,
+                "latency_ms": {
+                  "p50": 2.347707995795645,
+                  "p90": 7.594208000227809,
+                  "p99": 13.899666999350302,
+                  "max": 24.9995409976691,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 1880.070607995546
+            },
+            {
+              "round": 1,
+              "one_thread": {
+                "qps": 304.4510051947005,
+                "latency_ms": {
+                  "p50": 2.2962909933994524,
+                  "p90": 7.412209000904113,
+                  "p99": 13.65437500498956,
+                  "max": 24.605792001239024,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 1901.1729139672143
+            },
+            {
+              "round": 2,
+              "one_thread": {
+                "qps": 299.36930374900936,
+                "latency_ms": {
+                  "p50": 2.3199999995995313,
+                  "p90": 7.413708000967745,
+                  "p99": 13.999417002196424,
+                  "max": 26.189666001300793,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 1823.0616869594767
+            }
+          ]
+        },
+        {
+          "evaluator": "block_max",
+          "k": 100,
+          "one_thread_qps": {
+            "median": 186.4182773613278,
+            "min": 185.5958919842945,
+            "max": 187.43191973624147
+          },
+          "p50_ms": 4.210584003885742,
+          "p99_ms": 17.887833004351705,
+          "batch_qps": {
+            "median": 1033.019655123856,
+            "min": 1015.2167457314883,
+            "max": 1179.2222798451505
+          },
+          "one_thread_speedup": 1.4456756051200135,
+          "batch_speedup": 1.2543895267426688,
+          "rounds": [
+            {
+              "round": 0,
+              "one_thread": {
+                "qps": 187.43191973624147,
+                "latency_ms": {
+                  "p50": 4.210584003885742,
+                  "p90": 10.817416005011182,
+                  "p99": 17.953208000108134,
+                  "max": 29.290999998920597,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 1015.2167457314883
+            },
+            {
+              "round": 1,
+              "one_thread": {
+                "qps": 186.4182773613278,
+                "latency_ms": {
+                  "p50": 4.206583995255642,
+                  "p90": 10.948957999062259,
+                  "p99": 17.862874999991618,
+                  "max": 28.55437499965774,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 1179.2222798451505
+            },
+            {
+              "round": 2,
+              "one_thread": {
+                "qps": 185.5958919842945,
+                "latency_ms": {
+                  "p50": 4.293875004805159,
+                  "p90": 10.74291600525612,
+                  "p99": 17.887833004351705,
+                  "max": 28.5282089971588,
+                  "n": 1000
+                }
+              },
+              "batch_qps": 1033.019655123856
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "mismatches": 0
+}
