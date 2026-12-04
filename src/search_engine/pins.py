@@ -43,6 +43,36 @@ ARXIV_ABSTRACTS = {
     },
 }
 
+# Public human-labelled attribution data the answer judge is validated on
+# (bench/judge_validation.py). None of these labels are ours.
+#
+# ALCE (Gao et al., 2023): human scores of whether a cited passage fully (2),
+# partially (1) or not (0) supports a generated sentence. MIT licence.
+ALCE_HUMAN_EVAL = {
+    "repo": "princeton-nlp/ALCE",
+    "revision": "246c476a4edfc564266b7346b6e29ef4861ae937",
+    "file": "human_eval/human_eval_citations_completed.json",
+    "sha256": "cfed9293752413d7c7631f36524dd4ee9ef58b209cdf9c63f6fc1e280b43cca6",
+    "license": "MIT",
+}
+# AttributionBench (Li et al., 2024): claim, evidence and a human
+# attributable / not attributable label, gathered from seven earlier datasets.
+# Apache-2.0 on the Hub; each source's own licence is checked in
+# judge_validation.SOURCES, and only permissively licensed sources are used.
+ATTRIBUTION_BENCH = {
+    "repo": "osunlp/AttributionBench",
+    "revision": "62569e644f4186606f54f742178a4517431b42e1",
+    "files": {
+        "test_all_subset_balanced.jsonl": (
+            "c2ff75dd4ea5cf12d86166ead66a96b42d5001a36daf02ff71303ef3317715a8"
+        ),
+        "test_ood_all_subset_balanced.jsonl": (
+            "90d8f5363cec90197f80b3e896dad17e091a108a5bf282c3d515d48c9a01a934"
+        ),
+    },
+    "license": "Apache-2.0",
+}
+
 # The answer model of the 200-question eval, by the digest of the copy the
 # local runs used; the Kaggle kernel refuses to run if its pull differs.
 OLLAMA_ANSWER = {

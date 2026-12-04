@@ -114,10 +114,27 @@ start_tunnel() {
 start_tunnel || exit 1
 echo "logs in $LOGS; Ctrl-C to stop"
 # Keep the demo reachable: a new tunnel (new URL, republished) whenever
-# cloudflared exits while the API is still up.
+# cloudflared exits, or its public hostname stops answering, while the API is
+# still up. A quick tunnel can lose its hostname with cloudflared still
+# running, so the public /health is probed, not just the process.
+PROBE_S=${PROBE_S:-60}
+MAX_MISSES=${MAX_MISSES:-3}
+misses=0
 while true; do
-  wait "$TUNNEL_PID" || true
+  sleep "$PROBE_S"
   kill -0 "$API_PID" 2>/dev/null || { echo "API exited; stopping" >&2; exit 1; }
-  echo "tunnel exited ($(date -u +%FT%TZ)); opening a new one" >&2
+  if ! kill -0 "$TUNNEL_PID" 2>/dev/null; then
+    echo "tunnel exited ($(date -u +%FT%TZ)); opening a new one" >&2
+  elif curl -fsS -m 10 -o /dev/null "$URL/health"; then
+    misses=0
+    continue
+  else
+    misses=$((misses + 1))
+    ((misses < MAX_MISSES)) && continue
+    echo "$URL failed $misses health probes ($(date -u +%FT%TZ)); opening a new tunnel" >&2
+    kill "$TUNNEL_PID" 2>/dev/null || true
+    wait "$TUNNEL_PID" 2>/dev/null || true
+  fi
+  misses=0
   start_tunnel || exit 1
 done
