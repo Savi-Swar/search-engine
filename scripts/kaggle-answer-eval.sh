@@ -3,6 +3,11 @@
 #   KIND=answer (default)  the 200-question answer eval (scripts/kaggle_answer_eval.py)
 #   KIND=judge             both judges against public human labels
 #                          (scripts/kaggle_judge_validation.py)
+#   KIND=answer2           answer layer v1 vs v2 on 1,200 model-written questions
+#                          (scripts/kaggle_answer_v2.py)
+#   KIND=splade            train SPLADE, then BEIR on the smaller datasets
+#                          (scripts/kaggle_splade.py; the model lands in
+#                          data/models/splade-distilbert-kaggle on fetch)
 #
 #   scripts/kaggle-answer-eval.sh push [SHA]   # SHA must be on GitHub; default origin/main
 #   scripts/kaggle-answer-eval.sh status
@@ -19,7 +24,9 @@ KIND=${KIND:-answer}
 case "$KIND" in
   answer) SLUG=search-engine-answer-eval SCRIPT=scripts/kaggle_answer_eval.py ;;
   judge) SLUG=search-engine-judge-validation SCRIPT=scripts/kaggle_judge_validation.py ;;
-  *) echo "KIND must be answer or judge" >&2; exit 2 ;;
+  answer2) SLUG=search-engine-answer-v2 SCRIPT=scripts/kaggle_answer_v2.py ;;
+  splade) SLUG=search-engine-splade SCRIPT=scripts/kaggle_splade.py ;;
+  *) echo "KIND must be answer, answer2, judge or splade" >&2; exit 2 ;;
 esac
 KERNEL="$USER_SLUG/$SLUG"
 
@@ -73,12 +80,18 @@ EOF
     kaggle kernels output "$KERNEL" -p "$DIR" >/dev/null
     find "$DIR" -maxdepth 2 -type f | sort
     for f in "$DIR"/out/answer_eval_7b*.json "$DIR"/answer_eval_7b*.json \
-      "$DIR"/out/judge_validation_*.json; do
+      "$DIR"/out/judge_validation_*.json "$DIR"/out/splade_train.json \
+      "$DIR"/out/beir_splade.json "$DIR"/out/answer_v2_eval_*.json; do
       [[ -f $f ]] && cp "$f" results/
     done
-    for f in "$DIR"/out/judgements_answer_eval_7b*.jsonl "$DIR"/judgements_answer_eval_7b*.jsonl; do
+    for f in "$DIR"/out/questions_*.jsonl "$DIR"/out/judgements_answer_eval_7b*.jsonl "$DIR"/judgements_answer_eval_7b*.jsonl; do
       [[ -f $f ]] && cp "$f" eval/answers/
     done
+    if [[ -d $DIR/out/splade-distilbert ]]; then
+      mkdir -p data/models
+      rm -rf data/models/splade-distilbert-kaggle
+      cp -R "$DIR/out/splade-distilbert" data/models/splade-distilbert-kaggle
+    fi
     echo "copied results from $DIR"
     ;;
   *)

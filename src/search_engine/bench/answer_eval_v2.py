@@ -11,6 +11,9 @@ BM25). Three question sets in ``eval/answers/``:
 
 - ``questions.jsonl``: one question per sampled abstract (single hop, the
   existing 200-question set).
+- ``questions_1k.jsonl``: the same kind of question for 1,000 sampled
+  abstracts (``--generate --n-single 1000``; the sample with the v1 eval's seed,
+  so its first 200 abstracts are the 200-question set's).
 - ``questions_multihop.jsonl``: for an abstract and its nearest BM25
   neighbour, the model writes one question that needs both (``--generate``).
 - ``questions_out_of_corpus.jsonl``: questions written from abstracts outside
@@ -35,7 +38,13 @@ import time
 
 from search_engine.answer import LLM, Passage, answer, default_llm, supports
 from search_engine.answer_v2 import answer_v2
-from search_engine.bench.answer_eval import DATA, EVAL_DIR, build_index, load_corpus
+from search_engine.bench.answer_eval import (
+    DATA,
+    EVAL_DIR,
+    build_index,
+    generate_questions,
+    load_corpus,
+)
 from search_engine.bench.util import machine, save
 
 MULTI_SYSTEM = (
@@ -49,6 +58,7 @@ OOC_SYSTEM = (
 )
 SETS = {
     "single": "questions.jsonl",
+    "single_1k": "questions_1k.jsonl",
     "multihop": "questions_multihop.jsonl",
     "out_of_corpus": "questions_out_of_corpus.jsonl",
 }
@@ -201,9 +211,25 @@ def main() -> None:
     ap.add_argument("--rejudge", metavar="RESULTS", help="judge the answers in results/<name>.json")
     ap.add_argument("--corpus", type=int, default=100_000)
     ap.add_argument("--k", type=int, default=5)
-    ap.add_argument("--sets", nargs="+", default=list(SETS), choices=list(SETS))
+    ap.add_argument(
+        "--sets", nargs="+", default=["single", "multihop", "out_of_corpus"], choices=list(SETS)
+    )
     ap.add_argument("--limit", type=int, default=None, help="questions per set")
     ap.add_argument("--generate", action="store_true", help="write the multi-hop and OOC sets")
+    ap.add_argument("--n-single", type=int, default=0, help="also write questions_1k.jsonl")
+    ap.add_argument(
+        "--only",
+        nargs="+",
+        choices=["single_1k", "multihop", "out_of_corpus"],
+        help="with --generate: only these sets (default: multihop and out_of_corpus, plus "
+        "single_1k if --n-single)",
+    )
+    ap.add_argument(
+        "--shard",
+        default="0/1",
+        help="with --generate: I/N writes every N-th single-hop question from the I-th "
+        "into questions_1k.part<I>.jsonl, for a parallel matrix",
+    )
     ap.add_argument("--n-multihop", type=int, default=100)
     ap.add_argument("--n-ooc", type=int, default=50)
     ap.add_argument("--seed", type=int, default=11)
@@ -217,11 +243,25 @@ def main() -> None:
     ix = build_index(texts, titles, DATA / "indexes" / f"arxiv_cs_{args.corpus}.idx")
     llm = ollama(args.model)
     if args.generate:
-        mh = generate_multihop(llm, ix, titles, texts, args.n_multihop, args.seed)
-        (EVAL_DIR / SETS["multihop"]).write_text("".join(json.dumps(q) + "\n" for q in mh))
-        ooc = generate_out_of_corpus(llm, args.n_ooc, args.seed)
-        (EVAL_DIR / SETS["out_of_corpus"]).write_text("".join(json.dumps(q) + "\n" for q in ooc))
-        print(f"wrote {len(mh)} multi-hop and {len(ooc)} out-of-corpus questions")
+        only = set(args.only or (["single_1k"] if args.n_single else []))
+        only |= set() if args.only else {"multihop", "out_of_corpus"}
+
+        def write(name: str, rows: list[dict]) -> None:
+            (EVAL_DIR / name).write_text("".join(json.dumps(q) + "\n" for q in rows))
+            print(f"wrote {len(rows)} questions to {name}")
+
+        if "single_1k" in only:
+            i, m = (int(x) for x in args.shard.split("/"))
+            # seed 7 is answer_eval's: the first 200 sampled abstracts are its set's
+            qs = generate_questions(llm, texts, titles, args.n_single, seed=7, shard=(i, m))
+            write(SETS["single_1k"] if m == 1 else f"questions_1k.part{i}.jsonl", qs)
+        if "multihop" in only:
+            write(
+                SETS["multihop"],
+                generate_multihop(llm, ix, titles, texts, args.n_multihop, args.seed),
+            )
+        if "out_of_corpus" in only:
+            write(SETS["out_of_corpus"], generate_out_of_corpus(llm, args.n_ooc, args.seed))
         return
 
     verifier = ollama(args.verifier) if args.verifier else llm
