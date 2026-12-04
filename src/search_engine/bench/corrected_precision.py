@@ -53,6 +53,12 @@ def _rates(val: list[tuple[bool, bool]]) -> tuple[float, float]:
     return tp / (tp + fn), tn / (tn + fp)
 
 
+def _inside(p: float, val: list[tuple[bool, bool]]) -> bool:
+    """Is accept rate ``p`` possible for a judge with these error rates?"""
+    rec, spec = _rates(val)
+    return 1 - spec <= p <= rec
+
+
 def corrected(
     groups: list[list[bool]],
     val_by_source: dict[str, list[tuple[bool, bool]]],
@@ -71,6 +77,7 @@ def corrected(
     rng = random.Random(seed)
     stats = []
     undefined = 0
+    inside = 0
     sums = [(sum(g), len(g)) for g in groups]
     for _ in range(resamples):
         k = n = 0
@@ -82,6 +89,7 @@ def corrected(
         for xs in val_by_source.values():
             boot_val += [xs[rng.randrange(len(xs))] for _ in xs]
         r, sp = _rates(boot_val)
+        inside += 1 - sp <= k / n <= r
         est = rogan_gladen(k / n, r, sp)
         if est is None:
             undefined += 1
@@ -95,16 +103,21 @@ def corrected(
     # outside, the measured error rates cannot be the judge's error rates on
     # our pairs, the estimate is clipped, and it carries no information.
     identifiable = 1 - spec <= p <= rec
+    # A clipped estimate carries no information, so it is not reported at all
+    # (null), lest anyone quote a corrected precision of 1.0 from this file.
     return {
         "identifiable": identifiable,
         "accept_rate_range_if_rates_transfer": [1 - spec, rec],
+        # how often the accept rate falls inside that range when both our
+        # questions and the validation items are resampled
+        "identifiable_in_resamples": inside / resamples,
         "pairs": len(flat),
         "questions": len(groups),
         "observed_precision": p,
         "judge_recall": rec,
         "judge_specificity": spec,
-        "corrected_precision": rogan_gladen(p, rec, spec),
-        "bootstrap95": [lo, hi],
+        "corrected_precision": rogan_gladen(p, rec, spec) if identifiable else None,
+        "bootstrap95": [lo, hi] if identifiable else None,
         "validation_items": len(val),
         "resamples": resamples,
         "resamples_undefined": undefined,
@@ -162,9 +175,9 @@ def main() -> None:
             "pooled": corrected(groups, vp, args.resamples),
             "ALCE_only": corrected(groups, alce, args.resamples),
             "AttributionBench_only": corrected(groups, ab, args.resamples),
-            "per_source_point": {
-                s: rogan_gladen(sum(v for g in groups for v in g) / len(pairs), *_rates(x))
-                for s, x in sorted(vp.items())
+            # per source: is our accept rate inside that source's allowed range?
+            "per_source_identifiable": {
+                s: _inside(sum(map(sum, groups)) / len(pairs), x) for s, x in sorted(vp.items())
             },
         }
     (RESULTS / f"{args.out}.json").write_text(json.dumps(out, indent=1) + "\n")

@@ -38,3 +38,14 @@ def test_corrected_interval_contains_the_point_and_widens_with_less_validation()
     assert (rs["bootstrap95"][1] - rs["bootstrap95"][0]) > (
         rb["bootstrap95"][1] - rb["bootstrap95"][0]
     )
+
+
+def test_unidentifiable_correction_is_not_reported():
+    # the judge accepts 95% of our pairs but its recall is only 0.8
+    groups = [[True] * 19 + [False]] * 5
+    val = {"a": [(True, True)] * 80 + [(True, False)] * 20 + [(False, False)] * 100}
+    r = corrected(groups, val, resamples=500, seed=1)
+    assert r["identifiable"] is False
+    assert r["corrected_precision"] is None and r["bootstrap95"] is None
+    assert r["accept_rate_range_if_rates_transfer"] == pytest.approx([0.0, 0.8])
+    assert r["identifiable_in_resamples"] < 0.05

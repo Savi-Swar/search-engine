@@ -941,12 +941,24 @@ kind = "target"
 reason = "roadmap target, stated in the Targets table"
 
 [[n]]
-near = "interval, resampling our questions and the validation items, runs from 0.918 to"
-text = "0.918"
-expr = "J('answer_eval_7b_corrected')['judges']['rejudge']['ALCE_only']['bootstrap95'][0]"
-fmt = ".3f"
+near = "accept rate falls inside its allowed range in 0.01% of resamples"
+text = "0.01"
+expr = "J('answer_eval_7b_corrected')['judges']['source']['pooled']['identifiable_in_resamples'] * 100"
+fmt = ".2f"
 
 [[n]]
-near = "runs from 0.918 to 1)"
+near = "(5% on ALCE alone)"
+text = "5"
+expr = "J('answer_eval_7b_corrected')['judges']['source']['ALCE_only']['identifiable_in_resamples'] * 100"
+fmt = ".0f"
+
+[[n]]
+near = "falls inside in 27% on ALCE"
+text = "27"
+expr = "J('answer_eval_7b_corrected')['judges']['rejudge']['ALCE_only']['identifiable_in_resamples'] * 100"
+fmt = ".0f"
+
+[[n]]
+near = "together, the 7B judge's accept rate"
 kind = "definition"
-reason = "upper end of a proportion (the clipped bound)"
+reason = "model size"
