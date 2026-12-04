@@ -419,8 +419,7 @@ impl InvertedIndex {
         };
         let counts = terms.iter().filter(|(_, w)| *w > 0.0);
         let mut cursors: Vec<Cursor> = counts
-            .enumerate()
-            .filter_map(|(rank, (t, c))| {
+            .filter_map(|(t, c)| {
                 self.term_id(t).map(|id| {
                     let (docs, tfs) = self.postings_of(id);
                     let df = stats
@@ -432,11 +431,18 @@ impl InvertedIndex {
                         pos: 0,
                         w: c * Self::idf(n, df),
                         term: id,
-                        rank,
+                        rank: 0,
                     }
                 })
             })
             .collect();
+        // Sum term scores in dictionary order, not in the order the terms
+        // arrived: callers build them from a HashMap, whose order differs
+        // between calls, and float addition is not associative.
+        cursors.sort_by_key(|c| c.term);
+        for (r, c) in cursors.iter_mut().enumerate() {
+            c.rank = r;
+        }
         if cursors.is_empty() {
             return Vec::new();
         }
@@ -465,8 +471,8 @@ impl InvertedIndex {
         params.k1 * (1.0 - params.b + params.b * dl / avg)
     }
 
-    /// Sum of the term scores of every cursor positioned on `doc`, in query
-    /// order (`Cursor::rank`), advancing those cursors past it. Block-max WAND
+    /// Sum of the term scores of every cursor positioned on `doc`, in
+    /// dictionary order (`Cursor::rank`), advancing those cursors past it. Block-max WAND
     /// keeps its cursors sorted by document, so summing in cursor order would
     /// round differently from the exhaustive evaluator (off by an ulp).
     #[inline]
@@ -665,8 +671,8 @@ struct Cursor<'a> {
     w: f32,
     /// term id, for the block metadata
     term: usize,
-    /// position in the query: term scores are summed in this order, so the
-    /// float sum is the same whatever order a strategy keeps its cursors in
+    /// position in dictionary order: term scores are summed in this order, so
+    /// the float sum is the same whatever order a strategy keeps its cursors in
     rank: usize,
 }
 
