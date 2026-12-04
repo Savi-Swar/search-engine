@@ -55,7 +55,14 @@ case "${1:-}" in
   "model_sources": []
 }
 EOF
-    kaggle kernels push -p "$DIR"
+    # The CLI exits 0 even when Kaggle refuses the push (e.g. "Maximum batch
+    # GPU session count of 2 reached"), so check what it printed.
+    OUT=$(kaggle kernels push -p "$DIR" 2>&1) || true
+    echo "$OUT"
+    if grep -qi "error" <<<"$OUT"; then
+      echo "push of $KERNEL refused" >&2
+      exit 1
+    fi
     echo "pushed $KERNEL at $SHA ($DIR)"
     ;;
   status)
