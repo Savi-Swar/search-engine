@@ -133,3 +133,64 @@ def test_run_writes_metrics_per_source(tmp_path, monkeypatch):
     assert m["ALCE"]["n"] == 2 and m["HAGRID"]["n"] == 1
     # with partial support counted as support, v1 is human-supported: no true negatives left
     assert saved["out"]["metrics_alce_partial_as_supported"]["tn"] == 0
+
+
+def test_scifact_support_only_counts_and_window():
+    from search_engine.bench.judge_validation import scifact_items
+
+    corpus = {
+        1: {"title": "T1", "abstract": ["A short", "abstract."]},
+        2: {"title": "T2", "abstract": ["x" * (MAX_PASSAGE + 1)]},
+        3: {"title": "T3", "abstract": ["Other."]},
+    }
+    claims = [
+        {"id": 7, "split": "train", "claim": "c1", "cited_doc_ids": [1, 2],
+         "evidence": {"1": [{"sentences": [0], "label": "SUPPORT"}]}},
+        {"id": 8, "split": "dev", "claim": "c2", "cited_doc_ids": [1, 3],
+         "evidence": {"1": [{"sentences": [1], "label": "CONTRADICT"}]}},
+    ]  # fmt: skip
+    items, skipped = scifact_items(claims, corpus)
+    got = [(i["qid"], i["human_score"], i["human_supported"]) for i in items]
+    assert got == [
+        ("scifact-train-7-1", "SUPPORT", True),
+        ("scifact-dev-8-1", "CONTRADICT", False),
+        ("scifact-dev-8-3", "NOINFO", False),  # cited, no rationale: not supported
+    ]
+    assert items[0]["passage"] == "A short abstract." and items[0]["title"] == "T1"
+    assert skipped == {"abstract longer than the judge window": 1}
+
+
+def test_expertqa_labels_markers_and_single_evidence():
+    from search_engine.bench.judge_validation import expertqa_items
+
+    def claim(text, support, evidence):
+        return {"claim_string": text, "support": support, "evidence": evidence}
+
+    rows = [
+        {
+            "metadata": {"field": "Physics and Astronomy"},
+            "answers": {
+                "rr_gs_gpt4": {
+                    "claims": [
+                        claim("Light bends [1].", "Complete", ["[1] https://a.b\n\nLight bends."]),
+                        claim("Mass warps [2].", "Partial", ["[2] https://d.e\n\nIt warps."]),
+                        claim("Two sources [1][2].", "Complete", ["e1", "e2"]),
+                        claim("Unsure.", "N/A", ["e"]),
+                        claim("Link only [3].", "Complete", ["[3] https://only.url"]),
+                    ]
+                },
+            },
+        },
+        {"metadata": {"field": "Law"}, "answers": {"gpt4": {"claims": None}}},
+    ]
+    items, skipped = expertqa_items(rows)
+    got = [(i["sentence"], i["passage"], i["human_supported"], i["science"]) for i in items]
+    assert got == [
+        ("Light bends.", "Light bends.", True, True),
+        ("Mass warps.", "It warps.", False, True),  # partial support is not support
+    ]
+    assert skipped == {
+        "not exactly one cited evidence": 1,
+        "label N/A": 1,
+        "empty evidence": 1,
+    }

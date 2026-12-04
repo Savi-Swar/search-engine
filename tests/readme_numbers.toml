@@ -1290,3 +1290,73 @@ near = "swap held 5.4 GB"
 text = "5.4"
 expr = "J('demo_load')['box_at_start']['swap_used_mb'] / 1024"
 fmt = ".1f"
+
+[[n]]
+near = "the same 7B judge in a separate Kaggle run"
+kind = "definition"
+reason = "judge model size (qwen2.5 7B), as elsewhere in this section"
+
+[[n]]
+near = "agrees with the human labels well (Cohen's kappa 0.73)"
+text = "0.73"
+expr = "J('judge_validation_closer_qwen7b')['metrics']['SciFact']['cohen_kappa']"
+fmt = ".2f"
+
+[[n]]
+near = "but its recall is 0.774, below"
+text = "0.774"
+expr = "J('answer_eval_7b_corrected')['judges']['source']['closer_sources']['SciFact']['judge_recall']"
+fmt = ".3f"
+
+[[n]]
+near = "below the 0.901 it accepts on our pairs"
+text = "0.901"
+expr = "J('answer_eval_7b_corrected')['judges']['source']['closer_sources']['SciFact']['observed_precision']"
+fmt = ".3f"
+
+[[n]]
+near = "falls inside the range in 0.01% of resamples; on ExpertQA"
+text = "0.01"
+expr = "J('answer_eval_7b_corrected')['judges']['source']['closer_sources']['SciFact']['identifiable_in_resamples'] * 100"
+fmt = ".2f"
+
+[[n]]
+near = "on ExpertQA its recall is 0.61, and"
+text = "0.61"
+expr = "J('answer_eval_7b_corrected')['judges']['source']['closer_sources']['ExpertQA-full']['judge_recall']"
+fmt = ".2f"
+
+[[n]]
+near = "and 0.60 on the science-field subset"
+text = "0.60"
+expr = "J('answer_eval_7b_corrected')['judges']['source']['closer_sources']['ExpertQA-science']['judge_recall']"
+fmt = ".2f"
+
+[[n]]
+near = "no corrected value of the 0.901, from any source"
+text = "0.901"
+expr = "J('answer_eval_7b_corrected')['judges']['source']['pooled']['observed_precision']"
+fmt = ".3f"
+
+[[n]]
+near = "SciFact drops 469 claim-abstract pairs"
+text = "469"
+expr = "J('judge_validation_closer_qwen7b')['selection']['SciFact_skipped']['abstract longer than the judge window']"
+fmt = ",d"
+
+[[n]]
+near = "skipping 3,531 with none or several"
+text = "3,531"
+expr = "J('judge_validation_closer_qwen7b')['selection']['ExpertQA_skipped']['not exactly one cited evidence']"
+fmt = ",d"
+
+[[n]]
+near = "and 1,302 more whose single passage is empty"
+text = "1,302"
+expr = "J('judge_validation_closer_qwen7b')['selection']['ExpertQA_skipped']['empty evidence']"
+fmt = ",d"
+
+[[n]]
+near = "keeps only claims with exactly one usable evidence passage"
+kind = "definition"
+reason = "selection rule in bench/judge_validation.py export_closer"

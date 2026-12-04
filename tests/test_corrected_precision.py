@@ -40,6 +40,22 @@ def test_corrected_interval_contains_the_point_and_widens_with_less_validation()
     )
 
 
+def test_closer_pairs_split_scifact_expertqa_and_science_subset():
+    from search_engine.bench.corrected_precision import closer_pairs
+
+    verdicts = [
+        {"source": "SciFact", "human_supported": True, "judge_supported": True},
+        {"source": "ExpertQA-full", "science": True, "human_supported": False,
+         "judge_supported": True},
+        {"source": "ExpertQA-full", "science": False, "human_supported": True,
+         "judge_supported": False},
+    ]  # fmt: skip
+    by = closer_pairs({"verdicts": verdicts})
+    assert by["SciFact"] == {"SciFact": [(True, True)]}
+    assert by["ExpertQA-full"] == {"ExpertQA-full": [(False, True), (True, False)]}
+    assert by["ExpertQA-science"] == {"ExpertQA-science": [(False, True)]}
+
+
 def test_unidentifiable_correction_is_not_reported():
     # the judge accepts 95% of our pairs but its recall is only 0.8
     groups = [[True] * 19 + [False]] * 5
