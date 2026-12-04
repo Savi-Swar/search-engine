@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-04T18:07:28+00:00",
+ "generated_at": "2026-12-04T18:31:01+00:00",
  "pairs_file": "results/answer_eval_7b_judge_llama8b.json",
  "labels": "judge error measured on public human labels (ALCE, AttributionBench); none are ours",
  "assumption": "the judge errs on our arXiv pairs at the rates measured on the validation data",
@@ -13,16 +13,14 @@
      0.2952720785013381,
      0.8140087059754649
     ],
+    "identifiable_in_resamples": 0.0001,
     "pairs": 263,
     "questions": 185,
     "observed_precision": 0.9011406844106464,
     "judge_recall": 0.8140087059754649,
     "judge_specificity": 0.7047279214986619,
-    "corrected_precision": 1.0,
-    "bootstrap95": [
-     1.0,
-     1.0
-    ],
+    "corrected_precision": null,
+    "bootstrap95": null,
     "validation_items": 4769,
     "resamples": 10000,
     "resamples_undefined": 0,
@@ -34,16 +32,14 @@
      0.31196581196581197,
      0.862730627306273
     ],
+    "identifiable_in_resamples": 0.0486,
     "pairs": 263,
     "questions": 185,
     "observed_precision": 0.9011406844106464,
     "judge_recall": 0.862730627306273,
     "judge_specificity": 0.688034188034188,
-    "corrected_precision": 1.0,
-    "bootstrap95": [
-     0.9861359577206135,
-     1.0
-    ],
+    "corrected_precision": null,
+    "bootstrap95": null,
     "validation_items": 2525,
     "resamples": 10000,
     "resamples_undefined": 0,
@@ -55,29 +51,27 @@
      0.2770522388059702,
      0.757679180887372
     ],
+    "identifiable_in_resamples": 0.0,
     "pairs": 263,
     "questions": 185,
     "observed_precision": 0.9011406844106464,
     "judge_recall": 0.757679180887372,
     "judge_specificity": 0.7229477611940298,
-    "corrected_precision": 1.0,
-    "bootstrap95": [
-     1.0,
-     1.0
-    ],
+    "corrected_precision": null,
+    "bootstrap95": null,
     "validation_items": 2244,
     "resamples": 10000,
     "resamples_undefined": 0,
     "seed": 0
    },
-   "per_source_point": {
-    "ALCE-asqa": 1.0,
-    "ALCE-eli5": 1.0,
-    "AttrScore-GenSearch": 1.0,
-    "AttributedQA": 1.0,
-    "ExpertQA": 1.0,
-    "HAGRID": 1.0,
-    "Stanford-GenSearch": 1.0
+   "per_source_identifiable": {
+    "ALCE-asqa": false,
+    "ALCE-eli5": false,
+    "AttrScore-GenSearch": false,
+    "AttributedQA": false,
+    "ExpertQA": false,
+    "HAGRID": false,
+    "Stanford-GenSearch": false
    }
   },
   "rejudge": {
@@ -89,16 +83,14 @@
      0.5825156110615521,
      0.9228333992876929
     ],
+    "identifiable_in_resamples": 0.1328,
     "pairs": 263,
     "questions": 185,
     "observed_precision": 0.9429657794676806,
     "judge_recall": 0.9228333992876929,
     "judge_specificity": 0.4174843889384478,
-    "corrected_precision": 1.0,
-    "bootstrap95": [
-     0.9515749313803784,
-     1.0
-    ],
+    "corrected_precision": null,
+    "bootstrap95": null,
     "validation_items": 4769,
     "resamples": 10000,
     "resamples_undefined": 0,
@@ -110,16 +102,14 @@
      0.6094017094017095,
      0.9321033210332104
     ],
+    "identifiable_in_resamples": 0.2659,
     "pairs": 263,
     "questions": 185,
     "observed_precision": 0.9429657794676806,
     "judge_recall": 0.9321033210332104,
     "judge_specificity": 0.3905982905982906,
-    "corrected_precision": 1.0,
-    "bootstrap95": [
-     0.9177212061114072,
-     1.0
-    ],
+    "corrected_precision": null,
+    "bootstrap95": null,
     "validation_items": 2525,
     "resamples": 10000,
     "resamples_undefined": 0,
@@ -131,29 +121,27 @@
      0.5531716417910448,
      0.9121160409556314
     ],
+    "identifiable_in_resamples": 0.0606,
     "pairs": 263,
     "questions": 185,
     "observed_precision": 0.9429657794676806,
     "judge_recall": 0.9121160409556314,
     "judge_specificity": 0.4468283582089552,
-    "corrected_precision": 1.0,
-    "bootstrap95": [
-     0.9758130327103326,
-     1.0
-    ],
+    "corrected_precision": null,
+    "bootstrap95": null,
     "validation_items": 2244,
     "resamples": 10000,
     "resamples_undefined": 0,
     "seed": 0
    },
-   "per_source_point": {
-    "ALCE-asqa": 1.0,
-    "ALCE-eli5": 1.0,
-    "AttrScore-GenSearch": 1.0,
-    "AttributedQA": 1.0,
-    "ExpertQA": 1.0,
-    "HAGRID": 0.9808734533530041,
-    "Stanford-GenSearch": 1.0
+   "per_source_identifiable": {
+    "ALCE-asqa": false,
+    "ALCE-eli5": false,
+    "AttrScore-GenSearch": false,
+    "AttributedQA": false,
+    "ExpertQA": false,
+    "HAGRID": true,
+    "Stanford-GenSearch": false
    }
   }
  }

@@ -54,3 +54,14 @@ def test_closer_pairs_split_scifact_expertqa_and_science_subset():
     assert by["SciFact"] == {"SciFact": [(True, True)]}
     assert by["ExpertQA-full"] == {"ExpertQA-full": [(False, True), (True, False)]}
     assert by["ExpertQA-science"] == {"ExpertQA-science": [(False, True)]}
+
+
+def test_unidentifiable_correction_is_not_reported():
+    # the judge accepts 95% of our pairs but its recall is only 0.8
+    groups = [[True] * 19 + [False]] * 5
+    val = {"a": [(True, True)] * 80 + [(True, False)] * 20 + [(False, False)] * 100}
+    r = corrected(groups, val, resamples=500, seed=1)
+    assert r["identifiable"] is False
+    assert r["corrected_precision"] is None and r["bootstrap95"] is None
+    assert r["accept_rate_range_if_rates_transfer"] == pytest.approx([0.0, 0.8])
+    assert r["identifiable_in_resamples"] < 0.05

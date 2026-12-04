@@ -31,10 +31,15 @@ def test_recall_against_numpy_brute_force(data: np.ndarray) -> None:
 
 def test_l2_finds_self(data: np.ndarray) -> None:
     idx = Hnsw(data, m=16, ef_construction=200, metric="l2")
-    sample = np.arange(0, 3000, 10)
+    # Every point, not a sample: the parallel build makes the graph differ from
+    # run to run, and on every 10th point (300 queries) self-recall fell below
+    # 0.99 in 1 of 40 builds; on all 3,000 it ranged 0.995-0.999 over 40 builds.
+    sample = np.arange(len(data))
     ids, dists = idx.search_batch(data[sample], k=1, ef=64)
     found = np.array(ids) == sample
-    # HNSW is approximate; a handful of misses is normal, a systematic failure is not
+    # HNSW is approximate: a few points per build are not even reachable (not
+    # found at ef = 1000), so a handful of misses is normal; a systematic
+    # failure is not.
     assert found.mean() >= 0.99
     assert np.all(np.array(dists)[found] < 1e-5)
 

@@ -1,0 +1,63 @@
+{
+  "generated_at": "2026-12-04T17:49:03+00:00",
+  "dataset": "dbpedia-entity",
+  "machine": {
+    "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.43",
+    "python": "3.12.16",
+    "machine": "x86_64",
+    "loadavg_at_start": [
+      1.24267578125,
+      0.59033203125,
+      0.22705078125
+    ],
+    "rayon_threads": "all",
+    "extension_build": "release",
+    "heavy_processes": []
+  },
+  "docs": 4635922,
+  "build_s": 110.05462546899997,
+  "configs": [
+    {
+      "lucene_norms": false,
+      "k": 10,
+      "exhaustive_s": 1.2737785479999957,
+      "block_max_s": 1.205577418999951,
+      "queries": 400,
+      "mismatches": 0,
+      "speedup": 1.0565713391153417,
+      "first_mismatches": []
+    },
+    {
+      "lucene_norms": false,
+      "k": 100,
+      "exhaustive_s": 1.2730858019999687,
+      "block_max_s": 1.81646317000002,
+      "queries": 400,
+      "mismatches": 0,
+      "speedup": 0.7008596832711751,
+      "first_mismatches": []
+    },
+    {
+      "lucene_norms": true,
+      "k": 10,
+      "exhaustive_s": 1.3873558830000547,
+      "block_max_s": 1.3024041699999316,
+      "queries": 400,
+      "mismatches": 0,
+      "speedup": 1.0652268435228733,
+      "first_mismatches": []
+    },
+    {
+      "lucene_norms": true,
+      "k": 100,
+      "exhaustive_s": 1.3688834510001016,
+      "block_max_s": 1.8216853799999626,
+      "queries": 400,
+      "mismatches": 0,
+      "speedup": 0.7514379080102898,
+      "first_mismatches": []
+    }
+  ],
+  "all_equal": true,
+  "timing_note": "same-process relative timing on a shared runner; not a headline latency"
+}

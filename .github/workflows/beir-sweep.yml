@@ -1,0 +1,54 @@
+name: beir-sweep
+
+# Correctness sweeps over all 13 BEIR datasets, one job per dataset, on free
+# GitHub runners instead of the shared Mac. Triggered by pushing a branch named
+# sweep/<anything> or by hand. Results come back as artifacts and are committed
+# through the README-number manifest; runner timings are relative only.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["sweep/**"]
+
+jobs:
+  wand-equality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      # a free account runs ~20 jobs at once across all repos; leave room for others
+      max-parallel: 8
+      matrix:
+        dataset:
+          - scifact
+          - nfcorpus
+          - arguana
+          - scidocs
+          - fiqa
+          - trec-covid
+          - touche2020
+          - quora
+          - nq
+          - dbpedia-entity
+          - hotpotqa
+          - fever
+          - climate-fever
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - run: uv python install 3.12
+      - name: Build the extension (release)
+        run: uv sync
+      - name: Free disk for the large corpora
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - name: Block-max WAND vs exhaustive, exact top-k
+        run: uv run --no-sync python -m search_engine.bench.wand_equality ${{ matrix.dataset }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wand_equality_${{ matrix.dataset }}
+          path: results/wand_equality_${{ matrix.dataset }}.json
+          if-no-files-found: warn
