@@ -1,0 +1,55 @@
+{
+ "generated_at": "2026-12-04T05:12:53+00:00",
+ "source": "results/answer_eval_7b_judge_llama8b.json",
+ "judge_kind": "model",
+ "answer_model": "ollama:qwen2.5:7b-instruct",
+ "bootstrap": {
+  "resamples": 10000,
+  "seed": 0,
+  "unit": "question"
+ },
+ "judges": {
+  "source": {
+   "judge": "ollama:qwen2.5:7b-instruct",
+   "self_judged": true,
+   "supported": 237,
+   "pairs": 263,
+   "precision": 0.9011406844106464,
+   "wilson95": [
+    0.8590913952325058,
+    0.9316403034042599
+   ],
+   "question_bootstrap95": [
+    0.8587786259541985,
+    0.9389312977099237
+   ],
+   "questions_with_pairs": 185
+  },
+  "rejudge": {
+   "judge": "ollama:llama3.1:8b",
+   "self_judged": false,
+   "supported": 248,
+   "pairs": 263,
+   "precision": 0.9429657794676806,
+   "wilson95": [
+    0.9080423193413804,
+    0.9651353383949531
+   ],
+   "question_bootstrap95": [
+    0.9074074074074074,
+    0.9728682170542635
+   ],
+   "questions_with_pairs": 185
+  }
+ },
+ "agreement": {
+  "pairs": 263,
+  "both_supported": 232,
+  "both_unsupported": 10,
+  "only_first_supported": 5,
+  "only_second_supported": 16,
+  "agreement": 0.9201520912547528,
+  "chance_agreement": 0.8553831918923217,
+  "cohen_kappa": 0.44786564030790754
+ }
+}

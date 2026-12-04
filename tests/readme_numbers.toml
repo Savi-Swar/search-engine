@@ -429,39 +429,78 @@ text = "200"
 expr = "J('answer_eval_7b')['num_questions']"
 
 [[n]]
-near = "questions the 7B model reaches"
+near = "questions the 7B model's answers"
 kind = "definition"
 reason = "model size (qwen2.5 7B, the llm field of answer_eval_7b.json)"
 
 [[n]]
-near = "citation precision of 0.901,"
+near = "by the same 7B model"
+kind = "definition"
+reason = "model size"
+
+[[n]]
+near = "citation precision of 0.901 ("
 text = "0.901"
 expr = "J('answer_eval_7b')['citation_precision_model_judged']"
 fmt = ".3f"
 
 [[n]]
-near = "at the 90% target"
+near = "(95% interval 0.859"
+kind = "definition"
+reason = "confidence level"
+
+[[n]]
+near = "interval 0.859 to 0.939, resampling the"
+text = "0.859"
+expr = "J('answer_eval_7b_stats')['judges']['source']['question_bootstrap95'][0]"
+fmt = ".3f"
+
+[[n]]
+near = "0.939, resampling the 185"
+text = "0.939"
+expr = "J('answer_eval_7b_stats')['judges']['source']['question_bootstrap95'][1]"
+fmt = ".3f"
+
+[[n]]
+near = "resampling the 185 questions"
+text = "185"
+expr = "J('answer_eval_7b_stats')['judges']['source']['questions_with_pairs']"
+
+[[n]]
+near = "over the 263 pairs"
+text = "263"
+expr = "J('answer_eval_7b_stats')['judges']['source']['pairs']"
+
+[[n]]
+near = "pairs, 0.859 to 0.932"
+text = "0.859"
+expr = "J('answer_eval_7b_stats')['judges']['source']['wilson95'][0]"
+fmt = ".3f"
+
+[[n]]
+near = "0.859 to 0.932, ignores"
+text = "0.932"
+expr = "J('answer_eval_7b_stats')['judges']['source']['wilson95'][1]"
+fmt = ".3f"
+
+[[n]]
+near = "from the 90% target"
 kind = "target"
 reason = "roadmap target restated"
 
 [[n]]
-near = "(Llama 3.1 8B)"
+near = "(Llama 3.1 8B) puts"
 kind = "definition"
 reason = "model name and size (the judge field of answer_eval_7b_judge_llama8b.json)"
 
 [[n]]
-near = "the same 263 pairs"
-text = "263"
-expr = "J('answer_eval_7b_judge_llama8b')['cited_pairs']"
-
-[[n]]
-near = "pairs at 0.943**"
+near = "pairs at 0.943 and"
 text = "0.943"
 expr = "J('answer_eval_7b_judge_llama8b')['citation_precision_model_judged']"
 fmt = ".3f"
 
 [[n]]
-near = "agreeing with the 7B judge's"
+near = "gives the 7B judge's"
 kind = "definition"
 reason = "model size"
 
@@ -470,6 +509,47 @@ near = "verdict on 92.0% of them"
 text = "92.0"
 expr = "J('answer_eval_7b_judge_llama8b')['agreement_with_source_judge'] * 100"
 fmt = ".1f"
+
+[[n]]
+near = "Cohen's kappa is 0.45."
+text = "0.45"
+expr = "J('answer_eval_7b_stats')['agreement']['cohen_kappa']"
+fmt = ".2f"
+
+[[n]]
+near = "Of the 26 pairs"
+text = "26"
+expr = "J('answer_eval_7b_stats')['agreement']['both_unsupported'] + J('answer_eval_7b_stats')['agreement']['only_second_supported']"
+
+[[n]]
+near = "the 7B judge rejected, Llama"
+kind = "definition"
+reason = "model size"
+
+[[n]]
+near = "also rejected 10 and"
+text = "10"
+expr = "J('answer_eval_7b_stats')['agreement']['both_unsupported']"
+
+[[n]]
+near = "accepted 16, and"
+text = "16"
+expr = "J('answer_eval_7b_stats')['agreement']['only_second_supported']"
+
+[[n]]
+near = "it rejected 5 that"
+text = "5"
+expr = "J('answer_eval_7b_stats')['agreement']['only_first_supported']"
+
+[[n]]
+near = "that the 7B judge accepted"
+kind = "definition"
+reason = "model size"
+
+[[n]]
+near = "(`results/answer_eval_7b_stats.json`"
+kind = "definition"
+reason = "file name"
 
 [[n]]
 near = "The 7B judge passes its calibration"

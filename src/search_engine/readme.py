@@ -168,6 +168,8 @@ def answer_eval() -> str:
         "|---|---|---:|---:|---:|---:|---|---|",
     ]
     par = parroting()
+    st = J("answer_eval_7b_stats")
+    ci, ag = st["judges"]["source"]["question_bootstrap95"], st["agreement"]
     notes = {
         "answer_eval_3b_v1_prompt_with_example": (
             "prompt showed a literal `[1][3]` example; "
@@ -180,8 +182,9 @@ def answer_eval() -> str:
         "of questions although the source abstract was retrieved for all of them",
         "answer_eval_probe20_3b_judge7b": "3B answers, larger judge",
         "answer_eval_probe20_7b": "20-question probe of the full run's setup",
-        "answer_eval_7b": "the full run, on a free Kaggle T4 from frozen inputs "
-        "(`machine.run_env`: GPU, commit, model digests)",
+        "answer_eval_7b": "the full run, self-judged (the answer model judges its own citations); "
+        f"95% interval {ci[0]:.3f} to {ci[1]:.3f}, resampling questions; on a free Kaggle T4 "
+        "from frozen inputs (`machine.run_env`: GPU, commit, model digests)",
     }
     for name, note in notes.items():
         r = J(name)
@@ -206,7 +209,10 @@ def answer_eval() -> str:
         f"| {model(src['llm'])} | {model(rj['judge'])} | {src['num_questions']} "
         f"| {src['abstained']} | {rj['cited_pairs']} | {rj['citation_precision_model_judged']:.3f} "
         f"| not run | the full run's pairs re-judged by a model from another family; same "
-        f"verdict as the 7B judge on {rj['agreement_with_source_judge']:.1%} of pairs |"
+        f"verdict as the 7B judge on {rj['agreement_with_source_judge']:.1%} of pairs, but "
+        f"Cohen's kappa is {ag['cohen_kappa']:.2f}: of the "
+        f"{ag['both_unsupported'] + ag['only_second_supported']} pairs the 7B judge rejected, "
+        f"it also rejected {ag['both_unsupported']} |"
     )
     return "\n".join(rows)
 
