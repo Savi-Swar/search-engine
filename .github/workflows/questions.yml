@@ -17,6 +17,8 @@ jobs:
     timeout-minutes: 340
     strategy:
       fail-fast: false
+      # a free account runs ~20 jobs at once across all repos; leave room for others
+      max-parallel: 8
       matrix:
         job:
           [
