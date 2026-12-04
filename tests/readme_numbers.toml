@@ -264,28 +264,6 @@ kind = "target"
 reason = "roadmap target restated"
 
 [[n]]
-near = "within 0.009 at every point"
-text = "0.009"
-expr = "max(abs(a['recall@10'] - b['recall@10']) for a, b in zip(J('hnsw_100000')['ours']['points'], J('hnsw_100000')['hnswlib']['points']))"
-fmt = ".3f"
-
-[[n]]
-near = "every point at 100k and"
-text = "100"
-expr = "J('hnsw_100000')['n'] // 1000"
-
-[[n]]
-near = "within 0.004 at"
-text = "0.004"
-expr = "max(abs(a['recall@10'] - b['recall@10']) for a, b in zip(J('hnsw_1000000')['ours']['points'], J('hnsw_1000000')['hnswlib']['points']))"
-fmt = ".3f"
-
-[[n]]
-near = "0.004 at 1M, as expected"
-text = "1"
-expr = "J('hnsw_1000000')['n'] // 1_000_000"
-
-[[n]]
 near = "At 1M ours builds"
 text = "1"
 expr = "J('hnsw_1000000')['n'] // 1_000_000"
@@ -350,32 +328,9 @@ expr = "J('demo_load')['runs'][0]['seconds']"
 fmt = ".0f"
 
 [[n]]
-near = "p99 is 31.4 ms end to end"
-text = "31.4"
-expr = "J('demo_load')['runs'][0]['external_latency_ms']['p99']"
-fmt = ".1f"
-
-[[n]]
 near = "(demo p99 under 100 ms)"
 kind = "target"
 reason = "roadmap target restated"
-
-[[n]]
-near = "with 8 concurrent clients"
-text = "8"
-expr = "J('demo_load')['runs'][1]['concurrency']"
-
-[[n]]
-near = "did at least 533 QPS"
-text = "533"
-expr = "J('demo_load')['runs'][1]['qps']"
-fmt = ".0f"
-
-[[n]]
-near = "p99 of 42.8 ms"
-text = "42.8"
-expr = "J('demo_load')['runs'][1]['external_latency_ms']['p99']"
-fmt = ".1f"
 
 [[n]]
 near = "against 109 QPS"
@@ -393,14 +348,6 @@ fmt = ".1f"
 near = "At 32 clients"
 text = "32"
 expr = "J('demo_load')['runs'][2]['concurrency']"
-
-[[n]]
-near = "p99 stays at 39.2 ms"
-text = "39.2"
-expr = "J('demo_load')['runs'][2]['server_took_ms']['p99']"
-fmt = ".1f"
-
-# -- Answer layer --------------------------------------------------------------
 
 [[n]]
 near = "Corpus: the first 100,000 arXiv"
@@ -962,3 +909,107 @@ fmt = ".0f"
 near = "together, the 7B judge's accept rate"
 kind = "definition"
 reason = "model size"
+
+[[n]]
+near = "at most 0.0092 at 100k"
+text = "0.0092"
+expr = "max(abs(a['recall@10'] - b['recall@10']) for a, b in zip(J('hnsw_100000')['ours']['points'], J('hnsw_100000')['hnswlib']['points']))"
+fmt = ".4f"
+
+[[n]]
+near = "0.0092 at 100k and"
+text = "100"
+expr = "J('hnsw_100000')['n'] // 1000"
+
+[[n]]
+near = "and 0.0039 at 1M"
+text = "0.0039"
+expr = "max(abs(a['recall@10'] - b['recall@10']) for a, b in zip(J('hnsw_1000000')['ours']['points'], J('hnsw_1000000')['hnswlib']['points']))"
+fmt = ".4f"
+
+[[n]]
+near = "0.0039 at 1M, as expected"
+text = "1"
+expr = "J('hnsw_1000000')['n'] // 1_000_000"
+
+[[n]]
+near = "p99 is 28.8 ms end to end"
+text = "28.8"
+expr = "J('demo_load')['runs'][0]['external_latency_ms']['p99']"
+fmt = ".1f"
+
+[[n]]
+near = "With 8 concurrent clients"
+text = "8"
+expr = "J('demo_load')['runs'][1]['concurrency']"
+
+[[n]]
+near = "server does 578 QPS"
+text = "578"
+expr = "J('demo_load')['runs'][1]['qps']"
+fmt = ".0f"
+
+[[n]]
+near = "p99 of 39.5 ms"
+text = "39.5"
+expr = "J('demo_load')['runs'][1]['external_latency_ms']['p99']"
+fmt = ".1f"
+
+[[n]]
+near = "p99 stays at 30.9 ms while"
+text = "30.9"
+expr = "J('demo_load')['runs'][2]['server_took_ms']['p99']"
+fmt = ".1f"
+
+# -- Answer layer --------------------------------------------------------------
+
+[[n]]
+near = "load was 2.88 when"
+text = "2.88"
+expr = "J('demo_load')['box_at_start']['loadavg'][0]"
+fmt = ".2f"
+
+[[n]]
+near = "client p99 climbs to 409.1 ms"
+text = "409.1"
+expr = "J('demo_load')['runs'][2]['external_latency_ms']['p99']"
+fmt = ".1f"
+
+[[n]]
+near = "query-understanding and 3B answer runs"
+kind = "definition"
+reason = "model size"
+
+[[n]]
+near = "not fully quiet: the 1-minute load"
+kind = "definition"
+reason = "the load-average window (vm.loadavg's first value)"
+
+[[n]]
+near = "over the protocol's 2.5 gate"
+text = "2.5"
+expr = "J('demo_load')['box_at_start']['quiet_gate_load1_max']"
+fmt = ".1f"
+
+[[n]]
+near = "uvicorn process. At 32 concurrent"
+text = "32"
+expr = "J('demo_load')['runs'][2]['concurrency']"
+
+[[n]]
+near = "own p99 stays at 30.9 ms but"
+text = "30.9"
+expr = "J('demo_load')['runs'][2]['server_took_ms']['p99']"
+fmt = ".1f"
+
+[[n]]
+near = "client p99 is 409.1 ms: requests"
+text = "409.1"
+expr = "J('demo_load')['runs'][2]['external_latency_ms']['p99']"
+fmt = ".1f"
+
+[[n]]
+near = "swap held 5.4 GB"
+text = "5.4"
+expr = "J('demo_load')['box_at_start']['swap_used_mb'] / 1024"
+fmt = ".1f"

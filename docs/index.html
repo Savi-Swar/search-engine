@@ -864,7 +864,7 @@
                   ],
                   rows,
                 ) +
-                `<div class="meta">${int(d.n)} vectors of ${d.dim} dimensions. This run overlapped a heavy benchmark from another project on the same machine: recall is unaffected, QPS is pessimistic for both libraries, and the hnswlib arm64 build has no NEON distance kernels. A quiet re-run is queued.</div>` +
+                `<div class="meta">${int(d.n)} vectors of ${d.dim} dimensions. ${d.machine && d.machine.bg_work === false ? "Taken with the other sessions on the machine paused." : "Other work ran on the machine during this run, so QPS is pessimistic for both libraries."} The hnswlib arm64 build has no NEON distance kernels, so its QPS is not a fair picture of hnswlib.</div>` +
                 src("hnsw_100000", d)
               );
             },
