@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
-# Run the 200-question answer eval on a free Kaggle T4 (scripts/kaggle_answer_eval.py).
+# Run a model job on a free Kaggle T4. KIND picks the kernel:
+#   KIND=answer (default)  the 200-question answer eval (scripts/kaggle_answer_eval.py)
+#   KIND=judge             both judges against public human labels
+#                          (scripts/kaggle_judge_validation.py)
 #
 #   scripts/kaggle-answer-eval.sh push [SHA]   # SHA must be on GitHub; default origin/main
 #   scripts/kaggle-answer-eval.sh status
@@ -12,7 +15,13 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 USER_SLUG=${KAGGLE_USER:-saviturswarup1}
-KERNEL="$USER_SLUG/search-engine-answer-eval"
+KIND=${KIND:-answer}
+case "$KIND" in
+  answer) SLUG=search-engine-answer-eval SCRIPT=scripts/kaggle_answer_eval.py ;;
+  judge) SLUG=search-engine-judge-validation SCRIPT=scripts/kaggle_judge_validation.py ;;
+  *) echo "KIND must be answer or judge" >&2; exit 2 ;;
+esac
+KERNEL="$USER_SLUG/$SLUG"
 
 pin() { uv run --no-sync python -c "from search_engine.pins import $1; print($1['$2'])"; }
 
@@ -27,12 +36,12 @@ case "${1:-}" in
     sed -e "s/__SHA__/$SHA/" -e "s/__QWEN__/$(pin OLLAMA_ANSWER model)/" \
       -e "s/__QWEN_DIGEST__/$(pin OLLAMA_ANSWER digest)/" -e "s/__LLAMA__/$(pin OLLAMA_JUDGE model)/" \
       -e "s/__LLAMA_DIGEST__/$(pin OLLAMA_JUDGE digest)/" \
-      scripts/kaggle_answer_eval.py >"$DIR/run.py"
+      "$SCRIPT" >"$DIR/run.py"
     grep -q "__[A-Z_]*__\"" "$DIR/run.py" && { echo "unfilled placeholder in run.py" >&2; exit 1; }
     cat >"$DIR/kernel-metadata.json" <<EOF
 {
   "id": "$KERNEL",
-  "title": "search-engine-answer-eval",
+  "title": "$SLUG",
   "code_file": "run.py",
   "language": "python",
   "kernel_type": "script",
@@ -56,7 +65,8 @@ EOF
     DIR=$(mktemp -d -t kaggle-answer-eval-out)
     kaggle kernels output "$KERNEL" -p "$DIR" >/dev/null
     find "$DIR" -maxdepth 2 -type f | sort
-    for f in "$DIR"/out/answer_eval_7b*.json "$DIR"/answer_eval_7b*.json; do
+    for f in "$DIR"/out/answer_eval_7b*.json "$DIR"/answer_eval_7b*.json \
+      "$DIR"/out/judge_validation_*.json; do
       [[ -f $f ]] && cp "$f" results/
     done
     for f in "$DIR"/out/judgements_answer_eval_7b*.jsonl "$DIR"/judgements_answer_eval_7b*.jsonl; do
