@@ -113,6 +113,29 @@ Every list matches for both evaluators. MaxScore is faster than exhaustive scori
 - Larger k costs both evaluators: the k-th best score is lower, so less is skipped, and at k = 1000 MaxScore is slower than exhaustive scoring on ArguAna, NFCorpus, SciDocs and SciFact.
 - No per-query choice. The profile also splits each configuration by query length (`by_query_terms` in the files). Block-max beats MaxScore in 4 of the 53 dataset-and-length buckets: NFCorpus's 15 queries with no indexed term, DBpedia-Entity and FEVER at 1 to 2 terms, and Climate-FEVER at 3 to 4 terms (18 queries). Only the Climate-FEVER margin is larger than its dataset's round spread, and a bucket's own noise is larger than its dataset's, so picking an evaluator per query is not supported by this data and is not built.
 
+**Absolute speed on this Mac.** `bench/bm25_speed.py` timed all three evaluators on seven datasets in one benchmark-lock slot on the Apple M4 (10 cores, 16 GB, release build, no other session building). Each timed step is one round of one dataset, every evaluator at both k back to back; it starts only after the one-minute load falls to 2.5 (at most 3 minutes, then it runs and is marked), and the top ten processes are recorded before and after it. One-thread numbers run the sampled test queries (up to 1,000) one at a time; all-cores numbers are one `search_batch` over the same queries. Cells are medians of three rounds; the range is the MaxScore batch minimum and maximum over the rounds. Every evaluator's top-k lists matched exhaustive scoring before timing.
+
+<!-- BEGIN GENERATED: bm25_speed -->
+| Dataset | Documents | k | Rounds at quiet gate | One thread, q/s: exhaustive | MaxScore | block-max | MaxScore p50 / p99 ms | All cores, q/s: exhaustive | MaxScore (min to max) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| scifact | 5,183 | 10 | 3 of 3 | 15,625 | 28,390 (1.82x) | 12,171 (0.78x) | 0.029 / 0.106 | 88,409 | 148,285 (135,944 to 150,401) |
+| scifact | 5,183 | 100 | 3 of 3 | 12,663 | 13,173 (1.04x) | 7,557 (0.60x) | 0.069 / 0.185 | 55,914 | 59,137 (58,861 to 59,469) |
+| nfcorpus | 3,633 | 10 | 3 of 3 | 108,137 | 150,361 (1.39x) | 99,383 (0.92x) | 0.005 / 0.031 | 401,035 | 525,203 (498,553 to 533,995) |
+| nfcorpus | 3,633 | 100 | 3 of 3 | 63,020 | 61,396 (0.97x) | 48,055 (0.76x) | 0.013 / 0.070 | 162,081 | 158,317 (156,650 to 163,224) |
+| arguana | 8,674 | 10 | 3 of 3 | 786 | 1,018 (1.30x) | 411 (0.52x) | 0.907 / 2.480 | 5,271 | 6,265 (5,143 to 6,646) |
+| arguana | 8,674 | 100 | 3 of 3 | 761 | 710 (0.93x) | 302 (0.40x) | 1.336 / 3.719 | 4,991 | 4,053 (3,424 to 4,767) |
+| fiqa | 57,638 | 10 | 3 of 3 | 1,685 | 4,989 (2.96x) | 1,491 (0.88x) | 0.169 / 0.650 | 10,689 | 32,522 (32,307 to 33,482) |
+| fiqa | 57,638 | 100 | 3 of 3 | 1,602 | 2,785 (1.74x) | 1,101 (0.69x) | 0.329 / 0.993 | 9,996 | 16,935 (15,934 to 17,371) |
+| trec-covid | 171,332 | 10 | 3 of 3 | 483 | 2,010 (4.16x) | 466 (0.96x) | 0.441 / 1.878 | 1,900 | 10,615 (10,111 to 11,257) |
+| trec-covid | 171,332 | 100 | 3 of 3 | 437 | 1,022 (2.34x) | 349 (0.80x) | 0.777 / 3.977 | 2,149 | 5,413 (4,703 to 6,805) |
+| quora | 522,931 | 10 | 1 of 3 | 498 | 4,339 (8.71x) | 1,527 (3.07x) | 0.151 / 1.127 | 3,011 | 25,233 (24,269 to 27,659) |
+| quora | 522,931 | 100 | 1 of 3 | 479 | 2,070 (4.32x) | 920 (1.92x) | 0.372 / 1.920 | 2,899 | 11,498 (11,273 to 12,930) |
+| nq | 2,681,468 | 10 | 3 of 3 | 131 | 743 (5.69x) | 299 (2.29x) | 0.976 / 5.823 | 832 | 4,033 (3,720 to 4,341) |
+| nq | 2,681,468 | 100 | 3 of 3 | 129 | 417 (3.24x) | 186 (1.45x) | 1.951 / 7.836 | 824 | 2,496 (2,489 to 2,596) |
+<!-- END GENERATED: bm25_speed -->
+
+With the default evaluator, NQ (2.7 million documents) answers 743 queries per second on one thread at k = 10, with a p99 of 5.82 ms, against 131 for exhaustive scoring. At k = 100 MaxScore is slower than exhaustive scoring on ArguAna and NFCorpus (SciFact is just above 1 here and just below on the runners). Quora's first two rounds started above the quiet gate (other desktop processes, not another session), so its row is not a headline number; it is queued for a rerun in the next slot.
+
 ### Hybrid fusion and reranking on BEIR (nDCG@10)
 
 Dense retrieval: `BAAI/bge-small-en-v1.5` (`384`-dimensional) encoded on MPS, served from our HNSW (`M = 16`, `ef_construction = 200`, `ef = 256`, `k = 100`). Fusion: reciprocal rank fusion, `k = 60`, over the BM25 and dense top-100. Convex fusion is implemented and unit-tested but not tuned or reported. Reranker: zero-shot `cross-encoder/ms-marco-MiniLM-L-6-v2` over the top-100 of the list named. Deltas are nDCG@10 points over our BM25. Quality numbers are deterministic given the model weights; no timing is claimed here.

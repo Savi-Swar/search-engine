@@ -63,7 +63,7 @@ text = "10"
 expr = "J('beir_bm25')['results'][0]['machine']['cores']"
 
 [[n]]
-near = "10 cores, 16 GB"
+near = "(Apple M4, 10 cores, 16 GB, macOS 27)"
 text = "16"
 expr = "J('beir_bm25')['results'][0]['machine']['memory_gb']"
 fmt = ".0f"
@@ -978,6 +978,70 @@ near = "block-max 1,598 ns, on a GitHub"
 text = "1,598"
 expr = "[r['ns_per_step'] for r in J('wand_profile_arguana')['configs'] if r['config'] == 'block-max b=128 k=10'][0]"
 fmt = ",.0f"
+
+[[n]]
+near = "timed all three evaluators on seven datasets in one benchmark-lock slot on the Apple M4 (10 cores, 16 GB"
+kind = "definition"
+reason = "machine (results/bm25_speed.json machine block) and the dataset count of the generated table"
+
+[[n]]
+near = "(SciFact is just above 1 here and just below on the runners)"
+kind = "definition"
+reason = "the break-even ratio"
+
+[[n]]
+near = "falls to 2.5 (at most 3 minutes, then"
+kind = "definition"
+reason = "the cooldown gate of the benchmark protocol (--quiet-load, --quiet-wait in bench/bm25_speed.py)"
+
+[[n]]
+near = "the top ten processes are recorded"
+kind = "definition"
+reason = "capture size"
+
+[[n]]
+near = "sampled test queries (up to 1,000)"
+kind = "definition"
+reason = "--max-queries default in bench/bm25_speed.py"
+
+[[n]]
+near = "Cells are medians of three rounds"
+kind = "definition"
+reason = "--rounds default (recorded as rounds in the file)"
+
+[[n]]
+near = "NQ (2.7 million documents)"
+text = "2.7"
+expr = "[r['docs'] for r in J('bm25_speed')['datasets'] if r['dataset'] == 'nq'][0] / 1e6"
+fmt = ".1f"
+
+[[n]]
+near = "answers 743 queries per second"
+text = "743"
+expr = "speed_config('nq', 'maxscore', 10)['one_thread_qps']['median']"
+fmt = ",.0f"
+
+[[n]]
+near = "on one thread at k = 10, with a p99"
+kind = "definition"
+reason = "cutoff"
+
+[[n]]
+near = "with a p99 of 5.82 ms"
+text = "5.82"
+expr = "speed_config('nq', 'maxscore', 10)['p99_ms']"
+fmt = ".2f"
+
+[[n]]
+near = "against 131 for exhaustive scoring"
+text = "131"
+expr = "speed_config('nq', 'exhaustive', 10)['one_thread_qps']['median']"
+fmt = ",.0f"
+
+[[n]]
+near = "At k = 100 MaxScore is slower than exhaustive scoring on ArguAna and NFCorpus"
+kind = "definition"
+reason = "cutoff; read off the generated bm25_speed table (one-thread ratio below 1)"
 
 [[n]]
 near = "does not turn the 0.901 into"
