@@ -1,0 +1,45 @@
+{
+  "generated_at": "2026-12-04T03:11:53+00:00",
+  "machine": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "python": "3.12.16",
+    "machine": "arm64",
+    "loadavg_at_start": [
+      3.88671875,
+      3.478515625,
+      3.7861328125
+    ],
+    "rayon_threads": "all",
+    "extension_build": "release",
+    "cpu": "Apple M4",
+    "cores": 10,
+    "memory_gb": 16.0,
+    "swap_used_gb": 7.00427734375,
+    "memory_free_pct": 37,
+    "slot_gate": {
+      "step": "demo",
+      "kind": "plain",
+      "memory_free_pct_before": 66,
+      "swap_mb_start": 3000.31
+    },
+    "heavy_processes": [],
+    "bg_work": false,
+    "protocol": "bench protocol v1: every other session paused for the whole slot"
+  },
+  "docs": 1999486,
+  "load_s": 39.95428962499864,
+  "add_s": 93.48902237499715,
+  "bm25_build_save_s": 1.3092814999981783,
+  "speller_build_save_s": 4.366895291997935,
+  "autocomplete_build_save_s": 1.5545194580008683,
+  "num_terms": 648956,
+  "speller_vocabulary": 411752,
+  "autocomplete_entries": 1989500,
+  "file_bytes": {
+    "speller.bin": 6224329,
+    "docs.jsonl": 2062313670,
+    "autocomplete.bin": 158399813,
+    "bm25.idx": 1164882583
+  },
+  "contention": "storage-engine ran cargo build, clippy and tests on many cores from 03:09:12 to 03:10:20Z, overlapping all of load_s (03:09:32-03:10:12Z) and the first 8 s of add_s; neither time is quoted."
+}

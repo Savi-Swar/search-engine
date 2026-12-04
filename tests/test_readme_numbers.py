@@ -17,10 +17,10 @@ def manifest() -> dict:
 
 
 def test_a_changed_number_is_caught():
-    text = README.read_text().replace("recall@10 of 0.984", "recall@10 of 0.985")
+    text = README.read_text().replace("recall@10 of 0.985 at", "recall@10 of 0.986 at")
     problems = check_numbers(text, manifest())
-    assert any("0.984" in p for p in problems)  # its manifest entry no longer finds it
-    assert any("unmapped number '0.985'" in p for p in problems)
+    assert any("0.985" in p for p in problems)  # its manifest entry no longer finds it
+    assert any("unmapped number '0.986'" in p for p in problems)
 
 
 def test_a_new_unmapped_number_is_caught():

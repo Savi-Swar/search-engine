@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-03T21:22:49+00:00",
+  "generated_at": "2026-12-04T04:13:19+00:00",
   "bm25": {
     "k1": 0.9,
     "b": 0.4
@@ -386,8 +386,264 @@
         "max": 5.7815829995888635,
         "n": 49
       }
+    },
+    {
+      "dataset": "nq",
+      "machine": {
+        "platform": "macOS-27.2.1-arm64-arm-64bit",
+        "python": "3.12.16",
+        "machine": "arm64",
+        "loadavg_at_start": [
+          5.07275390625,
+          9.87939453125,
+          8.1259765625
+        ],
+        "rayon_threads": "1",
+        "extension_build": "release",
+        "cpu": "Apple M4",
+        "cores": 10,
+        "memory_gb": 16.0,
+        "swap_used_gb": 3.794619140625,
+        "memory_free_pct": 76,
+        "slot_gate": {
+          "step": "bm25",
+          "kind": "plain",
+          "memory_free_pct_before": 76,
+          "swap_mb_start": 3901.69
+        },
+        "heavy_processes": [],
+        "bg_work": true,
+        "protocol": "started under v1; the lock switched to v2 SOFT mid-run, so other sessions could build on the efficiency cores. Effectiveness (nDCG, recall) is unaffected; timings are not headline numbers."
+      },
+      "num_docs": 2681468,
+      "num_terms": 996885,
+      "num_queries": 3452,
+      "ndcg@10": 0.30640593003332994,
+      "recall@100": 0.7530417149478564,
+      "ndcg@10_lucene_norms": 0.30499233274515325,
+      "recall@100_lucene_norms": 0.7523174971031288,
+      "build_seconds": {
+        "median": 43.95825566699932,
+        "min": 43.81413508300102,
+        "max": 44.48528433300089,
+        "runs": 5
+      },
+      "batch_qps": 142.6577308462653,
+      "latency_ms": {
+        "p50": 6.1417079996317625,
+        "p90": 12.390542000503046,
+        "p99": 19.24654099639156,
+        "max": 28.621667002880713,
+        "n": 3452
+      }
+    },
+    {
+      "dataset": "dbpedia-entity",
+      "machine": {
+        "platform": "macOS-27.2.1-arm64-arm-64bit",
+        "python": "3.12.16",
+        "machine": "arm64",
+        "loadavg_at_start": [
+          1.80859375,
+          4.46533203125,
+          6.08349609375
+        ],
+        "rayon_threads": "1",
+        "extension_build": "release",
+        "cpu": "Apple M4",
+        "cores": 10,
+        "memory_gb": 16.0,
+        "swap_used_gb": 3.732119140625,
+        "memory_free_pct": 78,
+        "slot_gate": {
+          "step": "bm25",
+          "kind": "plain",
+          "memory_free_pct_before": 76,
+          "swap_mb_start": 3901.69
+        },
+        "heavy_processes": [],
+        "bg_work": true,
+        "protocol": "started under v1; the lock switched to v2 SOFT mid-run, so other sessions could build on the efficiency cores. Effectiveness (nDCG, recall) is unaffected; timings are not headline numbers."
+      },
+      "num_docs": 4635922,
+      "num_terms": 3341975,
+      "num_queries": 400,
+      "ndcg@10": 0.3179862572612478,
+      "recall@100": 0.4683130209997786,
+      "ndcg@10_lucene_norms": 0.3185289516598154,
+      "recall@100_lucene_norms": 0.46853866879581424,
+      "build_seconds": {
+        "median": 54.25084729200171,
+        "min": 54.20354845900147,
+        "max": 54.5796285840006,
+        "runs": 5
+      },
+      "batch_qps": 182.01595174695797,
+      "latency_ms": {
+        "p50": 3.107042000920046,
+        "p90": 13.815375001286156,
+        "p99": 24.089874998026062,
+        "max": 29.256249999889405,
+        "n": 400
+      }
+    },
+    {
+      "dataset": "hotpotqa",
+      "machine": {
+        "platform": "macOS-27.2.1-arm64-arm-64bit",
+        "python": "3.12.16",
+        "machine": "arm64",
+        "loadavg_at_start": [
+          1.63330078125,
+          2.650390625,
+          4.6787109375
+        ],
+        "rayon_threads": "1",
+        "extension_build": "release",
+        "cpu": "Apple M4",
+        "cores": 10,
+        "memory_gb": 16.0,
+        "swap_used_gb": 3.685244140625,
+        "memory_free_pct": 67,
+        "slot_gate": {
+          "step": "bm25",
+          "kind": "plain",
+          "memory_free_pct_before": 76,
+          "swap_mb_start": 3901.69
+        },
+        "heavy_processes": [],
+        "bg_work": true,
+        "protocol": "started under v1; the lock switched to v2 SOFT mid-run, so other sessions could build on the efficiency cores. Effectiveness (nDCG, recall) is unaffected; timings are not headline numbers."
+      },
+      "num_docs": 5233329,
+      "num_terms": 2633054,
+      "num_queries": 7405,
+      "ndcg@10": 0.6332781901104352,
+      "recall@100": 0.7960837272113437,
+      "ndcg@10_lucene_norms": 0.6330885478446555,
+      "recall@100_lucene_norms": 0.7957461174881837,
+      "build_seconds": {
+        "median": 56.41091266699732,
+        "min": 56.27637758400306,
+        "max": 56.694020250000904,
+        "runs": 5
+      },
+      "batch_qps": 50.59582762037058,
+      "latency_ms": {
+        "p50": 17.430416999559384,
+        "p90": 37.088666002091486,
+        "p99": 57.760083000175655,
+        "max": 101.81341700081248,
+        "n": 7405
+      }
+    },
+    {
+      "dataset": "fever",
+      "machine": {
+        "platform": "macOS-27.2.1-arm64-arm-64bit",
+        "python": "3.12.16",
+        "machine": "arm64",
+        "loadavg_at_start": [
+          1.75927734375,
+          1.9228515625,
+          2.98486328125
+        ],
+        "rayon_threads": "1",
+        "extension_build": "release",
+        "cpu": "Apple M4",
+        "cores": 10,
+        "memory_gb": 16.0,
+        "swap_used_gb": 3.653994140625,
+        "memory_free_pct": 79,
+        "slot_gate": {
+          "step": "bm25",
+          "kind": "plain",
+          "memory_free_pct_before": 76,
+          "swap_mb_start": 3901.69
+        },
+        "heavy_processes": [
+          {
+            "command": "Google Chrome Helper (Aperitif Renderer)",
+            "cpu_pct": 0.0,
+            "rss_gb": 1.15
+          }
+        ],
+        "bg_work": true,
+        "protocol": "started under v1; the lock switched to v2 SOFT mid-run, so other sessions could build on the efficiency cores. Effectiveness (nDCG, recall) is unaffected; timings are not headline numbers."
+      },
+      "num_docs": 5416568,
+      "num_terms": 3288122,
+      "num_queries": 6666,
+      "ndcg@10": 0.648343000166324,
+      "recall@100": 0.9177107591711557,
+      "ndcg@10_lucene_norms": 0.6522230677961534,
+      "recall@100_lucene_norms": 0.9187158596812068,
+      "build_seconds": {
+        "median": 97.47192295899731,
+        "min": 97.11680083300234,
+        "max": 99.62070791700171,
+        "runs": 5
+      },
+      "batch_qps": 109.67196545056542,
+      "latency_ms": {
+        "p50": 6.808916001318721,
+        "p90": 19.878457998856902,
+        "p99": 35.877792000974296,
+        "max": 84.51933399919653,
+        "n": 6666
+      }
+    },
+    {
+      "dataset": "climate-fever",
+      "machine": {
+        "platform": "macOS-27.2.1-arm64-arm-64bit",
+        "python": "3.12.16",
+        "machine": "arm64",
+        "loadavg_at_start": [
+          2.203125,
+          2.37939453125,
+          2.6787109375
+        ],
+        "rayon_threads": "1",
+        "extension_build": "release",
+        "cpu": "Apple M4",
+        "cores": 10,
+        "memory_gb": 16.0,
+        "swap_used_gb": 3.325869140625,
+        "memory_free_pct": 66,
+        "slot_gate": {
+          "step": "bm25",
+          "kind": "plain",
+          "memory_free_pct_before": 76,
+          "swap_mb_start": 3901.69
+        },
+        "heavy_processes": [],
+        "bg_work": true,
+        "protocol": "started under v1; the lock switched to v2 SOFT mid-run, so other sessions could build on the efficiency cores. Effectiveness (nDCG, recall) is unaffected; timings are not headline numbers."
+      },
+      "num_docs": 5416593,
+      "num_terms": 3288104,
+      "num_queries": 1535,
+      "ndcg@10": 0.16128335535283161,
+      "recall@100": 0.4214875135722038,
+      "ndcg@10_lucene_norms": 0.16228426595676176,
+      "recall@100_lucene_norms": 0.4237133550488597,
+      "build_seconds": {
+        "median": 105.20965641699877,
+        "min": 97.42535937499997,
+        "max": 106.28079299999808,
+        "runs": 5
+      },
+      "batch_qps": 37.642707781080496,
+      "latency_ms": {
+        "p50": 21.303417001035996,
+        "p90": 55.26100000133738,
+        "p99": 102.5991669994255,
+        "max": 182.77437500000815,
+        "n": 1535
+      }
     }
   ],
-  "mean_delta_ndcg10_points": -0.021691175394382076,
-  "mean_delta_ndcg10_points_lucene_norms": -0.027740654772310733
+  "mean_delta_ndcg10_points": -0.05645047005678515,
+  "mean_delta_ndcg10_points_lucene_norms": -0.030785279840350732
 }

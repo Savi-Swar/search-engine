@@ -93,8 +93,8 @@ def beir_hybrid() -> str:
     return "\n".join(rows)
 
 
-def hnsw_100000() -> str:
-    h = J("hnsw_100000")
+def hnsw(name: str) -> str:
+    h = J(name)
     rows = [
         "| Library | ef | recall@10 | QPS, all cores (median, min-max of 5) "
         "| p50 / p99 ms, 1 thread |",
@@ -112,6 +112,23 @@ def hnsw_100000() -> str:
     for lib in ("ours", "hnswlib"):
         b = h["build"][lib]
         rows.append(f"| {lib} | {b['build_seconds']:.1f} | {b['peak_rss_bytes'] / 2**30:.2f} GiB |")
+    return "\n".join(rows)
+
+
+def demo_load() -> str:
+    """The demo API under load, before and after single-query search released the GIL."""
+    rows = [
+        "| Server | Clients | QPS | p50 / p99 ms, client | p99 ms, server | Errors |",
+        "|---|---:|---:|---:|---:|---:|",
+    ]
+    for label, name in (("GIL held", "demo_load_gil_held"), ("GIL released", "demo_load")):
+        d = J(name)
+        for r in d.get("levels") or d["runs"]:
+            lat, srv = r["external_latency_ms"], r["server_took_ms"]
+            rows.append(
+                f"| {label} | {r['concurrency']} | {r['qps']:,.0f} "
+                f"| {lat['p50']:.1f} / {lat['p99']:.1f} | {srv['p99']:.1f} | {r['errors']} |"
+            )
     return "\n".join(rows)
 
 
@@ -270,7 +287,9 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "beir_bm25": beir_bm25,
     "analyzer_agreement": analyzer_agreement,
     "beir_hybrid": beir_hybrid,
-    "hnsw_100000": hnsw_100000,
+    "hnsw_100000": lambda: hnsw("hnsw_100000"),
+    "hnsw_1000000": lambda: hnsw("hnsw_1000000"),
+    "demo_load": demo_load,
     "answer_eval": answer_eval,
     "query_understanding": query_understanding,
     "live_index": live_index,

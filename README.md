@@ -41,9 +41,14 @@ Reference: Pyserini's Lucene BM25 (`k1 = 0.9`, `b = 0.4`, prebuilt `beir-v1.0.0-
 | trec-covid | 171,332 | 50 | 0.5947 | 0.5946 | -0.01 | 0.5930 | -0.17 | 0.1090 / 0.1091 | 6.09 (5.99-6.20) | 1.61 / 5.96 | 1 / 2.5 |
 | quora | 522,931 | 10,000 | 0.7886 | 0.7888 | +0.02 | 0.7888 | +0.02 | 0.9733 / 0.9733 | 1.49 (1.48-1.52) | 1.73 / 6.70 | 1 / 2.4 |
 | touche2020 | 382,545 | 49 | 0.4422 | 0.4364 | -0.58 | 0.4394 | -0.28 | 0.5915 / 0.5822 | 21.73 (19.73-23.04) | 1.69 / 5.78 | 1 / 2.5 |
+| nq | 2,681,468 | 3,452 | 0.3055 | 0.3064 | +0.09 | 0.3050 | -0.05 | 0.7530 / 0.7513 | 43.96 (43.81-44.49) | 6.14 / 19.25 | 1 / 5.1 |
+| dbpedia-entity | 4,635,922 | 400 | 0.3180 | 0.3180 | -0.00 | 0.3185 | +0.05 | 0.4683 / 0.4682 | 54.25 (54.20-54.58) | 3.11 / 24.09 | 1 / 1.8 |
+| hotpotqa | 5,233,329 | 7,405 | 0.6330 | 0.6333 | +0.03 | 0.6331 | +0.01 | 0.7961 / 0.7957 | 56.41 (56.28-56.69) | 17.43 / 57.76 | 1 / 1.6 |
+| fever | 5,416,568 | 6,666 | 0.6513 | 0.6483 | -0.30 | 0.6522 | +0.09 | 0.9177 / 0.9185 | 97.47 (97.12-99.62) | 6.81 / 35.88 | 1 / 1.8 |
+| climate-fever | 5,416,593 | 1,535 | 0.1651 | 0.1613 | -0.38 | 0.1623 | -0.28 | 0.4215 / 0.4249 | 105.21 (97.43-106.28) | 21.30 / 102.60 | 1 / 2.2 |
 <!-- END GENERATED: beir_bm25 -->
 
-Mean gap to Lucene over the 8 datasets: -0.02 nDCG@10 points with exact document lengths and -0.03 with Lucene's norm quantisation. The largest gaps are +0.62 on ArguAna and -0.58 on Touché-2020. **The quarter's target, within 1.0 point of Lucene on 5 BEIR datasets, is met on all 8 of the 13 BEIR datasets run so far** (`tests/test_beir_regression.py` fails if any row leaves that band). Pyserini references for the other 5 (NQ, DBpedia, HotpotQA, FEVER, Climate-FEVER) are in `results/pyserini_bm25.json`; our runs on them are queued for a quiet-machine slot.
+Mean gap to Lucene over the 13 datasets: -0.06 nDCG@10 points with exact document lengths and -0.03 with Lucene's norm quantisation. The largest gaps are +0.62 on ArguAna and -0.58 on Touché-2020. **The quarter's target, within 1.0 point of Lucene on 5 BEIR datasets, is met on all 13 of the 13 BEIR datasets with Pyserini references** (`tests/test_beir_regression.py` fails if any row leaves that band). The five largest (NQ, DBpedia, HotpotQA, FEVER, Climate-FEVER) ran with other sessions allowed to build on the efficiency cores (`bg_work: true` in their results): nDCG and recall do not depend on it, but their build-time and latency columns are not headline numbers.
 
 **Where the gap comes from.** Three things differ from Lucene:
 
@@ -81,31 +86,57 @@ Script: `uv run python -m search_engine.bench.beir_hybrid scifact nfcorpus fiqa`
 
 Vectors: 100,000 arXiv CS abstracts (`title. abstract`) embedded with `sentence-transformers/all-MiniLM-L6-v2` (384 dimensions, cosine), 1,000 held-out abstracts as queries. Ground truth is exact search over the same float32 vectors. Both indexes use `M = 16`, `ef_construction = 200`. QPS is the median of 5 batch runs over the 1,000 queries on the full thread pool after a 200-query warm-up; latency is per query on one thread. Build time and peak RSS are measured in fresh subprocesses. hnswlib is the reference for build time and memory; it is not in the serving path.
 
-**Caveat on this run.** `results/hnsw_100000.json` predates load-average recording, and the run overlapped a heavy benchmark from another project on the same machine. Recall is unaffected; QPS, latency and build time are pessimistic, and the min-max spreads show the interference. It is queued for a re-run on a quiet machine.
+Both tables were taken with every other session on the machine paused (`bg_work: false`). An earlier 100k run that overlapped another project's benchmark was replaced by this one: recall was the same, and build time fell by an order of magnitude for both libraries.
+
+**100,000 vectors**
 
 <!-- BEGIN GENERATED: hnsw_100000 -->
 | Library | ef | recall@10 | QPS, all cores (median, min-max of 5) | p50 / p99 ms, 1 thread |
 |---|---:|---:|---:|---:|
-| ours | 10 | 0.8788 | 22,685 (5,417-30,356) | 0.148 / 1.187 |
-| ours | 20 | 0.9507 | 26,887 (17,595-28,788) | 0.204 / 1.063 |
-| ours | 40 | 0.9840 | 12,143 (9,042-19,340) | 0.334 / 3.069 |
-| ours | 80 | 0.9965 | 8,777 (5,698-16,307) | 0.583 / 8.352 |
-| ours | 160 | 0.9993 | 4,754 (3,512-5,904) | 0.826 / 5.642 |
-| ours | 320 | 0.9995 | 2,524 (1,019-3,520) | 1.440 / 7.852 |
-| hnswlib | 10 | 0.8730 | 16,886 (6,788-17,121) | 0.291 / 6.490 |
-| hnswlib | 20 | 0.9441 | 6,233 (5,164-7,357) | 0.402 / 16.154 |
-| hnswlib | 40 | 0.9809 | 9,822 (9,394-13,239) | 0.720 / 17.778 |
-| hnswlib | 80 | 0.9954 | 2,027 (1,849-4,418) | 1.403 / 48.156 |
-| hnswlib | 160 | 0.9987 | 1,182 (764-1,346) | 3.726 / 116.943 |
-| hnswlib | 320 | 0.9994 | 624 (467-839) | 5.152 / 81.531 |
+| ours | 10 | 0.8783 | 72,037 (16,787-111,171) | 0.050 / 0.086 |
+| ours | 20 | 0.9530 | 68,700 (65,992-71,036) | 0.075 / 0.114 |
+| ours | 40 | 0.9851 | 43,960 (43,152-44,401) | 0.118 / 0.164 |
+| ours | 80 | 0.9973 | 24,871 (23,271-25,901) | 0.198 / 0.276 |
+| ours | 160 | 0.9993 | 15,129 (15,054-15,229) | 0.337 / 0.477 |
+| ours | 320 | 0.9996 | 8,816 (7,156-8,835) | 0.588 / 0.928 |
+| hnswlib | 10 | 0.8716 | 84,224 (80,859-84,690) | 0.062 / 0.099 |
+| hnswlib | 20 | 0.9438 | 55,538 (53,419-55,939) | 0.093 / 0.140 |
+| hnswlib | 40 | 0.9794 | 34,197 (34,085-34,467) | 0.151 / 0.208 |
+| hnswlib | 80 | 0.9952 | 20,097 (20,015-20,228) | 0.255 / 0.351 |
+| hnswlib | 160 | 0.9987 | 11,500 (10,547-11,769) | 0.445 / 0.665 |
+| hnswlib | 320 | 0.9994 | 6,707 (6,140-6,793) | 0.744 / 1.086 |
 
 | Library | Build s (fresh process) | Peak RSS |
 |---|---:|---:|
-| ours | 73.6 | 0.34 GiB |
-| hnswlib | 89.3 | 0.18 GiB |
+| ours | 7.2 | 0.36 GiB |
+| hnswlib | 10.1 | 0.35 GiB |
 <!-- END GENERATED: hnsw_100000 -->
 
-Reading: at `ef = 40` our index reaches recall@10 of 0.984 at 12,143 QPS; the roadmap target (recall 0.95 at 5k QPS, p99 under 20 ms) is met at 100k vectors, not yet at 1M. Recall per `ef` matches hnswlib's within 0.007 at every point, as expected for the same algorithm and neighbour-selection heuristic. The hnswlib throughput and p99 numbers are not a fair picture of hnswlib: its macOS arm64 build has no NEON distance kernels and it ran under the same interference. Peak RSS for both includes the input array held by the benchmark process; ours also holds a second copy of the vectors during build, which is most of the difference and the first thing to remove. The 1M-vector run (vectors embedded) is queued for a quiet slot.
+**1,000,000 vectors** (the first million arXiv CS abstracts, same model and parameters, 1,000 held-out queries)
+
+<!-- BEGIN GENERATED: hnsw_1000000 -->
+| Library | ef | recall@10 | QPS, all cores (median, min-max of 5) | p50 / p99 ms, 1 thread |
+|---|---:|---:|---:|---:|
+| ours | 10 | 0.8207 | 70,042 (68,538-71,641) | 0.067 / 0.120 |
+| ours | 20 | 0.9092 | 47,981 (42,110-48,143) | 0.101 / 0.164 |
+| ours | 40 | 0.9645 | 28,977 (27,039-29,645) | 0.169 / 0.244 |
+| ours | 80 | 0.9885 | 17,431 (16,341-17,528) | 0.287 / 0.405 |
+| ours | 160 | 0.9958 | 10,043 (9,486-10,081) | 0.502 / 0.699 |
+| ours | 320 | 0.9980 | 5,660 (5,518-5,686) | 0.891 / 1.269 |
+| hnswlib | 10 | 0.8212 | 57,684 (57,403-57,803) | 0.085 / 0.144 |
+| hnswlib | 20 | 0.9131 | 39,490 (39,470-39,494) | 0.125 / 0.196 |
+| hnswlib | 40 | 0.9616 | 24,821 (24,766-24,848) | 0.195 / 0.293 |
+| hnswlib | 80 | 0.9851 | 14,676 (14,498-14,718) | 0.330 / 0.447 |
+| hnswlib | 160 | 0.9954 | 8,425 (8,253-8,439) | 0.576 / 0.790 |
+| hnswlib | 320 | 0.9981 | 4,730 (4,708-4,756) | 1.006 / 1.431 |
+
+| Library | Build s (fresh process) | Peak RSS |
+|---|---:|---:|
+| ours | 123.2 | 2.27 GiB |
+| hnswlib | 145.5 | 3.18 GiB |
+<!-- END GENERATED: hnsw_1000000 -->
+
+Reading: at `ef = 40` our index reaches recall@10 of 0.985 at 43,960 QPS on 100k vectors, and 0.9645 at 28,977 QPS with a one-thread p99 of 0.244 ms on 1M vectors. **The quarter's target (recall 0.95 on 1M vectors at 5k QPS, p99 under 20 ms) is met.** Recall per `ef` matches hnswlib's within 0.009 at every point at 100k and within 0.004 at 1M, as expected for the same algorithm and neighbour-selection heuristic. At 1M ours builds in 123 s against hnswlib's 145 s, with a lower peak RSS. The hnswlib throughput and p99 numbers are not a fair picture of hnswlib: its macOS arm64 build has no NEON distance kernels. Peak RSS for both includes the input array held by the benchmark process; at 100k ours also holds a second copy of the vectors during build, which is the first thing to remove.
 
 ### Answer layer: citation precision (model-judged)
 
@@ -207,7 +238,24 @@ scripts/demo-tunnel.sh --dir data/demo --publish  # same, and pushes docs/api.js
 
 The tunnel script runs the API in public mode (`SE_PUBLIC=1`): only health, search, autocomplete, spelling correction and click logging answer; index writes, `/answer` (it would load a language model on the laptop), `/stats`, `/interleaving` and the API docs are not found; query length and `k` are capped, each client (by Cloudflare's `CF-Connecting-IP`) is rate-limited, the click log has a size cap, and only the advertised interleaving pair runs (`tests/test_serve.py`). The page hides the answer option when `/health` reports answers off.
 
-A dense index (`dense.hnsw` + `dense_ids.json` in the same directory) adds the dense and hybrid modes and turns on the `bm25,hybrid` interleaving experiment. Verified locally in a browser on a small build: search with spelling correction, autocomplete, interleaved results with a click recorded and counted by `/interleaving`, the cited-answer box (with a scripted stand-in model) and the "not reachable" message. The published page was checked the same way in offline mode and against a local API. Not done yet: the full demo build and its embeddings (queued for a quiet slot), the demo latency measurement, and a public tunnel run, which exposes a server on this laptop and is left to the owner (`HANDOFF.md`).
+A dense index (`dense.hnsw` + `dense_ids.json` in the same directory) adds the dense and hybrid modes and turns on the `bm25,hybrid` interleaving experiment. Verified locally in a browser on a small build: search with spelling correction, autocomplete, interleaved results with a click recorded and counted by `/interleaving`, the cited-answer box (with a scripted stand-in model) and the "not reachable" message. The published page was checked the same way in offline mode and against a local API. The full BM25 demo build (1,999,486 documents: index, speller, autocomplete and snippets, `results/demo_build.json`) is done; its embeddings, for the dense and hybrid modes, are not.
+
+### Demo latency
+
+`search_engine.bench.load` drives the API over HTTP on this Mac with SciDocs queries (paper titles, the corpus's domain) against the 2M-document BM25 index, `k = 10`, 30 s per concurrency level, in a timing window with other sessions asked to pause (`bg_work: false`). The first measurement showed throughput flat at every concurrency: the single-query search binding held Python's GIL while it searched, so FastAPI's worker threads took turns. It now releases the GIL like the batch call does (`crates/py/src/lib.rs`, BM25 and HNSW), and the same harness was run again.
+
+<!-- BEGIN GENERATED: demo_load -->
+| Server | Clients | QPS | p50 / p99 ms, client | p99 ms, server | Errors |
+|---|---:|---:|---:|---:|---:|
+| GIL held | 1 | 105 | 8.3 / 29.6 | 28.8 | 0 |
+| GIL held | 8 | 109 | 73.3 / 115.9 | 56.9 | 0 |
+| GIL held | 32 | 105 | 301.0 / 550.6 | 119.2 | 0 |
+| GIL released | 1 | 98 | 8.9 / 31.4 | 29.8 | 0 |
+| GIL released | 8 | 533 | 13.1 / 42.8 | 39.4 | 0 |
+| GIL released | 32 | 377 | 47.3 / 437.4 | 39.2 | 0 |
+<!-- END GENERATED: demo_load -->
+
+With one client, p99 is 31.4 ms end to end, so **the quarter's target (demo p99 under 100 ms) is met**; with 8 concurrent clients the fixed server serves 533 QPS at a p99 of 42.8 ms, against 109 QPS and 115.9 ms before. Two caveats are recorded in the results files. Another session's compiler and tests kept about three cores busy during the "GIL released" run, so those rows are a lower bound and a clean rerun is queued. At 32 clients the server's own p99 stays at 39.2 ms while the client p99 climbs, so the remaining limit there is queueing in the single uvicorn process, not search.
 
 ## How to run
 
@@ -241,9 +289,8 @@ The answer layer needs a language model. The default is a free local one through
 ## Limits
 
 - One machine. Sharding, replication and the live index are implemented and tested in-process; every measured number comes from this Mac, and multi-machine throughput is not claimed. The live index has no lock around writes: one writer at a time, readers are safe.
-- The machine is shared. Each results file records its starting load average except `hnsw_100000.json`; the HNSW table was taken under interference from another project and says so.
+- The machine is shared. Results files record the machine state at the start (load average, swap, free memory, foreign processes above 50% CPU or 1 GB), and from the second version of the shared benchmark protocol whether other sessions were allowed to build meanwhile (`bg_work`); interference that happened anyway is written into the file (`contention`).
 - `f32` vectors only, held in RAM, at a measured 1,669 bytes per 384-dimensional vector including the graph. The 100M-vector study is scaled to this 16 GB machine (1M arXiv vectors, then the DEEP 10M benchmark against hnswlib and FAISS); the plan and the memory math are in `DESIGN.md` section 8, and the 100M point is not claimed.
-- 5 of the 13 BEIR datasets have Pyserini references but no run of ours yet.
 - The reranker is zero-shot and hurts two of three datasets after fusion; the fine-tuned reranker and the learned-sparse retriever are not built.
 - Citation precision is judged by local 3B and 7B models, not by a human, until `eval/answers/judgements_todo.jsonl` is labelled; the full 200-question 7B run has not happened yet.
 - Not backed by a committed artifact: the NLI-judge negative result (reported without a number) and the hnswlib NEON remark (from hnswlib's build, not measured here).
