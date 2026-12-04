@@ -134,6 +134,9 @@ def main() -> int:
     fetch_arxiv()
     py = "uv run --no-sync python -m search_engine.bench.answer_eval"
     sh(f"{py} --export-inputs {INPUTS}", cwd=REPO)
+    collect()  # the frozen inputs are kept even if a later phase fails
+    # The Ollama installer unpacks a zstd archive; the Kaggle image has no zstd.
+    sh("apt-get update -qq && apt-get install -y -qq zstd")
     sh("curl -fsSL https://ollama.com/install.sh | sh")
     server = ollama_serve()
 
