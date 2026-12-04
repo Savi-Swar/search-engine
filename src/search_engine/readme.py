@@ -156,7 +156,7 @@ def parroting() -> dict[str, int]:
 
 
 def model(name: str) -> str:
-    """``ollama:qwen2.5:7b-instruct`` -> ``qwen2.5 7B``; ``ollama:llama3.1:8b`` -> ``llama3.1 8B``."""
+    """``ollama:qwen2.5:7b-instruct`` -> ``qwen2.5 7B`` (and the same for llama)."""
     m = re.search(r"((?:qwen|llama)[\d.]+):(\d+)b", name)
     return f"{m.group(1)} {m.group(2)}B" if m else name
 
