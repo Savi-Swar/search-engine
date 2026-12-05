@@ -1156,4 +1156,29 @@ mod tests {
         // a search that starts at the former dead end gets out of it
         assert_eq!(back.search(back.store.vec(a), 10, 64).len(), 10);
     }
+
+    /// A search returns min(k, n) hits, for every metric, small and odd sizes
+    /// included (one node, a top layer with one node, k above n).
+    #[test]
+    fn search_returns_min_k_n_hits() {
+        for metric in [Metric::L2, Metric::Cosine, Metric::InnerProduct] {
+            for (n, seed) in [(1, 3), (2, 4), (7, 5), (31, 6), (200, 7), (1500, 8)] {
+                let dim = 12;
+                let p = HnswParams {
+                    metric,
+                    ..HnswParams::default()
+                };
+                let idx = Hnsw::build(random_data(n, dim, seed), dim, p);
+                let queries = random_data(20, dim, seed + 100);
+                for q in queries.chunks(dim) {
+                    for k in [1, 5, 10, 50] {
+                        for ef in [1, 16, 64] {
+                            let got = idx.search(q, k, ef);
+                            assert_eq!(got.len(), k.min(n), "{metric:?} n={n} k={k} ef={ef}");
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
