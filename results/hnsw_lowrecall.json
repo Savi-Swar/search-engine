@@ -1,0 +1,290 @@
+{
+  "config": {
+    "points": 3000,
+    "dim": 48,
+    "data": "gaussian_data(3000, 48, seed 0): the same vectors in every build",
+    "self_recall": "points whose top-1 search result at ef 64 is the point itself",
+    "bad_below": 2950,
+    "max_builds_per_metric": 1500,
+    "stops_at_first_bad_build": true,
+    "kernel": "saviturswarup1/search-engine-hnsw-lowrecall (Kaggle CPU, private)",
+    "run_date": "2026-12-05",
+    "cores": 4,
+    "rayon_threads": 16
+  },
+  "runs": {
+    "pre": {
+      "sha": "56d5330bf0b6bceb8d7e80ff14ebb1d2bb98e15a",
+      "patch_sha256": "40c7c0152f10272f3c7ff2d9eff0d163352da1bdf00621e73eaf1a63b5858ac7",
+      "patch_is_as_run": true,
+      "test_exit": 0,
+      "seconds": 100.48964881896973,
+      "hist": {
+        "Cosine": {
+          "builds": 65,
+          "min": 2967,
+          "p1": 2967,
+          "median": 3000,
+          "max": 3000
+        },
+        "L2": {
+          "builds": 65,
+          "min": 2738,
+          "p1": 2738,
+          "median": 2994,
+          "max": 3000
+        }
+      },
+      "saved_builds": [
+        {
+          "kind": "normal",
+          "build": 0,
+          "metric": "L2",
+          "self_recall": 2998,
+          "points": 3000,
+          "self_linked_nodes": [
+            {
+              "id": 1500,
+              "level": 1,
+              "layer0_degree": 12,
+              "top_layer_degree": 9
+            }
+          ],
+          "misses": 2,
+          "rescued_at_ef": {
+            "128": 0,
+            "256": 2,
+            "1024": 2
+          },
+          "miss_landing_nodes": [
+            {
+              "misses": 1,
+              "node": 285
+            },
+            {
+              "misses": 1,
+              "node": 172
+            }
+          ]
+        },
+        {
+          "kind": "normal",
+          "build": 0,
+          "metric": "Cosine",
+          "self_recall": 2998,
+          "points": 3000,
+          "self_linked_nodes": [
+            {
+              "id": 981,
+              "level": 1,
+              "layer0_degree": 26,
+              "top_layer_degree": 16
+            },
+            {
+              "id": 2264,
+              "level": 1,
+              "layer0_degree": 22,
+              "top_layer_degree": 13
+            },
+            {
+              "id": 2484,
+              "level": 1,
+              "layer0_degree": 10,
+              "top_layer_degree": 12
+            }
+          ],
+          "misses": 2,
+          "rescued_at_ef": {
+            "128": 1,
+            "256": 2,
+            "1024": 2
+          },
+          "miss_landing_nodes": [
+            {
+              "misses": 1,
+              "node": 2354
+            },
+            {
+              "misses": 1,
+              "node": 1991
+            }
+          ]
+        },
+        {
+          "kind": "bad",
+          "build": 64,
+          "metric": "L2",
+          "self_recall": 2738,
+          "points": 3000,
+          "self_linked_nodes": [
+            {
+              "id": 136,
+              "level": 1,
+              "layer0_degree": 2,
+              "top_layer_degree": 16
+            },
+            {
+              "id": 2259,
+              "level": 1,
+              "layer0_degree": 11,
+              "top_layer_degree": 1
+            }
+          ],
+          "misses": 262,
+          "rescued_at_ef": {
+            "128": 2,
+            "256": 3,
+            "1024": 3
+          },
+          "miss_landing_nodes": [
+            {
+              "misses": 259,
+              "node": 136
+            },
+            {
+              "misses": 1,
+              "node": 1755
+            },
+            {
+              "misses": 1,
+              "node": 190
+            },
+            {
+              "misses": 1,
+              "node": 172
+            }
+          ]
+        }
+      ],
+      "rates": {
+        "Cosine": {
+          "bad": 0,
+          "builds": 65,
+          "ci95": [
+            0.0,
+            0.055171634318813376
+          ]
+        },
+        "L2": {
+          "bad": 1,
+          "builds": 65,
+          "ci95": [
+            0.00038942889109722003,
+            0.08276308774446609
+          ]
+        }
+      }
+    },
+    "fixed": {
+      "sha": "be41b872a8453f2758b799af7fa3a846b0fa16c6",
+      "patch_sha256": "10b7213c3ac507da1176a3bc22fcfbea7de9bae30e78c1fc78af8fb925ebd8fe",
+      "patch_is_as_run": true,
+      "test_exit": 0,
+      "seconds": 1542.8462371826172,
+      "hist": {
+        "Cosine": {
+          "builds": 1500,
+          "min": 2976,
+          "p1": 2988,
+          "median": 3000,
+          "max": 3000
+        },
+        "L2": {
+          "builds": 1500,
+          "min": 2952,
+          "p1": 2979,
+          "median": 2994,
+          "max": 3000
+        }
+      },
+      "saved_builds": [
+        {
+          "kind": "normal",
+          "build": 0,
+          "metric": "L2",
+          "self_recall": 2996,
+          "points": 3000,
+          "self_linked_nodes": [],
+          "misses": 4,
+          "rescued_at_ef": {
+            "128": 1,
+            "256": 3,
+            "1024": 4
+          },
+          "miss_landing_nodes": [
+            {
+              "misses": 1,
+              "node": 2792
+            },
+            {
+              "misses": 1,
+              "node": 1178
+            },
+            {
+              "misses": 1,
+              "node": 981
+            },
+            {
+              "misses": 1,
+              "node": 172
+            }
+          ]
+        },
+        {
+          "kind": "normal",
+          "build": 0,
+          "metric": "Cosine",
+          "self_recall": 2987,
+          "points": 3000,
+          "self_linked_nodes": [],
+          "misses": 13,
+          "rescued_at_ef": {
+            "128": 1,
+            "256": 1,
+            "1024": 3
+          },
+          "miss_landing_nodes": [
+            {
+              "misses": 3,
+              "node": 673
+            },
+            {
+              "misses": 1,
+              "node": 2792
+            },
+            {
+              "misses": 1,
+              "node": 2089
+            },
+            {
+              "misses": 1,
+              "node": 2026
+            },
+            {
+              "misses": 1,
+              "node": 1991
+            }
+          ]
+        }
+      ],
+      "rates": {
+        "Cosine": {
+          "bad": 0,
+          "builds": 1500,
+          "ci95": [
+            0.0,
+            0.002456231484198528
+          ]
+        },
+        "L2": {
+          "bad": 0,
+          "builds": 1500,
+          "ci95": [
+            0.0,
+            0.002456231484198528
+          ]
+        }
+      }
+    }
+  }
+}

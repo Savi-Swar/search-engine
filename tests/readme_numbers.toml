@@ -1609,3 +1609,143 @@ fmt = "d"
 near = "That is one 1M build"
 kind = "definition"
 reason = "the 1,000,000-vector graph of results/hnsw_selflinks_1000000.json"
+
+[[n]]
+near = "looked for the low-recall builds directly"
+kind = "definition"
+reason = "the run of results/hnsw_lowrecall.json"
+
+[[n]]
+near = "the same 3,000 vectors"
+text = "3,000"
+expr = "J('hnsw_lowrecall')['config']['points']"
+fmt = ","
+
+[[n]]
+near = "with 16 threads on"
+text = "16"
+expr = "J('hnsw_lowrecall')['config']['rayon_threads']"
+fmt = "d"
+
+[[n]]
+near = "threads on 4 cores"
+text = "4"
+expr = "J('hnsw_lowrecall')['config']['cores']"
+fmt = "d"
+
+[[n]]
+near = "fewer than 2,950 points"
+text = "2,950"
+expr = "J('hnsw_lowrecall')['config']['bad_below']"
+fmt = ","
+
+[[n]]
+near = "found themselves at `ef` = 64"
+kind = "definition"
+reason = "the diagnostic's self-recall search (scripts/hnsw-lowrecall/*.patch)"
+
+[[n]]
+near = "1 of 65 L2 builds"
+text = "1"
+expr = "J('hnsw_lowrecall')['runs']['pre']['rates']['L2']['bad']"
+fmt = "d"
+
+[[n]]
+near = "of 65 L2 builds"
+text = "65"
+expr = "J('hnsw_lowrecall')['runs']['pre']['rates']['L2']['builds']"
+fmt = "d"
+
+[[n]]
+near = "at 2,738 of"
+text = "2,738"
+expr = "[b for b in J('hnsw_lowrecall')['runs']['pre']['saved_builds'] if b['kind'] == 'bad'][0]['self_recall']"
+fmt = ","
+
+[[n]]
+near = "2,738 of 3,000"
+text = "3,000"
+expr = "[b for b in J('hnsw_lowrecall')['runs']['pre']['saved_builds'] if b['kind'] == 'bad'][0]['points']"
+fmt = ","
+
+[[n]]
+near = "259 of its"
+text = "259"
+expr = "[b for b in J('hnsw_lowrecall')['runs']['pre']['saved_builds'] if b['kind'] == 'bad'][0]['miss_landing_nodes'][0]['misses']"
+fmt = "d"
+
+[[n]]
+near = "of its 262 misses"
+text = "262"
+expr = "[b for b in J('hnsw_lowrecall')['runs']['pre']['saved_builds'] if b['kind'] == 'bad'][0]['misses']"
+fmt = "d"
+
+[[n]]
+near = "descent at node 136"
+text = "136"
+expr = "[b for b in J('hnsw_lowrecall')['runs']['pre']['saved_builds'] if b['kind'] == 'bad'][0]['miss_landing_nodes'][0]['node']"
+fmt = "d"
+
+[[n]]
+near = "had 2 entries in its layer-0 list"
+text = "2"
+expr = "[n for n in [b for b in J('hnsw_lowrecall')['runs']['pre']['saved_builds'] if b['kind'] == 'bad'][0]['self_linked_nodes'] if n['id'] == 136][0]['layer0_degree']"
+fmt = "d"
+
+[[n]]
+near = "raising `ef` to 1,024"
+kind = "definition"
+reason = "the largest ef the diagnostic retries misses at"
+
+[[n]]
+near = "rescued only 3 of them"
+text = "3"
+expr = "[b for b in J('hnsw_lowrecall')['runs']['pre']['saved_builds'] if b['kind'] == 'bad'][0]['rescued_at_ef']['1024']"
+fmt = "d"
+
+[[n]]
+near = "With the fix, 0 of"
+text = "0"
+expr = "sum(r['bad'] for r in J('hnsw_lowrecall')['runs']['fixed']['rates'].values())"
+fmt = "d"
+
+[[n]]
+near = "0 of 1,500 builds per metric"
+text = "1,500"
+expr = "min(r['builds'] for r in J('hnsw_lowrecall')['runs']['fixed']['rates'].values())"
+fmt = ","
+
+[[n]]
+near = "were 2,952 (L2)"
+text = "2,952"
+expr = "J('hnsw_lowrecall')['runs']['fixed']['hist']['L2']['min']"
+fmt = ","
+
+[[n]]
+near = "and 2,976 (cosine)"
+text = "2,976"
+expr = "J('hnsw_lowrecall')['runs']['fixed']['hist']['Cosine']['min']"
+fmt = ","
+
+[[n]]
+near = "between 0.04% and"
+text = "0.04%"
+expr = "J('hnsw_lowrecall')['runs']['pre']['rates']['L2']['ci95'][0]"
+fmt = ".2%"
+
+[[n]]
+near = "and 8.3% per L2 build"
+text = "8.3%"
+expr = "J('hnsw_lowrecall')['runs']['pre']['rates']['L2']['ci95'][1]"
+fmt = ".1%"
+
+[[n]]
+near = "(exact 95% interval)"
+kind = "definition"
+reason = "the confidence level of the Clopper-Pearson interval"
+
+[[n]]
+near = "below 0.25% with the fix"
+text = "0.25%"
+expr = "max(r['ci95'][1] for r in J('hnsw_lowrecall')['runs']['fixed']['rates'].values())"
+fmt = ".2%"
