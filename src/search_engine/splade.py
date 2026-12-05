@@ -138,6 +138,18 @@ def contrastive_loss(q, docs, temperature: float = 1.0):
     return torch.nn.functional.cross_entropy(scores, target)
 
 
+def margin_mse_loss(q, docs, margins):
+    """MarginMSE distillation (Hofstaetter et al. 2020): the student's score
+    margin ``q.pos - q.neg`` regressed onto the teacher's. ``docs`` stacks the
+    positives (rows 0..B-1) and the negatives (rows B..2B-1), as for
+    ``contrastive_loss``; ``margins`` is the teacher's margin per query."""
+    import torch
+
+    b = q.shape[0]
+    student = (q * docs[:b]).sum(dim=1) - (q * docs[b:]).sum(dim=1)
+    return torch.nn.functional.mse_loss(student, margins.to(student.dtype))
+
+
 class SparseIndex:
     """Exact dot-product search over sparse vectors (an impact-ordered
     inverted index is the serving form; for evaluation a CSR matrix product is

@@ -47,3 +47,63 @@ def test_contrastive_loss_and_flops() -> None:
     assert contrastive_loss(q, torch.cat([torch.zeros(3, 3), torch.eye(3) * 10])).item() > 5
     act = torch.tensor([[1.0, 0.0], [1.0, 2.0]])
     assert flops(act).item() == pytest.approx(1.0**2 + 1.0**2)
+
+
+def test_reference_checkpoint_and_distillation_data_are_pinned() -> None:
+    from search_engine import pins
+
+    ref = pins.SPLADE_REFERENCE
+    assert pins.revision_for(ref["repo"]) == ref["revision"]
+    assert pins.revision_for("data/models/splade-distilbert") is None  # local checkpoint
+    files = pins.MSMARCO_MARGIN_MSE["files"]
+    assert sum(f.startswith("bert-ensemble-margin-mse/") for f in files) == 4
+    assert sum(f.startswith("corpus/") for f in files) == 7
+    assert all(len(h) == 64 and int(h, 16) >= 0 for h in files.values())
+
+
+def test_margin_mse_loss_is_zero_when_student_matches_teacher() -> None:
+    torch = pytest.importorskip("torch")
+    from search_engine.splade import margin_mse_loss
+
+    q = torch.tensor([[1.0, 0.0], [0.0, 2.0]])
+    docs = torch.tensor([[3.0, 0.0], [0.0, 1.0], [1.0, 0.0], [0.0, 4.0]])  # pos, pos, neg, neg
+    # student margins: q0: 3 - 1 = 2; q1: 2 - 8 = -6
+    assert margin_mse_loss(q, docs, torch.tensor([2.0, -6.0])).item() == 0.0
+    assert margin_mse_loss(q, docs, torch.tensor([0.0, -6.0])).item() == pytest.approx(2.0)
+
+
+def test_margin_triples_join_texts_and_read_only_named_passages(tmp_path) -> None:
+    pa = pytest.importorskip("pyarrow")
+    import pyarrow.parquet as pq
+
+    from search_engine.bench.train_splade import load_margin_triples
+    from search_engine.pins import MSMARCO_MARGIN_MSE
+
+    files = sorted(MSMARCO_MARGIN_MSE["files"])
+    for f in files:
+        (tmp_path / f).parent.mkdir(parents=True, exist_ok=True)
+    margin = [f for f in files if f.startswith("bert-ensemble-margin-mse/")]
+    pq.write_table(
+        pa.table(
+            {"query_id": ["q1"], "positive_id": ["p1"], "negative_id": ["p2"], "score": [3.5]}
+        ),
+        tmp_path / margin[0],
+    )
+    empty = {"query_id": [], "positive_id": [], "negative_id": [], "score": []}
+    for f in margin[1:]:
+        pq.write_table(pa.table(empty, schema=pq.read_schema(tmp_path / margin[0])), tmp_path / f)
+    pq.write_table(
+        pa.table({"query_id": ["q1", "q9"], "query": ["what is x", "other"]}),
+        tmp_path / "queries/train-00000-of-00001.parquet",
+    )
+    corpus = [f for f in files if f.startswith("corpus/")]
+    pq.write_table(
+        pa.table({"passage_id": ["p1", "p3"], "passage": ["x is y", "unused"]}),
+        tmp_path / corpus[0],
+    )
+    pq.write_table(
+        pa.table({"passage_id": ["p2"], "passage": ["x is not z"]}), tmp_path / corpus[1]
+    )
+    for f in corpus[2:]:
+        pq.write_table(pa.table({"passage_id": ["p8"], "passage": ["more"]}), tmp_path / f)
+    assert load_margin_triples(tmp_path, 10, seed=0) == [("what is x", "x is y", "x is not z", 3.5)]

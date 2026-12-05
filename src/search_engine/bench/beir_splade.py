@@ -23,6 +23,7 @@ from search_engine.beir import download, iter_corpus, judged_queries, split_for
 from search_engine.bench.beir_bm25 import remove_query
 from search_engine.bench.util import RESULTS_DIR, machine, save
 from search_engine.evaluation import ndcg_at_k, recall_at_k
+from search_engine.pins import revision_for
 from search_engine.splade import SparseIndex, Splade
 
 
@@ -67,6 +68,7 @@ def main() -> None:
     ap.add_argument("--batch", type=int, default=64)
     ap.add_argument("--max-length", type=int, default=256)
     ap.add_argument("--amp", action="store_true", help="float16 encoder on CUDA")
+    ap.add_argument("--out", default="beir_splade", help="results/<out>.json, merged by dataset")
     args = ap.parse_args()
 
     model = Splade(args.model, max_length=args.max_length, amp=args.amp)
@@ -81,7 +83,7 @@ def main() -> None:
             r["bm25_ndcg@10"] = bm25[r["dataset"]]
             r["delta_ndcg10_points"] = (r["ndcg@10"] - bm25[r["dataset"]]) * 100
 
-    prev = RESULTS_DIR / "beir_splade.json"
+    prev = RESULTS_DIR / f"{args.out}.json"
     if prev.exists():
         done = {r["dataset"] for r in rows}
         rows = [
@@ -89,13 +91,18 @@ def main() -> None:
         ] + rows
     deltas = [r["delta_ndcg10_points"] for r in rows if "delta_ndcg10_points" in r]
     train = RESULTS_DIR / "splade_train.json"
+    local = Path(args.model).exists()
     payload = {
-        "model": str(Path(args.model)),
+        "model": str(Path(args.model)) if local else args.model,
+        # a Hub checkpoint is recorded by its pinned revision; ours by its training run
+        "model_revision": None if local else revision_for(args.model),
         "training": {
             k: v
             for k, v in (json.loads(train.read_text()) if train.exists() else {}).items()
             if k in ("base", "steps", "batch", "lambda_q", "lambda_d", "seconds", "generated_at")
-        },
+        }
+        if local
+        else {},
         "doc_top_k": args.doc_top_k,
         "amp_float16": model.amp,
         "results": rows,
@@ -107,7 +114,7 @@ def main() -> None:
             f"(BM25 {r.get('bm25_ndcg@10', float('nan')):.4f}), "
             f"{r['mean_terms_per_doc']:.0f} terms/doc"
         )
-    print(f"wrote {save('beir_splade', payload)}")
+    print(f"wrote {save(args.out, payload)}")
 
 
 if __name__ == "__main__":

@@ -10,6 +10,8 @@
 #   KIND=splade            train SPLADE, then BEIR on the smaller datasets
 #                          (scripts/kaggle_splade.py; the model lands in
 #                          data/models/splade-distilbert-kaggle on fetch)
+#   KIND=splade-ref        a published SPLADE checkpoint through the same BEIR
+#                          pipeline (scripts/kaggle_splade_reference.py)
 #
 #   scripts/kaggle-answer-eval.sh push [SHA]   # SHA must be on GitHub; default origin/main
 #   scripts/kaggle-answer-eval.sh status
@@ -29,7 +31,8 @@ case "$KIND" in
   judge2) SLUG=search-engine-judge-closer SCRIPT=scripts/kaggle_judge_validation.py SET=closer ;;
   judge3) SLUG=search-engine-judge-negatives SCRIPT=scripts/kaggle_judge_validation.py SET=negatives ;;
   splade) SLUG=search-engine-splade SCRIPT=scripts/kaggle_splade.py ;;
-  *) echo "KIND must be answer, judge, judge2, judge3 or splade" >&2; exit 2 ;;
+  splade-ref) SLUG=search-engine-splade-reference SCRIPT=scripts/kaggle_splade_reference.py ;;
+  *) echo "KIND must be answer, judge, judge2, judge3, splade or splade-ref" >&2; exit 2 ;;
 esac
 KERNEL="$USER_SLUG/$SLUG"
 
@@ -84,7 +87,8 @@ EOF
     find "$DIR" -maxdepth 2 -type f | sort
     for f in "$DIR"/out/answer_eval_7b*.json "$DIR"/answer_eval_7b*.json \
       "$DIR"/out/judge_validation_*.json "$DIR"/out/judge_negatives_*.json \
-      "$DIR"/out/splade_train.json "$DIR"/out/beir_splade.json; do
+      "$DIR"/out/splade_train.json "$DIR"/out/beir_splade.json \
+      "$DIR"/out/beir_splade_reference.json; do
       [[ -f $f ]] && cp "$f" results/
     done
     for f in "$DIR"/out/judgements_answer_eval_7b*.jsonl "$DIR"/judgements_answer_eval_7b*.jsonl; do
