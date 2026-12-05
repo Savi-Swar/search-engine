@@ -10,8 +10,9 @@ datasets, with the same settings as for our own model (256-token documents,
 Two uses: if the scores land near the checkpoint's published BEIR numbers, the
 encode, index and scoring path is right and a gap of our own model is a
 training gap; and they are the ceiling our training is measured against.
-Everything lands in /kaggle/working/out (results/beir_splade_reference.json,
-eval.log). The free tier costs nothing.
+Pushed with ``CPU=1`` it runs on a CPU machine instead and evaluates only the
+three smallest datasets. Everything lands in /kaggle/working/out
+(results/beir_splade_reference.json, eval.log). The free tier costs nothing.
 """
 
 from __future__ import annotations
@@ -25,6 +26,9 @@ REPO_URL = "https://github.com/Savi-Swar/search-engine.git"
 REPO = "/tmp/search-engine"
 OUT = "/kaggle/working/out"
 EVAL = ["scifact", "nfcorpus", "arguana", "scidocs", "fiqa", "trec-covid"]
+# Without a GPU (CPU=1 push, while the account's GPU sessions are taken) the
+# float32 encoder manages a few documents a second: only the three smallest.
+EVAL_CPU = ["scifact", "nfcorpus", "arguana"]
 HOME = os.path.expanduser("~")
 ENV = dict(os.environ, PATH=f"{HOME}/.cargo/bin:{HOME}/.local/bin:{os.environ['PATH']}")
 
@@ -43,13 +47,16 @@ def main() -> int:
     sh("curl -sSf https://sh.rustup.rs | sh -s -- -y -q --profile minimal")
     sh("pip install -q uv")
     sh("uv sync -q --python 3.12 --group bench")
-    sh("nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader")
+    gpu = shutil.which("nvidia-smi") is not None
+    if gpu:
+        sh("nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader")
     model = (
         "$(uv run --no-sync python -c "
         "\"from search_engine.pins import SPLADE_REFERENCE as p; print(p['repo'])\")"
     )
     rc = 0
-    for name in EVAL:  # one at a time, so a late failure keeps the earlier rows
+    # one at a time, so a late failure keeps the earlier rows
+    for name in EVAL if gpu else EVAL_CPU:
         rc |= sh(
             f"uv run --no-sync python -m search_engine.bench.beir_splade {name} "
             f"--model {model} --amp --out beir_splade_reference "

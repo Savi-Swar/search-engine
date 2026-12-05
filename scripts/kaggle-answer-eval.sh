@@ -14,6 +14,8 @@
 #                          pipeline (scripts/kaggle_splade_reference.py)
 #
 #   scripts/kaggle-answer-eval.sh push [SHA]   # SHA must be on GitHub; default origin/main
+#   CPU=1 scripts/kaggle-answer-eval.sh push   # a CPU machine instead of the T4
+#                                              # (splade-ref only: the others need a GPU)
 #   scripts/kaggle-answer-eval.sh status
 #   scripts/kaggle-answer-eval.sh fetch        # kernel output -> results/ and eval/answers/
 #
@@ -45,6 +47,11 @@ case "${1:-}" in
     [[ -n $(git branch -r --contains "$SHA") ]] || { echo "$SHA is not on GitHub; push it first" >&2; exit 1; }
     git cat-file -e "$SHA:src/search_engine/pins.py" ||
       { echo "$SHA: no pins.py" >&2; exit 1; }
+    if [[ ${CPU:-0} == 1 && $KIND != splade-ref ]]; then
+      echo "CPU=1 is only for KIND=splade-ref" >&2
+      exit 2
+    fi
+    if [[ ${CPU:-0} == 1 ]]; then GPU=false SHAPE=""; else GPU=true SHAPE='"machine_shape": "NvidiaTeslaT4",'; fi
     DIR=$(mktemp -d -t kaggle-answer-eval)
     sed -e "s/__SHA__/$SHA/" -e "s/__QWEN__/$(pin OLLAMA_ANSWER model)/" \
       -e "s/__QWEN_DIGEST__/$(pin OLLAMA_ANSWER digest)/" -e "s/__LLAMA__/$(pin OLLAMA_JUDGE model)/" \
@@ -59,9 +66,9 @@ case "${1:-}" in
   "language": "python",
   "kernel_type": "script",
   "is_private": true,
-  "enable_gpu": true,
+  "enable_gpu": $GPU,
   "enable_internet": true,
-  "machine_shape": "NvidiaTeslaT4",
+  $SHAPE
   "dataset_sources": [],
   "kernel_sources": [],
   "competition_sources": [],
