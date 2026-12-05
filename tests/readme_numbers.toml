@@ -1360,18 +1360,36 @@ kind = "definition"
 reason = "machine.cores in the phases of results/hnsw_reachability_1000000.json"
 
 [[n]]
-near = "at `ef` = 20 (10,182 and"
+near = "the repair (10,182 queries per second)"
 text = "10,182"
 expr = "J('hnsw_reachability_1000000')['phases']['after'][0]['points'][1]['qps']['median']"
 fmt = ",.0f"
 
 [[n]]
-near = "and 7,257 queries per second"
+near = "the second (7,257) is"
 text = "7,257"
 expr = "J('hnsw_reachability_1000000')['phases']['after'][1]['points'][1]['qps']['median']"
 fmt = ",.0f"
 
 [[n]]
-near = "disagree with each other at `ef` = 20"
+near = "at `ef` = 20 the first round after"
 kind = "definition"
 reason = "a point of the ef sweep"
+
+[[n]]
+near = "before it (10,435 and"
+text = "10,435"
+expr = "J('hnsw_reachability_1000000')['phases']['before'][0]['points'][1]['qps']['median']"
+fmt = ",.0f"
+
+[[n]]
+near = "and 10,262), and the second"
+text = "10,262"
+expr = "J('hnsw_reachability_1000000')['phases']['before'][1]['points'][1]['qps']['median']"
+fmt = ",.0f"
+
+[[n]]
+near = "is about 3,000 below all three"
+text = "3,000"
+expr = "round(min(p['points'][1]['qps']['median'] for p in J('hnsw_reachability_1000000')['phases']['before'] + J('hnsw_reachability_1000000')['phases']['after'][:1]) - J('hnsw_reachability_1000000')['phases']['after'][1]['points'][1]['qps']['median'], -3)"
+fmt = ",.0f"
