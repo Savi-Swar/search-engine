@@ -13,6 +13,7 @@ other's allocations.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import subprocess
 import sys
@@ -80,7 +81,14 @@ def build_in_subprocess(lib: str, vectors: Path, m: int, efc: int) -> dict:
 
 
 def bench_ours(
-    x: np.ndarray, q: np.ndarray, truth: np.ndarray, m: int, efc: int, efs: list[int], repeats: int
+    x: np.ndarray,
+    q: np.ndarray,
+    truth: np.ndarray,
+    m: int,
+    efc: int,
+    efs: list[int],
+    repeats: int,
+    graph: Path | None = None,
 ) -> dict:
     from search_engine import Hnsw
 
@@ -107,7 +115,31 @@ def bench_ours(
         points.append(
             {"ef": ef, "recall@10": rec, "qps": qps_stats, "latency_ms": percentiles(lat)}
         )
-    return {"build_seconds_in_process": build, "max_level": idx.max_level, "points": points}
+    out = {
+        "build_seconds_in_process": build,
+        "max_level": idx.max_level,
+        "reachability": {
+            name: getattr(idx, name, None)
+            for name in ("unreachable_before_repair", "repaired", "self_links_removed")
+        },
+        "points": points,
+    }
+    if graph is not None:
+        # After timing, so the write never overlaps a measurement. The graph whose
+        # recall is reported stays on disk to be re-examined later (data/ is
+        # gitignored); its sha256 ties it to this results file.
+        graph.parent.mkdir(parents=True, exist_ok=True)
+        idx.save(str(graph))
+        out["graph"] = {"path": str(graph), "sha256": sha256_file(graph)}
+    return out
+
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 22), b""):
+            h.update(chunk)
+    return h.hexdigest()
 
 
 def bench_hnswlib(
@@ -189,6 +221,13 @@ def main() -> None:
     ap.add_argument("--repeats", type=int, default=5)
     ap.add_argument("--skip-hnswlib", action="store_true")
     ap.add_argument("--name", default=None)
+    ap.add_argument(
+        "--save-graph",
+        type=Path,
+        default=None,
+        help="where to keep the measured graph (default data/graphs/<name>.hnsw)",
+    )
+    ap.add_argument("--no-save-graph", action="store_true")
     ap.add_argument("--max-load", type=float, default=6.0, help="wait until load1 is below this")
     args = ap.parse_args()
     wait_for_quiet(args.max_load)
@@ -208,12 +247,13 @@ def main() -> None:
         "build": {},
     }
     m, efc = args.m, args.ef_construction
-    res["ours"] = bench_ours(x, q, truth, m, efc, args.efs, args.repeats)
+    name = args.name or f"hnsw_{len(x)}"
+    graph = None if args.no_save_graph else args.save_graph or Path("data/graphs") / f"{name}.hnsw"
+    res["ours"] = bench_ours(x, q, truth, m, efc, args.efs, args.repeats, graph)
     res["build"]["ours"] = build_in_subprocess("ours", args.vectors, m, efc)
     if not args.skip_hnswlib:
         res["hnswlib"] = bench_hnswlib(x, q, truth, m, efc, args.efs, args.repeats)
         res["build"]["hnswlib"] = build_in_subprocess("hnswlib", args.vectors, m, efc)
-    name = args.name or f"hnsw_{len(x)}"
     path = save(name, res)
     print(markdown(res))
     if flag := load_flag(res["machine"]):
