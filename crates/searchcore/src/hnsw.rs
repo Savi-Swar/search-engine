@@ -590,6 +590,10 @@ impl Hnsw {
                 removed += before - list.len();
             }
         }
+        // A dead node gets its nearest `m` other nodes, not the layer-0 cap
+        // m0: enough for a search to leave it. Its other slots stay free; the
+        // reachability repair that runs next may fill one if it links an
+        // orphan from this node.
         for u in dead {
             let q = self.store.vec(u).to_vec();
             let near: Vec<u32> = self
