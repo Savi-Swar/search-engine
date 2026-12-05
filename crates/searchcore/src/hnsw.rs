@@ -825,19 +825,32 @@ mod tests {
         (0..n * dim).map(|_| rng.random::<f32>() - 0.5).collect()
     }
 
-    /// Gaussian data in 48 dimensions leaves a few orphans per build without
-    /// the repair (the Python self-recall test found 1-12 per 3,000 points).
-    #[test]
-    fn every_node_is_reachable_after_parallel_builds() {
-        let (n, dim) = (3000, 48);
-        let mut rng = rand::rngs::StdRng::seed_from_u64(0);
-        let data: Vec<f32> = (0..n * dim)
+    /// Standard-normal data (Box-Muller, as numpy's standard_normal).
+    fn gaussian_data(n: usize, dim: usize, seed: u64) -> Vec<f32> {
+        let mut rng = rand::rngs::StdRng::seed_from_u64(seed);
+        (0..n * dim)
             .map(|_| {
-                // Box-Muller: standard normal, as numpy's standard_normal
                 let (u1, u2): (f32, f32) = (rng.random::<f32>().max(1e-12), rng.random());
                 (-2.0 * u1.ln()).sqrt() * (2.0 * std::f32::consts::PI * u2).cos()
             })
-            .collect();
+            .collect()
+    }
+
+    fn self_recall(idx: &Hnsw, ef: usize) -> usize {
+        (0..idx.len() as u32)
+            .filter(|&i| idx.search(idx.store.vec(i), 1, ef)[0].0 == i)
+            .count()
+    }
+
+    /// Gaussian data in 48 dimensions leaves a few orphans per build without
+    /// the repair (the Python self-recall test found 1-12 per 3,000 points).
+    /// The parallel build is nondeterministic, so this asserts only the
+    /// property it is about; search quality is tested on a deterministic
+    /// build below.
+    #[test]
+    fn every_node_is_reachable_after_parallel_builds() {
+        let (n, dim) = (3000, 48);
+        let data = gaussian_data(n, dim, 0);
         let mut repaired = 0;
         for metric in [Metric::L2, Metric::Cosine] {
             for _ in 0..10 {
@@ -849,20 +862,39 @@ mod tests {
                 assert_eq!(idx.unreachable(), 0);
                 repaired += idx.repaired();
                 assert!(idx.unreachable_before_repair() >= idx.repaired());
-                // A gross-regression floor, not the claim (that is the
-                // reachability assert above). The parallel build is
-                // nondeterministic, so self-recall at ef = 64 varies by build:
-                // 2,981 to 3,000 of 3,000 over 80 builds, and one build in about
-                // 500 fell to 2,825 with every node reachable (a separate quality
-                // question, not reachability). 0.9 is below everything seen.
-                let found = (0..n as u32)
-                    .filter(|&i| idx.search(idx.store.vec(i), 1, 64)[0].0 == i)
-                    .count();
-                assert!(found as f64 / n as f64 >= 0.9, "{found} of {n}");
             }
         }
         // the builds did leave orphans, so the repair was exercised
         assert!(repaired > 0);
+    }
+
+    /// Search quality on a build that replays exactly: one thread inserts in
+    /// order, and levels come from the seed, so the graph is the same every run.
+    #[test]
+    fn single_threaded_build_is_deterministic_and_finds_itself() {
+        let (n, dim) = (3000, 48);
+        let data = gaussian_data(n, dim, 0);
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(1)
+            .build()
+            .unwrap();
+        for metric in [Metric::L2, Metric::Cosine] {
+            let p = HnswParams {
+                metric,
+                ..HnswParams::default()
+            };
+            let a = pool.install(|| Hnsw::build(data.clone(), dim, p));
+            let b = pool.install(|| Hnsw::build(data.clone(), dim, p));
+            assert_eq!(a.entry, b.entry);
+            assert_eq!(a.max_level(), b.max_level());
+            let found = self_recall(&a, 64);
+            assert_eq!(found, self_recall(&b, 64));
+            assert_eq!(a.unreachable(), 0);
+            assert!(
+                found as f64 / n as f64 >= 0.99,
+                "{metric:?}: {found} of {n}"
+            );
+        }
     }
 
     #[test]
