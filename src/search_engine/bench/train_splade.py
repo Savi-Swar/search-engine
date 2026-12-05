@@ -56,6 +56,32 @@ def load_triples(path: Path, limit: int | None, seed: int) -> list[tuple[str, st
     return rows[:limit] if limit else rows
 
 
+def fetch_margin_data(root: Path) -> None:
+    """Download the pinned ``MSMARCO_MARGIN_MSE`` files into ``root`` and check
+    each against its pinned sha256; a mismatch stops before any training."""
+    import hashlib
+
+    from huggingface_hub import hf_hub_download
+
+    for name, want in sorted(MSMARCO_MARGIN_MSE["files"].items()):
+        path = Path(
+            hf_hub_download(
+                MSMARCO_MARGIN_MSE["repo"],
+                name,
+                revision=MSMARCO_MARGIN_MSE["revision"],
+                repo_type="dataset",
+                local_dir=root,
+            )
+        )
+        h = hashlib.sha256()
+        with path.open("rb") as f:
+            for block in iter(lambda: f.read(1 << 20), b""):
+                h.update(block)
+        if h.hexdigest() != want:
+            raise SystemExit(f"{name}: sha256 {h.hexdigest()} is not the pinned {want}")
+        print(f"ok {name}", flush=True)
+
+
 def load_margin_triples(root: Path, n: int, seed: int) -> list[tuple[str, str, str, float]]:
     """``n`` random ``(query, positive, negative, teacher margin)`` rows of the
     MarginMSE data under ``root`` (the pinned file layout), with texts joined in
@@ -124,7 +150,15 @@ def main() -> None:
     ap.add_argument("--amp", action="store_true", help="float16 autocast + loss scaling (CUDA)")
     ap.add_argument("--distil", type=Path, default=None, help="MarginMSE data root (see doc)")
     ap.add_argument("--inbatch-weight", type=float, default=0.0, help="with --distil")
+    ap.add_argument(
+        "--fetch-distil", action="store_true", help="download and check the --distil data, exit"
+    )
     args = ap.parse_args()
+    if args.fetch_distil:
+        if not args.distil:
+            ap.error("--fetch-distil needs --distil DIR")
+        fetch_margin_data(args.distil)
+        return
 
     import torch
 

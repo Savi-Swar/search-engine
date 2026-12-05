@@ -107,3 +107,29 @@ def test_margin_triples_join_texts_and_read_only_named_passages(tmp_path) -> Non
     for f in corpus[2:]:
         pq.write_table(pa.table({"passage_id": ["p8"], "passage": ["more"]}), tmp_path / f)
     assert load_margin_triples(tmp_path, 10, seed=0) == [("what is x", "x is y", "x is not z", 3.5)]
+
+
+def test_fetch_margin_data_stops_on_a_wrong_checksum(tmp_path, monkeypatch) -> None:
+    import hashlib
+
+    hub = pytest.importorskip("huggingface_hub")
+    from search_engine.bench import train_splade
+    from search_engine.pins import MSMARCO_MARGIN_MSE
+
+    first = sorted(MSMARCO_MARGIN_MSE["files"])[0]
+    pinned = dict(MSMARCO_MARGIN_MSE, files={first: hashlib.sha256(b"right").hexdigest()})
+    monkeypatch.setattr(train_splade, "MSMARCO_MARGIN_MSE", pinned)
+    body = {"data": b"right"}
+
+    def fake_download(repo, name, revision, repo_type, local_dir):
+        assert (repo, revision, repo_type) == (pinned["repo"], pinned["revision"], "dataset")
+        path = local_dir / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(body["data"])
+        return str(path)
+
+    monkeypatch.setattr(hub, "hf_hub_download", fake_download)
+    train_splade.fetch_margin_data(tmp_path)  # matches: no error
+    body["data"] = b"tampered"
+    with pytest.raises(SystemExit, match="is not the pinned"):
+        train_splade.fetch_margin_data(tmp_path)

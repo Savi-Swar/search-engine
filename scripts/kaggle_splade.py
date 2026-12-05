@@ -3,9 +3,13 @@
 Pushed as a private GPU (T4) + internet script kernel by
 ``KIND=splade scripts/kaggle-answer-eval.sh push``, which fills in the
 placeholders. It clones this repository at a pinned commit, installs the bench
-dependencies, downloads the pinned MS MARCO triples, and:
+dependencies, downloads the pinned MarginMSE data (``MSMARCO_MARGIN_MSE``: MS
+MARCO query and passage ids with a cross-encoder ensemble's score margins,
+every file checked against its pinned sha256), and trains by distillation
+(``train_splade --distil``):
 
-1. times a short probe run to measure training steps per second on this GPU;
+1. times a short probe run to measure training steps per second on this GPU,
+   with 256-token documents, or 128 if those do not fit in the T4's memory;
 2. sizes the real run to ``TRAIN_HOURS`` from that rate, so the learning-rate
    schedule decays to zero at the last step instead of being cut off;
 3. trains (float16 autocast, checkpoints every 2,000 steps into the output
@@ -30,6 +34,7 @@ REPO_URL = "https://github.com/Savi-Swar/search-engine.git"
 REPO = "/tmp/search-engine"
 OUT = "/kaggle/working/out"
 MODEL = f"{OUT}/splade-distilbert"
+DISTIL = "data/msmarco-margin"
 TRAIN_HOURS = 7.0  # Kaggle stops a GPU session at 12 h; the rest is setup and eval
 PROBE_STEPS = 150
 BATCH = 32
@@ -59,28 +64,38 @@ def main() -> int:
     sh("curl -sSf https://sh.rustup.rs | sh -s -- -y -q --profile minimal")
     sh("pip install -q uv")
     sh("uv sync -q --python 3.12 --group bench")
-    sh(
-        'uv run --no-sync python -c "from huggingface_hub import hf_hub_download; '
-        "from search_engine.pins import MSMARCO_TRIPLETS as t; "
-        "hf_hub_download(t['repo'], t['file'], revision=t['revision'], repo_type='dataset', "
-        "local_dir='data/msmarco')\""
-    )
+    train = f"uv run --no-sync python -m search_engine.bench.train_splade --amp --distil {DISTIL}"
+    sh(f"{train} --fetch-distil")
     sh("nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader")
 
-    train = "uv run --no-sync python -m search_engine.bench.train_splade --amp"
     t0 = time.time()
-    sh(f"{train} --steps {PROBE_STEPS} --warmup 10 --log-every 50 --out /tmp/probe")
+    for d_len in (256, 128):  # the longer documents unless they run out of GPU memory
+        probe_rc = sh(
+            f"{train} --d-len {d_len} --steps {PROBE_STEPS} --warmup 10 --log-every 50 "
+            f"--out /tmp/probe",
+            check=False,
+        )
+        if probe_rc == 0:
+            break
+    if probe_rc:
+        return probe_rc
     with open(f"{REPO}/results/splade_train.json") as f:
         probe = json.load(f)
+    # the probe's wall time includes loading the data; the rate counts training only
     rate = probe["steps"] / probe["seconds"]
     steps = int(rate * TRAIN_HOURS * 3600 * 0.95) // 1000 * 1000
-    plan = {"probe_steps_per_s": rate, "probe_wall_s": time.time() - t0, "steps": steps}
+    plan = {
+        "probe_steps_per_s": rate,
+        "probe_wall_s": time.time() - t0,
+        "steps": steps,
+        "d_len": d_len,
+    }
     print(json.dumps(plan), flush=True)
     with open(f"{OUT}/plan.json", "w") as f:
         json.dump(plan, f)
 
     rc = sh(
-        f"{train} --steps {steps} --batch {BATCH} --out {MODEL} "
+        f"{train} --d-len {d_len} --steps {steps} --batch {BATCH} --out {MODEL} "
         f"--max-hours {TRAIN_HOURS + 0.5} 2>&1 | tee {OUT}/train.log; exit ${{PIPESTATUS[0]}}",
         check=False,
     )
