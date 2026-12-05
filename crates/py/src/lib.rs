@@ -481,6 +481,12 @@ impl PyHnsw {
         self.inner.unreachable_before_repair()
     }
 
+    /// Self-links removed at build or load (0 for a build with the fixed insert).
+    #[getter]
+    fn self_links_removed(&self) -> usize {
+        self.inner.self_links_removed()
+    }
+
     #[getter]
     fn memory_bytes(&self) -> usize {
         self.inner.memory_bytes()

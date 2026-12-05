@@ -41,6 +41,7 @@ def test_build_load_report_round_trip(tmp_path: Path, monkeypatch: pytest.Monkey
                 str(out / f"load_{label}_{r}.json"),
             )
     run(monkeypatch, "build", *common, "--out", str(out / "build_new.json"))
+    run(monkeypatch, "build", *common, "--out", str(out / "build_new_2.json"))
     res_path = tmp_path / "r.json"
     run(monkeypatch, "report", "--src", str(out), "--out", str(res_path))
     res = json.loads(res_path.read_text())
@@ -48,7 +49,12 @@ def test_build_load_report_round_trip(tmp_path: Path, monkeypatch: pytest.Monkey
     # a saved graph was already repaired when built, so loading finds nothing
     assert res["old_graph"]["unreachable_before_repair"] == 0
     assert res["fresh_build"]["unreachable"] == 0
+    # the fixed insert never makes a self-link, so neither build nor load removes one
+    assert res["old_graph"]["self_links_removed"] == 0
+    assert res["fresh_build"]["self_links_removed"] == 0
+    assert res["fresh_build_2"]["self_links_removed"] == 0
     for row in res["summary"]:
         assert row["recall_before"] == row["recall_after"]
+        assert row["recall_fresh_build_2"] is not None
         assert 0.9 <= row["recall_after"] <= 1.0
     assert res["summary"][1]["recall_after"] >= 0.99

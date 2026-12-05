@@ -45,7 +45,7 @@ def recall(ids: list[int], truth: np.ndarray) -> float:
 def counters(idx: Hnsw) -> dict:
     return {
         name: getattr(idx, name, None)
-        for name in ("unreachable", "repaired", "unreachable_before_repair")
+        for name in ("unreachable", "repaired", "unreachable_before_repair", "self_links_removed")
     }
 
 
@@ -106,6 +106,9 @@ def report(src: Path) -> dict:
     before = [read(f"load_before_{r}.json") for r in (1, 2)]
     after = [read(f"load_after_{r}.json") for r in (1, 2)]
     old, new = read("build_old.json"), read("build_new.json")
+    # a second fresh build, when the kernel made one: two parallel builds of the
+    # same code bound the build-to-build spread of recall
+    new2 = read("build_new_2.json") if (src / "build_new_2.json").exists() else None
 
     def sha(name: str) -> str | None:
         p = src / name
@@ -121,6 +124,7 @@ def report(src: Path) -> dict:
                 "recall_before": pt["recall@10"],
                 "recall_after": after[0]["points"][i]["recall@10"],
                 "recall_fresh_build": new["points"][i]["recall@10"],
+                "recall_fresh_build_2": new2["points"][i]["recall@10"] if new2 else None,
                 "qps_before": statistics.median(qb),
                 "qps_after": statistics.median(qa),
                 "qps_fresh_build": new["points"][i]["qps"]["median"],
@@ -145,10 +149,20 @@ def report(src: Path) -> dict:
             "repaired": after[0]["reachability"]["repaired"],
             "unreachable_after_repair": after[0]["reachability"]["unreachable"],
             "repair_seconds_in_load": after[0]["load_seconds"] - before[0]["load_seconds"],
+            "self_links_removed": after[0]["reachability"].get("self_links_removed"),
         },
         "fresh_build": {"build_seconds": new["build_seconds"], **new["reachability"]},
+        "fresh_build_2": {"build_seconds": new2["build_seconds"], **new2["reachability"]}
+        if new2
+        else None,
         "summary": summary,
-        "phases": {"build_old": old, "before": before, "after": after, "build_new": new},
+        "phases": {
+            "build_old": old,
+            "before": before,
+            "after": after,
+            "build_new": new,
+            "build_new_2": new2,
+        },
     }
 
 

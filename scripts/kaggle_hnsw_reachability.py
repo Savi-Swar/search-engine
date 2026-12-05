@@ -90,6 +90,7 @@ def main() -> None:
         run(new, f"load --load {graph} --label after --out {OUT}/load_after_{rnd}.json")
     os.remove(graph)
     run(new, f"build --label new --out {OUT}/build_new.json")
+    run(new, f"build --label new2 --out {OUT}/build_new_2.json")
     sh(f"git rev-parse HEAD > {OUT}/old_sha", cwd=old)
     sh(f"git rev-parse HEAD > {OUT}/new_sha", cwd=new)
 
