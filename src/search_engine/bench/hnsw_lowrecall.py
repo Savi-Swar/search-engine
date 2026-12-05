@@ -154,6 +154,13 @@ def parse_log(text: str) -> dict:
     return {"hist": hist, "saved_builds": builds}
 
 
+def sig(x: float, digits: int = 10) -> float:
+    """``x`` to ``digits`` significant digits. The intervals go through libm
+    pow, lgamma and exp, whose last bits differ between macOS and Linux; the
+    stored values must be the same wherever the report is regenerated."""
+    return float(f"{x:.{digits}g}")
+
+
 def report(src: Path) -> dict:
     summary = ast.literal_eval((src / "summary.txt").read_text())
     runs = {}
@@ -164,10 +171,12 @@ def report(src: Path) -> dict:
         for metric, h in log["hist"].items():
             k = sum(b["metric"] == metric for b in bad)
             lo, hi = clopper_pearson(k, h["builds"])
-            rates[metric] = {"bad": k, "builds": h["builds"], "ci95": [lo, hi]}
+            rates[metric] = {"bad": k, "builds": h["builds"], "ci95": [sig(lo), sig(hi)]}
             if k and any(b["metric"] == metric and b["build"] == h["builds"] - 1 for b in bad):
                 # the run stopped at this bad build: the interval for that design
-                rates[metric]["ci95_stopping_rule"] = list(first_event_interval(h["builds"]))
+                rates[metric]["ci95_stopping_rule"] = [
+                    sig(x) for x in first_event_interval(h["builds"])
+                ]
         patch = (PATCHES / f"{name}.patch").read_bytes()
         runs[name] = {
             "sha": summary[name]["sha"],
@@ -184,8 +193,8 @@ def report(src: Path) -> dict:
         "metric": "L2",
         "test": "max over one common rate of P(first bad build within the pre-fix builds "
         "and none in the fixed builds)",
-        "max_probability": prob,
-        "at_rate": at,
+        "max_probability": sig(prob),
+        "at_rate": sig(at),
     }
     return {
         "config": {

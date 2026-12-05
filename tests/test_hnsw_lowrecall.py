@@ -14,21 +14,10 @@ from search_engine.bench.hnsw_lowrecall import (
 )
 
 
-def _rounded(x):
-    """Floats to 12 significant digits: lgamma, exp and pow differ in the last
-    bits between the macOS and Linux C libraries."""
-    if isinstance(x, float):
-        return float(f"{x:.12g}")
-    if isinstance(x, dict):
-        return {k: _rounded(v) for k, v in x.items()}
-    if isinstance(x, list):
-        return [_rounded(v) for v in x]
-    return x
-
-
 def test_committed_json_is_regenerated_from_the_committed_logs() -> None:
     committed = json.loads((RESULTS_DIR / "hnsw_lowrecall.json").read_text())
-    assert _rounded(report(RESULTS_DIR / "hnsw_lowrecall")) == _rounded(committed)
+    # exact: the report rounds what libm computes differently across platforms
+    assert report(RESULTS_DIR / "hnsw_lowrecall") == committed
     assert all(r["patch_is_as_run"] for r in committed["runs"].values())
 
 
