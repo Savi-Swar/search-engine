@@ -247,8 +247,13 @@ def bounds(resamples: int = 10_000) -> dict:
         "rule": "bench/judge_negatives.py module docstring, committed before judging",
         "pairs_file": f"results/{PAIRS}.json",
         "judge_kind": "model",
+        "items_file": str(ITEMS.relative_to(ROOT)),
         "judges": {},
     }
+    with gzip.open(ITEMS, "rt") as f:
+        frozen = json.load(f)
+    out["pool_abstracts"] = frozen["pool_abstracts"]
+    out["items_sha256"] = hashlib.sha256(ITEMS.read_bytes()).hexdigest()
     for name, field in JUDGES.items():
         path = RESULTS / f"{name}.json"
         if not path.exists():

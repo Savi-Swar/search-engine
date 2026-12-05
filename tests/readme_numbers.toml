@@ -1360,3 +1360,82 @@ fmt = ",d"
 near = "keeps only claims with exactly one usable evidence passage"
 kind = "definition"
 reason = "selection rule in bench/judge_validation.py export_closer"
+
+[[n]]
+near = "each of the 263 cited sentences is paired"
+text = "263"
+expr = "J('judge_negatives_bound')['judges']['judge_negatives_qwen7b']['pairs']"
+fmt = "d"
+
+[[n]]
+near = "a random abstract from the 990 retrieved"
+text = "990"
+expr = "J('judge_negatives_bound')['pool_abstracts']"
+fmt = "d"
+
+[[n]]
+near = "passage: the 7B judge accepts"
+kind = "definition"
+reason = "model size"
+
+[[n]]
+near = "p ≥ (a − (1 − sp)) / sp"
+kind = "definition"
+reason = "formula"
+
+[[n]]
+near = "Reading: **if the 7B judge misses"
+kind = "definition"
+reason = "model size"
+
+[[n]]
+near = "at least 0.896 of our"
+text = "0.896"
+expr = "J('judge_negatives_bound')['judges']['judge_negatives_qwen7b']['bound']"
+fmt = ".3f"
+
+[[n]]
+near = "of our 263 cited pairs are supported"
+text = "263"
+expr = "J('judge_negatives_bound')['judges']['judge_negatives_qwen7b']['pairs']"
+fmt = "d"
+
+[[n]]
+near = "supported (95% interval"
+kind = "definition"
+reason = "interval level"
+
+[[n]]
+near = "interval 0.851 to"
+text = "0.851"
+expr = "J('judge_negatives_bound')['judges']['judge_negatives_qwen7b']['bootstrap95'][0]"
+fmt = ".3f"
+
+[[n]]
+near = "to 0.936).** That"
+text = "0.936"
+expr = "J('judge_negatives_bound')['judges']['judge_negatives_qwen7b']['bootstrap95'][1]"
+fmt = ".3f"
+
+[[n]]
+near = "does not show the 90% target is met"
+kind = "definition"
+reason = "the roadmap target"
+
+[[n]]
+near = "the 7B judge accepts 12 of"
+text = "12"
+expr = "sum(v['retrieved'] for v in J('judge_negatives_qwen7b')['verdicts'])"
+fmt = "d"
+
+[[n]]
+near = "accepts 12 of those 263"
+text = "263"
+expr = "J('judge_negatives_bound')['judges']['judge_negatives_qwen7b']['negatives']['retrieved']"
+fmt = "d"
+
+[[n]]
+near = "the Llama judge 63."
+text = "63"
+expr = "sum(v['retrieved'] for v in J('judge_negatives_llama8b')['verdicts'])"
+fmt = "d"
