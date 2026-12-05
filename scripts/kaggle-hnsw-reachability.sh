@@ -4,7 +4,11 @@
 #
 #   scripts/kaggle-hnsw-reachability.sh push OLD_SHA NEW_SHA   # both on GitHub
 #   scripts/kaggle-hnsw-reachability.sh status
-#   scripts/kaggle-hnsw-reachability.sh fetch                  # -> results/hnsw_reachability_1000000.json
+#   scripts/kaggle-hnsw-reachability.sh fetch [OUT]            # default results/hnsw_reachability_1000000.json
+#
+# The first run (pre-repair code vs the repair) is results/hnsw_reachability_1000000.json;
+# the self-link recheck (f77fea1 vs the self-link fix) is fetched to
+# results/hnsw_selflinks_1000000.json so it does not replace the first.
 #
 # The vectors are the private Kaggle dataset arxiv-cs-minilm-1m (a copy of
 # data/vectors/arxiv_cs_1000000*.npy; the kernel checks their sha256). Uses the
@@ -57,7 +61,7 @@ EOF
     DIR=$(mktemp -d -t kaggle-hnsw-out)
     kaggle kernels output "$KERNEL" -p "$DIR" --file-pattern "^out/" -q >/dev/null
     uv run --no-sync python -m search_engine.bench.hnsw_reachability report --src "$DIR/out" \
-      --out results/hnsw_reachability_1000000.json
+      --out "${2:-results/hnsw_reachability_1000000.json}"
     ;;
   *)
     echo "usage: $0 push OLD_SHA NEW_SHA | status | fetch" >&2
