@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import platform
@@ -83,6 +84,24 @@ def box() -> dict[str, Any]:
         out["heavy_processes"] = heavy_processes(ps, own_pid=os.getpid())
     except (OSError, subprocess.CalledProcessError):
         pass
+    # On battery a laptop may clock down; a timing number says which it ran on.
+    with contextlib.suppress(OSError, subprocess.CalledProcessError):
+        out.update(power_source(subprocess.check_output(["pmset", "-g", "batt"], text=True)))
+    return out
+
+
+def power_source(text: str) -> dict[str, Any]:
+    """Power source and battery state from macOS ``pmset -g batt``."""
+    out: dict[str, Any] = {}
+    for line in text.splitlines():
+        if "drawing from" in line:
+            out["power_source"] = line.split("'")[1] if "'" in line else line.strip()
+        elif "InternalBattery" in line:
+            fields = [f.strip() for f in line.split("\t", 1)[-1].split(";")]
+            if fields and fields[0].endswith("%"):
+                out["battery_pct"] = int(fields[0].rstrip("%"))
+            if len(fields) > 1:
+                out["battery_state"] = fields[1]
     return out
 
 
@@ -193,9 +212,15 @@ def foreign_busy(ps_lines: list[str], cpu_pct: float = FOREIGN_CPU_PCT) -> list[
             pct = float(parts[0])
         except ValueError:
             continue
-        if pct > cpu_pct and not parts[2].endswith(BENCH_PROCESS_SUFFIX):
+        if pct > cpu_pct and not is_bench_process(parts[2]):
             out.append(line)
     return out
+
+
+def is_bench_process(comm: str) -> bool:
+    """The benchmark's own interpreter: ``ps`` shows the path it was started
+    with, absolute (``/.../.venv/bin/python``) or relative (``.venv/bin/python``)."""
+    return comm.endswith(BENCH_PROCESS_SUFFIX) or comm == BENCH_PROCESS_SUFFIX.lstrip("/")
 
 
 def step_clean(step: dict) -> bool:

@@ -25,6 +25,7 @@ checked against exhaustive scoring before any timing.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import random
 import statistics
@@ -33,7 +34,7 @@ import time
 
 from search_engine import InvertedIndex
 from search_engine.beir import download, iter_corpus, judged_queries, split_for
-from search_engine.bench.util import foreign_busy, machine, percentiles, save
+from search_engine.bench.util import RESULTS_DIR, foreign_busy, machine, percentiles, save
 
 EVALUATORS = ("exhaustive", "maxscore", "block_max")
 
@@ -192,6 +193,28 @@ def run_dataset(name: str, args: argparse.Namespace) -> dict:
     }
 
 
+def retime(old: dict, new: dict) -> dict:
+    """``old`` with the datasets of ``new`` replaced in place (same order).
+
+    The run parameters must match, so the table still compares like with like.
+    ``machine`` stays the first slot's; each retimed dataset carries its own
+    ``slot`` and the file lists them under ``retimed``. The rows they replace
+    move to ``superseded`` (nothing measured is dropped).
+    """
+    for key in ("params", "rounds", "query_sample_seed"):
+        if old[key] != new[key]:
+            raise SystemExit(f"--retime: {key} differs ({old[key]} vs {new[key]})")
+    fresh = {r["dataset"]: r for r in new["datasets"]}
+    datasets = [fresh.pop(r["dataset"], r) for r in old["datasets"]] + list(fresh.values())
+    out = dict(old, datasets=datasets, mismatches=sum(r["mismatches"] for r in datasets))
+    out["retimed"] = sorted(set(old.get("retimed", [])) | {r["dataset"] for r in new["datasets"]})
+    replaced = {r["dataset"] for r in new["datasets"]}
+    out["superseded"] = old.get("superseded", []) + [
+        r for r in old["datasets"] if r["dataset"] in replaced
+    ]
+    return out
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("datasets", nargs="+")
@@ -203,10 +226,19 @@ def main() -> None:
     ap.add_argument("--quiet-wait", type=float, default=180)
     ap.add_argument("--bg-work", action="store_true", help="other sessions were allowed to build")
     ap.add_argument("--out", default="bm25_speed")
+    ap.add_argument(
+        "--retime",
+        action="store_true",
+        help="replace only these datasets in results/<out>.json, keeping the others",
+    )
     args = ap.parse_args()
     info = machine()
     info["bg_work"] = args.bg_work
     results = [run_dataset(n, args) for n in args.datasets]
+    for r in results:
+        # Every dataset records the slot it was timed in, so a file that mixes
+        # slots (after --retime) still says where each number came from.
+        r["slot"] = {"generated_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "machine": info}
     payload = {
         "machine": info,
         "params": {"k1": 0.9, "b": 0.4, "lucene_norms": False},
@@ -217,6 +249,8 @@ def main() -> None:
         "datasets": results,
         "mismatches": sum(r["mismatches"] for r in results),
     }
+    if args.retime:
+        payload = retime(json.loads((RESULTS_DIR / f"{args.out}.json").read_text()), payload)
     print(f"wrote {save(args.out, payload)}")
     raise SystemExit(1 if payload["mismatches"] else 0)
 
