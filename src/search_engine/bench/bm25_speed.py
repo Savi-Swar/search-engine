@@ -45,8 +45,9 @@ def set_evaluator(ix: InvertedIndex, name: str) -> None:
 
 
 def top_processes() -> list[str]:
+    """The ten busiest processes as ``pid pcpu rss comm`` lines."""
     out = subprocess.run(
-        ["ps", "-Ao", "pcpu,rss,comm", "-r"], capture_output=True, text=True
+        ["ps", "-Ao", "pid,pcpu,rss,comm", "-r"], capture_output=True, text=True
     ).stdout
     return [line.strip() for line in out.splitlines()[1:11]]
 
@@ -56,16 +57,17 @@ def cooldown(max_load: float, max_wait_s: float) -> dict:
     process is above 50% CPU, for at most ``max_wait_s`` seconds."""
     t0 = time.monotonic()
     load = os.getloadavg()[0]
-    busy = foreign_busy(top_processes())
+    busy = foreign_busy(top_processes(), own_pid=os.getpid())
     while (load > max_load or busy) and time.monotonic() - t0 < max_wait_s:
         time.sleep(5)
         load = os.getloadavg()[0]
-        busy = foreign_busy(top_processes())
+        busy = foreign_busy(top_processes(), own_pid=os.getpid())
     return {
         "waited_s": round(time.monotonic() - t0, 1),
         "load1_at_start": round(load, 2),
         "quiet_gate_met": load <= max_load,
         "foreign_busy_at_start": busy,
+        "bench_pid": os.getpid(),
     }
 
 

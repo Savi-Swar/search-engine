@@ -1082,7 +1082,7 @@ expr = "speed_config('nq', 'maxscore', 10)['one_thread_qps']['median']"
 fmt = ",.0f"
 
 [[n]]
-near = "with a p99 of 5.82 ms, in two"
+near = "with a p99 of 5.82 ms (medians"
 text = "5.82"
 expr = "speed_config('nq', 'maxscore', 10)['p99_ms']"
 fmt = ".2f"
@@ -1611,7 +1611,7 @@ kind = "definition"
 reason = "the 1,000,000-vector graph of results/hnsw_selflinks_1000000.json"
 
 [[n]]
-near = "the third started at a load of 2.7"
+near = "the other started at a load of 2.7"
 text = "2.7"
 expr = "[r for r in J('bm25_speed')['datasets'] if r['dataset'] == 'nq'][0]['timed_steps'][1]['load1_at_start']"
 fmt = ".1f"

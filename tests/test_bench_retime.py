@@ -61,3 +61,30 @@ def test_own_interpreter_is_not_foreign_however_it_was_started() -> None:
         "90.0  10000 /opt/homebrew/bin/python3",
     ]
     assert foreign_busy(caps) == [caps[2], caps[3]]
+    # the limit of a capture without pids: another repo's venv Python is hidden too
+    other = "95.0  50000 /Users/me/Projects/storage-engine/.venv/bin/python"
+    assert foreign_busy([other]) == []
+
+
+def test_with_pids_only_the_benchmark_itself_is_exempt() -> None:
+    from search_engine.bench.util import foreign_busy, step_clean
+
+    own = "4242 768.6  63632 .venv/bin/python"
+    other = "5151  95.0  50000 /Users/me/Projects/storage-engine/.venv/bin/python"
+    calm = "  77  12.0  10000 /System/Library/WindowServer"
+    assert foreign_busy([own, other, calm], own_pid=4242) == [other]
+    step = {"quiet_gate_met": True, "bench_pid": 4242, "top_processes_before": [own, calm]}
+    assert step_clean(step)
+    assert not step_clean({**step, "top_processes_after": [other]})
+
+
+def test_live_capture_has_pids_and_exempts_this_process() -> None:
+    import os
+
+    from search_engine.bench import bm25_speed as bs
+    from search_engine.bench.util import foreign_busy
+
+    caps = bs.top_processes()
+    assert caps and all(line.split()[0].isdigit() for line in caps)
+    me = f"{os.getpid()} 999.0 1 python"
+    assert foreign_busy([me], own_pid=os.getpid()) == []
