@@ -206,20 +206,21 @@ def foreign_busy(
     """Lines of a top-processes capture above ``cpu_pct`` percent CPU, other
     than the benchmark itself.
 
-    With ``own_pid`` the lines are ``ps -Ao pid,pcpu,rss,comm`` and only that
-    pid is the benchmark. Without it they are the older ``pcpu,rss,comm`` form,
-    and the benchmark is recognised by command (``is_bench_process``): in that
-    form a second venv Python running at the same time is invisible too.
+    With ``own_pid`` the lines are ``ps -Ao pid,ppid,pcpu,rss,comm`` and the
+    benchmark is that pid and its direct children (``ps`` itself, helpers).
+    Without it they are the older ``pcpu,rss,comm`` form, and the benchmark is
+    recognised by command (``is_bench_process``): in that form a second venv
+    Python running at the same time is invisible too.
     """
     out = []
     for line in ps_lines:
-        parts = line.split(None, 3 if own_pid is not None else 2)
-        if len(parts) < (4 if own_pid is not None else 3):
+        parts = line.split(None, 4 if own_pid is not None else 2)
+        if len(parts) < (5 if own_pid is not None else 3):
             continue
         try:
             if own_pid is not None:
-                pid, pct, comm = int(parts[0]), float(parts[1]), parts[3]
-                mine = pid == own_pid
+                pid, ppid, pct = int(parts[0]), int(parts[1]), float(parts[2])
+                mine = own_pid in (pid, ppid)
             else:
                 pct, comm = float(parts[0]), parts[2]
                 mine = is_bench_process(comm)

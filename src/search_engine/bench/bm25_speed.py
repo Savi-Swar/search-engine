@@ -45,9 +45,9 @@ def set_evaluator(ix: InvertedIndex, name: str) -> None:
 
 
 def top_processes() -> list[str]:
-    """The ten busiest processes as ``pid pcpu rss comm`` lines."""
+    """The ten busiest processes as ``pid ppid pcpu rss comm`` lines."""
     out = subprocess.run(
-        ["ps", "-Ao", "pid,pcpu,rss,comm", "-r"], capture_output=True, text=True
+        ["ps", "-Ao", "pid,ppid,pcpu,rss,comm", "-r"], capture_output=True, text=True
     ).stdout
     return [line.strip() for line in out.splitlines()[1:11]]
 

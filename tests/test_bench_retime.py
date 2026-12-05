@@ -66,16 +66,19 @@ def test_own_interpreter_is_not_foreign_however_it_was_started() -> None:
     assert foreign_busy([other]) == []
 
 
-def test_with_pids_only_the_benchmark_itself_is_exempt() -> None:
+def test_with_pids_only_the_benchmark_and_its_children_are_exempt() -> None:
     from search_engine.bench.util import foreign_busy, step_clean
 
-    own = "4242 768.6  63632 .venv/bin/python"
-    other = "5151  95.0  50000 /Users/me/Projects/storage-engine/.venv/bin/python"
-    calm = "  77  12.0  10000 /System/Library/WindowServer"
-    assert foreign_busy([own, other, calm], own_pid=4242) == [other]
-    step = {"quiet_gate_met": True, "bench_pid": 4242, "top_processes_before": [own, calm]}
+    own = "4242     1 768.6  63632 .venv/bin/python"
+    child = "4300  4242  60.0   2000 /bin/ps"
+    other = "5151  3000  95.0  50000 /Users/me/Projects/storage-engine/.venv/bin/python"
+    same_path = "6161  3000  80.0  50000 .venv/bin/python"  # another session's, same command
+    calm = "  77     1  12.0  10000 /System/Library/WindowServer"
+    caps = [own, child, other, same_path, calm]
+    assert foreign_busy(caps, own_pid=4242) == [other, same_path]
+    step = {"quiet_gate_met": True, "bench_pid": 4242, "top_processes_before": [own, child, calm]}
     assert step_clean(step)
-    assert not step_clean({**step, "top_processes_after": [other]})
+    assert not step_clean({**step, "top_processes_after": [same_path]})
 
 
 def test_live_capture_has_pids_and_exempts_this_process() -> None:
@@ -85,6 +88,6 @@ def test_live_capture_has_pids_and_exempts_this_process() -> None:
     from search_engine.bench.util import foreign_busy
 
     caps = bs.top_processes()
-    assert caps and all(line.split()[0].isdigit() for line in caps)
-    me = f"{os.getpid()} 999.0 1 python"
+    assert caps and all(line.split()[0].isdigit() and line.split()[1].isdigit() for line in caps)
+    me = f"{os.getpid()} 1 999.0 1 python"
     assert foreign_busy([me], own_pid=os.getpid()) == []
