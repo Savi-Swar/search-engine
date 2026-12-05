@@ -24,6 +24,35 @@ none of the labels are ours.
     SE_LLM_BACKEND=ollama uv run python -m search_engine.bench.judge_validation \\
         --items eval/judge_validation/items.json.gz --judge-model qwen2.5:7b-instruct \\
         --out judge_validation_qwen7b
+
+Closer sources (``export_closer``). The pairs above come from other answer
+systems with web and Wikipedia evidence, and the 7B judge's error rates there
+do not carry over to our arXiv pairs (bench/corrected_precision.py). Two
+sources closer to ours, fixed before any of them was judged:
+
+* SciFact (Wadden et al., 2020, CC BY-NC 2.0): expert-written scientific
+  claims against paper abstracts (title plus abstract as the passage), from the
+  train and dev splits (test labels are hidden). SUPPORT counts as supported;
+  CONTRADICT and no-information pairs (the cited abstract has no rationale) as
+  not supported. Its text is never committed: the kernel downloads it.
+* ExpertQA (Malaviya et al., 2024, MIT), the full round-2 file: each claim an
+  expert judged against exactly one cited evidence passage. "Complete" counts
+  as supported; "Partial", "Incomplete" and "Missing" as not; "N/A" and
+  unlabelled claims are dropped. Citation markers like "[4]" are removed from
+  the claim and the "[4] <url>" header from the evidence; claims whose
+  evidence is only a URL (Bing Chat and GPT-4 answers) are dropped, since the
+  judge would see no text. ``SCIENCE_FIELDS``
+  is the subset by the question's field that is closest to arXiv CS.
+
+The same 1,500 / 600 character windows apply, so the judge sees all of each
+passage. Decision rule, fixed with this code: for each of SciFact, ExpertQA
+and ExpertQA science, the 7B judge's correction is reported only where the
+judge's accept rate on our pairs lies inside [1 - specificity, recall]
+measured on that source; otherwise it is "not identifiable" again. No other
+sources are tried after these.
+
+    uv run python -m search_engine.bench.judge_validation \\
+        --export-closer data/judge_validation/items_closer.json.gz
 """
 
 from __future__ import annotations
@@ -31,9 +60,12 @@ from __future__ import annotations
 import argparse
 import gzip
 import hashlib
+import io
 import json
 import math
 import os
+import re
+import tarfile
 import time
 import urllib.request
 from collections import defaultdict
@@ -42,7 +74,7 @@ from pathlib import Path
 from search_engine.answer import Passage, default_llm, supports
 from search_engine.bench.answer_stats import wilson
 from search_engine.bench.util import machine, save
-from search_engine.pins import ALCE_HUMAN_EVAL, ATTRIBUTION_BENCH
+from search_engine.pins import ALCE_HUMAN_EVAL, ATTRIBUTION_BENCH, EXPERTQA, SCIFACT
 
 MAX_PASSAGE = 1500  # the judge prompt's passage window (answer.supports)
 MAX_CLAIM = 600
@@ -61,6 +93,22 @@ EXCLUDED = {
     "LFQA": "no licence in timchen0618/LFQA-verification",
     "BEGIN": "dialogue turns, with per-corpus licences (google/BEGIN-dataset)",
 }
+
+
+# ExpertQA question fields closest to arXiv CS (natural sciences, mathematics,
+# engineering), fixed before judging.
+SCIENCE_FIELDS = (
+    "Engineering and Technology",
+    "Physics and Astronomy",
+    "Mathematics",
+    "Chemistry",
+    "Biology",
+    "Environmental Science",
+    "Climate Science",
+)
+EXPERTQA_LABELS = {"Complete": True, "Partial": False, "Incomplete": False, "Missing": False}
+_MARKER = re.compile(r"\s*\[\d+\]")
+_EVIDENCE_HEADER = re.compile(r"^\[\d+\]\s+https?://\S*")
 
 
 def _fetch(url: str, sha256: str, cache: Path) -> bytes:
@@ -142,6 +190,133 @@ def attribution_bench_items(rows: list[dict]) -> tuple[list[dict], dict]:
                 }
             )
     return items, dict(skipped)
+
+
+def scifact_items(claims: list[dict], corpus: dict[int, dict]) -> tuple[list[dict], dict]:
+    """One item per (claim, cited abstract) pair with an expert label."""
+    items, skipped = [], defaultdict(int)
+    for c in claims:
+        for doc in c["cited_doc_ids"]:
+            ev = c["evidence"].get(str(doc))
+            labels = {e["label"] for e in ev} if ev else {"NOINFO"}
+            if len(labels) > 1:
+                skipped["conflicting rationale labels"] += 1
+                continue
+            label = labels.pop()
+            d = corpus[doc]
+            passage = " ".join(s.strip() for s in d["abstract"])
+            if len(passage) > MAX_PASSAGE:
+                skipped["abstract longer than the judge window"] += 1
+            elif len(c["claim"]) > MAX_CLAIM:
+                skipped["claim longer than 600 characters"] += 1
+            else:
+                items.append(
+                    {
+                        "source": "SciFact",
+                        "license": SCIFACT["license"],
+                        "qid": f"scifact-{c['split']}-{c['id']}-{doc}",
+                        "sentence": c["claim"],
+                        "title": d["title"],
+                        "passage": passage,
+                        "human_score": label,
+                        "human_supported": label == "SUPPORT",
+                    }
+                )
+    return items, dict(skipped)
+
+
+def expertqa_items(rows: list[dict]) -> tuple[list[dict], dict]:
+    """One item per (claim, single cited evidence) pair with an expert label."""
+    seen: dict[tuple[str, str], dict] = {}
+    conflicts: set[tuple[str, str]] = set()
+    skipped: dict[str, int] = defaultdict(int)
+    for qi, r in enumerate(rows):
+        field = r["metadata"].get("field", "")
+        for system, a in sorted(r["answers"].items()):
+            for ci, c in enumerate(a.get("claims") or []):
+                label = c.get("support")
+                evidence = [e for e in c.get("evidence") or [] if e and e.strip()]
+                if label not in EXPERTQA_LABELS:
+                    skipped[f"label {label}"] += 1
+                    continue
+                if len(evidence) != 1:
+                    skipped["not exactly one cited evidence"] += 1
+                    continue
+                passage = _EVIDENCE_HEADER.sub("", evidence[0].strip(), count=1).strip()
+                claim = _MARKER.sub("", c["claim_string"]).strip()
+                if not passage:
+                    skipped["empty evidence"] += 1
+                elif len(passage) > MAX_PASSAGE:
+                    skipped["evidence longer than the judge window"] += 1
+                elif len(claim) > MAX_CLAIM:
+                    skipped["claim longer than 600 characters"] += 1
+                else:
+                    key = (claim, passage)
+                    item = {
+                        "source": "ExpertQA-full",
+                        "license": EXPERTQA["license"],
+                        "qid": f"expertqa-{qi}-{system}-{ci}",
+                        "field": field,
+                        "system": system,
+                        "science": field in SCIENCE_FIELDS,
+                        "sentence": claim,
+                        "title": "",
+                        "passage": passage,
+                        "human_score": label,
+                        "human_supported": EXPERTQA_LABELS[label],
+                    }
+                    if key in seen:
+                        skipped["duplicate pairs collapsed"] += 1
+                        if seen[key]["human_supported"] != item["human_supported"]:
+                            conflicts.add(key)
+                    seen.setdefault(key, item)
+    items = [v for k, v in seen.items() if k not in conflicts]
+    skipped["conflicting duplicate pairs dropped"] = len(conflicts)
+    return items, {k: v for k, v in skipped.items() if v}
+
+
+def export_closer(path: Path, cache_dir: Path) -> dict:
+    """Freeze the SciFact and full ExpertQA items (never committed: SciFact is
+    CC BY-NC; the kernel builds this file from the pinned downloads)."""
+    raw = _fetch(SCIFACT["url"], SCIFACT["sha256"], cache_dir / "scifact_data.tar.gz")
+    files: dict[str, list[dict]] = {}
+    with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as tar:
+        for name in ("corpus", "claims_train", "claims_dev"):
+            member = tar.extractfile(f"data/{name}.jsonl")
+            assert member is not None
+            files[name] = [json.loads(x) for x in member.read().decode().splitlines() if x]
+    corpus = {d["doc_id"]: d for d in files["corpus"]}
+    claims = [dict(c, split=s) for s in ("train", "dev") for c in files[f"claims_{s}"]]
+    sf, sf_skipped = scifact_items(claims, corpus)
+    e = EXPERTQA
+    data = _fetch(
+        f"https://raw.githubusercontent.com/{e['repo']}/{e['revision']}/{e['file']}",
+        e["sha256"],
+        cache_dir / "expertqa_r2_compiled_anon.jsonl",
+    )
+    rows = [json.loads(x) for x in data.decode().splitlines() if x.strip()]
+    eq, eq_skipped = expertqa_items(rows)
+    items = sf + eq
+    for i, it in enumerate(items):
+        it["id"] = f"c{i:05d}"
+    frozen = {
+        "about": "Public expert labels from SciFact and ExpertQA; none are ours. "
+        "See bench/judge_validation.py.",
+        "sources": {"SciFact": SCIFACT, "ExpertQA": e, "science_fields": list(SCIENCE_FIELDS)},
+        "selection": {
+            "SciFact_claims": len(claims),
+            "SciFact_skipped": sf_skipped,
+            "ExpertQA_questions": len(rows),
+            "ExpertQA_skipped": eq_skipped,
+            "max_passage_chars": MAX_PASSAGE,
+            "max_claim_chars": MAX_CLAIM,
+        },
+        "items": items,
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with gzip.open(path, "wt") as f:
+        json.dump(frozen, f, sort_keys=True)
+    return frozen
 
 
 def export(path: Path, cache_dir: Path) -> dict:
@@ -237,14 +412,16 @@ def run(items_path: Path, out: str, limit: int | None) -> None:
     by_source: dict[str, list[dict]] = defaultdict(list)
     for it in items:
         by_source[it["source"]].append(it)
-    groups = {"all": items, "ALCE": [i for i in items if i["source"].startswith("ALCE")]}
-    groups["AttributionBench"] = [i for i in items if not i["source"].startswith("ALCE")]
+    alce = [i for i in items if i["source"].startswith("ALCE")]
+    ab = [i for i in items if i["source"] in SOURCES]
+    groups = {"all": items, "ALCE": alce, "AttributionBench": ab}
     groups.update(by_source)
+    groups["ExpertQA-science"] = [i for i in items if i.get("science")]
     payload = {
         "machine": machine(),
         "judge": llm.name,
         "judge_kind": "model",
-        "labels": "public human labels (ALCE, AttributionBench); none are ours",
+        "labels": frozen.get("about", "public human labels; none are ours"),
         "items_file": str(items_path),
         "items_sha256": hashlib.sha256(items_path.read_bytes()).hexdigest(),
         "sources": frozen["sources"],
@@ -262,7 +439,23 @@ def run(items_path: Path, out: str, limit: int | None) -> None:
         )
         if groups["ALCE"]
         else None,
-        "verdicts": [{"id": i["id"], "judge_supported": i["judge_supported"]} for i in items],
+        # ExpertQA with partial support counted as supported, for sensitivity.
+        "metrics_expertqa_partial_as_supported": confusion(
+            [i["human_score"] in ("Complete", "Partial") for i in groups["ExpertQA-full"]],
+            [i["judge_supported"] for i in groups["ExpertQA-full"]],
+        )
+        if groups.get("ExpertQA-full")
+        else None,
+        "verdicts": [
+            {
+                "id": i["id"],
+                "source": i["source"],
+                "science": bool(i.get("science")),
+                "human_supported": i["human_supported"],
+                "judge_supported": i["judge_supported"],
+            }
+            for i in items
+        ],
     }
     m = payload["metrics"]["all"]
     print(
@@ -276,21 +469,26 @@ def run(items_path: Path, out: str, limit: int | None) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--export", type=Path, help="write the frozen items (.json.gz) and exit")
+    ap.add_argument("--export-closer", type=Path, help="write the SciFact + ExpertQA items")
     ap.add_argument("--cache", type=Path, default=Path("data/judge_validation"))
     ap.add_argument("--items", type=Path, default=Path("eval/judge_validation/items.json.gz"))
     ap.add_argument("--judge-model", help="SE_LLM_MODEL for the judge")
     ap.add_argument("--out", default="judge_validation")
     ap.add_argument("--limit", type=int, help="judge only the first N items (smoke test)")
     args = ap.parse_args()
-    if args.export:
-        frozen = export(args.export, args.cache)
+    if args.export or args.export_closer:
+        if args.export:
+            frozen = export(args.export, args.cache)
+        else:
+            frozen = export_closer(args.export_closer, args.cache)
         by = defaultdict(lambda: [0, 0])
         for it in frozen["items"]:
             by[it["source"]][0] += 1
             by[it["source"]][1] += it["human_supported"]
         for s, (n, pos) in sorted(by.items()):
             print(f"{s:22s} {n:5d} items, {pos / n:.0%} human-supported")
-        print(f"wrote {args.export}: {len(frozen['items'])} items; {frozen['selection']}")
+        dest = args.export or args.export_closer
+        print(f"wrote {dest}: {len(frozen['items'])} items; {frozen['selection']}")
         return
     if args.judge_model:
         os.environ["SE_LLM_MODEL"] = args.judge_model

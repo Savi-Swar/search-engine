@@ -133,6 +133,22 @@ def validation_pairs(result: dict, items: dict[str, dict]) -> dict[str, list[tup
     return dict(by)
 
 
+def closer_pairs(result: dict) -> dict[str, dict[str, list[tuple[bool, bool]]]]:
+    """The pre-registered closer validation sets (judge_validation.export_closer):
+    SciFact, full ExpertQA, and its science-field subset; verdicts carry labels."""
+    by: dict[str, dict[str, list[tuple[bool, bool]]]] = {
+        "SciFact": defaultdict(list),
+        "ExpertQA-full": defaultdict(list),
+        "ExpertQA-science": defaultdict(list),
+    }
+    for v in result["verdicts"]:
+        pair = (bool(v["human_supported"]), bool(v["judge_supported"]))
+        by[v["source"]][v["source"]].append(pair)
+        if v.get("science"):
+            by["ExpertQA-science"]["ExpertQA-science"].append(pair)
+    return {k: dict(v) for k, v in by.items() if v}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--pairs", default="answer_eval_7b_judge_llama8b")
@@ -178,6 +194,21 @@ def main() -> None:
             # per source: is our accept rate inside that source's allowed range?
             "per_source_identifiable": {
                 s: _inside(sum(map(sum, groups)) / len(pairs), x) for s, x in sorted(vp.items())
+            },
+        }
+    closer = RESULTS / "judge_validation_closer_qwen7b.json"
+    if closer.exists() and "source" in out["judges"]:
+        val = json.loads(closer.read_text())
+        by_q = defaultdict(list)
+        for p in pairs:
+            by_q[p["qid"]].append(bool(p["model_supported"]))
+        out["judges"]["source"]["closer_sources"] = {
+            "validation_file": "results/judge_validation_closer_qwen7b.json",
+            "decision_rule": "correct only where the accept rate on our pairs lies in "
+            "[1 - specificity, recall] on that source; fixed before judging",
+            **{
+                name: corrected(list(by_q.values()), vp, args.resamples)
+                for name, vp in closer_pairs(val).items()
             },
         }
     (RESULTS / f"{args.out}.json").write_text(json.dumps(out, indent=1) + "\n")

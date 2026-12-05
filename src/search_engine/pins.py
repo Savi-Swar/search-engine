@@ -72,6 +72,25 @@ ATTRIBUTION_BENCH = {
     },
     "license": "Apache-2.0",
 }
+# Two sources closer to our arXiv pairs (judge_validation.export_closer):
+# SciFact (Wadden et al., 2020): expert-written scientific claims checked by
+# experts against paper abstracts: SUPPORT, CONTRADICT, or no information.
+# CC BY-NC 2.0, so its text is never committed here; the kernel downloads it.
+SCIFACT = {
+    "url": "https://scifact.s3-us-west-2.amazonaws.com/release/latest/data.tar.gz",
+    "sha256": "11c621288d41ac144d29b13b0f8503b3820b7d6e8b1f6ff24dff335c196d76be",
+    "license": "CC BY-NC 2.0",
+}
+# ExpertQA (Malaviya et al., 2024): experts in 32 fields judged whether the
+# evidence an answer system cited supports each claim (Complete, Partial,
+# Incomplete, Missing). The full round-2 file, not AttributionBench's subset.
+EXPERTQA = {
+    "repo": "chaitanyamalaviya/ExpertQA",
+    "revision": "1aa7ba81bd4c083c12ef1aa2fee338f6cb60fa87",
+    "file": "data/r2_compiled_anon.jsonl",
+    "sha256": "b5e3070acb1f1df36bd404db720c3961ccd661531886ecc79d416da85d748ac5",
+    "license": "MIT",
+}
 
 # The answer model of the 200-question eval, by the digest of the copy the
 # local runs used; the Kaggle kernel refuses to run if its pull differs.

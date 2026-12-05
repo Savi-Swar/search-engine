@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-04T18:31:01+00:00",
+ "generated_at": "2026-12-04T21:58:41+00:00",
  "pairs_file": "results/answer_eval_7b_judge_llama8b.json",
  "labels": "judge error measured on public human labels (ALCE, AttributionBench); none are ours",
  "assumption": "the judge errs on our arXiv pairs at the rates measured on the validation data",
@@ -72,6 +72,67 @@
     "ExpertQA": false,
     "HAGRID": false,
     "Stanford-GenSearch": false
+   },
+   "closer_sources": {
+    "validation_file": "results/judge_validation_closer_qwen7b.json",
+    "decision_rule": "correct only where the accept rate on our pairs lies in [1 - specificity, recall] on that source; fixed before judging",
+    "SciFact": {
+     "identifiable": false,
+     "accept_rate_range_if_rates_transfer": [
+      0.05833333333333335,
+      0.7741935483870968
+     ],
+     "identifiable_in_resamples": 0.0001,
+     "pairs": 263,
+     "questions": 185,
+     "observed_precision": 0.9011406844106464,
+     "judge_recall": 0.7741935483870968,
+     "judge_specificity": 0.9416666666666667,
+     "corrected_precision": null,
+     "bootstrap95": null,
+     "validation_items": 790,
+     "resamples": 10000,
+     "resamples_undefined": 0,
+     "seed": 0
+    },
+    "ExpertQA-full": {
+     "identifiable": false,
+     "accept_rate_range_if_rates_transfer": [
+      0.3605442176870748,
+      0.6061684460260973
+     ],
+     "identifiable_in_resamples": 0.0,
+     "pairs": 263,
+     "questions": 185,
+     "observed_precision": 0.9011406844106464,
+     "judge_recall": 0.6061684460260973,
+     "judge_specificity": 0.6394557823129252,
+     "corrected_precision": null,
+     "bootstrap95": null,
+     "validation_items": 6969,
+     "resamples": 10000,
+     "resamples_undefined": 0,
+     "seed": 0
+    },
+    "ExpertQA-science": {
+     "identifiable": false,
+     "accept_rate_range_if_rates_transfer": [
+      0.32015810276679846,
+      0.6023346303501945
+     ],
+     "identifiable_in_resamples": 0.0,
+     "pairs": 263,
+     "questions": 185,
+     "observed_precision": 0.9011406844106464,
+     "judge_recall": 0.6023346303501945,
+     "judge_specificity": 0.6798418972332015,
+     "corrected_precision": null,
+     "bootstrap95": null,
+     "validation_items": 1791,
+     "resamples": 10000,
+     "resamples_undefined": 0,
+     "seed": 0
+    }
    }
   },
   "rejudge": {

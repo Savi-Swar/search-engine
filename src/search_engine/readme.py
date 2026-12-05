@@ -356,6 +356,22 @@ def judge_validation() -> str:
                 f"| {model(j['judge'])} | {label} | {c['observed_precision']:.3f} "
                 f"| {lo:.3f} to {hi:.3f} | {verdict} |"
             )
+        # closer sources, judged in a separate run with the same judge
+        for name, c in j.get("closer_sources", {}).items():
+            if not isinstance(c, dict):
+                continue
+            lo, hi = c["accept_rate_range_if_rates_transfer"]
+            verdict = (
+                f"{c['corrected_precision']:.3f} ({c['bootstrap95'][0]:.3f} to "
+                f"{c['bootstrap95'][1]:.3f})"
+                if c["identifiable"]
+                else "not identifiable: the rates do not transfer"
+            )
+            rows.append(
+                f"| {model(j['judge'])} | {name} (closer source, "
+                f"{c['validation_items']:,} items) | {c['observed_precision']:.3f} "
+                f"| {lo:.3f} to {hi:.3f} | {verdict} |"
+            )
     return "\n".join(rows)
 
 

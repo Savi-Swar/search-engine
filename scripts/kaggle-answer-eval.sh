@@ -3,6 +3,8 @@
 #   KIND=answer (default)  the 200-question answer eval (scripts/kaggle_answer_eval.py)
 #   KIND=judge             both judges against public human labels
 #                          (scripts/kaggle_judge_validation.py)
+#   KIND=judge2            the 7B judge against SciFact and full ExpertQA labels
+#                          (same script, JUDGE_SET=closer)
 #
 #   scripts/kaggle-answer-eval.sh push [SHA]   # SHA must be on GitHub; default origin/main
 #   scripts/kaggle-answer-eval.sh status
@@ -18,8 +20,9 @@ USER_SLUG=${KAGGLE_USER:-saviturswarup1}
 KIND=${KIND:-answer}
 case "$KIND" in
   answer) SLUG=search-engine-answer-eval SCRIPT=scripts/kaggle_answer_eval.py ;;
-  judge) SLUG=search-engine-judge-validation SCRIPT=scripts/kaggle_judge_validation.py ;;
-  *) echo "KIND must be answer or judge" >&2; exit 2 ;;
+  judge) SLUG=search-engine-judge-validation SCRIPT=scripts/kaggle_judge_validation.py SET=public ;;
+  judge2) SLUG=search-engine-judge-closer SCRIPT=scripts/kaggle_judge_validation.py SET=closer ;;
+  *) echo "KIND must be answer, judge or judge2" >&2; exit 2 ;;
 esac
 KERNEL="$USER_SLUG/$SLUG"
 
@@ -35,7 +38,7 @@ case "${1:-}" in
     DIR=$(mktemp -d -t kaggle-answer-eval)
     sed -e "s/__SHA__/$SHA/" -e "s/__QWEN__/$(pin OLLAMA_ANSWER model)/" \
       -e "s/__QWEN_DIGEST__/$(pin OLLAMA_ANSWER digest)/" -e "s/__LLAMA__/$(pin OLLAMA_JUDGE model)/" \
-      -e "s/__LLAMA_DIGEST__/$(pin OLLAMA_JUDGE digest)/" \
+      -e "s/__LLAMA_DIGEST__/$(pin OLLAMA_JUDGE digest)/" -e "s/__JUDGE_SET__/${SET:-public}/" \
       "$SCRIPT" >"$DIR/run.py"
     grep -q "__[A-Z_]*__\"" "$DIR/run.py" && { echo "unfilled placeholder in run.py" >&2; exit 1; }
     cat >"$DIR/kernel-metadata.json" <<EOF

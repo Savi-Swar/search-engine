@@ -8,6 +8,11 @@ installs Ollama, and judges the committed ``eval/judge_validation/items.json.gz`
 ours) with each pinned judge in turn: Qwen2.5-7B-Instruct (the answer eval's
 judge), then Llama 3.1 8B. Each refuses to run if the pulled model's digest
 differs from the pin. Results go to /kaggle/working/out.
+
+With JUDGE_SET = "closer" (``KIND=judge2``) it instead builds the SciFact and
+full ExpertQA items from their pinned downloads (SciFact is CC BY-NC, so its
+text is never committed) and judges them with the 7B judge only: that is the
+judge whose error rates the citation-precision correction needs.
 """
 
 from __future__ import annotations
@@ -24,10 +29,12 @@ QWEN = "__QWEN__"
 QWEN_DIGEST = "__QWEN_DIGEST__"
 LLAMA = "__LLAMA__"
 LLAMA_DIGEST = "__LLAMA_DIGEST__"
+JUDGE_SET = "__JUDGE_SET__"
 REPO_URL = "https://github.com/Savi-Swar/search-engine.git"
 REPO = "/tmp/search-engine"
 OUT = "/kaggle/working/out"
 ITEMS = "eval/judge_validation/items.json.gz"
+CLOSER = "data/judge_validation/items_closer.json.gz"
 HOME = os.path.expanduser("~")
 ENV = dict(os.environ, PATH=f"{HOME}/.cargo/bin:{HOME}/.local/bin:{os.environ['PATH']}")
 
@@ -80,7 +87,7 @@ def collect() -> None:
             shutil.copy(f"{REPO}/results/{name}", f"{OUT}/{name}")
 
 
-def judge(model: str, pinned: str, out: str, digests: dict[str, str]) -> int:
+def judge(model: str, pinned: str, out: str, digests: dict[str, str], items: str = ITEMS) -> int:
     sh(f"ollama pull {model}")
     digests[model] = tags()[model]
     if digests[model] != pinned:
@@ -88,7 +95,7 @@ def judge(model: str, pinned: str, out: str, digests: dict[str, str]) -> int:
     env = dict(ENV, SE_LLM_BACKEND="ollama", SE_RUN_ENV=run_env({model: digests[model]}))
     rc = sh(
         "uv run --no-sync python -m search_engine.bench.judge_validation "
-        f"--items {ITEMS} --judge-model {model} --out {out}",
+        f"--items {items} --judge-model {model} --out {out}",
         cwd=REPO,
         env=env,
         check=False,
@@ -102,16 +109,22 @@ def main() -> int:
     os.makedirs(OUT, exist_ok=True)
     sh(f"git clone -q {REPO_URL} {REPO}")
     sh(f"git checkout -q {SHA}", cwd=REPO)
-    sh("curl -sSf https://sh.rustup.rs | sh -s -- -y -q --profile minimal")
+    rustup, ollama = "https://sh.rustup.rs", "https://ollama.com/install.sh"
+    sh(f"curl -sSf {rustup} -o /tmp/rustup.sh && sh /tmp/rustup.sh -y -q --profile minimal")
     sh("pip install -q uv")
     sh("uv sync -q --python 3.12", cwd=REPO)
     # The Ollama installer unpacks a zstd archive; the Kaggle image has no zstd.
     sh("apt-get update -qq && apt-get install -y -qq zstd")
-    sh("curl -fsSL https://ollama.com/install.sh | sh")
+    sh(f"curl -fsSL {ollama} -o /tmp/ollama.sh && sh /tmp/ollama.sh")
     server = ollama_serve()
     digests: dict[str, str] = {}
-    rc = judge(QWEN, QWEN_DIGEST, "judge_validation_qwen7b", digests)
-    rc |= judge(LLAMA, LLAMA_DIGEST, "judge_validation_llama8b", digests)
+    if JUDGE_SET == "closer":
+        export = "uv run --no-sync python -m search_engine.bench.judge_validation"
+        sh(f"{export} --export-closer {CLOSER}", cwd=REPO)
+        rc = judge(QWEN, QWEN_DIGEST, "judge_validation_closer_qwen7b", digests, CLOSER)
+    else:
+        rc = judge(QWEN, QWEN_DIGEST, "judge_validation_qwen7b", digests)
+        rc |= judge(LLAMA, LLAMA_DIGEST, "judge_validation_llama8b", digests)
     server.terminate()
     with open(f"{OUT}/run_env.json", "w") as f:
         f.write(run_env(digests) + "\n")
