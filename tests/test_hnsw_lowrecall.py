@@ -7,6 +7,8 @@ import pytest
 from search_engine.bench.hnsw_lowrecall import (
     RESULTS_DIR,
     clopper_pearson,
+    common_rate_bound,
+    first_event_interval,
     parse_log,
     report,
 )
@@ -50,3 +52,17 @@ def test_parse_log_attaches_structure_to_the_build_it_follows() -> None:
     ]
     assert b["rescued_at_ef"]["1024"] == 3
     assert b["miss_landing_nodes"][0] == {"misses": 190, "node": 5}
+
+
+def test_first_event_interval_and_common_rate_bound() -> None:
+    lo, hi = first_event_interval(65)
+    assert lo == pytest.approx(1 - 0.975 ** (1 / 65))
+    assert hi == pytest.approx(1 - 0.025 ** (1 / 64))
+    assert (round(lo, 6), round(hi, 4)) == (0.000389, 0.056)
+    prob, at = common_rate_bound(65, 1500)
+    # brute force over a fine grid of common rates
+    grid = [i / 1e6 for i in range(1, 20000)]
+    best = max(grid, key=lambda p: (1 - (1 - p) ** 65) * (1 - p) ** 1500)
+    assert at == pytest.approx(best, abs=1e-6)
+    assert prob == pytest.approx((1 - (1 - at) ** 65) * (1 - at) ** 1500)
+    assert round(prob, 4) == 0.0156

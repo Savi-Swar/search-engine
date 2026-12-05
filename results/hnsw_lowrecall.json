@@ -171,6 +171,10 @@
           "ci95": [
             0.00038942889109722003,
             0.08276308774446609
+          ],
+          "ci95_stopping_rule": [
+            0.0003894288910972765,
+            0.05600908938663651
           ]
         }
       }
@@ -286,5 +290,11 @@
         }
       }
     }
+  },
+  "comparison": {
+    "metric": "L2",
+    "test": "max over one common rate of P(first bad build within the pre-fix builds and none in the fixed builds)",
+    "max_probability": 0.01560453923576421,
+    "at_rate": 0.0006524134839271944
   }
 }

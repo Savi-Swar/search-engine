@@ -94,6 +94,26 @@ def clopper_pearson(k: int, n: int, conf: float = 0.95) -> tuple[float, float]:
     return lower, upper
 
 
+def first_event_interval(n: int, conf: float = 0.95) -> tuple[float, float]:
+    """Exact interval for a per-trial rate when trials ran until the first
+    event and it came at trial ``n`` (inverse sampling: ``n`` is random, so a
+    binomial interval for 1 of ``n`` does not fit the design)."""
+    alpha = 1 - conf
+    lower = 1 - (1 - alpha / 2) ** (1 / n)  # P(first event by trial n) = alpha/2
+    upper = 1.0 if n == 1 else 1 - (alpha / 2) ** (1 / (n - 1))  # P(none in n-1) = alpha/2
+    return lower, upper
+
+
+def common_rate_bound(n_first: int, n_none: int) -> tuple[float, float]:
+    """The largest probability, over one common rate ``p``, of a first event
+    within ``n_first`` trials on one side and no event in ``n_none`` trials on
+    the other: ``max_p (1 - (1-p)^n_first) (1-p)^n_none``, and the ``p`` that
+    attains it. A one-sided p-value for "the rate did not change"."""
+    q_first = n_none / (n_first + n_none)  # (1-p)^n_first at the maximum
+    prob = (1 - q_first) * q_first ** (n_none / n_first)
+    return prob, 1 - q_first ** (1 / n_first)
+
+
 def parse_log(text: str) -> dict:
     """Histograms per metric and every saved build of one diag.log."""
     hist = {
@@ -145,6 +165,9 @@ def report(src: Path) -> dict:
             k = sum(b["metric"] == metric for b in bad)
             lo, hi = clopper_pearson(k, h["builds"])
             rates[metric] = {"bad": k, "builds": h["builds"], "ci95": [lo, hi]}
+            if k and any(b["metric"] == metric and b["build"] == h["builds"] - 1 for b in bad):
+                # the run stopped at this bad build: the interval for that design
+                rates[metric]["ci95_stopping_rule"] = list(first_event_interval(h["builds"]))
         patch = (PATCHES / f"{name}.patch").read_bytes()
         runs[name] = {
             "sha": summary[name]["sha"],
@@ -155,6 +178,15 @@ def report(src: Path) -> dict:
             **log,
             "rates": rates,
         }
+    pre, fixed = runs["pre"]["rates"]["L2"], runs["fixed"]["rates"]["L2"]
+    prob, at = common_rate_bound(pre["builds"], fixed["builds"])
+    comparison = {
+        "metric": "L2",
+        "test": "max over one common rate of P(first bad build within the pre-fix builds "
+        "and none in the fixed builds)",
+        "max_probability": prob,
+        "at_rate": at,
+    }
     return {
         "config": {
             **CONFIG,
@@ -162,6 +194,7 @@ def report(src: Path) -> dict:
             "rayon_threads": summary["rayon_threads"],
         },
         "runs": runs,
+        "comparison": comparison,
     }
 
 

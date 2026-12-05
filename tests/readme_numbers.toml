@@ -1730,19 +1730,19 @@ fmt = ","
 [[n]]
 near = "between 0.04% and"
 text = "0.04%"
-expr = "J('hnsw_lowrecall')['runs']['pre']['rates']['L2']['ci95'][0]"
+expr = "J('hnsw_lowrecall')['runs']['pre']['rates']['L2']['ci95_stopping_rule'][0]"
 fmt = ".2%"
 
 [[n]]
-near = "and 8.3% per L2 build"
-text = "8.3%"
-expr = "J('hnsw_lowrecall')['runs']['pre']['rates']['L2']['ci95'][1]"
+near = "and 5.6% per L2 build"
+text = "5.6%"
+expr = "J('hnsw_lowrecall')['runs']['pre']['rates']['L2']['ci95_stopping_rule'][1]"
 fmt = ".1%"
 
 [[n]]
-near = "(exact 95% interval)"
+near = "(exact 95% interval for a run"
 kind = "definition"
-reason = "the confidence level of the Clopper-Pearson interval"
+reason = "the confidence level of the inverse-sampling interval"
 
 [[n]]
 near = "below 0.25% with the fix"
@@ -1755,3 +1755,21 @@ near = "the other started at a load of 2.7"
 text = "2.7"
 expr = "[r for r in J('bm25_speed')['datasets'] if r['dataset'] == 'nq'][0]['timed_steps'][1]['load1_at_start']"
 fmt = ".1f"
+
+[[n]]
+near = "first bad build within 65 builds"
+text = "65"
+expr = "J('hnsw_lowrecall')['runs']['pre']['rates']['L2']['builds']"
+fmt = "d"
+
+[[n]]
+near = "and none in 1,500 has"
+text = "1,500"
+expr = "J('hnsw_lowrecall')['runs']['fixed']['rates']['L2']['builds']"
+fmt = ","
+
+[[n]]
+near = "has probability at most 1.6%"
+text = "1.6%"
+expr = "J('hnsw_lowrecall')['comparison']['max_probability']"
+fmt = ".1%"
