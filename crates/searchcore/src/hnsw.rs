@@ -304,7 +304,15 @@ impl Builder<'_> {
         let mut eps = vec![Far(ep_d, ep)];
         for l in (0..=level.min(max_level)).rev() {
             let m_l = if l == 0 { self.m0 } else { self.params.m };
-            let cands = self.search_layer(q, &eps, self.params.ef_construction, l);
+            // Another thread may already link to us at this layer, so our own
+            // search can reach us at distance 0. Selecting ourselves would make
+            // a self-link, and the heuristic would then reject every other
+            // candidate (none is closer to us than we are), leaving a dead end.
+            let cands: Vec<Far> = self
+                .search_layer(q, &eps, self.params.ef_construction, l)
+                .into_iter()
+                .filter(|f| f.1 != id)
+                .collect();
             let selected = self.select_heuristic(&cands, m_l);
             {
                 // Another thread may already have added reverse links to us
@@ -343,7 +351,9 @@ impl Builder<'_> {
                     *list = self.select_heuristic(&all, m_l);
                 }
             }
-            eps = cands;
+            if !cands.is_empty() {
+                eps = cands;
+            }
         }
         if level > max_level {
             let mut e = self.entry.write().unwrap();
@@ -371,6 +381,9 @@ pub struct Hnsw {
     repaired: usize,
     /// nodes with no layer-0 path from the entry point before that repair
     unreachable_before_repair: usize,
+    /// self-links removed at build or load (files from before the fix of the
+    /// insert race may hold some)
+    self_links_removed: usize,
 }
 
 impl Hnsw {
@@ -421,6 +434,7 @@ impl Hnsw {
             upper: Vec::new(),
             repaired: 0,
             unreachable_before_repair: 0,
+            self_links_removed: 0,
         };
         if n == 0 {
             return hnsw;
@@ -456,6 +470,7 @@ impl Hnsw {
         hnsw.adj0 = adj0;
         hnsw.len0 = len0;
         hnsw.upper = upper;
+        hnsw.self_links_removed = hnsw.remove_self_links();
         (hnsw.unreachable_before_repair, hnsw.repaired) = hnsw.repair_reachability();
         hnsw
     }
@@ -532,10 +547,63 @@ impl Hnsw {
             upper,
             repaired: 0,
             unreachable_before_repair: 0,
+            self_links_removed: 0,
         };
-        // Files written before the repair pass existed may hold orphans.
+        // Files written before these passes existed may hold self-links and
+        // orphans.
+        h.self_links_removed = h.remove_self_links();
         (h.unreachable_before_repair, h.repaired) = h.repair_reachability();
         Ok(h)
+    }
+
+    /// Self-links removed when this index was built or loaded.
+    pub fn self_links_removed(&self) -> usize {
+        self.self_links_removed
+    }
+
+    /// Drop every link from a node to itself, at every layer. A node left
+    /// with no layer-0 neighbours gets links to its nearest other nodes, so a
+    /// search that starts there can leave it. Returns the links dropped.
+    fn remove_self_links(&mut self) -> usize {
+        let n = self.len();
+        let mut removed = 0;
+        let mut dead = Vec::new();
+        for i in 0..n {
+            let s = i * self.m0;
+            let len = self.len0[i] as usize;
+            let kept: Vec<u32> = self.adj0[s..s + len]
+                .iter()
+                .copied()
+                .filter(|&j| j as usize != i)
+                .collect();
+            if kept.len() < len {
+                removed += len - kept.len();
+                self.adj0[s..s + kept.len()].copy_from_slice(&kept);
+                self.len0[i] = kept.len() as u8;
+                if kept.is_empty() && n > 1 {
+                    dead.push(i as u32);
+                }
+            }
+            for list in &mut self.upper[i] {
+                let before = list.len();
+                list.retain(|&j| j as usize != i);
+                removed += before - list.len();
+            }
+        }
+        for u in dead {
+            let q = self.store.vec(u).to_vec();
+            let near: Vec<u32> = self
+                .search(&q, self.m0 + 1, (self.m0 * 4).max(64))
+                .into_iter()
+                .map(|(id, _)| id)
+                .filter(|&id| id != u)
+                .take(self.params.m)
+                .collect();
+            let s = u as usize * self.m0;
+            self.adj0[s..s + near.len()].copy_from_slice(&near);
+            self.len0[u as usize] = near.len() as u8;
+        }
+        removed
     }
 
     /// Nodes with no layer-0 path from the entry point (0 after build or load).
@@ -1030,5 +1098,62 @@ mod tests {
         assert!(e.search(&[1.0, 0.0, 0.0, 0.0], 5, 10).is_empty());
         let s = Hnsw::build(vec![1.0, 0.0, 0.0, 0.0], 4, HnswParams::default());
         assert_eq!(s.search(&[1.0, 0.0, 0.0, 0.0], 5, 10), vec![(0, 0.0)]);
+    }
+
+    fn self_links(idx: &Hnsw) -> usize {
+        (0..idx.len() as u32)
+            .map(|i| {
+                (0..=idx.levels[i as usize] as usize)
+                    .filter(|&l| idx.neighbors(i, l).contains(&i))
+                    .count()
+            })
+            .sum()
+    }
+
+    /// The parallel insert race that let a node select itself (another
+    /// thread's reverse link made it reachable from its own search at
+    /// distance 0) showed up in about 1 build in 8 of this data, and as a
+    /// query that returned 1 result instead of 10 in about 1 in 40.
+    #[test]
+    fn parallel_builds_have_no_self_links_and_full_results() {
+        let (n, dim) = (5000, 32);
+        let data = random_data(n, dim, 1);
+        let queries = random_data(100, dim, 2);
+        for _ in 0..30 {
+            let idx = Hnsw::build(data.clone(), dim, HnswParams::default());
+            assert_eq!(self_links(&idx), 0);
+            assert_eq!(idx.self_links_removed(), 0, "the build made a self-link");
+            for q in queries.chunks(dim) {
+                assert_eq!(idx.search(q, 10, 64).len(), 10);
+            }
+        }
+    }
+
+    #[test]
+    fn load_removes_self_links_from_old_files() {
+        let (n, dim) = (800, 8);
+        let mut idx = Hnsw::build(random_data(n, dim, 5), dim, HnswParams::default());
+        // As the race left it: a node whose only layer-0 neighbour is itself,
+        // and an upper-layer node that also lists itself.
+        let a = 11u32;
+        idx.adj0[a as usize * idx.m0] = a;
+        idx.len0[a as usize] = 1;
+        let b = (0..n as u32)
+            .find(|&i| idx.levels[i as usize] >= 1 && i != a)
+            .unwrap();
+        idx.upper[b as usize][0].push(b);
+        assert_eq!(self_links(&idx), 2);
+        let dir = std::env::temp_dir().join(format!("hnsw-selflinks-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("old.hnsw");
+        idx.save(&path).unwrap();
+        let back = Hnsw::load(&path).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(back.self_links_removed(), 2);
+        assert_eq!(self_links(&back), 0);
+        assert!(!back.neighbors(a, 0).is_empty());
+        assert_eq!(back.unreachable(), 0);
+        // a search that starts at the former dead end gets out of it
+        assert_eq!(back.search(back.store.vec(a), 10, 64).len(), 10);
     }
 }
