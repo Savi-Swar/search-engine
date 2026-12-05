@@ -46,10 +46,13 @@ def set_evaluator(ix: InvertedIndex, name: str) -> None:
 
 def top_processes() -> list[str]:
     """The ten busiest processes as ``pid ppid pcpu rss comm`` lines."""
+    # Sorted here rather than with ``ps -r``, which sorts by CPU on macOS but
+    # is not accepted by the procps ``ps`` of the Linux CI runners.
     out = subprocess.run(
-        ["ps", "-Ao", "pid,ppid,pcpu,rss,comm", "-r"], capture_output=True, text=True
+        ["ps", "-Ao", "pid,ppid,pcpu,rss,comm"], capture_output=True, text=True, check=True
     ).stdout
-    return [line.strip() for line in out.splitlines()[1:11]]
+    rows = [line.strip() for line in out.splitlines()[1:] if len(line.split()) >= 5]
+    return sorted(rows, key=lambda line: float(line.split()[2]), reverse=True)[:10]
 
 
 def cooldown(max_load: float, max_wait_s: float) -> dict:
