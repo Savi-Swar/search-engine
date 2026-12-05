@@ -885,8 +885,12 @@ mod tests {
             };
             let a = pool.install(|| Hnsw::build(data.clone(), dim, p));
             let b = pool.install(|| Hnsw::build(data.clone(), dim, p));
+            // the same graph, not just the same summary numbers
             assert_eq!(a.entry, b.entry);
             assert_eq!(a.max_level(), b.max_level());
+            assert_eq!(a.len0, b.len0);
+            assert_eq!(a.adj0, b.adj0);
+            assert_eq!(a.upper, b.upper);
             let found = self_recall(&a, 64);
             assert_eq!(found, self_recall(&b, 64));
             assert_eq!(a.unreachable(), 0);
