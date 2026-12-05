@@ -1565,7 +1565,7 @@ expr = "J('hnsw_selflinks_1000000')['old_graph']['self_links_removed']"
 fmt = "d"
 
 [[n]]
-near = "Recall@10 at `ef` = 40 was"
+near = "recall@10 at `ef` = 40 was"
 kind = "definition"
 reason = "a point of the ef sweep"
 
@@ -1588,19 +1588,24 @@ expr = "[r for r in J('hnsw_selflinks_1000000')['summary'] if r['ef'] == 40][0][
 fmt = ".4f"
 
 [[n]]
-near = "so the 0.9645 headline above"
+near = "The 0.9645 headline above"
 text = "0.9645"
 expr = "[p['recall@10'] for p in J('hnsw_1000000')['ours']['points'] if p['ef'] == 40][0]"
 fmt = ".4f"
 
 [[n]]
-near = "That kernel ran on 4 cores"
+near = "one 1M build on 4 cores"
 text = "4"
 expr = "J('hnsw_selflinks_1000000')['phases']['after'][0]['machine']['cores']"
 fmt = "d"
 
 [[n]]
-near = "the Mac headline graph was built on 10"
+near = "The Mac graph was built on 10 cores"
 text = "10"
 expr = "J('hnsw_1000000')['machine']['cores']"
 fmt = "d"
+
+[[n]]
+near = "That is one 1M build"
+kind = "definition"
+reason = "the 1,000,000-vector graph of results/hnsw_selflinks_1000000.json"
