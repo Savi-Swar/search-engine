@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import platform
@@ -83,6 +84,24 @@ def box() -> dict[str, Any]:
         out["heavy_processes"] = heavy_processes(ps, own_pid=os.getpid())
     except (OSError, subprocess.CalledProcessError):
         pass
+    # On battery a laptop may clock down; a timing number says which it ran on.
+    with contextlib.suppress(OSError, subprocess.CalledProcessError):
+        out.update(power_source(subprocess.check_output(["pmset", "-g", "batt"], text=True)))
+    return out
+
+
+def power_source(text: str) -> dict[str, Any]:
+    """Power source and battery state from macOS ``pmset -g batt``."""
+    out: dict[str, Any] = {}
+    for line in text.splitlines():
+        if "drawing from" in line:
+            out["power_source"] = line.split("'")[1] if "'" in line else line.strip()
+        elif "InternalBattery" in line:
+            fields = [f.strip() for f in line.split("\t", 1)[-1].split(";")]
+            if fields and fields[0].endswith("%"):
+                out["battery_pct"] = int(fields[0].rstrip("%"))
+            if len(fields) > 1:
+                out["battery_state"] = fields[1]
     return out
 
 
@@ -176,33 +195,55 @@ def repeat(fn: Callable[[], float], n: int = 5) -> dict[str, float]:
 
 
 # A timed step's own interpreter, as `ps -o comm` shows it (benchmarks run from
-# the project venv).
+# the project venv). Only for captures without a pid column (before 2026-12-05).
 BENCH_PROCESS_SUFFIX = "/.venv/bin/python"
 FOREIGN_CPU_PCT = 50.0
 
 
-def foreign_busy(ps_lines: list[str], cpu_pct: float = FOREIGN_CPU_PCT) -> list[str]:
-    """Lines of a ``ps -Ao pcpu,rss,comm`` capture, other than the benchmark's
-    own interpreter, above ``cpu_pct`` percent CPU."""
+def foreign_busy(
+    ps_lines: list[str], cpu_pct: float = FOREIGN_CPU_PCT, own_pid: int | None = None
+) -> list[str]:
+    """Lines of a top-processes capture above ``cpu_pct`` percent CPU, other
+    than the benchmark itself.
+
+    With ``own_pid`` the lines are ``ps -Ao pid,ppid,pcpu,rss,comm`` and the
+    benchmark is that pid and its direct children (``ps`` itself, helpers).
+    Without it they are the older ``pcpu,rss,comm`` form, and the benchmark is
+    recognised by command (``is_bench_process``): in that form a second venv
+    Python running at the same time is invisible too.
+    """
     out = []
     for line in ps_lines:
-        parts = line.split(None, 2)
-        if len(parts) < 3:
+        parts = line.split(None, 4 if own_pid is not None else 2)
+        if len(parts) < (5 if own_pid is not None else 3):
             continue
         try:
-            pct = float(parts[0])
+            if own_pid is not None:
+                pid, ppid, pct = int(parts[0]), int(parts[1]), float(parts[2])
+                mine = own_pid in (pid, ppid)
+            else:
+                pct, comm = float(parts[0]), parts[2]
+                mine = is_bench_process(comm)
         except ValueError:
             continue
-        if pct > cpu_pct and not parts[2].endswith(BENCH_PROCESS_SUFFIX):
+        if pct > cpu_pct and not mine:
             out.append(line)
     return out
 
 
+def is_bench_process(comm: str) -> bool:
+    """The benchmark's own interpreter in a capture without pids: ``ps`` shows
+    the path it was started with, absolute (``/.../.venv/bin/python``) or
+    relative (``.venv/bin/python``)."""
+    return comm.endswith(BENCH_PROCESS_SUFFIX) or comm == BENCH_PROCESS_SUFFIX.lstrip("/")
+
+
 def step_clean(step: dict) -> bool:
     """A timed step is clean when it started under the load gate and no other
-    process was above ``FOREIGN_CPU_PCT`` in its before or after capture."""
+    process was above ``FOREIGN_CPU_PCT`` in its before or after capture. A
+    step that recorded ``bench_pid`` is judged by pid, an older one by command."""
     caps = step.get("top_processes_before", []) + step.get("top_processes_after", [])
-    return bool(step["quiet_gate_met"]) and not foreign_busy(caps)
+    return bool(step["quiet_gate_met"]) and not foreign_busy(caps, own_pid=step.get("bench_pid"))
 
 
 def percentiles(samples: list[float]) -> dict[str, float]:
