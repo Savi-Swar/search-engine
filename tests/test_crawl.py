@@ -1,3 +1,5 @@
+import time
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
@@ -6,6 +8,21 @@ from search_engine.crawl import Crawler, ReplaySource, parse_atom
 from search_engine.live import LiveIndex
 
 FEED = (Path(__file__).parent / "fixtures" / "arxiv_feed.xml").read_bytes()
+
+
+def _wait_for[T](read: Callable[[], T], done: Callable[[T], bool], cap_s: float = 60.0) -> T:
+    """Poll ``read`` until ``done`` holds; the cap only stops a hung test.
+
+    The background crawler runs on its own thread, so how soon it lands depends
+    on machine load (and timer coalescing under ``taskpolicy -b``); a short
+    wall-clock deadline fails on a busy machine without anything being wrong.
+    """
+    end = time.monotonic() + cap_s
+    value = read()
+    while not done(value) and time.monotonic() < end:
+        time.sleep(0.02)
+        value = read()
+    return value
 
 
 def test_parse_atom() -> None:
@@ -71,8 +88,6 @@ def test_base_deletes_survive_reopen_and_merge_keeps_base(tmp_path: Path) -> Non
 
 
 def test_background_poller_stops(tmp_path: Path) -> None:
-    import time
-
     from search_engine.crawl import run_in_background
 
     live = LiveIndex.open(tmp_path / "live")
@@ -84,16 +99,12 @@ def test_background_poller_stops(tmp_path: Path) -> None:
 
     c = Crawler(live, Boom())
     stop = run_in_background(c, 0.01, errors.append)
-    deadline = time.time() + 5
-    while not errors and time.time() < deadline:
-        time.sleep(0.01)
+    _wait_for(lambda: len(errors), bool)
     stop.set()
     assert errors and isinstance(errors[0], RuntimeError)
 
 
 def test_serve_crawler_makes_new_papers_searchable(tmp_path: Path) -> None:
-    import time
-
     from fastapi.testclient import TestClient
 
     from search_engine.serve import Engine, create_app, start_crawler
@@ -102,12 +113,11 @@ def test_serve_crawler_makes_new_papers_searchable(tmp_path: Path) -> None:
     engine = Engine(lexical=live, docs={})
     start_crawler(engine, 0.01, source=ReplaySource([parse_atom(FEED)]))
     client = TestClient(create_app(engine))
-    deadline = time.time() + 5
-    while time.time() < deadline:
-        status = client.get("/health").json()["crawler"]
-        if status["added"]:
-            break
-        time.sleep(0.02)
+    # wait on the event itself: the first poll that adds papers, or an error
+    status = _wait_for(
+        lambda: client.get("/health").json()["crawler"],
+        lambda st: st["added"] > 0 or st["errors"] > 0,
+    )
     assert status["added"] == 2 and status["errors"] == 0
     assert status["last_fetch_to_visible_s"] >= 0
     hit = client.get("/search", params={"q": "learned term weights"}).json()["hits"][0]
