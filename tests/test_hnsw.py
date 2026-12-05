@@ -44,6 +44,18 @@ def test_l2_finds_self(data: np.ndarray) -> None:
     assert np.all(np.array(dists)[found] < 1e-5)
 
 
+def test_no_node_is_unreachable_after_parallel_builds(data: np.ndarray) -> None:
+    # The parallel build differs run to run; without the repair pass a few
+    # nodes per build had no layer-0 path from the entry point.
+    repaired = 0
+    for _ in range(20):
+        idx = Hnsw(data, m=16, ef_construction=200, metric="l2")
+        assert idx.unreachable == 0
+        repaired += idx.repaired
+        assert idx.unreachable_before_repair >= idx.repaired
+    assert repaired > 0  # the builds did produce orphans, so the repair ran
+
+
 def test_bad_inputs(data: np.ndarray) -> None:
     idx = Hnsw(data[:100])
     with pytest.raises(ValueError):

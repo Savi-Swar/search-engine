@@ -10,3 +10,8 @@ license = "MIT"
 [profile.release]
 lto = "thin"
 codegen-units = 1
+
+# Tests build many HNSW graphs and run proptests; unoptimised they take minutes.
+# Debug assertions and overflow checks stay on.
+[profile.test]
+opt-level = 2
