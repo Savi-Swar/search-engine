@@ -1,0 +1,276 @@
+diff --git a/crates/searchcore/src/hnsw.rs b/crates/searchcore/src/hnsw.rs
+index 3e87c3a..95ce112 100644
+--- a/crates/searchcore/src/hnsw.rs
++++ b/crates/searchcore/src/hnsw.rs
+@@ -1027,4 +1027,271 @@ mod tests {
+         let s = Hnsw::build(vec![1.0, 0.0, 0.0, 0.0], 4, HnswParams::default());
+         assert_eq!(s.search(&[1.0, 0.0, 0.0, 0.0], 5, 10), vec![(0, 0.0)]);
+     }
++
++    /// Diagnostic, not a regression test: loops parallel builds of the
++    /// reachability test's data until self-recall drops, saves that graph and
++    /// a normal one to `DIAG_DIR`, and prints their structure side by side.
++    ///   DIAG_DIR=/tmp/x DIAG_BUILDS=2000 cargo test -p searchcore --lib \
++    ///     diag_low_recall_parallel_build -- --ignored --nocapture
++    #[test]
++    #[ignore]
++    fn diag_low_recall_parallel_build() {
++        let dir = std::path::PathBuf::from(std::env::var("DIAG_DIR").unwrap());
++        let builds: usize = std::env::var("DIAG_BUILDS").map_or(2000, |v| v.parse().unwrap());
++        let (n, dim) = (3000, 48);
++        let data = gaussian_data(n, dim, 0);
++        let mut saved_normal = [false, false];
++        let mut found_bad = 0;
++        let mut hist: Vec<(String, usize)> = Vec::new();
++        for i in 0..builds {
++            for (mi, metric) in [Metric::L2, Metric::Cosine].into_iter().enumerate() {
++                let p = HnswParams {
++                    metric,
++                    ..HnswParams::default()
++                };
++                let idx = Hnsw::build(data.clone(), dim, p);
++                let found = self_recall(&idx, 64);
++                hist.push((format!("{metric:?}"), found));
++                let bad = found < 2950;
++                if bad || !saved_normal[mi] {
++                    let tag = if bad { "bad" } else { "normal" };
++                    let path = dir.join(format!("{tag}_{metric:?}_{i}.hnsw"));
++                    idx.save(&path).unwrap();
++                    println!(
++                        "=== {tag} build {i} {metric:?}: self-recall {found} of {n}, saved {}",
++                        path.display()
++                    );
++                    describe(&idx);
++                    if bad {
++                        found_bad += 1;
++                    } else {
++                        saved_normal[mi] = true;
++                    }
++                }
++            }
++            if found_bad >= 1 {
++                break;
++            }
++        }
++        let mut by: std::collections::BTreeMap<String, Vec<usize>> = Default::default();
++        for (m, f) in hist {
++            by.entry(m).or_default().push(f);
++        }
++        for (m, mut v) in by {
++            v.sort_unstable();
++            println!(
++                "HIST {m}: builds {} min {} p1 {} median {} max {}",
++                v.len(),
++                v[0],
++                v[v.len() / 100],
++                v[v.len() / 2],
++                v[v.len() - 1]
++            );
++        }
++    }
++
++    fn describe(idx: &Hnsw) {
++        let n = idx.len();
++        let selfl: Vec<(u32, u8, usize, usize)> = (0..n as u32)
++            .filter(|&i| {
++                (0..=idx.levels[i as usize] as usize).any(|l| idx.neighbors(i, l).contains(&i))
++            })
++            .map(|i| {
++                (
++                    i,
++                    idx.levels[i as usize],
++                    idx.neighbors(i, 0).len(),
++                    idx.neighbors(i, idx.levels[i as usize] as usize).len(),
++                )
++            })
++            .collect();
++        println!("self-linked nodes (id, level, len0, top-layer len): {selfl:?}");
++        println!(
++            "entry {} level {} max_level {} repaired {} unreachable_before {}",
++            idx.entry,
++            idx.levels[idx.entry as usize],
++            idx.max_level,
++            idx.repaired,
++            idx.unreachable_before_repair
++        );
++        for l in (0..=idx.max_level as usize).rev() {
++            let nodes: Vec<u32> = (0..n as u32)
++                .filter(|&i| idx.levels[i as usize] as usize >= l)
++                .collect();
++            let mut deg: Vec<usize> = nodes.iter().map(|&i| idx.neighbors(i, l).len()).collect();
++            deg.sort_unstable();
++            let mut indeg = vec![0usize; n];
++            for &i in &nodes {
++                for &j in idx.neighbors(i, l) {
++                    indeg[j as usize] += 1;
++                }
++            }
++            let zero_in = nodes
++                .iter()
++                .filter(|&&i| indeg[i as usize] == 0 && i != idx.entry)
++                .count();
++            // reachability within this layer from the entry
++            let mut seen = vec![false; n];
++            let mut stack = vec![idx.entry];
++            seen[idx.entry as usize] = true;
++            while let Some(c) = stack.pop() {
++                for &j in idx.neighbors(c, l) {
++                    if !seen[j as usize] {
++                        seen[j as usize] = true;
++                        stack.push(j);
++                    }
++                }
++            }
++            let reach = nodes.iter().filter(|&&i| seen[i as usize]).count();
++            println!(
++                "  layer {l}: nodes {} entry_deg {} out-degree min {} median {} max {} | in-degree 0: {} | reachable from entry {}",
++                nodes.len(),
++                idx.neighbors(idx.entry, l).len(),
++                deg[0],
++                deg[deg.len() / 2],
++                deg[deg.len() - 1],
++                zero_in,
++                reach
++            );
++        }
++        // the misses: where does the descent land, and can a wider beam recover them?
++        let misses: Vec<u32> = (0..n as u32)
++            .filter(|&i| idx.search(idx.store.vec(i), 1, 64)[0].0 != i)
++            .collect();
++        let rescued = |ef: usize| {
++            misses
++                .iter()
++                .filter(|&&i| idx.search(idx.store.vec(i), 1, ef)[0].0 == i)
++                .count()
++        };
++        let mut lvl = std::collections::BTreeMap::<u8, usize>::new();
++        for &i in &misses {
++            *lvl.entry(idx.levels[i as usize]).or_default() += 1;
++        }
++        // layer-0 edges into the miss set from outside it, and inside it
++        let in_set: std::collections::HashSet<u32> = misses.iter().copied().collect();
++        let (mut from_out, mut within) = (0, 0);
++        for i in 0..n as u32 {
++            for &j in idx.neighbors(i, 0) {
++                if in_set.contains(&j) {
++                    if in_set.contains(&i) {
++                        within += 1;
++                    } else {
++                        from_out += 1;
++                    }
++                }
++            }
++        }
++        // hops at layer 0 from the descent's landing node to the target
++        let hops_from_landing = |t: u32| -> (u32, usize) {
++            let q = idx.store.vec(t);
++            let mut ep = (idx.store.dist(q, idx.entry), idx.entry);
++            for l in (1..=idx.max_level as usize).rev() {
++                let mut changed = true;
++                while changed {
++                    changed = false;
++                    for &nb in idx.neighbors(ep.1, l) {
++                        let d = idx.store.dist(q, nb);
++                        if d < ep.0 {
++                            ep = (d, nb);
++                            changed = true;
++                        }
++                    }
++                }
++            }
++            let mut dist = vec![usize::MAX; n];
++            let mut queue = std::collections::VecDeque::from([ep.1]);
++            dist[ep.1 as usize] = 0;
++            while let Some(c) = queue.pop_front() {
++                if c == t {
++                    break;
++                }
++                for &j in idx.neighbors(c, 0) {
++                    if dist[j as usize] == usize::MAX {
++                        dist[j as usize] = dist[c as usize] + 1;
++                        queue.push_back(j);
++                    }
++                }
++            }
++            (ep.1, dist[t as usize])
++        };
++        let mut miss_hops: Vec<usize> = misses.iter().map(|&t| hops_from_landing(t).1).collect();
++        miss_hops.sort_unstable();
++        let mut hit_hops: Vec<usize> = (0..n as u32)
++            .step_by(30)
++            .filter(|i| !in_set.contains(i))
++            .map(|t| hops_from_landing(t).1)
++            .collect();
++        hit_hops.sort_unstable();
++        let mut landings = std::collections::BTreeMap::<u32, usize>::new();
++        for &t in &misses {
++            *landings.entry(hops_from_landing(t).0).or_default() += 1;
++        }
++        let mut top: Vec<(usize, u32)> = landings.iter().map(|(&k, &v)| (v, k)).collect();
++        top.sort_unstable_by(|a, b| b.cmp(a));
++        println!(
++            "  misses {} | rescued at ef 128: {}, 256: {}, 1024: {} | miss levels {:?}",
++            misses.len(),
++            rescued(128),
++            rescued(256),
++            rescued(1024),
++            lvl
++        );
++        println!(
++            "  layer-0 edges into misses: from outside {from_out}, within {within} | hops landing->target: misses median {} max {}; hits median {} max {}",
++            miss_hops.get(miss_hops.len() / 2).copied().unwrap_or(0),
++            miss_hops.last().copied().unwrap_or(0),
++            hit_hops[hit_hops.len() / 2],
++            hit_hops[hit_hops.len() - 1]
++        );
++        println!(
++            "  most common landing nodes for misses (count, node): {:?}",
++            &top[..top.len().min(5)]
++        );
++    }
++
++    /// Diagnostic: self-links and short result lists across parallel builds.
++    #[test]
++    #[ignore]
++    fn diag_self_links() {
++        let builds: usize = std::env::var("DIAG_BUILDS").map_or(40, |v| v.parse().unwrap());
++        let (n, dim) = (5000, 32);
++        let data = random_data(n, dim, 1);
++        let queries = random_data(100, dim, 2);
++        let (mut with_self, mut short_builds) = (0, 0);
++        for b in 0..builds {
++            let idx = Hnsw::build(data.clone(), dim, HnswParams::default());
++            let self0 = (0..n as u32)
++                .filter(|&i| idx.neighbors(i, 0).contains(&i))
++                .count();
++            let only_self0 = (0..n as u32)
++                .filter(|&i| idx.neighbors(i, 0) == [i])
++                .count();
++            let self_up: usize = (0..n as u32)
++                .map(|i| {
++                    (1..=idx.levels[i as usize] as usize)
++                        .filter(|&l| idx.neighbors(i, l).contains(&i))
++                        .count()
++                })
++                .sum();
++            let short = (0..100)
++                .filter(|&qi| idx.search(&queries[qi * dim..(qi + 1) * dim], 10, 64).len() < 10)
++                .count();
++            if self0 + self_up > 0 || short > 0 {
++                let lv: Vec<u8> = (0..n as u32)
++                    .filter(|&i| idx.neighbors(i, 0).contains(&i))
++                    .map(|i| idx.levels[i as usize])
++                    .collect();
++                println!(
++                    "build {b}: layer-0 self-links {self0} (only-self {only_self0}, their levels {lv:?}), upper self-links {self_up}, short queries {short}, unreachable_before {}",
++                    idx.unreachable_before_repair
++                );
++            }
++            with_self += (self0 + self_up > 0) as usize;
++            short_builds += (short > 0) as usize;
++        }
++        println!(
++            "SUMMARY builds {builds}: with self-links {with_self}, with short queries {short_builds}"
++        );
++    }
+ }
