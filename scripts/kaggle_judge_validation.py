@@ -13,6 +13,11 @@ With JUDGE_SET = "closer" (``KIND=judge2``) it instead builds the SciFact and
 full ExpertQA items from their pinned downloads (SciFact is CC BY-NC, so its
 text is never committed) and judges them with the 7B judge only: that is the
 judge whose error rates the citation-precision correction needs.
+
+With JUDGE_SET = "negatives" (``KIND=judge3``) both judges judge the committed
+constructed negatives ``eval/judge_negatives/items.json.gz``
+(bench/judge_negatives.py): each of our cited pairs again, and three abstracts
+of other papers that cannot support its sentence.
 """
 
 from __future__ import annotations
@@ -35,6 +40,7 @@ REPO = "/tmp/search-engine"
 OUT = "/kaggle/working/out"
 ITEMS = "eval/judge_validation/items.json.gz"
 CLOSER = "data/judge_validation/items_closer.json.gz"
+NEGATIVES = "eval/judge_negatives/items.json.gz"
 HOME = os.path.expanduser("~")
 ENV = dict(os.environ, PATH=f"{HOME}/.cargo/bin:{HOME}/.local/bin:{os.environ['PATH']}")
 
@@ -83,18 +89,25 @@ def run_env(digests: dict[str, str]) -> str:
 
 def collect() -> None:
     for name in os.listdir(f"{REPO}/results"):
-        if name.startswith("judge_validation_"):
+        if name.startswith(("judge_validation_", "judge_negatives_")):
             shutil.copy(f"{REPO}/results/{name}", f"{OUT}/{name}")
 
 
-def judge(model: str, pinned: str, out: str, digests: dict[str, str], items: str = ITEMS) -> int:
+def judge(
+    model: str,
+    pinned: str,
+    out: str,
+    digests: dict[str, str],
+    items: str = ITEMS,
+    module: str = "judge_validation",
+) -> int:
     sh(f"ollama pull {model}")
     digests[model] = tags()[model]
     if digests[model] != pinned:
         raise SystemExit(f"{model} digest {digests[model]} != pinned {pinned}; not running")
     env = dict(ENV, SE_LLM_BACKEND="ollama", SE_RUN_ENV=run_env({model: digests[model]}))
     rc = sh(
-        "uv run --no-sync python -m search_engine.bench.judge_validation "
+        f"uv run --no-sync python -m search_engine.bench.{module} "
         f"--items {items} --judge-model {model} --out {out}",
         cwd=REPO,
         env=env,
@@ -118,7 +131,15 @@ def main() -> int:
     sh(f"curl -fsSL {ollama} -o /tmp/ollama.sh && sh /tmp/ollama.sh")
     server = ollama_serve()
     digests: dict[str, str] = {}
-    if JUDGE_SET == "closer":
+    rc = 0
+    if JUDGE_SET == "negatives":
+        # constructed in-domain negatives: frozen and committed before this run
+        for model, pinned, out in (
+            (QWEN, QWEN_DIGEST, "judge_negatives_qwen7b"),
+            (LLAMA, LLAMA_DIGEST, "judge_negatives_llama8b"),
+        ):
+            rc |= judge(model, pinned, out, digests, NEGATIVES, "judge_negatives")
+    elif JUDGE_SET == "closer":
         export = "uv run --no-sync python -m search_engine.bench.judge_validation"
         sh(f"{export} --export-closer {CLOSER}", cwd=REPO)
         rc = judge(QWEN, QWEN_DIGEST, "judge_validation_closer_qwen7b", digests, CLOSER)

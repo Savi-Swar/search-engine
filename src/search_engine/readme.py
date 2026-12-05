@@ -375,6 +375,26 @@ def judge_validation() -> str:
     return "\n".join(rows)
 
 
+def judge_negatives() -> str:
+    """Judge specificity on constructed in-domain negatives and the lower bound."""
+    b = J("judge_negatives_bound")
+    rows = [
+        "| Judge | Re-judged our pairs the same | Accepts our pairs "
+        "| Rejects: retrieved | neighbour | random "
+        "| Attributable precision at least (95% interval) |",
+        "|---|---:|---:|---:|---:|---:|---:|",
+    ]
+    for j in b["judges"].values():
+        sp = j["specificity"]
+        lo, hi = j["bootstrap95"]
+        rows.append(
+            f"| {model(j['judge'])} | {j['positive_reproduced']:.1%} | {j['accept_rate']:.3f} "
+            f"| {sp['retrieved']:.3f} | {sp['neighbour']:.3f} | {sp['random']:.3f} "
+            f"| {j['bound']:.3f} ({lo:.3f} to {hi:.3f}) |"
+        )
+    return "\n".join(rows)
+
+
 def query_understanding() -> str:
     q = J("query_understanding")
     sp, ac = q["speller"], q["autocomplete"]
@@ -500,6 +520,7 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "demo_load": demo_load,
     "answer_eval": answer_eval,
     "judge_validation": judge_validation,
+    "judge_negatives": judge_negatives,
     "query_understanding": query_understanding,
     "live_index": live_index,
     "interleaving_sim": interleaving_sim,
