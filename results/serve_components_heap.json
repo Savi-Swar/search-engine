@@ -1,0 +1,70 @@
+{
+  "generated_at": "2026-12-06T15:56:37+00:00",
+  "label": "heap (main 2b25c34)",
+  "package": "~/Projects/search-engine-diskserve-base/src/search_engine",
+  "commit": "2b25c34a53f9a133631eef866c736e1e8e6811e3",
+  "index_file": "bm25.idx",
+  "steps": [
+    {
+      "step": "import serve",
+      "seconds": 0.65,
+      "added_footprint_mb": 41.2,
+      "footprint_mb": 41.2,
+      "peak_footprint_mb": 41.2,
+      "resident_mb": 55.8
+    },
+    {
+      "step": "lexical index (live over the base file)",
+      "seconds": 2.88,
+      "added_footprint_mb": 1893.6,
+      "footprint_mb": 1934.8,
+      "peak_footprint_mb": 1942.6,
+      "resident_mb": 1948.5
+    },
+    {
+      "step": "snippet store",
+      "seconds": 6.24,
+      "added_footprint_mb": 312.9,
+      "footprint_mb": 2247.7,
+      "peak_footprint_mb": 2247.7,
+      "resident_mb": 2127.7
+    },
+    {
+      "step": "speller",
+      "seconds": 18.01,
+      "added_footprint_mb": 1507.8,
+      "footprint_mb": 3755.5,
+      "peak_footprint_mb": 3755.5,
+      "resident_mb": 3327.8
+    },
+    {
+      "step": "autocomplete",
+      "seconds": 6.26,
+      "added_footprint_mb": -424.8,
+      "footprint_mb": 3330.7,
+      "peak_footprint_mb": 3923.7,
+      "resident_mb": 2880.8
+    }
+  ],
+  "machine": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "python": "3.12.16",
+    "machine": "arm64",
+    "loadavg_at_start": [
+      3.24267578125,
+      3.22509765625,
+      3.5048828125
+    ],
+    "rayon_threads": "2",
+    "extension_build": "unknown",
+    "cpu": "Apple M4",
+    "cores": 10,
+    "memory_gb": 16.0,
+    "swap_used_gb": 2.948544921875,
+    "memory_free_pct": 73,
+    "heavy_processes": [],
+    "power_source": "Battery Power",
+    "battery_pct": 96,
+    "battery_state": "discharging"
+  }
+}

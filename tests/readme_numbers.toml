@@ -2141,3 +2141,128 @@ near = "keeps 190 terms per SciFact document"
 text = "190"
 expr = "[r for r in J('beir_splade_reference')['results'] if r['dataset'] == 'scifact'][0]['mean_terms_per_doc']"
 fmt = ".0f"
+
+# -- Demo memory -----------------------------------------------------------------
+
+[[n]]
+near = "The demo API held about 4 GB at its peak"
+text = "4"
+expr = "max(J(f'serve_memory_heap_r{i}')['memory_mb']['after_pass_3']['peak_footprint'] for i in (1, 2)) / 1024"
+fmt = ".0f"
+
+[[n]]
+near = "arrays sit at 8-byte aligned offsets"
+kind = "definition"
+reason = "file format alignment, a design constant"
+
+[[n]]
+near = "sidecar of sorted 64-bit id hashes"
+kind = "definition"
+reason = "hash width, a design constant"
+
+[[n]]
+near = "sends the first 1,000 SciDocs queries"
+text = "1,000"
+expr = "J('serve_memory_heap_r1')['queries']['n']"
+fmt = ",.0f"
+
+[[n]]
+near = "returned the same top-10 ids"
+kind = "definition"
+reason = "the k every run uses"
+
+[[n]]
+near = "for all 1,000 queries"
+text = "1,000"
+expr = "J('serve_memory_mapped_r1')['queries']['n']"
+fmt = ",.0f"
+
+[[n]]
+near = "Peak footprint falls by 1.7 GB"
+text = "1.7"
+expr = "(sum(J(f'serve_memory_heap_r{i}')['memory_mb']['after_pass_3']['peak_footprint'] for i in (1, 2)) - sum(J(f'serve_memory_mapped_r{i}')['memory_mb']['after_pass_3']['peak_footprint'] for i in (1, 2))) / 2 / 1024"
+fmt = ".1f"
+
+[[n]]
+near = "to 19.2 ms, still far"
+text = "19.2"
+expr = "J('serve_memory_mapped_r1')['passes'][0]['external_latency_ms']['p99']"
+fmt = ".1f"
+
+[[n]]
+near = "the mapped build is 0.1 to"
+text = "0.1"
+expr = "min(J(f'serve_memory_mapped_r{i}')['passes'][2]['external_latency_ms']['p50'] for i in (1, 2)) - max(J(f'serve_memory_heap_r{i}')['passes'][2]['external_latency_ms']['p50'] for i in (1, 2))"
+fmt = ".1f"
+
+[[n]]
+near = "0.1 to 0.3 ms slower at p50"
+text = "0.3"
+expr = "max(J(f'serve_memory_mapped_r{i}')['passes'][2]['external_latency_ms']['p50'] for i in (1, 2)) - min(J(f'serve_memory_heap_r{i}')['passes'][2]['external_latency_ms']['p50'] for i in (1, 2))"
+fmt = ".1f"
+
+[[n]]
+near = "and 0.5 to 1.0 ms at p99"
+text = "0.5"
+expr = "min(J(f'serve_memory_mapped_r{i}')['passes'][2]['external_latency_ms']['p99'] for i in (1, 2)) - max(J(f'serve_memory_heap_r{i}')['passes'][2]['external_latency_ms']['p99'] for i in (1, 2))"
+fmt = ".1f"
+
+[[n]]
+near = "0.5 to 1.0 ms at p99"
+text = "1.0"
+expr = "max(J(f'serve_memory_mapped_r{i}')['passes'][2]['external_latency_ms']['p99'] for i in (1, 2)) - min(J(f'serve_memory_heap_r{i}')['passes'][2]['external_latency_ms']['p99'] for i in (1, 2))"
+fmt = ".1f"
+
+[[n]]
+near = "spreads of 0.04 and"
+text = "0.04"
+expr = "abs(J('serve_memory_heap_r1')['passes'][2]['external_latency_ms']['p50'] - J('serve_memory_heap_r2')['passes'][2]['external_latency_ms']['p50'])"
+fmt = ".2f"
+
+[[n]]
+near = "0.04 and 0.05 ms for the heap build"
+text = "0.05"
+expr = "abs(J('serve_memory_heap_r1')['passes'][2]['external_latency_ms']['p99'] - J('serve_memory_heap_r2')['passes'][2]['external_latency_ms']['p99'])"
+fmt = ".2f"
+
+[[n]]
+near = "Chrome renderer at 88% CPU"
+text = "88"
+expr = "J('serve_memory_mapped_r2')['box_before']['heavy_processes'][0]['cpu_pct']"
+fmt = ".0f"
+
+[[n]]
+near = "adds 0.7 MB of footprint"
+text = "0.7"
+expr = "J('serve_components_mapped')['steps'][1]['added_footprint_mb']"
+fmt = ".1f"
+
+[[n]]
+near = "instead of 1,894 MB"
+text = "1,894"
+expr = "J('serve_components_heap')['steps'][1]['added_footprint_mb']"
+fmt = ",.0f"
+
+[[n]]
+near = "the snippet store adds 0 MB"
+text = "0"
+expr = "J('serve_components_mapped')['steps'][2]['added_footprint_mb']"
+fmt = ".0f"
+
+[[n]]
+near = "0 MB instead of 313 MB"
+text = "313"
+expr = "J('serve_components_heap')['steps'][2]['added_footprint_mb']"
+fmt = ".0f"
+
+[[n]]
+near = "The speller adds 1.5 to"
+text = "1.5"
+expr = "J('serve_components_heap')['steps'][3]['added_footprint_mb'] / 1024"
+fmt = ".1f"
+
+[[n]]
+near = "1.5 to 1.9 GB in both builds"
+text = "1.9"
+expr = "J('serve_components_mapped')['steps'][3]['added_footprint_mb'] / 1024"
+fmt = ".1f"

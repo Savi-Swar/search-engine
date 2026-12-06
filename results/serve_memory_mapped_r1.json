@@ -1,0 +1,181 @@
+{
+  "generated_at": "2026-12-06T15:53:23+00:00",
+  "label": "mapped (this branch)",
+  "server_code": {
+    "commit": "149d07aa7d556bc43c16081a04b7fac44393175f",
+    "uncommitted_changes": false,
+    "extension": "~/Projects/search-engine-diskserve/src/search_engine/_core.abi3.so",
+    "extension_sha256": "bf96e210af7d4073e913eff0c11bba485748acfdcd4d5ae322a99c5ed175808a"
+  },
+  "index_file": {
+    "name": "bm25.v2.idx",
+    "version": 2
+  },
+  "file_bytes": {
+    "bm25.v2.idx": 1209138288,
+    "docs.jsonl": 2062313670,
+    "speller.bin": 6224329,
+    "autocomplete.bin": 158399813,
+    "docs.jsonl.ids": 31991816
+  },
+  "queries": {
+    "file": "~/Projects/search-engine/data/beir/scidocs/queries.jsonl",
+    "n": 1000,
+    "k": 10,
+    "mode": "bm25"
+  },
+  "server_health": {
+    "status": "ok",
+    "modes": [
+      "bm25"
+    ],
+    "answers": true,
+    "lexical_docs": 1999686,
+    "dense_vectors": 0,
+    "crawler": null,
+    "interleave": null
+  },
+  "startup_s": 5.872888375015464,
+  "page_cache_share_before_start": {
+    "bm25.v2.idx": 0.0,
+    "docs.jsonl": 0.0,
+    "speller.bin": 0.0,
+    "autocomplete.bin": 0.0,
+    "docs.jsonl.ids": 0.0
+  },
+  "page_cache_share_after": {
+    "bm25.v2.idx": 0.6581,
+    "docs.jsonl": 0.1297,
+    "speller.bin": 1.0,
+    "autocomplete.bin": 1.0,
+    "docs.jsonl.ids": 1.0
+  },
+  "memory_mb": {
+    "after_load": {
+      "footprint": 2218.8,
+      "peak_footprint": 2218.8,
+      "resident": 2296.6
+    },
+    "after_pass_1": {
+      "footprint": 2220.3,
+      "peak_footprint": 2220.3,
+      "resident": 3092.9
+    },
+    "after_pass_2": {
+      "footprint": 2220.3,
+      "peak_footprint": 2220.3,
+      "resident": 3092.7
+    },
+    "after_pass_3": {
+      "footprint": 2220.3,
+      "peak_footprint": 2220.3,
+      "resident": 3092.7
+    }
+  },
+  "passes": [
+    {
+      "queries": 1000,
+      "errors": 0,
+      "external_latency_ms": {
+        "p50": 4.230417020153254,
+        "p90": 8.909208001568913,
+        "p99": 19.167582999216393,
+        "max": 50.250957981916144,
+        "n": 1000
+      },
+      "server_took_ms": {
+        "p50": 2.063458989141509,
+        "p90": 6.094875017879531,
+        "p99": 14.612792001571506,
+        "max": 40.00862498651259,
+        "n": 1000
+      },
+      "results_sha256": "9a0e34ae969d0a3671c13d049e0706571af6ba58118470bf9658b4589b5046d1",
+      "pass": 1
+    },
+    {
+      "queries": 1000,
+      "errors": 0,
+      "external_latency_ms": {
+        "p50": 1.5710830048192292,
+        "p90": 3.5348339879419655,
+        "p99": 7.001582998782396,
+        "max": 13.807125011226162,
+        "n": 1000
+      },
+      "server_took_ms": {
+        "p50": 0.9907500061672181,
+        "p90": 2.875833015423268,
+        "p99": 6.305416987743229,
+        "max": 13.183125003706664,
+        "n": 1000
+      },
+      "results_sha256": "9a0e34ae969d0a3671c13d049e0706571af6ba58118470bf9658b4589b5046d1",
+      "pass": 2
+    },
+    {
+      "queries": 1000,
+      "errors": 0,
+      "external_latency_ms": {
+        "p50": 1.6337920096702874,
+        "p90": 3.6656250013038516,
+        "p99": 7.173749996582046,
+        "max": 14.509916014503688,
+        "n": 1000
+      },
+      "server_took_ms": {
+        "p50": 1.013499975670129,
+        "p90": 3.0143339827191085,
+        "p99": 6.359750026604161,
+        "max": 13.66812500054948,
+        "n": 1000
+      },
+      "results_sha256": "9a0e34ae969d0a3671c13d049e0706571af6ba58118470bf9658b4589b5046d1",
+      "pass": 3
+    }
+  ],
+  "box_before": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "python": "3.12.16",
+    "machine": "arm64",
+    "loadavg_at_start": [
+      2.234375,
+      3.35986328125,
+      3.6337890625
+    ],
+    "rayon_threads": "all",
+    "extension_build": "release",
+    "cpu": "Apple M4",
+    "cores": 10,
+    "memory_gb": 16.0,
+    "swap_used_gb": 2.971982421875,
+    "memory_free_pct": 56,
+    "bg_work": false,
+    "heavy_processes": [],
+    "power_source": "Battery Power",
+    "battery_pct": 97,
+    "battery_state": "discharging"
+  },
+  "machine": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "python": "3.12.16",
+    "machine": "arm64",
+    "loadavg_at_start": [
+      2.373046875,
+      3.34033203125,
+      3.6220703125
+    ],
+    "rayon_threads": "all",
+    "extension_build": "release",
+    "cpu": "Apple M4",
+    "cores": 10,
+    "memory_gb": 16.0,
+    "swap_used_gb": 2.971982421875,
+    "memory_free_pct": 63,
+    "bg_work": false,
+    "heavy_processes": [],
+    "power_source": "Battery Power",
+    "battery_pct": 97,
+    "battery_state": "discharging"
+  }
+}

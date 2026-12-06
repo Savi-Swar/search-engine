@@ -6,3 +6,4 @@ pub mod inverted_index;
 pub mod io;
 pub mod porter;
 pub mod query;
+pub mod storage;

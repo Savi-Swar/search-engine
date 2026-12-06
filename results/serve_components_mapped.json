@@ -1,0 +1,76 @@
+{
+  "generated_at": "2026-12-06T15:55:59+00:00",
+  "label": "mapped (this branch)",
+  "package": "~/Projects/search-engine-diskserve/src/search_engine",
+  "commit": "149d07aa7d556bc43c16081a04b7fac44393175f",
+  "index_file": "bm25.v2.idx",
+  "steps": [
+    {
+      "step": "import serve",
+      "seconds": 0.68,
+      "added_footprint_mb": 39.8,
+      "footprint_mb": 39.8,
+      "peak_footprint_mb": 39.8,
+      "resident_mb": 54.4
+    },
+    {
+      "step": "lexical index (live over the base file)",
+      "seconds": 0.02,
+      "added_footprint_mb": 0.7,
+      "footprint_mb": 40.5,
+      "peak_footprint_mb": 40.5,
+      "resident_mb": 117.8
+    },
+    {
+      "step": "snippet store",
+      "seconds": 0.02,
+      "added_footprint_mb": 0.0,
+      "footprint_mb": 40.5,
+      "peak_footprint_mb": 40.5,
+      "resident_mb": 117.8
+    },
+    {
+      "step": "speller",
+      "seconds": 16.09,
+      "added_footprint_mb": 1946.0,
+      "footprint_mb": 1986.5,
+      "peak_footprint_mb": 1986.5,
+      "resident_mb": 2062.8
+    },
+    {
+      "step": "autocomplete",
+      "seconds": 5.0,
+      "added_footprint_mb": -282.5,
+      "footprint_mb": 1704.0,
+      "peak_footprint_mb": 2154.9,
+      "resident_mb": 1895.0
+    }
+  ],
+  "machine": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "python": "3.12.16",
+    "machine": "arm64",
+    "loadavg_at_start": [
+      3.0146484375,
+      3.19921875,
+      3.509765625
+    ],
+    "rayon_threads": "2",
+    "extension_build": "release",
+    "cpu": "Apple M4",
+    "cores": 10,
+    "memory_gb": 16.0,
+    "swap_used_gb": 2.971982421875,
+    "memory_free_pct": 67,
+    "heavy_processes": [
+      {
+        "command": "Google Chrome Helper (Aperitif Renderer)",
+        "cpu_pct": 50.6,
+        "rss_gb": 0.72
+      }
+    ],
+    "power_source": "Battery Power",
+    "battery_pct": 97,
+    "battery_state": "discharging"
+  }
+}

@@ -6,6 +6,7 @@ license.workspace = true
 description = "Inverted index + BM25, Porter stemmer, HNSW; the pure-Rust core of search-engine"
 
 [dependencies]
+memmap2 = "0.9"
 rayon = "1.12"
 rand = "0.10"
 unicode-segmentation = "1.13"
