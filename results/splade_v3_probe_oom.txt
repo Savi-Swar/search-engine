@@ -1,0 +1,35 @@
+# SPLADE v3: the 256-token document probe ran out of GPU memory
+#
+# Excerpt (lines 71-95) of the Kaggle kernel log of saviturswarup1/search-engine-splade,
+# version 3 (the v3 run, repository commit afa8b87), fetched 2026-12-06 with
+# 'KIND=splade scripts/kaggle-answer-eval.sh fetch'. Full log, not committed (280 kB):
+# sha256 1a8f96913fef2b685b3236cc64634cbdc58cf471c57b5d90cc0a28d53b56def0
+# Columns: seconds since kernel start, stream, text. The probe at --d-len 256 fails in
+# backward with CUDA out of memory on the T4; the kernel then probes and trains at 128
+# (results/splade_train_v3.json: d_len 128).
+#
+    139.2 stdout $ uv run --no-sync python -m search_engine.bench.train_splade --amp --distil data/msmarco-margin --base Luyu/co-condenser-marco --lambda-q 1e-3 --lambda-d 1e-3 --d-len 256 --steps 150 --warmup 10 --log-every 50 --out /tmp/probe
+    143.5 stderr sysctl: cannot stat /proc/sys/machdep/cpu/brand_string: No such file or directory
+    143.5 stderr sysctl: cannot stat /proc/sys/vm/swapusage: No such file or directory
+    160.8 stderr Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+    174.9 stderr Loading weights:   0%|          | 0/204 [00:00<?, ?it/s]Loading weights: 100%|██████████| 204/204 [00:00<00:00, 22980.02it/s]
+    176.0 stderr Fetching 8 files:   0%|          | 0/8 [00:00<?, ?it/s]Fetching 8 files:  38%|███▊      | 3/8 [00:00<00:00, 24.84it/s]Fetching 8 files: 100%|██████████| 8/8 [00:00<00:00, 18.05it/s]Fetching 8 files: 100%|██████████| 8/8 [00:00<00:00, 18.58it/s]
+    177.7 stderr /tmp/search-engine/src/search_engine/bench/train_splade.py:216: UserWarning: Detected call of `lr_scheduler.step()` before `optimizer.step()`. In PyTorch 1.1.0 and later, you should call them in the opposite order: `optimizer.step()` before `lr_scheduler.step()`.  Failure to do this will result in PyTorch skipping the first value of the learning rate schedule. See more details at https://pytorch.org/docs/stable/optim.html#how-to-adjust-learning-rate
+    177.7 stderr   sched.step()
+    180.3 stderr Traceback (most recent call last):
+    180.3 stderr   File "<frozen runpy>", line 198, in _run_module_as_main
+    180.3 stderr   File "<frozen runpy>", line 88, in _run_code
+    180.3 stderr   File "/tmp/search-engine/src/search_engine/bench/train_splade.py", line 278, in <module>
+    180.3 stderr     main()
+    180.3 stderr   File "/tmp/search-engine/src/search_engine/bench/train_splade.py", line 211, in main
+    180.3 stderr     scaler.scale(loss).backward()
+    180.3 stderr   File "/tmp/search-engine/.venv/lib/python3.12/site-packages/torch/_tensor.py", line 623, in backward
+    180.3 stderr     torch.autograd.backward(
+    180.3 stderr   File "/tmp/search-engine/.venv/lib/python3.12/site-packages/torch/autograd/__init__.py", line 395, in backward
+    180.3 stderr     _engine_run_backward(
+    180.3 stderr   File "/tmp/search-engine/.venv/lib/python3.12/site-packages/torch/autograd/graph.py", line 1113, in _engine_run_backward
+    180.3 stderr     return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+    180.3 stderr            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    180.3 stderr torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 1.51 GiB. GPU 0 has a total capacity of 14.56 GiB of which 1.32 GiB is free. Including non-PyTorch memory, this process has 13.24 GiB memory in use. Of the allocated memory 10.66 GiB is allocated by PyTorch, and 2.44 GiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://docs.pytorch.org/docs/stable/notes/cuda.html#optimizing-memory-usage-with-pytorch-cuda-alloc-conf)
+    181.5 stdout
+    181.5 stdout $ uv run --no-sync python -m search_engine.bench.train_splade --amp --distil data/msmarco-margin --base Luyu/co-condenser-marco --lambda-q 1e-3 --lambda-d 1e-3 --d-len 128 --steps 150 --warmup 10 --log-every 50 --out /tmp/probe
