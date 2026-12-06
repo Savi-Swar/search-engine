@@ -134,6 +134,30 @@ def demo_load() -> str:
     return "\n".join(rows)
 
 
+def serve_memory() -> str:
+    """The demo API from a cold page cache: heap-loaded index (main) against the
+    memory-mapped one, two alternating rounds each."""
+    rows = [
+        "| Index | Round | Startup s | Peak footprint MB | Cold pass p50 / p99 ms "
+        "| Warm pass p50 / p99 ms | Index file cached after |",
+        "|---|---:|---:|---:|---:|---:|---:|",
+    ]
+    for label, arm in (("heap (main)", "heap"), ("memory-mapped", "mapped")):
+        for rnd in (1, 2):
+            d = J(f"serve_memory_{arm}_r{rnd}")
+            cold, warm = d["passes"][0], d["passes"][-1]
+            last = list(d["memory_mb"].values())[-1]
+            cached = d["page_cache_share_after"][d["index_file"]["name"]]
+            rows.append(
+                f"| {label} | {rnd} | {d['startup_s']:.1f} | {last['peak_footprint']:,.0f} "
+                f"| {cold['external_latency_ms']['p50']:.2f} / "
+                f"{cold['external_latency_ms']['p99']:.2f} "
+                f"| {warm['external_latency_ms']['p50']:.2f} / "
+                f"{warm['external_latency_ms']['p99']:.2f} | {cached:.0%} |"
+            )
+    return "\n".join(rows)
+
+
 def parroting() -> dict[str, int]:
     """Counts behind the v1-prompt note: kept sentences whose citations are
     exactly passages 1 and 3 (the prompt's literal ``[1][3]`` example), and how
@@ -518,6 +542,7 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "hnsw_100000": lambda: hnsw("hnsw_100000"),
     "hnsw_1000000": lambda: hnsw("hnsw_1000000"),
     "demo_load": demo_load,
+    "serve_memory": serve_memory,
     "answer_eval": answer_eval,
     "judge_validation": judge_validation,
     "judge_negatives": judge_negatives,

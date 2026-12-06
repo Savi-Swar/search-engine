@@ -404,6 +404,25 @@ A dense index (`dense.hnsw` + `dense_ids.json` in the same directory) adds the d
 
 With one client, p99 is 28.8 ms end to end, so **the quarter's target (demo p99 under 100 ms) is met** on this setup. With 8 concurrent clients the fixed server does 578 QPS at a p99 of 39.5 ms, against 109 QPS and 115.9 ms before; the GIL-held baseline ran while another session's compaction kept most of a core busy, so that comparison is not like for like. At 32 clients the server's own p99 stays at 30.9 ms while the client p99 climbs to 409.1 ms, which is consistent with queueing in the single uvicorn process rather than slow search.
 
+### Demo memory
+
+The demo API held about 4 GB at its peak: the BM25 index was read onto the heap at startup, and the snippet store kept a Python dict from every document id to its line. Index files now have a second format version whose arrays sit at 8-byte aligned offsets, so loading maps the file and points into it (`crates/searchcore/src/storage.rs`). Older files still load the old way, and `python -m search_engine.upgrade_index` rewrites one. The snippet store finds a line through a memory-mapped sidecar of sorted 64-bit id hashes (`src/search_engine/docstore.py`). Mapped pages are page cache: read from disk on first touch, dropped by the kernel under memory pressure, and not part of the process footprint that Activity Monitor shows.
+
+`bench/serve_memory.py` starts the API with the demo's configuration (crawler, click log and public mode off) after evicting every data file from the page cache. It then sends the first 1,000 SciDocs queries one at a time, three times over, and records the server's footprint and the client's latency. The main-branch server ran from a checkout of main with the extension built from it. Each build ran twice, alternating, in one timing window with no other session's builds running, on battery power (`results/serve_memory_*.json`):
+
+<!-- BEGIN GENERATED: serve_memory -->
+| Index | Round | Startup s | Peak footprint MB | Cold pass p50 / p99 ms | Warm pass p50 / p99 ms | Index file cached after |
+|---|---:|---:|---:|---:|---:|---:|
+| heap (main) | 1 | 8.4 | 3,993 | 2.60 / 8.93 | 1.48 / 6.67 | 0% |
+| heap (main) | 2 | 8.4 | 3,935 | 2.67 / 8.74 | 1.52 / 6.72 | 0% |
+| memory-mapped | 1 | 5.9 | 2,220 | 4.23 / 19.17 | 1.63 / 7.17 | 66% |
+| memory-mapped | 2 | 5.6 | 2,220 | 4.01 / 19.15 | 1.78 / 7.69 | 61% |
+<!-- END GENERATED: serve_memory -->
+
+Every pass of every run returned the same top-10 ids and scores (to four decimals) for all 1,000 queries. Peak footprint falls by 1.7 GB. The cost is the first touch: on the cold pass the postings come from disk and p99 roughly doubles, to 19.2 ms, still far under the latency target. Warm, the mapped build is 0.1 to 0.3 ms slower at p50 and 0.5 to 1.0 ms at p99, against round-to-round spreads of 0.04 and 0.05 ms for the heap build. The second mapped round started with a Chrome renderer at 88% CPU, so the warm gap is not settled. Startup is faster because the index no longer loads. The last column is the share of the index file left in the page cache after the run: the mapped build's resident set counts those pages, but the kernel can drop them, while the heap build holds its copy in the footprint.
+
+Per component (`bench/serve_components.py`, memory only), loading the lexical index adds 0.7 MB of footprint instead of 1,894 MB, and the snippet store adds 0 MB instead of 313 MB. The speller adds 1.5 to 1.9 GB in both builds, because its SymSpell table of deletions is built in memory at load. It is now most of the footprint and the next thing to move to disk.
+
 ## How to run
 
 ```bash
@@ -437,7 +456,7 @@ The answer layer needs a language model. The default is a free local one through
 
 - One machine. Sharding, replication and the live index are implemented and tested in-process; every measured number comes from this Mac, and multi-machine throughput is not claimed. The live index has no lock around writes: one writer at a time, readers are safe.
 - Some measurements are narrower than their headline. The autocomplete and spelling speedups are in-process Rust latencies, without HTTP. Index-update visibility rests on the refresh time, not on a probe that searches for a newly added document. The interleaving intervals treat every impression as independent and come from one seed, so they are too narrow.
-- The demo API is one uvicorn process. At 32 concurrent clients the server's own p99 stays at 30.9 ms but the client p99 is 409.1 ms: requests queue in front of the single process. More uvicorn workers (one index copy each, or a shared memory-mapped index) or admission control that sheds load past a queue depth would bound it.
+- The demo API is one uvicorn process. At 32 concurrent clients the server's own p99 stays at 30.9 ms but the client p99 is 409.1 ms: requests queue in front of the single process. More uvicorn workers (they would share the memory-mapped index's pages, but each would build its own speller) or admission control that sheds load past a queue depth would bound it.
 - The machine is shared. Results files record the machine state at the start (load average, swap, free memory, foreign processes above 50% CPU or 1 GB), and from the second version of the shared benchmark protocol whether other sessions were allowed to build meanwhile (`bg_work`); interference that happened anyway is written into the file (`contention`).
 - `f32` vectors only, held in RAM, at a measured 1,669 bytes per 384-dimensional vector including the graph. The 100M-vector study is scaled to this 16 GB machine (1M arXiv vectors, then the DEEP 10M benchmark against hnswlib and FAISS); the plan and the memory math are in `DESIGN.md` section 8, and the 100M point is not claimed.
 - The reranker is zero-shot and hurts two of three datasets after fusion; the fine-tuned reranker and the learned-sparse retriever are not built.

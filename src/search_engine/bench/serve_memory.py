@@ -43,6 +43,12 @@ from search_engine.bench.util import machine, percentiles, save
 MB = 2**20
 
 
+def tilde(path: str | Path) -> str:
+    """``path`` with the home directory written as ``~``, for committed results."""
+    home = str(Path.home())
+    return "~" + str(path)[len(home) :] if str(path).startswith(home) else str(path)
+
+
 def free_port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -195,12 +201,12 @@ def main() -> None:
         "server_code": {
             "commit": server_commit,
             "uncommitted_changes": bool(dirty),
-            "extension": ext_path,
+            "extension": tilde(ext_path),
             "extension_sha256": ext_sha,
         },
         "index_file": {"name": index.name, "version": index_version(index)},
         "file_bytes": {f.name: f.stat().st_size for f in files},
-        "queries": {"file": str(args.queries), "n": len(queries), "k": args.k, "mode": "bm25"},
+        "queries": {"file": tilde(args.queries), "n": len(queries), "k": args.k, "mode": "bm25"},
         "server_health": health,
         "startup_s": startup_s,
         "page_cache_share_before_start": cached_before,
