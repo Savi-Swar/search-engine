@@ -19,6 +19,7 @@ From the roadmap. The first block is this quarter's scope; the rest are later ro
 | arXiv demo, 2M documents | end-to-end p99 < 100 ms | load generator |
 | Query understanding (later row) | autocomplete p99 < 10 ms | none |
 | Live index (later row) | updates visible within 60 s | none |
+| Learned sparse retrieval (later row) | +4 nDCG@10 over BM25 on 13 BEIR datasets | our BM25 |
 | Interleaving (later row) | a click-trained ranker wins ≥ 55% of comparisons | the offline ranker |
 | Distributed index (later row) | 50M documents, 10k QPS, p99 < 50 ms | needs a cluster; not claimed here |
 
@@ -153,6 +154,14 @@ Mean over the three datasets: RRF +7.03, BM25 + rerank +5.09, RRF + rerank +5.91
 **Negative result.** The zero-shot MS MARCO cross-encoder makes the fused list *worse* on SciFact and NFCorpus: a small reranker trained on web passages transfers to scientific claims and nutrition questions less well than the bi-encoder it reranks. It helps on FiQA. This is why the roadmap item is a *fine-tuned* reranker; the zero-shot numbers stay as the baseline it has to beat.
 
 Script: `uv run python -m search_engine.bench.beir_hybrid scifact nfcorpus fiqa` (needs `uv sync --group bench`) writes `results/beir_hybrid.json`.
+
+### Learned sparse retrieval (SPLADE): target not met yet
+
+The target is a SPLADE model trained here, on Kaggle's free T4, that beats our BM25 by 4 nDCG@10 points on average over 13 BEIR datasets. Evaluation goes through our own index: the model's document vectors become postings with integer weights and its query vectors are scored against them (`bench/beir_splade.py`), keeping the top 256 terms per document.
+
+Pipeline check: naver's published `splade-cocondenser-ensembledistil`, run through this code on a CPU kernel, scores 0.7024 nDCG@10 on SciFact, 0.3482 on NFCorpus and 0.4853 on ArguAna, which is 2.48, 2.76 and 8.21 points above our BM25 (`results/beir_splade_reference.json`). ArguAna's queries are whole arguments, and the evaluation keeps only their first 64 tokens (`--q-len` changes it).
+
+**Negative result.** Our first full run, DistilBERT trained for 50,000 steps of batch 32 by MarginMSE distillation (MS MARCO query and passage triples with a cross-encoder ensemble's score margins, from `sentence-transformers/msmarco` at a pinned commit) in 6.8 hours on the T4, beats BM25 by only 0.83 points on average over six datasets: +7.26 on FiQA and +3.52 on ArguAna, but -4.49 on SciFact, -0.82 on TREC-COVID, -0.55 on SciDocs and +0.05 on NFCorpus (`results/beir_splade_v2.json`, training log in `results/splade_train_v2.json`). It is behind the published checkpoint on every dataset both were run on. Its document vectors fill the 256-term cap on almost every document, while the reference keeps 190 terms per SciFact document without reaching it: the sparsity penalty was too weak for the cap to be harmless. The starting checkpoint, the sparsity weight and the cap are the next things to vary.
 
 ### HNSW recall and throughput
 

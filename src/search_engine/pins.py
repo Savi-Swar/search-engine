@@ -16,6 +16,64 @@ CROSS_ENCODER = {
     "repo": "cross-encoder/ms-marco-MiniLM-L-6-v2",
     "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
 }
+# A published SPLADE checkpoint, evaluated through our own pipeline to check
+# the pipeline against its published BEIR numbers and to give a ceiling.
+# coCondenser (Gao and Callan, 2022): BERT-base further pretrained on the MS MARCO
+# passages, no relevance labels; the starting point of naver's SPLADE++ models.
+# Ships only pytorch_model.bin (torch >= 2.6 loads it with weights_only).
+COCONDENSER = {
+    "repo": "Luyu/co-condenser-marco",
+    "revision": "e0cef0ab2410aae0f0994366ddefb5649a266709",
+}
+SPLADE_REFERENCE = {
+    "repo": "naver/splade-cocondenser-ensembledistil",
+    "revision": "49cf4c7b0db5b870a401ddf5e2669993ef3699c7",
+}
+# MS MARCO distillation data: margins from a BERT cross-encoder ensemble
+# (Hofstaetter et al., MarginMSE) over (query, positive, negative) id triples,
+# plus the queries and passages they point to. Values are LFS sha256 oids.
+MSMARCO_MARGIN_MSE = {
+    "repo": "sentence-transformers/msmarco",
+    "revision": "2a16a97b87802876f28636ca673e872248336951",
+    "files": {
+        "bert-ensemble-margin-mse/train-00000-of-00004.parquet": (
+            "382162e76d09ac4651458026babd06de605dc897a73f814e5a895213ecdfb15a"
+        ),
+        "bert-ensemble-margin-mse/train-00001-of-00004.parquet": (
+            "c5310d7481bdf027fc552a6ebc4b86ca1ad5c0b4d7be2327da934e49807789e5"
+        ),
+        "bert-ensemble-margin-mse/train-00002-of-00004.parquet": (
+            "e94e15d939fc002ac59541399a1e2459eb599e6f0aa1d1753a23bc7212c26b92"
+        ),
+        "bert-ensemble-margin-mse/train-00003-of-00004.parquet": (
+            "a8d49f1203d4321b5ca3ae4baa0a96fabef7c140451957979cc8ad4512b9548c"
+        ),
+        "queries/train-00000-of-00001.parquet": (
+            "6e2078407a5a4766056f2104a36773861679987a55ed2210ea74f0ade36ce267"
+        ),
+        "corpus/train-00000-of-00007.parquet": (
+            "fe08f97565b012921ab13ab6a9d6c27e13ce4743804fca631ee94ef3322ec9e2"
+        ),
+        "corpus/train-00001-of-00007.parquet": (
+            "95e97e79bab6d9c40cfcb3bf9f1d21a1326860149a5a2b545afe81f33648f008"
+        ),
+        "corpus/train-00002-of-00007.parquet": (
+            "8f90f06a6bb1f008817308d7142fb2cd7420955511606b488c461ba623402087"
+        ),
+        "corpus/train-00003-of-00007.parquet": (
+            "cef033c167eab2e93c6d98af816e283460cdf01bfce3dfd235cd5f88a29150d5"
+        ),
+        "corpus/train-00004-of-00007.parquet": (
+            "a061b8e6192a331dff59e09355236d365171408767b716c6b4b3a97d7fd3512a"
+        ),
+        "corpus/train-00005-of-00007.parquet": (
+            "81fe99942d14f202453259a638be78ecb4ee2aa1b044a58fca25a1131975d16e"
+        ),
+        "corpus/train-00006-of-00007.parquet": (
+            "0f1998bc1e9f302f4a5c0c82dda3db7f680bb2793b6ad15da5bbf4b429edc61a"
+        ),
+    },
+}
 # Ollama models by tag; the manifest digest is recorded once pulled.
 # The arXiv abstracts every arXiv benchmark reads (data/arxiv/train-<i>.parquet
 # locally): Hugging Face's parquet conversion of gfissore/arxiv-abstracts-2021,
@@ -108,7 +166,7 @@ OLLAMA_JUDGE = {
 
 def revision_for(name: str) -> str | None:
     """The pinned revision of a Hugging Face repo id, if it is one we pin."""
-    for pin in (DISTILBERT, CROSS_ENCODER):
+    for pin in (DISTILBERT, COCONDENSER, CROSS_ENCODER, SPLADE_REFERENCE):
         if pin["repo"] == name:
             return pin["revision"]
     return None

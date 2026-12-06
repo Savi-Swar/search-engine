@@ -1,4 +1,4 @@
-"""Train a SPLADE model on MS MARCO triples on this Mac.
+"""Train a SPLADE model on MS MARCO triples (on this Mac or a Kaggle T4).
 
     uv run python -m search_engine.bench.train_splade \\
         --triples data/msmarco/triplet.parquet --base distilbert/distilbert-base-uncased \\
@@ -10,8 +10,18 @@ negatives). Each step encodes ``batch`` queries and ``2 * batch`` passages,
 scores every query against every passage in the batch (InfoNCE), and adds the
 FLOPS regulariser on both sides with weights that ramp up quadratically over
 ``--reg-warmup`` steps. Checkpoints go to ``--out`` every ``--save-every``
-steps and at the end; ``results/splade_train.json`` records the loss curve,
-mean non-zero terms per query and per passage, and throughput.
+steps and at the end.
+
+``--distil DIR`` trains by distillation instead: rows of the pinned
+``MSMARCO_MARGIN_MSE`` data (query and passage ids with a cross-encoder
+ensemble's score margin) are sampled, only the passages they name are read from
+the corpus shards, and the loss is MarginMSE plus ``--inbatch-weight`` times
+the in-batch InfoNCE above.
+
+``results/splade_train.json`` records the loss used, the loss curve, mean
+non-zero terms per query and per passage, and throughput. A run that has less
+data than ``steps * batch`` stops before training, so the learning-rate
+schedule always decays to zero at the last step.
 """
 
 from __future__ import annotations
@@ -24,8 +34,8 @@ import time
 from pathlib import Path
 
 from search_engine.bench.util import machine, save
-from search_engine.pins import DISTILBERT, MSMARCO_TRIPLETS
-from search_engine.splade import Splade, contrastive_loss, flops, ramp
+from search_engine.pins import DISTILBERT, MSMARCO_MARGIN_MSE, MSMARCO_TRIPLETS, revision_for
+from search_engine.splade import Splade, contrastive_loss, flops, margin_mse_loss, ramp
 
 
 def load_triples(path: Path, limit: int | None, seed: int) -> list[tuple[str, str, str]]:
@@ -46,6 +56,79 @@ def load_triples(path: Path, limit: int | None, seed: int) -> list[tuple[str, st
     return rows[:limit] if limit else rows
 
 
+def fetch_margin_data(root: Path) -> None:
+    """Download the pinned ``MSMARCO_MARGIN_MSE`` files into ``root`` and check
+    each against its pinned sha256; a mismatch stops before any training."""
+    import hashlib
+
+    from huggingface_hub import hf_hub_download
+
+    for name, want in sorted(MSMARCO_MARGIN_MSE["files"].items()):
+        path = Path(
+            hf_hub_download(
+                MSMARCO_MARGIN_MSE["repo"],
+                name,
+                revision=MSMARCO_MARGIN_MSE["revision"],
+                repo_type="dataset",
+                local_dir=root,
+            )
+        )
+        h = hashlib.sha256()
+        with path.open("rb") as f:
+            for block in iter(lambda: f.read(1 << 20), b""):
+                h.update(block)
+        if h.hexdigest() != want:
+            raise SystemExit(f"{name}: sha256 {h.hexdigest()} is not the pinned {want}")
+        print(f"ok {name}", flush=True)
+
+
+def load_margin_triples(root: Path, n: int, seed: int) -> list[tuple[str, str, str, float]]:
+    """``n`` random ``(query, positive, negative, teacher margin)`` rows of the
+    MarginMSE data under ``root`` (the pinned file layout), with texts joined in
+    from the query and corpus shards. Only the passages the sample names are
+    kept in memory."""
+    import numpy as np
+    import pyarrow as pa
+    import pyarrow.compute as pc
+    import pyarrow.parquet as pq
+
+    files = sorted(MSMARCO_MARGIN_MSE["files"])
+    margins = pa.concat_tables(
+        [pq.read_table(root / f) for f in files if f.startswith("bert-ensemble-margin-mse/")]
+    )
+    pick = np.random.default_rng(seed).choice(
+        margins.num_rows, size=min(n, margins.num_rows), replace=False
+    )
+    rows = margins.take(pa.array(pick))
+    qids = rows.column("query_id").to_pylist()
+    pids = rows.column("positive_id").to_pylist()
+    nids = rows.column("negative_id").to_pylist()
+    scores = rows.column("score").to_pylist()
+
+    def texts(prefix: str, id_col: str, text_col: str, wanted: set[str]) -> dict[str, str]:
+        out: dict[str, str] = {}
+        keep = pa.array(sorted(wanted))
+        for f in (f for f in files if f.startswith(prefix)):
+            t = pq.read_table(root / f, columns=[id_col, text_col])
+            t = t.filter(pc.is_in(t.column(id_col), value_set=keep))
+            out.update(
+                zip(t.column(id_col).to_pylist(), t.column(text_col).to_pylist(), strict=True)
+            )
+        return out
+
+    queries = texts("queries/", "query_id", "query", set(qids))
+    passages = texts("corpus/", "passage_id", "passage", set(pids) | set(nids))
+    missing = (set(qids) - queries.keys()) | ((set(pids) | set(nids)) - passages.keys())
+    if missing:
+        raise SystemExit(
+            f"{len(missing)} ids of the margin data have no text, e.g. {sorted(missing)[:3]}"
+        )
+    return [
+        (queries[q], passages[p], passages[ng], s)
+        for q, p, ng, s in zip(qids, pids, nids, scores, strict=True)
+    ]
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--triples", type=Path, default=Path(MSMARCO_TRIPLETS["local"]))
@@ -64,14 +147,34 @@ def main() -> None:
     ap.add_argument("--log-every", type=int, default=50)
     ap.add_argument("--seed", type=int, default=13)
     ap.add_argument("--max-hours", type=float, default=None, help="stop (and save) after this")
+    ap.add_argument("--amp", action="store_true", help="float16 autocast + loss scaling (CUDA)")
+    ap.add_argument("--distil", type=Path, default=None, help="MarginMSE data root (see doc)")
+    ap.add_argument("--inbatch-weight", type=float, default=0.0, help="with --distil")
+    ap.add_argument(
+        "--fetch-distil", action="store_true", help="download and check the --distil data, exit"
+    )
     args = ap.parse_args()
+    if args.fetch_distil:
+        if not args.distil:
+            ap.error("--fetch-distil needs --distil DIR")
+        fetch_margin_data(args.distil)
+        return
 
     import torch
 
     torch.manual_seed(args.seed)
     info = machine()
-    triples = load_triples(args.triples, args.steps * args.batch, args.seed)
-    model = Splade(args.base, max_length=args.d_len)
+    if args.distil:
+        triples = load_margin_triples(args.distil, args.steps * args.batch, args.seed)
+    else:
+        triples = [
+            (*t, 0.0) for t in load_triples(args.triples, args.steps * args.batch, args.seed)
+        ]
+    if len(triples) < args.steps * args.batch:
+        # the schedule decays to zero at --steps; with less data it would be cut off
+        raise SystemExit(f"{len(triples)} training rows for {args.steps} x {args.batch}")
+    model = Splade(args.base, max_length=args.d_len, amp=args.amp)
+    scaler = torch.amp.GradScaler("cuda", enabled=model.amp)
     model.model.train()
     opt = torch.optim.AdamW(model.model.parameters(), lr=args.lr, weight_decay=0.01)
 
@@ -91,17 +194,25 @@ def main() -> None:
         chunk = triples[step * args.batch : (step + 1) * args.batch]
         if len(chunk) < args.batch:
             break
-        qs, ps, ns = zip(*chunk, strict=True)
+        qs, ps, ns, ms = zip(*chunk, strict=True)
         q = model.forward(qs, args.q_len)
         d = model.forward(list(ps) + list(ns), args.d_len)
-        rank_loss = contrastive_loss(q, d)
+        if args.distil:
+            teacher = torch.tensor(ms, device=q.device)
+            rank_loss = margin_mse_loss(q.float(), d.float(), teacher)
+            if args.inbatch_weight:
+                rank_loss = rank_loss + args.inbatch_weight * contrastive_loss(q, d)
+        else:
+            rank_loss = contrastive_loss(q, d)
         w = ramp(step, args.reg_warmup)
         reg = w * (args.lambda_q * flops(q) + args.lambda_d * flops(d))
         loss = rank_loss + reg
         opt.zero_grad(set_to_none=True)
-        loss.backward()
+        scaler.scale(loss).backward()
+        scaler.unscale_(opt)
         torch.nn.utils.clip_grad_norm_(model.model.parameters(), 1.0)
-        opt.step()
+        scaler.step(opt)  # skipped if loss scaling overflowed
+        scaler.update()
         sched.step()
         window.append(rank_loss.item())
         if (step + 1) % args.log_every == 0:
@@ -134,12 +245,19 @@ def main() -> None:
     payload = {
         "machine": info,
         "device": model.device,
+        "amp_float16": model.amp,
         "base": args.base,
-        "base_revision": DISTILBERT["revision"] if args.base == DISTILBERT["repo"] else None,
-        "triples": str(args.triples),
-        "triples_source": MSMARCO_TRIPLETS
-        if args.triples == Path(MSMARCO_TRIPLETS["local"])
-        else None,
+        "base_revision": revision_for(args.base),
+        "loss": "margin_mse" if args.distil else "infonce",
+        "inbatch_weight": args.inbatch_weight if args.distil else None,
+        "triples": str(args.distil or args.triples),
+        "triples_source": (
+            {k: MSMARCO_MARGIN_MSE[k] for k in ("repo", "revision")}
+            if args.distil
+            else MSMARCO_TRIPLETS
+            if args.triples == Path(MSMARCO_TRIPLETS["local"])
+            else None
+        ),
         "steps": steps_done,
         "batch": args.batch,
         "lr": args.lr,

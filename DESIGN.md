@@ -90,7 +90,7 @@ The public demo is a static page on GitHub Pages and this API on the Mac behind 
 
 ### 2.9 Learned sparse retrieval
 
-A SPLADE-style model (`search_engine.splade`) is trained here on MS MARCO triples with BM25 hard negatives: InfoNCE over the positive, the hard negative and the rest of the batch, plus the FLOPS regulariser on both sides, ramped up quadratically. Vectors are max-pooled `log(1 + relu(MLM logits))` over the vocabulary, documents pruned to their heaviest terms. Evaluation is an exact sparse dot product over BEIR (`bench/beir_splade.py`), reported against our own committed BM25 per dataset. Training runs on the laptop GPU, so the step count is far below the published models'; the result is reported whatever it is.
+A SPLADE-style model (`search_engine.splade`) is trained here on MS MARCO triples with BM25 hard negatives: InfoNCE over the positive, the hard negative and the rest of the batch, plus the FLOPS regulariser on both sides, ramped up quadratically. Vectors are max-pooled `log(1 + relu(MLM logits))` over the vocabulary, documents pruned to their heaviest terms. Evaluation is an exact sparse dot product over BEIR (`bench/beir_splade.py`), reported against our own committed BM25 per dataset. Training runs on a free Kaggle T4 (`KIND=splade scripts/kaggle-answer-eval.sh push`, float16 autocast, the step count sized from a timed probe to fit one session), so the step count is far below the published models'; the result is reported whatever it is.
 
 ### 2.10 Query rewriting
 

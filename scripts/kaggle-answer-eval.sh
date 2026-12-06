@@ -7,8 +7,17 @@
 #                          (same script, JUDGE_SET=closer)
 #   KIND=judge3            both judges on constructed in-domain negatives
 #                          (same script, JUDGE_SET=negatives)
+#   KIND=splade            train SPLADE, then BEIR on the smaller datasets
+#                          (scripts/kaggle_splade.py; the model lands in
+#                          data/models/splade-<base>-kaggle on fetch). BASE (a
+#                          pinned repo, default DistilBERT), LAMBDA_Q, LAMBDA_D
+#                          set the base and the FLOPS weights.
+#   KIND=splade-ref        a published SPLADE checkpoint through the same BEIR
+#                          pipeline (scripts/kaggle_splade_reference.py)
 #
 #   scripts/kaggle-answer-eval.sh push [SHA]   # SHA must be on GitHub; default origin/main
+#   CPU=1 scripts/kaggle-answer-eval.sh push   # a CPU machine instead of the T4
+#                                              # (splade-ref only: the others need a GPU)
 #   scripts/kaggle-answer-eval.sh status
 #   scripts/kaggle-answer-eval.sh fetch        # kernel output -> results/ and eval/answers/
 #
@@ -25,7 +34,9 @@ case "$KIND" in
   judge) SLUG=search-engine-judge-validation SCRIPT=scripts/kaggle_judge_validation.py SET=public ;;
   judge2) SLUG=search-engine-judge-closer SCRIPT=scripts/kaggle_judge_validation.py SET=closer ;;
   judge3) SLUG=search-engine-judge-negatives SCRIPT=scripts/kaggle_judge_validation.py SET=negatives ;;
-  *) echo "KIND must be answer, judge, judge2 or judge3" >&2; exit 2 ;;
+  splade) SLUG=search-engine-splade SCRIPT=scripts/kaggle_splade.py ;;
+  splade-ref) SLUG=search-engine-splade-reference SCRIPT=scripts/kaggle_splade_reference.py ;;
+  *) echo "KIND must be answer, judge, judge2, judge3, splade or splade-ref" >&2; exit 2 ;;
 esac
 KERNEL="$USER_SLUG/$SLUG"
 
@@ -38,10 +49,21 @@ case "${1:-}" in
     [[ -n $(git branch -r --contains "$SHA") ]] || { echo "$SHA is not on GitHub; push it first" >&2; exit 1; }
     git cat-file -e "$SHA:src/search_engine/pins.py" ||
       { echo "$SHA: no pins.py" >&2; exit 1; }
+    if [[ ${CPU:-0} == 1 && $KIND != splade-ref ]]; then
+      echo "CPU=1 is only for KIND=splade-ref" >&2
+      exit 2
+    fi
+    if [[ ${CPU:-0} == 1 ]]; then GPU=false SHAPE=""; else GPU=true SHAPE='"machine_shape": "NvidiaTeslaT4",'; fi
+    if [[ -n ${BASE:-} ]]; then
+      uv run --no-sync python -c "import sys; from search_engine.pins import revision_for as r; sys.exit(r('$BASE') is None)" ||
+        { echo "BASE=$BASE is not a pinned repo (search_engine/pins.py)" >&2; exit 2; }
+    fi
     DIR=$(mktemp -d -t kaggle-answer-eval)
     sed -e "s/__SHA__/$SHA/" -e "s/__QWEN__/$(pin OLLAMA_ANSWER model)/" \
       -e "s/__QWEN_DIGEST__/$(pin OLLAMA_ANSWER digest)/" -e "s/__LLAMA__/$(pin OLLAMA_JUDGE model)/" \
       -e "s/__LLAMA_DIGEST__/$(pin OLLAMA_JUDGE digest)/" -e "s/__JUDGE_SET__/${SET:-public}/" \
+      -e "s|__BASE__|${BASE:-$(pin DISTILBERT repo)}|" -e "s/__LAMBDA_Q__/${LAMBDA_Q:-5e-4}/" \
+      -e "s/__LAMBDA_D__/${LAMBDA_D:-3e-4}/" \
       "$SCRIPT" >"$DIR/run.py"
     grep -q "__[A-Z_]*__\"" "$DIR/run.py" && { echo "unfilled placeholder in run.py" >&2; exit 1; }
     cat >"$DIR/kernel-metadata.json" <<EOF
@@ -52,9 +74,9 @@ case "${1:-}" in
   "language": "python",
   "kernel_type": "script",
   "is_private": true,
-  "enable_gpu": true,
+  "enable_gpu": $GPU,
   "enable_internet": true,
-  "machine_shape": "NvidiaTeslaT4",
+  $SHAPE
   "dataset_sources": [],
   "kernel_sources": [],
   "competition_sources": [],
@@ -79,11 +101,19 @@ EOF
     kaggle kernels output "$KERNEL" -p "$DIR" >/dev/null
     find "$DIR" -maxdepth 2 -type f | sort
     for f in "$DIR"/out/answer_eval_7b*.json "$DIR"/answer_eval_7b*.json \
-      "$DIR"/out/judge_validation_*.json "$DIR"/out/judge_negatives_*.json; do
+      "$DIR"/out/judge_validation_*.json "$DIR"/out/judge_negatives_*.json \
+      "$DIR"/out/splade_train.json "$DIR"/out/beir_splade.json \
+      "$DIR"/out/beir_splade_nocap.json "$DIR"/out/beir_splade_reference.json; do
       [[ -f $f ]] && cp "$f" results/
     done
     for f in "$DIR"/out/judgements_answer_eval_7b*.jsonl "$DIR"/judgements_answer_eval_7b*.jsonl; do
       [[ -f $f ]] && cp "$f" eval/answers/
+    done
+    for m in "$DIR"/out/splade-*/; do
+      [[ -d $m ]] || continue
+      mkdir -p data/models
+      rm -rf "data/models/$(basename "$m")-kaggle"
+      cp -R "$m" "data/models/$(basename "$m")-kaggle"
     done
     echo "copied results from $DIR"
     ;;

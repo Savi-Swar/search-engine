@@ -15,7 +15,8 @@ which pushes the expected number of shared non-zero terms down so the index
 stays sparse. The weights ramp up quadratically over the first steps, as in
 the SPLADE papers.
 
-Everything here runs on MPS or CPU; no hosted service is involved.
+Everything here runs on MPS, CPU or a CUDA GPU (the free Kaggle T4, where
+``amp=True`` runs the encoder in float16); no paid service is involved.
 """
 
 from __future__ import annotations
@@ -43,7 +44,9 @@ def device() -> str:
 
 
 class Splade:
-    def __init__(self, name_or_path: str, dev: str | None = None, max_length: int = 256) -> None:
+    def __init__(
+        self, name_or_path: str, dev: str | None = None, max_length: int = 256, amp: bool = False
+    ) -> None:
         import torch
         from transformers import AutoModelForMaskedLM, AutoTokenizer
 
@@ -57,6 +60,8 @@ class Splade:
             self.device
         )
         self.max_length = max_length
+        # float16 autocast, on CUDA only (MPS and CPU keep float32)
+        self.amp = amp and self.device == "cuda"
         self.vocab = {i: t for t, i in self.tokenizer.get_vocab().items()}
 
     def forward(self, texts: Sequence[str], max_length: int | None = None):
@@ -69,8 +74,9 @@ class Splade:
             max_length=max_length or self.max_length,
             return_tensors="pt",
         ).to(self.device)
-        logits = self.model(**enc).logits  # (batch, seq, vocab)
-        act = torch.log1p(torch.relu(logits)) * enc["attention_mask"].unsqueeze(-1)
+        with torch.autocast("cuda", dtype=torch.float16, enabled=self.amp):
+            logits = self.model(**enc).logits  # (batch, seq, vocab)
+        act = torch.log1p(torch.relu(logits.float())) * enc["attention_mask"].unsqueeze(-1)
         return act.max(dim=1).values
 
     def encode(
@@ -130,6 +136,18 @@ def contrastive_loss(q, docs, temperature: float = 1.0):
     scores = q @ docs.T / temperature  # (B, 2B)
     target = torch.arange(q.shape[0], device=q.device)
     return torch.nn.functional.cross_entropy(scores, target)
+
+
+def margin_mse_loss(q, docs, margins):
+    """MarginMSE distillation (Hofstaetter et al. 2020): the student's score
+    margin ``q.pos - q.neg`` regressed onto the teacher's. ``docs`` stacks the
+    positives (rows 0..B-1) and the negatives (rows B..2B-1), as for
+    ``contrastive_loss``; ``margins`` is the teacher's margin per query."""
+    import torch
+
+    b = q.shape[0]
+    student = (q * docs[:b]).sum(dim=1) - (q * docs[b:]).sum(dim=1)
+    return torch.nn.functional.mse_loss(student, margins.to(student.dtype))
 
 
 class SparseIndex:

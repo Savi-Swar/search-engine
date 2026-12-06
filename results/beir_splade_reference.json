@@ -1,0 +1,95 @@
+{
+  "generated_at": "2026-12-05T20:30:21+00:00",
+  "model": "naver/splade-cocondenser-ensembledistil",
+  "model_revision": "49cf4c7b0db5b870a401ddf5e2669993ef3699c7",
+  "training": {},
+  "doc_top_k": 256,
+  "amp_float16": false,
+  "results": [
+    {
+      "dataset": "scifact",
+      "machine": {
+        "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
+        "python": "3.12.3",
+        "machine": "x86_64",
+        "loadavg_at_start": [
+          3.154296875,
+          1.51708984375,
+          0.611328125
+        ],
+        "rayon_threads": "all",
+        "extension_build": "release",
+        "heavy_processes": []
+      },
+      "num_docs": 5183,
+      "num_queries": 300,
+      "ndcg@10": 0.7024466040656869,
+      "recall@100": 0.932,
+      "encode_docs_s": 3532.511707996,
+      "docs_per_s": 1.4672279750037474,
+      "query_encode_and_search_s": 35.87840796199998,
+      "postings": 984677,
+      "mean_terms_per_doc": 189.98205672390506,
+      "mean_terms_per_query": 80.41666666666667,
+      "bm25_ndcg@10": 0.6776773829324201,
+      "delta_ndcg10_points": 2.476922113326685
+    },
+    {
+      "dataset": "nfcorpus",
+      "machine": {
+        "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
+        "python": "3.12.3",
+        "machine": "x86_64",
+        "loadavg_at_start": [
+          1.84716796875,
+          2.02880859375,
+          2.16259765625
+        ],
+        "rayon_threads": "all",
+        "extension_build": "release",
+        "heavy_processes": []
+      },
+      "num_docs": 3633,
+      "num_queries": 323,
+      "ndcg@10": 0.34820554415241856,
+      "recall@100": 0.2843171989851311,
+      "encode_docs_s": 2462.1957503139997,
+      "docs_per_s": 1.4755122534577885,
+      "query_encode_and_search_s": 12.552981600999374,
+      "postings": 677937,
+      "mean_terms_per_doc": 186.60528488852188,
+      "mean_terms_per_query": 40.024767801857585,
+      "bm25_ndcg@10": 0.32064930019307614,
+      "delta_ndcg10_points": 2.755624395934242
+    },
+    {
+      "dataset": "arguana",
+      "machine": {
+        "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
+        "python": "3.12.3",
+        "machine": "x86_64",
+        "loadavg_at_start": [
+          1.84619140625,
+          1.966796875,
+          1.9892578125
+        ],
+        "rayon_threads": "all",
+        "extension_build": "release",
+        "heavy_processes": []
+      },
+      "num_docs": 8674,
+      "num_queries": 1406,
+      "ndcg@10": 0.48530271569670935,
+      "recall@100": 0.9551920341394026,
+      "encode_docs_s": 6091.709591564,
+      "docs_per_s": 1.4239024151794828,
+      "query_encode_and_search_s": 229.16716504099895,
+      "postings": 1787913,
+      "mean_terms_per_doc": 206.12324187226193,
+      "mean_terms_per_query": 155.68421052631578,
+      "bm25_ndcg@10": 0.4032136411612813,
+      "delta_ndcg10_points": 8.208907453542807
+    }
+  ],
+  "mean_delta_ndcg10_points": 4.4804846542679115
+}
