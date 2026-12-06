@@ -10,6 +10,78 @@
 
 # -- Targets table -------------------------------------------------------------
 
+# -- Headline results (top of the README) --------------------------------------
+
+[[n]]
+near = "| BM25 on 13 BEIR datasets (nDCG@10) |"
+text = "13"
+expr = "len(J('beir_bm25')['results'])"
+
+[[n]]
+near = "within 0.3 points of Lucene on every dataset"
+text = "0.3"
+# the largest gap with Lucene's norms, rounded up to a tenth: 0.3 while every gap is at most 0.3
+expr = "-(-max(abs(r['ndcg@10_lucene_norms'] - J('pyserini_bm25')[r['dataset']]['ndcg@10']) * 100 for r in J('beir_bm25')['results']) * 10 // 1) / 10"
+fmt = ".1f"
+
+[[n]]
+near = "with Lucene's 1-byte length norms (mean gap"
+kind = "definition"
+reason = "Lucene's norm encoding width, a design constant"
+
+[[n]]
+near = "(mean gap -0.03)"
+text = "-0.03"
+expr = "J('beir_bm25')['mean_delta_ndcg10_points_lucene_norms']"
+fmt = "+.2f"
+
+[[n]]
+near = "| HNSW on 100,000 arXiv abstract vectors"
+text = "100,000"
+expr = "J('hnsw_100000')['n']"
+fmt = ",.0f"
+
+[[n]]
+near = "recall@10 0.9851 at 43,960 queries/s"
+text = "0.9851"
+expr = "[p['recall@10'] for p in J('hnsw_100000')['ours']['points'] if p['ef'] == 40][0]"
+fmt = ".4f"
+
+[[n]]
+near = "recall@10 0.9851 at 43,960 queries/s"
+text = "43,960"
+expr = "[p['qps']['median'] for p in J('hnsw_100000')['ours']['points'] if p['ef'] == 40][0]"
+fmt = ",.0f"
+
+[[n]]
+near = "hnswlib on the same vectors: 0.9794 at 34,197 queries/s"
+text = "0.9794"
+expr = "[p['recall@10'] for p in J('hnsw_100000')['hnswlib']['points'] if p['ef'] == 40][0]"
+fmt = ".4f"
+
+[[n]]
+near = "hnswlib on the same vectors: 0.9794 at 34,197 queries/s"
+text = "34,197"
+expr = "[p['qps']['median'] for p in J('hnsw_100000')['hnswlib']['points'] if p['ef'] == 40][0]"
+fmt = ",.0f"
+
+[[n]]
+near = "spelling correction over 2M arXiv documents"
+text = "2"
+expr = "round(J('demo_build')['docs'] / 1e6)"
+
+[[n]]
+near = "the mean BM25 gap is -0.06 and"
+text = "-0.06"
+expr = "J('beir_bm25')['mean_delta_ndcg10_points']"
+fmt = "+.2f"
+
+[[n]]
+near = "is ArguAna's +0.62 (in this index's favour)"
+text = "+0.62"
+expr = "max((r['ndcg@10'] - J('pyserini_bm25')[r['dataset']]['ndcg@10']) * 100 for r in J('beir_bm25')['results'])"
+fmt = "+.2f"
+
 [[n]]
 near = "| within 1.0 nDCG@10 of Lucene on 5 BEIR datasets |"
 kind = "target"
