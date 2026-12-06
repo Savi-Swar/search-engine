@@ -1,0 +1,49 @@
+{
+  "written_at": "2026-12-06T12:58:01+00:00",
+  "state_when_written": "eval-only CPU kernel not pushed; v3 checkpoint uploaded as private Kaggle dataset saviturswarup1/search-engine-splade-v3 (model.safetensors sha256 5561493f3ca2e3e673dbd509c52f131cdef881643714d8766b937c9ce347667c)",
+  "experiment": {
+    "model": "the v3 checkpoint (results/splade_train_v3.json), no training",
+    "baseline": "documents read at 256 tokens (--max-length 256, as in results/beir_splade_v3.json)",
+    "candidate": "documents read at 512 tokens",
+    "held_fixed": "queries at 64 tokens, 256 terms kept per document, float32 on a Kaggle CPU for both",
+    "datasets": [
+      "scifact",
+      "nfcorpus"
+    ],
+    "trec_covid": "left out: 171,332 documents at an estimated 1 to 1.5 documents per second for BERT-base on the Kaggle CPU would take more than a day at 256 tokens alone, past the 12-hour session limit",
+    "comparison": "bench/compare_splade.py: paired per-query change in nDCG@10 points, bootstrap 95% interval"
+  },
+  "evidence": {
+    "share_of_documents_cut_at_256": {
+      "scifact": 0.71,
+      "nfcorpus": 0.788
+    },
+    "median_document_tokens": {
+      "scifact": 316,
+      "nfcorpus": 357
+    },
+    "training": "v3 trained on 128-token passages, mostly shorter than that (MS MARCO median 71), so positions past 128 are only from pretraining",
+    "cap": "v3 documents already fill the 256-term cap at 256 tokens (mean_terms_per_doc 256 in results/beir_splade_v3.json), so a longer read changes which terms are kept, not how many"
+  },
+  "prediction": {
+    "scifact_delta_points": {
+      "low": -0.5,
+      "high": 1.5
+    },
+    "nfcorpus_delta_points": {
+      "low": -0.5,
+      "high": 1.0
+    },
+    "mean_ci95_contains_zero": true,
+    "postings_change_percent": {
+      "low": -1.0,
+      "high": 1.0
+    },
+    "encode_time_ratio_512_over_256": {
+      "low": 1.8,
+      "high": 3.0
+    },
+    "reason": "SciFact and NFCorpus abstracts state their topic early, the 256-term cap means extra text competes for the same slots, and the model never saw documents past 128 tokens in fine-tuning; a small gain on SciFact is the most likely non-null outcome"
+  },
+  "decision_rule": "adopt 512 for evaluation only if the mean interval excludes zero with a gain of at least +0.5 points; report the encode-time ratio next to it either way"
+}
