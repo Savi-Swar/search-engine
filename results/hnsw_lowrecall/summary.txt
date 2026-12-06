@@ -1,0 +1,1 @@
+{'cores': 4, 'rayon_threads': 16, 'pre': {'sha': '56d5330bf0b6bceb8d7e80ff14ebb1d2bb98e15a', 'apply_exit': 0, 'test_exit': 0, 'seconds': 100.48964881896973}, 'fixed': {'sha': 'be41b872a8453f2758b799af7fa3a846b0fa16c6', 'apply_exit': 0, 'test_exit': 0, 'seconds': 1542.8462371826172}}

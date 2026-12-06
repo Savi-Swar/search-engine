@@ -236,25 +236,25 @@ text = "100"
 expr = "J('hnsw_100000')['n'] // 1000"
 
 [[n]]
-near = "and 0.9645 at"
-text = "0.9645"
+near = "and 0.9661 at"
+text = "0.9661"
 expr = "[p['recall@10'] for p in J('hnsw_1000000')['ours']['points'] if p['ef'] == 40][0]"
 fmt = ".4f"
 
 [[n]]
-near = "at 28,977 QPS"
-text = "28,977"
+near = "at 29,360 QPS"
+text = "29,360"
 expr = "[p['qps']['median'] for p in J('hnsw_1000000')['ours']['points'] if p['ef'] == 40][0]"
 fmt = ",.0f"
 
 [[n]]
-near = "p99 of 0.244 ms"
-text = "0.244"
+near = "p99 of 0.248 ms"
+text = "0.248"
 expr = "[p['latency_ms']['p99'] for p in J('hnsw_1000000')['ours']['points'] if p['ef'] == 40][0]"
 fmt = ".3f"
 
 [[n]]
-near = "0.244 ms on 1M vectors"
+near = "0.248 ms on 1M vectors"
 text = "1"
 expr = "J('hnsw_1000000')['n'] // 1_000_000"
 
@@ -269,14 +269,14 @@ text = "1"
 expr = "J('hnsw_1000000')['n'] // 1_000_000"
 
 [[n]]
-near = "builds in 123 s"
-text = "123"
+near = "builds in 127 s"
+text = "127"
 expr = "J('hnsw_1000000')['build']['ours']['build_seconds']"
 fmt = ".0f"
 
 [[n]]
-near = "against hnswlib's 145 s"
-text = "145"
+near = "against hnswlib's 147 s"
+text = "147"
 expr = "J('hnsw_1000000')['build']['hnswlib']['build_seconds']"
 fmt = ".0f"
 
@@ -1033,11 +1033,11 @@ reason = "FOREIGN_CPU_PCT in bench/util.py"
 [[n]]
 near = "Chrome at 92% CPU in a TREC-COVID round"
 text = "92"
-expr = "max(float(l.split()[0]) for g in [r for r in J('bm25_speed')['datasets'] if r['dataset'] == 'trec-covid'][0]['timed_steps'] for l in g['top_processes_before'] if 'Chrome' in l)"
+expr = "max(float(l.split()[0]) for g in [r for r in J('bm25_speed')['superseded'] if r['dataset'] == 'trec-covid'][0]['timed_steps'] for l in g['top_processes_before'] if 'Chrome' in l)"
 fmt = ".0f"
 
 [[n]]
-near = "three clean rounds, FiQA (57,638 documents)"
+near = "On FiQA (57,638 documents)"
 text = "57,638"
 expr = "[r['docs'] for r in J('bm25_speed')['datasets'] if r['dataset'] == 'fiqa'][0]"
 fmt = ",d"
@@ -1048,26 +1048,16 @@ kind = "definition"
 reason = "cutoff"
 
 [[n]]
-near = "On a dataset with three clean rounds"
-kind = "definition"
-reason = "round count (--rounds)"
-
-[[n]]
-near = "4,989 queries per second against"
-text = "4,989"
+near = "4,926 queries per second against"
+text = "4,926"
 expr = "speed_config('fiqa', 'maxscore', 10)['one_thread_qps']['median']"
 fmt = ",.0f"
 
 [[n]]
-near = "against 1,685 for exhaustive scoring"
-text = "1,685"
+near = "against 1,668 for exhaustive scoring"
+text = "1,668"
 expr = "speed_config('fiqa', 'exhaustive', 10)['one_thread_qps']['median']"
 fmt = ",.0f"
-
-[[n]]
-near = "but only one of its three rounds was clean (Chrome above 50% CPU"
-kind = "definition"
-reason = "round counts and the FOREIGN_CPU_PCT threshold; the Clean rounds column of the generated table"
 
 [[n]]
 near = "NQ (2.7 million documents)"
@@ -1076,25 +1066,25 @@ expr = "[r['docs'] for r in J('bm25_speed')['datasets'] if r['dataset'] == 'nq']
 fmt = ".1f"
 
 [[n]]
-near = "measured 743 against 131"
-text = "743"
+near = "measured 772 against 133"
+text = "772"
 expr = "speed_config('nq', 'maxscore', 10)['one_thread_qps']['median']"
 fmt = ",.0f"
 
 [[n]]
-near = "with a p99 of 5.82 ms, but only"
-text = "5.82"
+near = "with a p99 of 5.66 ms, in three"
+text = "5.66"
 expr = "speed_config('nq', 'maxscore', 10)['p99_ms']"
 fmt = ".2f"
 
 [[n]]
-near = "measured 743 against 131, with"
-text = "131"
+near = "measured 772 against 133, with"
+text = "133"
 expr = "speed_config('nq', 'exhaustive', 10)['one_thread_qps']['median']"
 fmt = ",.0f"
 
 [[n]]
-near = "At k = 100 MaxScore is slightly slower than exhaustive scoring on ArguAna and NFCorpus"
+near = "At k = 100 MaxScore is slightly slower than exhaustive scoring on ArguAna"
 kind = "definition"
 reason = "cutoff; read off the generated bm25_speed table (one-thread ratio below 1)"
 
@@ -1199,13 +1189,13 @@ text = "100"
 expr = "J('hnsw_100000')['n'] // 1000"
 
 [[n]]
-near = "and 0.0039 at 1M"
-text = "0.0039"
+near = "and 0.0035 at 1M"
+text = "0.0035"
 expr = "max(abs(a['recall@10'] - b['recall@10']) for a, b in zip(J('hnsw_1000000')['ours']['points'], J('hnsw_1000000')['hnswlib']['points']))"
 fmt = ".4f"
 
 [[n]]
-near = "0.0039 at 1M, as expected"
+near = "0.0035 at 1M, as expected"
 text = "1"
 expr = "J('hnsw_1000000')['n'] // 1_000_000"
 
@@ -1588,24 +1578,211 @@ expr = "[r for r in J('hnsw_selflinks_1000000')['summary'] if r['ef'] == 40][0][
 fmt = ".4f"
 
 [[n]]
-near = "The 0.9645 headline above"
-text = "0.9645"
-expr = "[p['recall@10'] for p in J('hnsw_1000000')['ours']['points'] if p['ef'] == 40][0]"
-fmt = ".4f"
-
-[[n]]
 near = "one 1M build on 4 cores"
 text = "4"
 expr = "J('hnsw_selflinks_1000000')['phases']['after'][0]['machine']['cores']"
 fmt = "d"
 
 [[n]]
-near = "The Mac graph was built on 10 cores"
-text = "10"
-expr = "J('hnsw_1000000')['machine']['cores']"
-fmt = "d"
-
-[[n]]
 near = "That is one 1M build"
 kind = "definition"
 reason = "the 1,000,000-vector graph of results/hnsw_selflinks_1000000.json"
+
+[[n]]
+near = "looked for the low-recall builds directly"
+kind = "definition"
+reason = "the run of results/hnsw_lowrecall.json"
+
+[[n]]
+near = "the same 3,000 vectors"
+text = "3,000"
+expr = "J('hnsw_lowrecall')['config']['points']"
+fmt = ","
+
+[[n]]
+near = "with 16 threads on"
+text = "16"
+expr = "J('hnsw_lowrecall')['config']['rayon_threads']"
+fmt = "d"
+
+[[n]]
+near = "threads on 4 cores"
+text = "4"
+expr = "J('hnsw_lowrecall')['config']['cores']"
+fmt = "d"
+
+[[n]]
+near = "fewer than 2,950 points"
+text = "2,950"
+expr = "J('hnsw_lowrecall')['config']['bad_below']"
+fmt = ","
+
+[[n]]
+near = "found themselves at `ef` = 64"
+kind = "definition"
+reason = "the diagnostic's self-recall search (scripts/hnsw-lowrecall/*.patch)"
+
+[[n]]
+near = "1 of 65 L2 builds"
+text = "1"
+expr = "J('hnsw_lowrecall')['runs']['pre']['rates']['L2']['bad']"
+fmt = "d"
+
+[[n]]
+near = "of 65 L2 builds"
+text = "65"
+expr = "J('hnsw_lowrecall')['runs']['pre']['rates']['L2']['builds']"
+fmt = "d"
+
+[[n]]
+near = "at 2,738 of"
+text = "2,738"
+expr = "[b for b in J('hnsw_lowrecall')['runs']['pre']['saved_builds'] if b['kind'] == 'bad'][0]['self_recall']"
+fmt = ","
+
+[[n]]
+near = "2,738 of 3,000"
+text = "3,000"
+expr = "[b for b in J('hnsw_lowrecall')['runs']['pre']['saved_builds'] if b['kind'] == 'bad'][0]['points']"
+fmt = ","
+
+[[n]]
+near = "259 of its"
+text = "259"
+expr = "[b for b in J('hnsw_lowrecall')['runs']['pre']['saved_builds'] if b['kind'] == 'bad'][0]['miss_landing_nodes'][0]['misses']"
+fmt = "d"
+
+[[n]]
+near = "of its 262 misses"
+text = "262"
+expr = "[b for b in J('hnsw_lowrecall')['runs']['pre']['saved_builds'] if b['kind'] == 'bad'][0]['misses']"
+fmt = "d"
+
+[[n]]
+near = "descent at node 136"
+text = "136"
+expr = "[b for b in J('hnsw_lowrecall')['runs']['pre']['saved_builds'] if b['kind'] == 'bad'][0]['miss_landing_nodes'][0]['node']"
+fmt = "d"
+
+[[n]]
+near = "had 2 entries in its layer-0 list"
+text = "2"
+expr = "[n for n in [b for b in J('hnsw_lowrecall')['runs']['pre']['saved_builds'] if b['kind'] == 'bad'][0]['self_linked_nodes'] if n['id'] == 136][0]['layer0_degree']"
+fmt = "d"
+
+[[n]]
+near = "raising `ef` to 1,024"
+kind = "definition"
+reason = "the largest ef the diagnostic retries misses at"
+
+[[n]]
+near = "rescued only 3 of them"
+text = "3"
+expr = "[b for b in J('hnsw_lowrecall')['runs']['pre']['saved_builds'] if b['kind'] == 'bad'][0]['rescued_at_ef']['1024']"
+fmt = "d"
+
+[[n]]
+near = "With the fix, 0 of"
+text = "0"
+expr = "sum(r['bad'] for r in J('hnsw_lowrecall')['runs']['fixed']['rates'].values())"
+fmt = "d"
+
+[[n]]
+near = "0 of 1,500 builds per metric"
+text = "1,500"
+expr = "min(r['builds'] for r in J('hnsw_lowrecall')['runs']['fixed']['rates'].values())"
+fmt = ","
+
+[[n]]
+near = "were 2,952 (L2)"
+text = "2,952"
+expr = "J('hnsw_lowrecall')['runs']['fixed']['hist']['L2']['min']"
+fmt = ","
+
+[[n]]
+near = "and 2,976 (cosine)"
+text = "2,976"
+expr = "J('hnsw_lowrecall')['runs']['fixed']['hist']['Cosine']['min']"
+fmt = ","
+
+[[n]]
+near = "between 0.04% and"
+text = "0.04%"
+expr = "J('hnsw_lowrecall')['runs']['pre']['rates']['L2']['ci95_stopping_rule'][0]"
+fmt = ".2%"
+
+[[n]]
+near = "and 5.6% per L2 build"
+text = "5.6%"
+expr = "J('hnsw_lowrecall')['runs']['pre']['rates']['L2']['ci95_stopping_rule'][1]"
+fmt = ".1%"
+
+[[n]]
+near = "(exact 95% interval for a run"
+kind = "definition"
+reason = "the confidence level of the inverse-sampling interval"
+
+[[n]]
+near = "below 0.25% with the fix"
+text = "0.25%"
+expr = "max(r['ci95'][1] for r in J('hnsw_lowrecall')['runs']['fixed']['rates'].values())"
+fmt = ".2%"
+
+[[n]]
+near = "first bad build within 65 builds"
+text = "65"
+expr = "J('hnsw_lowrecall')['runs']['pre']['rates']['L2']['builds']"
+fmt = "d"
+
+[[n]]
+near = "and none in 1,500 has"
+text = "1,500"
+expr = "J('hnsw_lowrecall')['runs']['fixed']['rates']['L2']['builds']"
+fmt = ","
+
+[[n]]
+near = "has probability at most 1.6%"
+text = "1.6%"
+expr = "J('hnsw_lowrecall')['comparison']['max_probability']"
+fmt = ".1%"
+
+[[n]]
+near = "with the battery at 84% and charging"
+text = "84"
+expr = "[r for r in J('bm25_speed')['datasets'] if r['dataset'] == 'scifact'][0]['slot']['machine']['battery_pct']"
+fmt = "d"
+
+[[n]]
+near = "(`corespotlightd`) at 137% CPU"
+text = "137"
+expr = "max(float(l.split()[2]) for g in [r for r in J('bm25_speed')['datasets'] if r['dataset'] == 'fiqa'][0]['timed_steps'] for l in g['top_processes_before'] + g['top_processes_after'] if 'corespotlightd' in l)"
+fmt = ".0f"
+
+[[n]]
+near = "medians of three rounds, two of them clean"
+kind = "definition"
+reason = "round count (--rounds); the Clean rounds column of the generated table"
+
+[[n]]
+near = "from a start load of 2.3, with"
+text = "2.3"
+expr = "J('hnsw_1000000')['machine']['loadavg_at_start'][0]"
+fmt = ".1f"
+
+[[n]]
+near = "The Mac headline above, 0.9661 from"
+text = "0.9661"
+expr = "[p['recall@10'] for p in J('hnsw_1000000')['ours']['points'] if p['ef'] == 40][0]"
+fmt = ".4f"
+
+[[n]]
+near = "start load of 5.3, measured"
+text = "5.3"
+expr = "J('hnsw_1000000_2026-12-03')['machine']['loadavg_at_start'][0]"
+fmt = ".1f"
+
+[[n]]
+near = "measured 0.9645 (`results"
+text = "0.9645"
+expr = "[p['recall@10'] for p in J('hnsw_1000000_2026-12-03')['ours']['points'] if p['ef'] == 40][0]"
+fmt = ".4f"

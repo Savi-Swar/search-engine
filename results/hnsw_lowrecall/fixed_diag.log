@@ -1,0 +1,65 @@
+   Compiling libc v0.2.191
+   Compiling rand_core v0.10.1
+   Compiling getrandom v0.4.3
+   Compiling crossbeam-utils v0.8.23
+   Compiling cfg-if v1.0.5
+   Compiling rustix v1.1.6
+   Compiling crossbeam-epoch v0.9.21
+   Compiling linux-raw-sys v0.12.1
+   Compiling bitflags v2.13.2
+   Compiling crossbeam-deque v0.8.8
+   Compiling autocfg v1.5.1
+   Compiling num-traits v0.2.19
+   Compiling cpufeatures v0.3.1
+   Compiling rayon-core v1.13.0
+   Compiling fastrand v2.5.0
+   Compiling once_cell v1.21.4
+   Compiling wait-timeout v0.2.1
+   Compiling chacha20 v0.10.2
+   Compiling fnv v1.0.7
+   Compiling quick-error v1.2.3
+   Compiling bit-vec v0.10.2
+   Compiling bit-set v0.11.1
+   Compiling rand v0.10.4
+   Compiling tempfile v3.27.0
+   Compiling rand_xorshift v0.5.0
+   Compiling unarray v0.1.4
+   Compiling either v1.19.0
+   Compiling rusty-fork v0.3.1
+   Compiling core_detect v1.0.0
+   Compiling regex-syntax v0.8.12
+   Compiling rayon v1.12.0
+   Compiling unicode-segmentation v1.13.3
+   Compiling proptest v1.12.0
+   Compiling searchcore v0.1.0 (/tmp/wt_fixed/crates/searchcore)
+    Finished `test` profile [optimized + debuginfo] target(s) in 32.49s
+     Running unittests src/lib.rs (target/debug/build/searchcore/1258d95a7e333bb9/out/searchcore-1258d95a7e333bb9)
+
+running 1 test
+=== normal build 0 L2: self-recall 2996 of 3000, saved /kaggle/working/out/fixed/normal_L2_0.hnsw
+self-linked nodes (id, level, len0, top-layer len): []
+entry 1515 level 3 max_level 3 repaired 5 unreachable_before 5
+  layer 3: nodes 1 entry_deg 0 out-degree min 0 median 0 max 0 | in-degree 0: 0 | reachable from entry 1
+  layer 2: nodes 8 entry_deg 7 out-degree min 7 median 7 max 7 | in-degree 0: 0 | reachable from entry 8
+  layer 1: nodes 174 entry_deg 11 out-degree min 1 median 10 max 16 | in-degree 0: 1 | reachable from entry 173
+  layer 0: nodes 3000 entry_deg 25 out-degree min 1 median 22 max 32 | in-degree 0: 0 | reachable from entry 3000
+  misses 4 | rescued at ef 128: 1, 256: 3, 1024: 4 | miss levels {0: 4}
+  layer-0 edges into misses: from outside 7, within 0 | hops landing->target: misses median 4 max 4; hits median 2 max 4
+  most common landing nodes for misses (count, node): [(1, 2792), (1, 1178), (1, 981), (1, 172)]
+=== normal build 0 Cosine: self-recall 2987 of 3000, saved /kaggle/working/out/fixed/normal_Cosine_0.hnsw
+self-linked nodes (id, level, len0, top-layer len): []
+entry 1515 level 3 max_level 3 repaired 2 unreachable_before 14
+  layer 3: nodes 1 entry_deg 0 out-degree min 0 median 0 max 0 | in-degree 0: 0 | reachable from entry 1
+  layer 2: nodes 8 entry_deg 7 out-degree min 7 median 7 max 7 | in-degree 0: 0 | reachable from entry 8
+  layer 1: nodes 174 entry_deg 15 out-degree min 6 median 12 max 16 | in-degree 0: 0 | reachable from entry 174
+  layer 0: nodes 3000 entry_deg 32 out-degree min 1 median 29 max 32 | in-degree 0: 0 | reachable from entry 3000
+  misses 13 | rescued at ef 128: 1, 256: 1, 1024: 3 | miss levels {0: 13}
+  layer-0 edges into misses: from outside 13, within 132 | hops landing->target: misses median 5 max 5; hits median 2 max 3
+  most common landing nodes for misses (count, node): [(3, 673), (1, 2792), (1, 2089), (1, 2026), (1, 1991)]
+test hnsw::tests::diag_low_recall_parallel_build has been running for over 60 seconds
+HIST Cosine: builds 1500 min 2976 p1 2988 median 3000 max 3000
+HIST L2: builds 1500 min 2952 p1 2979 median 2994 max 3000
+test hnsw::tests::diag_low_recall_parallel_build ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 45 filtered out; finished in 1510.31s
+
