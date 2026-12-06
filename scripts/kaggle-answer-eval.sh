@@ -14,10 +14,13 @@
 #                          set the base and the FLOPS weights.
 #   KIND=splade-ref        a published SPLADE checkpoint through the same BEIR
 #                          pipeline (scripts/kaggle_splade_reference.py)
+#   KIND=splade-eval       a trained SPLADE checkpoint, attached as the private
+#                          Kaggle dataset DATASET (owner/slug), evaluated with no
+#                          training (scripts/kaggle_splade_eval.py)
 #
 #   scripts/kaggle-answer-eval.sh push [SHA]   # SHA must be on GitHub; default origin/main
 #   CPU=1 scripts/kaggle-answer-eval.sh push   # a CPU machine instead of the T4
-#                                              # (splade-ref only: the others need a GPU)
+#                                              # (splade-ref and splade-eval only)
 #   scripts/kaggle-answer-eval.sh status
 #   scripts/kaggle-answer-eval.sh fetch        # kernel output -> results/ and eval/answers/
 #
@@ -36,7 +39,8 @@ case "$KIND" in
   judge3) SLUG=search-engine-judge-negatives SCRIPT=scripts/kaggle_judge_validation.py SET=negatives ;;
   splade) SLUG=search-engine-splade SCRIPT=scripts/kaggle_splade.py ;;
   splade-ref) SLUG=search-engine-splade-reference SCRIPT=scripts/kaggle_splade_reference.py ;;
-  *) echo "KIND must be answer, judge, judge2, judge3, splade or splade-ref" >&2; exit 2 ;;
+  splade-eval) SLUG=search-engine-splade-eval SCRIPT=scripts/kaggle_splade_eval.py ;;
+  *) echo "KIND must be answer, judge, judge2, judge3, splade, splade-ref or splade-eval" >&2; exit 2 ;;
 esac
 KERNEL="$USER_SLUG/$SLUG"
 
@@ -49,9 +53,14 @@ case "${1:-}" in
     [[ -n $(git branch -r --contains "$SHA") ]] || { echo "$SHA is not on GitHub; push it first" >&2; exit 1; }
     git cat-file -e "$SHA:src/search_engine/pins.py" ||
       { echo "$SHA: no pins.py" >&2; exit 1; }
-    if [[ ${CPU:-0} == 1 && $KIND != splade-ref ]]; then
-      echo "CPU=1 is only for KIND=splade-ref" >&2
+    if [[ ${CPU:-0} == 1 && $KIND != splade-ref && $KIND != splade-eval ]]; then
+      echo "CPU=1 is only for KIND=splade-ref and KIND=splade-eval" >&2
       exit 2
+    fi
+    SOURCES=""
+    if [[ $KIND == splade-eval ]]; then
+      [[ -n ${DATASET:-} ]] || { echo "KIND=splade-eval needs DATASET=owner/slug" >&2; exit 2; }
+      SOURCES="\"$DATASET\""
     fi
     if [[ ${CPU:-0} == 1 ]]; then GPU=false SHAPE=""; else GPU=true SHAPE='"machine_shape": "NvidiaTeslaT4",'; fi
     if [[ -n ${BASE:-} ]]; then
@@ -77,7 +86,7 @@ case "${1:-}" in
   "enable_gpu": $GPU,
   "enable_internet": true,
   $SHAPE
-  "dataset_sources": [],
+  "dataset_sources": [$SOURCES],
   "kernel_sources": [],
   "competition_sources": [],
   "model_sources": []
@@ -103,7 +112,7 @@ EOF
     for f in "$DIR"/out/answer_eval_7b*.json "$DIR"/answer_eval_7b*.json \
       "$DIR"/out/judge_validation_*.json "$DIR"/out/judge_negatives_*.json \
       "$DIR"/out/splade_train.json "$DIR"/out/beir_splade.json \
-      "$DIR"/out/beir_splade_nocap.json "$DIR"/out/beir_splade_reference.json; do
+      "$DIR"/out/beir_splade_*.json; do
       [[ -f $f ]] && cp "$f" results/
     done
     for f in "$DIR"/out/judgements_answer_eval_7b*.jsonl "$DIR"/judgements_answer_eval_7b*.jsonl; do
