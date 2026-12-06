@@ -49,3 +49,13 @@ def test_runs_over_different_queries_or_without_per_query_scores_are_refused() -
         compare(bare, bare)
     with pytest.raises(SystemExit, match="no dataset in common"):
         compare(payload({"d": {"a": 0.1}}), payload({"e": {"a": 0.1}}))
+
+
+def test_a_bm25_baseline_is_not_filtered_by_query_length() -> None:
+    per = {"scifact": {"a": 0.5, "b": 0.2}}
+    bm25 = {"ranker": "bm25", "results": [{**r, "q_len": None} for r in payload(per)["results"]]}
+    cand = payload({"scifact": {"a": 0.7, "b": 0.2}})
+    assert compare(bm25, cand)["mean_delta_points"] == pytest.approx(10.0)
+    # the same rows without the marker are filtered out at q_len 64
+    with pytest.raises(SystemExit):
+        compare({"results": bm25["results"]}, cand)

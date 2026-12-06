@@ -11,6 +11,8 @@ per configuration cannot measure.
 
     uv run python -m search_engine.bench.compare_splade \\
         beir_splade_abl_d128 beir_splade_abl_d256 --out splade_abl_dlen
+
+The baseline can also be BM25 per query (``bench/bm25_by_query.py``).
 """
 
 from __future__ import annotations
@@ -26,6 +28,10 @@ ROUNDS = 10_000
 
 
 def rows_by_dataset(payload: dict, q_len: int | None) -> dict[str, dict]:
+    """Rows at ``q_len``; a BM25 file (``bench/bm25_by_query.py``, which reads
+    whole queries) is not filtered by query length."""
+    if payload.get("ranker") == "bm25":
+        q_len = None
     out = {}
     for r in payload["results"]:
         if q_len is not None and r.get("q_len") != q_len:
