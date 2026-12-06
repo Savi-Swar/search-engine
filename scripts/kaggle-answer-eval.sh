@@ -9,7 +9,9 @@
 #                          (same script, JUDGE_SET=negatives)
 #   KIND=splade            train SPLADE, then BEIR on the smaller datasets
 #                          (scripts/kaggle_splade.py; the model lands in
-#                          data/models/splade-distilbert-kaggle on fetch)
+#                          data/models/splade-<base>-kaggle on fetch). BASE (a
+#                          pinned repo, default DistilBERT), LAMBDA_Q, LAMBDA_D
+#                          set the base and the FLOPS weights.
 #   KIND=splade-ref        a published SPLADE checkpoint through the same BEIR
 #                          pipeline (scripts/kaggle_splade_reference.py)
 #
@@ -52,10 +54,16 @@ case "${1:-}" in
       exit 2
     fi
     if [[ ${CPU:-0} == 1 ]]; then GPU=false SHAPE=""; else GPU=true SHAPE='"machine_shape": "NvidiaTeslaT4",'; fi
+    if [[ -n ${BASE:-} ]]; then
+      uv run --no-sync python -c "import sys; from search_engine.pins import revision_for as r; sys.exit(r('$BASE') is None)" ||
+        { echo "BASE=$BASE is not a pinned repo (search_engine/pins.py)" >&2; exit 2; }
+    fi
     DIR=$(mktemp -d -t kaggle-answer-eval)
     sed -e "s/__SHA__/$SHA/" -e "s/__QWEN__/$(pin OLLAMA_ANSWER model)/" \
       -e "s/__QWEN_DIGEST__/$(pin OLLAMA_ANSWER digest)/" -e "s/__LLAMA__/$(pin OLLAMA_JUDGE model)/" \
       -e "s/__LLAMA_DIGEST__/$(pin OLLAMA_JUDGE digest)/" -e "s/__JUDGE_SET__/${SET:-public}/" \
+      -e "s|__BASE__|${BASE:-$(pin DISTILBERT repo)}|" -e "s/__LAMBDA_Q__/${LAMBDA_Q:-5e-4}/" \
+      -e "s/__LAMBDA_D__/${LAMBDA_D:-3e-4}/" \
       "$SCRIPT" >"$DIR/run.py"
     grep -q "__[A-Z_]*__\"" "$DIR/run.py" && { echo "unfilled placeholder in run.py" >&2; exit 1; }
     cat >"$DIR/kernel-metadata.json" <<EOF
@@ -95,17 +103,18 @@ EOF
     for f in "$DIR"/out/answer_eval_7b*.json "$DIR"/answer_eval_7b*.json \
       "$DIR"/out/judge_validation_*.json "$DIR"/out/judge_negatives_*.json \
       "$DIR"/out/splade_train.json "$DIR"/out/beir_splade.json \
-      "$DIR"/out/beir_splade_reference.json; do
+      "$DIR"/out/beir_splade_nocap.json "$DIR"/out/beir_splade_reference.json; do
       [[ -f $f ]] && cp "$f" results/
     done
     for f in "$DIR"/out/judgements_answer_eval_7b*.jsonl "$DIR"/judgements_answer_eval_7b*.jsonl; do
       [[ -f $f ]] && cp "$f" eval/answers/
     done
-    if [[ -d $DIR/out/splade-distilbert ]]; then
+    for m in "$DIR"/out/splade-*/; do
+      [[ -d $m ]] || continue
       mkdir -p data/models
-      rm -rf data/models/splade-distilbert-kaggle
-      cp -R "$DIR/out/splade-distilbert" data/models/splade-distilbert-kaggle
-    fi
+      rm -rf "data/models/$(basename "$m")-kaggle"
+      cp -R "$m" "data/models/$(basename "$m")-kaggle"
+    done
     echo "copied results from $DIR"
     ;;
   *)

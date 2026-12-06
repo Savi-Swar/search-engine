@@ -18,6 +18,13 @@ CROSS_ENCODER = {
 }
 # A published SPLADE checkpoint, evaluated through our own pipeline to check
 # the pipeline against its published BEIR numbers and to give a ceiling.
+# coCondenser (Gao and Callan, 2022): BERT-base further pretrained on the MS MARCO
+# passages, no relevance labels; the starting point of naver's SPLADE++ models.
+# Ships only pytorch_model.bin (torch >= 2.6 loads it with weights_only).
+COCONDENSER = {
+    "repo": "Luyu/co-condenser-marco",
+    "revision": "e0cef0ab2410aae0f0994366ddefb5649a266709",
+}
 SPLADE_REFERENCE = {
     "repo": "naver/splade-cocondenser-ensembledistil",
     "revision": "49cf4c7b0db5b870a401ddf5e2669993ef3699c7",
@@ -159,7 +166,7 @@ OLLAMA_JUDGE = {
 
 def revision_for(name: str) -> str | None:
     """The pinned revision of a Hugging Face repo id, if it is one we pin."""
-    for pin in (DISTILBERT, CROSS_ENCODER, SPLADE_REFERENCE):
+    for pin in (DISTILBERT, COCONDENSER, CROSS_ENCODER, SPLADE_REFERENCE):
         if pin["repo"] == name:
             return pin["revision"]
     return None

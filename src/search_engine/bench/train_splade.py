@@ -34,7 +34,7 @@ import time
 from pathlib import Path
 
 from search_engine.bench.util import machine, save
-from search_engine.pins import DISTILBERT, MSMARCO_MARGIN_MSE, MSMARCO_TRIPLETS
+from search_engine.pins import DISTILBERT, MSMARCO_MARGIN_MSE, MSMARCO_TRIPLETS, revision_for
 from search_engine.splade import Splade, contrastive_loss, flops, margin_mse_loss, ramp
 
 
@@ -247,7 +247,7 @@ def main() -> None:
         "device": model.device,
         "amp_float16": model.amp,
         "base": args.base,
-        "base_revision": DISTILBERT["revision"] if args.base == DISTILBERT["repo"] else None,
+        "base_revision": revision_for(args.base),
         "loss": "margin_mse" if args.distil else "infonce",
         "inbatch_weight": args.inbatch_weight if args.distil else None,
         "triples": str(args.distil or args.triples),
