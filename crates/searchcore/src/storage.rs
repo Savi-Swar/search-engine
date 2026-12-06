@@ -21,13 +21,20 @@ compile_error!(
 );
 
 /// Plain little-endian integers that any aligned byte pattern is a valid value of.
-pub trait Plain: Copy + 'static {
+///
+/// # Safety
+///
+/// `Reader::arr` turns mapped bytes into `&[T]`, so every bit pattern of
+/// `size_of::<T>()` bytes must be a valid `T` (true for the unsigned integers
+/// implemented here, false for `bool`, `char` or references).
+pub unsafe trait Plain: Copy + 'static {
     fn write_le(v: &[Self], w: &mut impl Write) -> io::Result<()>;
 }
 
 macro_rules! plain {
     ($($t:ty),*) => {$(
-        impl Plain for $t {
+        // SAFETY: every bit pattern is a valid unsigned integer.
+        unsafe impl Plain for $t {
             fn write_le(v: &[Self], w: &mut impl Write) -> io::Result<()> {
                 for chunk in v.chunks(1 << 16) {
                     let mut buf = Vec::with_capacity(chunk.len() * size_of::<$t>());
@@ -311,6 +318,7 @@ mod tests {
             (vec![0xffu8, 0xfe], vec![2u64]),
             ("héllo".as_bytes().to_vec(), vec![2u64, 6]), // 2 splits 'é'
             (b"abc".to_vec(), vec![2u64]),                // does not cover the blob
+            (b"abcd".to_vec(), vec![3u64, 1, 4]),         // not monotonic
         ] {
             let path = dir.join("u.bin");
             let mut f = File::create(&path).unwrap();

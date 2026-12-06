@@ -164,3 +164,30 @@ def test_upgrade_rewrites_a_version_1_index_once(tmp_path: Path) -> None:
     built.build()
     assert new.search("fox", 2) == old.search("fox", 2) == built.search("fox", 2)
     assert not upgrade(path)  # already version 2
+
+
+def test_many_lines_with_one_id_keep_the_last(tmp_path: Path) -> None:
+    # Over 16 equal keys, an unstable sort could reorder them; the last line must win.
+    docs = [{"_id": "a", "title": f"v{i}", "text": ""} for i in range(40)]
+    docs += [{"_id": str(i), "title": "", "text": ""} for i in range(30)]
+    store = DocStore(_write(tmp_path / "d.jsonl", docs))
+    assert store.get("a")["title"] == "v39" and len(store) == 31
+
+
+def test_blank_lines_are_skipped(tmp_path: Path) -> None:
+    path = tmp_path / "d.jsonl"
+    a, b = '{"_id": "a", "title": "A", "text": ""}', '{"_id": "b", "title": "B"}'
+    path.write_text(f"\n{a}\n\n   \n{b}\n\n")
+    store = DocStore(path)
+    assert len(store) == 2 and list(store) == ["a", "b"] and store.get("b")["title"] == "B"
+
+
+def test_many_duplicates_scan_in_linear_time(tmp_path: Path) -> None:
+    import time
+
+    lines = [{"_id": f"d{i % 20_000}", "title": "", "text": ""} for i in range(60_000)]
+    path = _write(tmp_path / "d.jsonl", lines)
+    t = time.perf_counter()
+    store = DocStore(path)
+    # 20,000 duplicate groups: the quadratic count took several seconds here.
+    assert len(store) == 20_000 and time.perf_counter() - t < 5

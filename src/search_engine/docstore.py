@@ -103,16 +103,17 @@ class DocStore:
         # take the last, as a dict built in file order did.
         order = np.argsort(keys, kind="stable")
         keys, offs = keys[order], offs[order]
-        distinct = len(keys)
+        # Distinct ids: one per run of equal hashes, plus the extra distinct ids
+        # inside a run (a hash collision). Only runs longer than one line are
+        # read again, so this is linear in the lines plus the repeated ones.
+        distinct = 0
         if len(keys):
-            same = np.flatnonzero(keys[1:] == keys[:-1])
-            if len(same):
-                # Equal hashes: count distinct ids among them exactly.
-                groups: dict[int, set[str]] = {}
-                for i in np.unique(np.concatenate([same, same + 1])):
-                    groups.setdefault(int(keys[i]), set()).add(self._id_at(int(offs[i])))
-                members = sum(int((keys == k).sum()) for k in groups)
-                distinct = len(keys) - members + sum(len(s) for s in groups.values())
+            starts = np.flatnonzero(np.concatenate(([True], keys[1:] != keys[:-1])))
+            ends = np.append(starts[1:], len(keys))
+            distinct = len(starts)
+            for i in np.flatnonzero(ends - starts > 1):
+                ids = {self._id_at(int(offs[j])) for j in range(starts[i], ends[i])}
+                distinct += len(ids) - 1
         return keys, offs, distinct
 
     def _write_ids(

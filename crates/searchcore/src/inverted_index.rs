@@ -445,7 +445,11 @@ impl InvertedIndex {
             && blocks.offsets.windows(2).all(|w| w[0] <= w[1])
             && blocks.offsets.last().copied() == Some(blocks.last_doc.len() as u64)
             && blocks.max_tf.len() == blocks.last_doc.len()
-            && blocks.min_len.len() == blocks.last_doc.len();
+            && blocks.min_len.len() == blocks.last_doc.len()
+            && blocks.last_doc.iter().all(|&d| (d as usize) < m);
+        // Posting doc ids are not range-checked here: that would read every
+        // posting and defeat the lazy load. A corrupt one panics at query time
+        // (a bounds-checked index into `doc_len`), never undefined behaviour.
         if !consistent {
             return Err(invalid("inconsistent index file"));
         }
@@ -1452,6 +1456,52 @@ mod tests {
         std::fs::write(&bad, &version).unwrap();
         assert!(InvertedIndex::load(&bad).is_err());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Saves `idx` after `corrupt` breaks one invariant and expects `load` to refuse it.
+    fn assert_rejected(tag: &str, corrupt: impl FnOnce(&mut InvertedIndex)) {
+        let (mut idx, _) = random_index(15, 400);
+        corrupt(&mut idx);
+        let dir = temp_dir(&format!("rej-{tag}"));
+        let path = dir.join("x.idx");
+        idx.write_v2(&path).unwrap();
+        assert!(InvertedIndex::load(&path).is_err(), "{tag} loaded");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn each_load_check_rejects_its_corruption() {
+        assert_rejected("offsets-not-monotonic", |ix| {
+            let mut o = ix.offsets.to_vec();
+            o.swap(1, 2);
+            ix.offsets = o.into();
+        });
+        assert_rejected("offsets-last", |ix| {
+            let mut o = ix.offsets.to_vec();
+            *o.last_mut().unwrap() -= 1;
+            ix.offsets = o.into();
+        });
+        assert_rejected("docs-tfs-len", |ix| {
+            let mut t = ix.tfs.to_vec();
+            t.pop();
+            ix.tfs = t.into();
+        });
+        assert_rejected("ext-order-range", |ix| {
+            let mut e = ix.ext_order.to_vec();
+            e[0] = ix.num_docs() as u32;
+            ix.ext_order = e.into();
+        });
+        assert_rejected("block-size-zero", |ix| ix.blocks.size = 0);
+        assert_rejected("block-last-doc-range", |ix| {
+            let mut l = ix.blocks.last_doc.to_vec();
+            l[0] = ix.num_docs() as u32;
+            ix.blocks.last_doc = l.into();
+        });
+        assert_rejected("block-offsets-not-monotonic", |ix| {
+            let mut o = ix.blocks.offsets.to_vec();
+            o.swap(1, 2);
+            ix.blocks.offsets = o.into();
+        });
     }
 
     #[test]
