@@ -185,9 +185,10 @@ def test_blank_lines_are_skipped(tmp_path: Path) -> None:
 def test_many_duplicates_scan_in_linear_time(tmp_path: Path) -> None:
     import time
 
-    lines = [{"_id": f"d{i % 20_000}", "title": "", "text": ""} for i in range(60_000)]
+    # 200,000 lines, 100,000 of them repeating an earlier id: the quadratic
+    # count took 5.2 s on 200k lines with 100k duplicates, the dict 0.08 s.
+    lines = [{"_id": f"d{i % 100_000}", "title": "", "text": ""} for i in range(200_000)]
     path = _write(tmp_path / "d.jsonl", lines)
     t = time.perf_counter()
     store = DocStore(path)
-    # 20,000 duplicate groups: the quadratic count took several seconds here.
-    assert len(store) == 20_000 and time.perf_counter() - t < 5
+    assert len(store) == 100_000 and time.perf_counter() - t < 5
