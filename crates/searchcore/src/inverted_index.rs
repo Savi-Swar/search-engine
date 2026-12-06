@@ -18,14 +18,22 @@
 
 use crate::analyzer::Analyzer;
 use crate::io::*;
+use crate::storage::{Arr, Reader, StrTable, Writer, heap, invalid};
+use memmap2::Mmap;
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap};
 use std::fs::File;
-use std::io::{BufReader, BufWriter, Write};
+use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::Path;
+use std::sync::Arc;
 
 const MAGIC: &[u8; 4] = b"SEII";
-const VERSION: u32 = 1;
+/// Version 1: length-prefixed strings and arrays back to back, read into the
+/// heap. Version 2: 8-byte aligned sections (`storage`), memory-mapped on
+/// load, with the block-max metadata and the sorted external-id order stored
+/// so loading reads nothing but the small headers and string tables.
+const VERSION_V1: u32 = 1;
+const VERSION: u32 = 2;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Bm25Params {
@@ -72,10 +80,10 @@ pub const BLOCK: usize = 128;
 struct Blocks {
     /// postings per block
     size: usize,
-    offsets: Vec<u64>,
-    last_doc: Vec<u32>,
-    max_tf: Vec<u32>,
-    min_len: Vec<u32>,
+    offsets: Arr<u64>,
+    last_doc: Arr<u32>,
+    max_tf: Arr<u32>,
+    min_len: Arr<u32>,
 }
 
 fn compute_blocks(
@@ -85,20 +93,17 @@ fn compute_blocks(
     doc_len: &[u32],
     size: usize,
 ) -> Blocks {
-    let mut b = Blocks {
-        size,
-        offsets: Vec::with_capacity(offsets.len()),
-        ..Blocks::default()
-    };
-    b.offsets.push(0);
+    let mut b_offsets = Vec::with_capacity(offsets.len());
+    let (mut last_doc, mut max_tf, mut min_len) = (Vec::new(), Vec::new(), Vec::new());
+    b_offsets.push(0);
     for w in offsets.windows(2) {
         let (start, end) = (w[0] as usize, w[1] as usize);
         let mut i = start;
         while i < end {
             let j = (i + size).min(end);
-            b.last_doc.push(docs[j - 1]);
-            b.max_tf.push(tfs[i..j].iter().copied().max().unwrap_or(0));
-            b.min_len.push(
+            last_doc.push(docs[j - 1]);
+            max_tf.push(tfs[i..j].iter().copied().max().unwrap_or(0));
+            min_len.push(
                 docs[i..j]
                     .iter()
                     .map(|&d| doc_len[d as usize])
@@ -107,9 +112,15 @@ fn compute_blocks(
             );
             i = j;
         }
-        b.offsets.push(b.last_doc.len() as u64);
+        b_offsets.push(last_doc.len() as u64);
     }
-    b
+    Blocks {
+        size,
+        offsets: b_offsets.into(),
+        last_doc: last_doc.into(),
+        max_tf: max_tf.into(),
+        min_len: min_len.into(),
+    }
 }
 
 /// First index `i` with `xs[i] >= target` in a sorted slice, searched
@@ -224,36 +235,39 @@ impl IndexBuilder {
         } else {
             self.doc_len.iter().map(|&l| l as f64).sum::<f64>() / n as f64
         };
-        let ext_index = index_ext_ids(&self.ext_ids);
         let blocks = compute_blocks(&offsets, &docs, &tfs, &self.doc_len, BLOCK);
         InvertedIndex {
             analyzer: self.analyzer,
-            dict,
-            offsets,
-            docs,
-            tfs,
-            doc_len: self.doc_len,
+            dict: StrTable::from_strings(&dict),
+            offsets: offsets.into(),
+            docs: docs.into(),
+            tfs: tfs.into(),
+            doc_len: self.doc_len.into(),
             avg_doc_len: avg as f32,
-            ext_ids: self.ext_ids,
-            ext_index,
+            ext_order: sorted_order(&self.ext_ids).into(),
+            ext_ids: StrTable::from_strings(&self.ext_ids),
             blocks,
         }
     }
 }
 
+/// Every array is an `Arr`: on the heap after a build or a version-1 load,
+/// a window into the file's memory map after a version-2 load.
 pub struct InvertedIndex {
     analyzer: Analyzer,
-    dict: Vec<String>,
+    /// terms in sorted order
+    dict: StrTable,
     /// offsets[i]..offsets[i+1] is the posting range for dict[i]
-    offsets: Vec<u64>,
-    docs: Vec<u32>,
-    tfs: Vec<u32>,
-    doc_len: Vec<u32>,
+    offsets: Arr<u64>,
+    docs: Arr<u32>,
+    tfs: Arr<u32>,
+    doc_len: Arr<u32>,
     avg_doc_len: f32,
-    ext_ids: Vec<String>,
-    /// external id -> internal doc id, built on construction (not stored)
-    ext_index: HashMap<String, u32>,
-    /// block-max metadata, built on construction (not stored)
+    ext_ids: StrTable,
+    /// internal doc ids sorted by external id (stable, so of equal ids the
+    /// last added sorts last and wins a lookup)
+    ext_order: Arr<u32>,
+    /// block-max metadata
     blocks: Blocks,
 }
 
@@ -323,38 +337,135 @@ impl Ord for HeapItem {
     }
 }
 
-fn index_ext_ids(ids: &[String]) -> HashMap<String, u32> {
-    ids.iter()
-        .enumerate()
-        .map(|(i, s)| (s.clone(), i as u32))
-        .collect()
+/// Internal doc ids ordered by external id; a stable sort keeps equal ids in
+/// insertion order.
+fn sorted_order<S: AsRef<str>>(ids: &[S]) -> Vec<u32> {
+    let mut order: Vec<u32> = (0..ids.len() as u32).collect();
+    order.sort_by(|&a, &b| ids[a as usize].as_ref().cmp(ids[b as usize].as_ref()));
+    order
 }
 
 impl InvertedIndex {
-    /// Write the index to one file.
+    /// Write the index to one file (format version 2). The file is written
+    /// next to `path` and renamed over it, so a process that has the old file
+    /// mapped keeps reading the old contents.
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
-        let mut w = BufWriter::new(File::create(path)?);
-        w.write_all(MAGIC)?;
-        write_u32(&mut w, VERSION)?;
-        write_f32(&mut w, self.avg_doc_len)?;
-        write_u64(&mut w, self.dict.len() as u64)?;
-        for t in &self.dict {
-            write_str(&mut w, t)?;
+        let mut tmp_name = path.file_name().unwrap_or_default().to_os_string();
+        tmp_name.push(format!(".tmp{}", std::process::id()));
+        let tmp = path.with_file_name(tmp_name);
+        let result = self
+            .write_v2(&tmp)
+            .and_then(|()| std::fs::rename(&tmp, path));
+        if result.is_err() {
+            let _ = std::fs::remove_file(&tmp);
         }
-        write_u64s(&mut w, &self.offsets)?;
-        write_u32s(&mut w, &self.docs)?;
-        write_u32s(&mut w, &self.tfs)?;
-        write_u32s(&mut w, &self.doc_len)?;
-        write_u64(&mut w, self.ext_ids.len() as u64)?;
-        for id in &self.ext_ids {
-            write_str(&mut w, id)?;
-        }
-        w.flush()
+        result
     }
 
+    fn write_v2(&self, path: &Path) -> std::io::Result<()> {
+        let mut f = BufWriter::new(File::create(path)?);
+        f.write_all(MAGIC)?;
+        write_u32(&mut f, VERSION)?;
+        write_f32(&mut f, self.avg_doc_len)?;
+        write_u32(&mut f, self.blocks.size as u32)?;
+        let mut w = Writer::new(f, 16);
+        w.strings(&self.dict)?;
+        w.arr(&self.offsets)?;
+        w.arr(&self.docs)?;
+        w.arr(&self.tfs)?;
+        w.arr(&self.doc_len)?;
+        w.strings(&self.ext_ids)?;
+        w.arr(&self.ext_order)?;
+        w.arr(&self.blocks.offsets)?;
+        w.arr(&self.blocks.last_doc)?;
+        w.arr(&self.blocks.max_tf)?;
+        w.arr(&self.blocks.min_len)?;
+        let mut f = w.into_inner();
+        f.flush()?;
+        f.get_ref().sync_all()
+    }
+
+    /// Load an index. A version-2 file is memory-mapped: its arrays stay in
+    /// the page cache, not on the heap, and only the string tables, the
+    /// array offsets and the external-id order are read to validate them.
+    /// A version-1 file is read into the heap as before.
     pub fn load(path: &Path) -> std::io::Result<InvertedIndex> {
+        let mut head = [0u8; 8];
+        File::open(path)?.read_exact(&mut head)?;
+        if &head[..4] != MAGIC {
+            return Err(invalid("not an index file"));
+        }
+        match u32::from_le_bytes(head[4..8].try_into().unwrap()) {
+            VERSION_V1 => Self::load_v1(path),
+            VERSION => Self::load_v2(path),
+            v => Err(invalid(&format!("unsupported index version {v}"))),
+        }
+    }
+
+    fn load_v2(path: &Path) -> std::io::Result<InvertedIndex> {
+        // SAFETY: the map is read-only and shared; `save` never writes an
+        // existing file in place (it renames a new one over it). Another
+        // program truncating the file under us is outside what this guards.
+        let map = Arc::new(unsafe { Mmap::map(&File::open(path)?)? });
+        if map.len() < 16 {
+            return Err(invalid("index file truncated"));
+        }
+        let avg_doc_len = f32::from_le_bytes(map[8..12].try_into().unwrap());
+        let block_size = u32::from_le_bytes(map[12..16].try_into().unwrap()) as usize;
+        let mut r = Reader::new(map, 16);
+        let dict = r.strings()?;
+        let offsets: Arr<u64> = r.arr()?;
+        let docs: Arr<u32> = r.arr()?;
+        let tfs: Arr<u32> = r.arr()?;
+        let doc_len: Arr<u32> = r.arr()?;
+        let ext_ids = r.strings()?;
+        let ext_order: Arr<u32> = r.arr()?;
+        let blocks = Blocks {
+            size: block_size,
+            offsets: r.arr()?,
+            last_doc: r.arr()?,
+            max_tf: r.arr()?,
+            min_len: r.arr()?,
+        };
+        if !r.at_end() {
+            return Err(invalid("trailing data in index file"));
+        }
+        let m = doc_len.len();
+        let consistent = block_size > 0
+            && offsets.len() == dict.len() + 1
+            && offsets.first() == Some(&0)
+            && offsets.windows(2).all(|w| w[0] <= w[1])
+            && offsets.last().copied() == Some(docs.len() as u64)
+            && docs.len() == tfs.len()
+            && ext_ids.len() == m
+            && ext_order.len() == m
+            && ext_order.iter().all(|&d| (d as usize) < m)
+            && blocks.offsets.len() == dict.len() + 1
+            && blocks.offsets.first() == Some(&0)
+            && blocks.offsets.windows(2).all(|w| w[0] <= w[1])
+            && blocks.offsets.last().copied() == Some(blocks.last_doc.len() as u64)
+            && blocks.max_tf.len() == blocks.last_doc.len()
+            && blocks.min_len.len() == blocks.last_doc.len();
+        if !consistent {
+            return Err(invalid("inconsistent index file"));
+        }
+        Ok(InvertedIndex {
+            analyzer: Analyzer::new(),
+            dict,
+            offsets,
+            docs,
+            tfs,
+            doc_len,
+            avg_doc_len,
+            ext_ids,
+            ext_order,
+            blocks,
+        })
+    }
+
+    fn load_v1(path: &Path) -> std::io::Result<InvertedIndex> {
         let mut r = BufReader::with_capacity(1 << 20, File::open(path)?);
-        check_magic(&mut r, MAGIC, VERSION)?;
+        check_magic(&mut r, MAGIC, VERSION_V1)?;
         let avg_doc_len = read_f32(&mut r)?;
         let n = read_u64(&mut r)? as usize;
         let mut dict = Vec::with_capacity(n);
@@ -371,25 +482,42 @@ impl InvertedIndex {
             ext_ids.push(read_str(&mut r)?);
         }
         if offsets.len() != dict.len() + 1 || docs.len() != tfs.len() || doc_len.len() != m {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidData,
-                "inconsistent index file",
-            ));
+            return Err(invalid("inconsistent index file"));
         }
-        let ext_index = index_ext_ids(&ext_ids);
         let blocks = compute_blocks(&offsets, &docs, &tfs, &doc_len, BLOCK);
         Ok(InvertedIndex {
             analyzer: Analyzer::new(),
-            dict,
-            offsets,
-            docs,
-            tfs,
-            doc_len,
+            dict: StrTable::from_strings(&dict),
+            offsets: offsets.into(),
+            docs: docs.into(),
+            tfs: tfs.into(),
+            doc_len: doc_len.into(),
             avg_doc_len,
-            ext_ids,
-            ext_index,
+            ext_order: sorted_order(&ext_ids).into(),
+            ext_ids: StrTable::from_strings(&ext_ids),
             blocks,
         })
+    }
+
+    /// Whether the postings are read from a memory map (a version-2 load).
+    pub fn is_mapped(&self) -> bool {
+        self.docs.is_mapped()
+    }
+
+    /// Bytes of index data on the heap; a mapped index has only what was
+    /// recomputed after loading (a changed block size) here.
+    pub fn heap_bytes(&self) -> usize {
+        self.dict.heap_bytes()
+            + heap(&self.offsets)
+            + heap(&self.docs)
+            + heap(&self.tfs)
+            + heap(&self.doc_len)
+            + self.ext_ids.heap_bytes()
+            + heap(&self.ext_order)
+            + heap(&self.blocks.offsets)
+            + heap(&self.blocks.last_doc)
+            + heap(&self.blocks.max_tf)
+            + heap(&self.blocks.min_len)
     }
 
     pub fn num_docs(&self) -> usize {
@@ -401,12 +529,16 @@ impl InvertedIndex {
     }
 
     pub fn ext_id(&self, doc: u32) -> &str {
-        &self.ext_ids[doc as usize]
+        self.ext_ids.get(doc as usize)
     }
 
-    /// Internal doc id of an external id, if present.
+    /// Internal doc id of an external id, if present (the last one added if
+    /// the id was added more than once).
     pub fn find(&self, ext_id: &str) -> Option<u32> {
-        self.ext_index.get(ext_id).copied()
+        let order = &self.ext_order;
+        let p = order.partition_point(|&d| self.ext_ids.get(d as usize) <= ext_id);
+        let d = *order.get(p.checked_sub(1)?)?;
+        (self.ext_ids.get(d as usize) == ext_id).then_some(d)
     }
 
     /// Sum of document lengths (tokens after analysis).
@@ -437,7 +569,16 @@ impl InvertedIndex {
     }
 
     fn term_id(&self, term: &str) -> Option<usize> {
-        self.dict.binary_search_by(|t| t.as_str().cmp(term)).ok()
+        let (mut lo, mut hi) = (0, self.dict.len());
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            match self.dict.get(mid).cmp(term) {
+                Ordering::Less => lo = mid + 1,
+                Ordering::Greater => hi = mid,
+                Ordering::Equal => return Some(mid),
+            }
+        }
+        None
     }
 
     fn postings_of(&self, i: usize) -> (&[u32], &[u32]) {
@@ -1165,6 +1306,151 @@ mod tests {
             idx.search("quick dog", 10, p)
         );
         assert_eq!(back.ext_id(2), "d2");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// The version-1 writer as it was before version 2, for compatibility tests.
+    fn save_v1(idx: &InvertedIndex, path: &Path) {
+        let mut w = BufWriter::new(File::create(path).unwrap());
+        w.write_all(MAGIC).unwrap();
+        write_u32(&mut w, VERSION_V1).unwrap();
+        write_f32(&mut w, idx.avg_doc_len).unwrap();
+        write_u64(&mut w, idx.dict.len() as u64).unwrap();
+        for t in idx.dict.iter() {
+            write_str(&mut w, t).unwrap();
+        }
+        write_u64s(&mut w, &idx.offsets).unwrap();
+        write_u32s(&mut w, &idx.docs).unwrap();
+        write_u32s(&mut w, &idx.tfs).unwrap();
+        write_u32s(&mut w, &idx.doc_len).unwrap();
+        write_u64(&mut w, idx.ext_ids.len() as u64).unwrap();
+        for id in idx.ext_ids.iter() {
+            write_str(&mut w, id).unwrap();
+        }
+        w.flush().unwrap();
+    }
+
+    fn temp_dir(tag: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("searchcore-{tag}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// Every evaluator gives the same top-k on the mapped copy as on the heap
+    /// original, for every query of a random corpus.
+    fn assert_same_results(a: &InvertedIndex, b: &InvertedIndex, rng: &mut rand::rngs::StdRng) {
+        for _ in 0..60 {
+            let q: Vec<String> = (0..4).map(|_| random_word(rng)).collect();
+            let q = q.join(" ");
+            for (block_max, maxscore) in [(false, false), (true, false), (false, true)] {
+                let p = Bm25Params {
+                    block_max,
+                    maxscore,
+                    ..Bm25Params::default()
+                };
+                assert_eq!(a.search(&q, 10, p), b.search(&q, 10, p), "{q}");
+            }
+        }
+    }
+
+    #[test]
+    fn version_2_load_is_mapped_and_matches_the_built_index() {
+        let (idx, mut rng) = random_index(11, 3000);
+        let dir = temp_dir("v2");
+        let path = dir.join("r.idx");
+        idx.save(&path).unwrap();
+        let back = InvertedIndex::load(&path).unwrap();
+        assert!(back.is_mapped() && !idx.is_mapped());
+        assert_eq!(back.heap_bytes(), 0);
+        assert!(idx.heap_bytes() > 0);
+        assert_eq!(
+            (back.num_docs(), back.num_terms()),
+            (idx.num_docs(), idx.num_terms())
+        );
+        assert_eq!(back.total_len(), idx.total_len());
+        assert_eq!(back.block_size(), BLOCK);
+        assert_same_results(&idx, &back, &mut rng);
+        for d in [0u32, 1, 1234, 2999] {
+            assert_eq!(back.ext_id(d), idx.ext_id(d));
+            assert_eq!(back.find(idx.ext_id(d)), Some(d));
+        }
+        assert_eq!(back.find("nope"), None);
+        // A different block size is recomputed onto the heap; results stay the same.
+        let mut resized = InvertedIndex::load(&path).unwrap();
+        resized.set_block_size(32);
+        assert!(resized.heap_bytes() > 0);
+        assert_same_results(&idx, &resized, &mut rng);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn version_1_files_still_load_and_resave_as_version_2() {
+        let (idx, mut rng) = random_index(12, 1500);
+        let dir = temp_dir("v1");
+        let (v1, v2) = (dir.join("old.idx"), dir.join("new.idx"));
+        save_v1(&idx, &v1);
+        let old = InvertedIndex::load(&v1).unwrap();
+        assert!(!old.is_mapped());
+        assert_same_results(&idx, &old, &mut rng);
+        old.save(&v2).unwrap();
+        let new = InvertedIndex::load(&v2).unwrap();
+        assert!(new.is_mapped());
+        assert_same_results(&idx, &new, &mut rng);
+        assert_eq!(new.find("d77"), Some(77));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn duplicate_external_ids_resolve_to_the_last_added() {
+        let mut b = IndexBuilder::new();
+        b.add("x", "first");
+        b.add("y", "other");
+        b.add("x", "second");
+        let idx = b.build();
+        assert_eq!(idx.find("x"), Some(2));
+        let dir = temp_dir("dup");
+        let path = dir.join("d.idx");
+        idx.save(&path).unwrap();
+        assert_eq!(InvertedIndex::load(&path).unwrap().find("x"), Some(2));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn saving_over_a_mapped_file_leaves_the_loaded_index_intact() {
+        let (idx, mut rng) = random_index(13, 800);
+        let dir = temp_dir("over");
+        let path = dir.join("o.idx");
+        idx.save(&path).unwrap();
+        let mapped = InvertedIndex::load(&path).unwrap();
+        tiny().save(&path).unwrap(); // renamed over the old file
+        assert_same_results(&idx, &mapped, &mut rng);
+        assert_eq!(
+            InvertedIndex::load(&path).unwrap().num_docs(),
+            tiny().num_docs()
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn corrupt_version_2_files_are_errors() {
+        let (idx, _) = random_index(14, 300);
+        let dir = temp_dir("bad");
+        let path = dir.join("b.idx");
+        idx.save(&path).unwrap();
+        let good = std::fs::read(&path).unwrap();
+        let bad = dir.join("bad.idx");
+        for cut in [3, 15, 16, 100, good.len() / 2, good.len() - 8] {
+            std::fs::write(&bad, &good[..cut]).unwrap();
+            assert!(InvertedIndex::load(&bad).is_err(), "cut at {cut}");
+        }
+        let mut extra = good.clone();
+        extra.extend_from_slice(&[0u8; 8]);
+        std::fs::write(&bad, &extra).unwrap();
+        assert!(InvertedIndex::load(&bad).is_err());
+        let mut version = good.clone();
+        version[4] = 9;
+        std::fs::write(&bad, &version).unwrap();
+        assert!(InvertedIndex::load(&bad).is_err());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

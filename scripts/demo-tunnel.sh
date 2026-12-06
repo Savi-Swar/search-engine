@@ -31,6 +31,10 @@ cd "$(dirname "$0")/.."
 command -v cloudflared >/dev/null || { echo "install cloudflared: brew install cloudflared" >&2; exit 1; }
 [[ -f "$DIR/bm25.idx" ]] || { echo "no $DIR/bm25.idx; run: uv run python -m search_engine.bench.build_demo --out $DIR" >&2; exit 1; }
 
+# Version-2 index files are memory-mapped instead of read into the heap;
+# rewrite an older build's file once (keeps bm25.idx.v1; a no-op afterwards).
+uv run --no-sync python -m search_engine.upgrade_index "$DIR/bm25.idx"
+
 # The prebuilt index is the read-only base of a live index; the crawler adds
 # new arXiv CS papers on top every SE_CRAWL_INTERVAL seconds (0 turns it off).
 export SE_LIVE_INDEX="$DIR/live" SE_LIVE_BASE="$DIR/bm25.idx"

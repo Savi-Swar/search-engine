@@ -179,6 +179,19 @@ impl PyInvertedIndex {
         })
     }
 
+    /// Whether the postings are read from a memory map of the file (an index
+    /// saved in format version 2) rather than held on the heap.
+    #[getter]
+    fn is_mapped(&self) -> PyResult<bool> {
+        Ok(self.built()?.is_mapped())
+    }
+
+    /// Bytes of index data on the heap (near 0 for a mapped index).
+    #[getter]
+    fn heap_bytes(&self) -> PyResult<usize> {
+        Ok(self.built()?.heap_bytes())
+    }
+
     /// Sum of analyzed document lengths; with `num_docs` the global average.
     #[getter]
     fn total_len(&self) -> PyResult<u64> {
