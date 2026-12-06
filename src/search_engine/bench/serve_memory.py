@@ -23,6 +23,8 @@ by the client over HTTP on the same machine, next to the server's own
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 import os
 import shutil
 import socket
@@ -60,6 +62,7 @@ def mem_mb(pid: int) -> dict[str, float]:
 def run_pass(client: httpx.Client, queries: list[str], k: int) -> dict:
     external, internal = [], []
     errors = 0
+    digest = hashlib.sha256()
     for q in queries:
         t = time.perf_counter()
         r = client.get("/search", params={"q": q, "k": k, "mode": "bm25"})
@@ -67,12 +70,18 @@ def run_pass(client: httpx.Client, queries: list[str], k: int) -> dict:
         if r.status_code != 200:
             errors += 1
             continue
-        internal.append(r.json()["took_ms"])
+        body = r.json()
+        internal.append(body["took_ms"])
+        # Same ids in the same order with scores equal to 4 decimals, for every
+        # query, gives the same digest: how the two builds' answers are compared.
+        hits = [(h["doc_id"], round(h["score"], 4)) for h in body["hits"]]
+        digest.update(json.dumps([q, hits]).encode())
     return {
         "queries": len(queries),
         "errors": errors,
         "external_latency_ms": percentiles(external),
         "server_took_ms": percentiles(internal),
+        "results_sha256": digest.hexdigest(),
     }
 
 
