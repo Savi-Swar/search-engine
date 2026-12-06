@@ -72,7 +72,9 @@ case "${1:-}" in
       -e "s/__QWEN_DIGEST__/$(pin OLLAMA_ANSWER digest)/" -e "s/__LLAMA__/$(pin OLLAMA_JUDGE model)/" \
       -e "s/__LLAMA_DIGEST__/$(pin OLLAMA_JUDGE digest)/" -e "s/__JUDGE_SET__/${SET:-public}/" \
       -e "s|__BASE__|${BASE:-$(pin DISTILBERT repo)}|" -e "s/__LAMBDA_Q__/${LAMBDA_Q:-5e-4}/" \
-      -e "s/__LAMBDA_D__/${LAMBDA_D:-3e-4}/" \
+      -e "s/__LAMBDA_D__/${LAMBDA_D:-3e-4}/" -e "s/__STEPS__/${STEPS:-0}/" \
+      -e "s/__D_LEN__/${D_LEN:-0}/" -e "s/__GRAD_CKPT__/${GRAD_CKPT:-0}/" \
+      -e "s/__TRAIN_HOURS__/${TRAIN_HOURS:-7.0}/" -e "s/__NOCAP__/${NOCAP:-1}/" \
       "$SCRIPT" >"$DIR/run.py"
     grep -q "__[A-Z_]*__\"" "$DIR/run.py" && { echo "unfilled placeholder in run.py" >&2; exit 1; }
     cat >"$DIR/kernel-metadata.json" <<EOF

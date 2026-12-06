@@ -39,3 +39,13 @@ def test_beir_loader_and_end_to_end(beir_tiny: Path, tmp_path: Path) -> None:
     path = tmp_path / "run.txt"
     write_trec_run(run, path)
     assert read_trec_run(path)["q1"][0][0] == "d1"
+
+
+def test_ndcg_by_query_averages_to_ndcg_at_k() -> None:
+    from search_engine.evaluation import ndcg_at_k, ndcg_by_query
+
+    qrels = {"q1": {"a": 1, "b": 2}, "q2": {"c": 1}, "q3": {"d": 0}}  # q3 has no positive
+    run = {"q1": [("b", 3.0), ("x", 2.0), ("a", 1.0)], "q2": [("y", 1.0)]}
+    per = ndcg_by_query(run, qrels)
+    assert set(per) == {"q1", "q2"} and per["q2"] == 0.0
+    assert sum(per.values()) / len(per) == ndcg_at_k(run, qrels)

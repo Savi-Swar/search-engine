@@ -151,6 +151,11 @@ def main() -> None:
     ap.add_argument("--distil", type=Path, default=None, help="MarginMSE data root (see doc)")
     ap.add_argument("--inbatch-weight", type=float, default=0.0, help="with --distil")
     ap.add_argument(
+        "--grad-checkpoint",
+        action="store_true",
+        help="recompute encoder activations in the backward pass: same maths, less memory",
+    )
+    ap.add_argument(
         "--fetch-distil", action="store_true", help="download and check the --distil data, exit"
     )
     args = ap.parse_args()
@@ -175,6 +180,11 @@ def main() -> None:
         raise SystemExit(f"{len(triples)} training rows for {args.steps} x {args.batch}")
     model = Splade(args.base, max_length=args.d_len, amp=args.amp)
     scaler = torch.amp.GradScaler("cuda", enabled=model.amp)
+    if args.grad_checkpoint:
+        # non-reentrant checkpointing replays dropout with the saved RNG state
+        model.model.gradient_checkpointing_enable(
+            gradient_checkpointing_kwargs={"use_reentrant": False}
+        )
     model.model.train()
     opt = torch.optim.AdamW(model.model.parameters(), lr=args.lr, weight_decay=0.01)
 
@@ -266,6 +276,8 @@ def main() -> None:
         "reg_warmup": args.reg_warmup,
         "q_len": args.q_len,
         "d_len": args.d_len,
+        "warmup": args.warmup,
+        "grad_checkpoint": args.grad_checkpoint,
         "seconds": elapsed,
         "triples_per_s": steps_done * args.batch / elapsed,
         "checkpoint": str(args.out),
