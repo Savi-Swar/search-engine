@@ -96,3 +96,15 @@ def test_delete_and_global_stats():
     assert whole.is_deleted("b") and whole.num_deleted == 1
     assert "b" not in [d for d, _ in whole.search("quick", 10)]
     assert "b" not in [d for d, _ in whole.search_batch(["quick"], 10)[0]]
+
+
+def test_documents_are_indexed_whole_with_no_length_cut() -> None:
+    """BM25 sees every word of a document, however long (the SPLADE runs
+    read only the first 256 or 512 tokens, so any cut favours BM25)."""
+    filler = " ".join(f"word{i % 997}" for i in range(20_000))
+    ix = InvertedIndex()
+    ix.add("long", f"{filler} zebra")
+    ix.add("short", "a short note about lions")
+    ix.build()
+    hits = ix.search("zebra")
+    assert [h[0] for h in hits] == ["long"]
