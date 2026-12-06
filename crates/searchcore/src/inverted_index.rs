@@ -123,6 +123,32 @@ fn compute_blocks(
     }
 }
 
+/// Whether every term's postings are strictly increasing doc ids below `m`
+/// and, given block metadata, every term has one block per `size` postings
+/// whose `last_doc` is that block's last posting. The evaluators rely on all
+/// of it; `offsets` must already be checked monotonic and to end at
+/// `docs.len()`, and `blocks.offsets` to have one entry per term plus one.
+fn postings_valid(offsets: &[u64], docs: &[u32], m: usize, blocks: Option<&Blocks>) -> bool {
+    for (t, w) in offsets.windows(2).enumerate() {
+        let p = &docs[w[0] as usize..w[1] as usize];
+        if !p.windows(2).all(|x| x[0] < x[1]) || p.last().is_some_and(|&d| d as usize >= m) {
+            return false;
+        }
+        if let Some(b) = blocks {
+            let (bs, be) = (b.offsets[t] as usize, b.offsets[t + 1] as usize);
+            if be - bs != p.len().div_ceil(b.size) {
+                return false;
+            }
+            for (j, &last) in b.last_doc[bs..be].iter().enumerate() {
+                if last != p[((j + 1) * b.size).min(p.len()) - 1] {
+                    return false;
+                }
+            }
+        }
+    }
+    true
+}
+
 /// First index `i` with `xs[i] >= target` in a sorted slice, searched
 /// exponentially from the front: O(log distance) rather than O(log len), which
 /// is what block-max WAND's many short cursor moves need.
@@ -446,10 +472,10 @@ impl InvertedIndex {
             && blocks.offsets.last().copied() == Some(blocks.last_doc.len() as u64)
             && blocks.max_tf.len() == blocks.last_doc.len()
             && blocks.min_len.len() == blocks.last_doc.len()
-            && blocks.last_doc.iter().all(|&d| (d as usize) < m);
-        // Posting doc ids are not range-checked here: that would read every
-        // posting and defeat the lazy load. A corrupt one panics at query time
-        // (a bounds-checked index into `doc_len`), never undefined behaviour.
+            && postings_valid(&offsets, &docs, m, Some(&blocks));
+        // That last check reads every posting once (and so brings the file
+        // into the page cache): a corrupt posting is a load error rather than
+        // a panic in the middle of a query.
         if !consistent {
             return Err(invalid("inconsistent index file"));
         }
@@ -485,7 +511,14 @@ impl InvertedIndex {
         for _ in 0..m {
             ext_ids.push(read_str(&mut r)?);
         }
-        if offsets.len() != dict.len() + 1 || docs.len() != tfs.len() || doc_len.len() != m {
+        let consistent = offsets.len() == dict.len() + 1
+            && offsets.first() == Some(&0)
+            && offsets.windows(2).all(|w| w[0] <= w[1])
+            && offsets.last().copied() == Some(docs.len() as u64)
+            && docs.len() == tfs.len()
+            && doc_len.len() == m
+            && postings_valid(&offsets, &docs, m, None);
+        if !consistent {
             return Err(invalid("inconsistent index file"));
         }
         let blocks = compute_blocks(&offsets, &docs, &tfs, &doc_len, BLOCK);
@@ -1460,12 +1493,119 @@ mod tests {
 
     /// Saves `idx` after `corrupt` breaks one invariant and expects `load` to refuse it.
     fn assert_rejected(tag: &str, corrupt: impl FnOnce(&mut InvertedIndex)) {
+        assert_rejected_as(VERSION, tag, corrupt);
+    }
+
+    /// The same, writing the file in format `version` (1 or 2).
+    fn assert_rejected_as(version: u32, tag: &str, corrupt: impl FnOnce(&mut InvertedIndex)) {
         let (mut idx, _) = random_index(15, 400);
         corrupt(&mut idx);
-        let dir = temp_dir(&format!("rej-{tag}"));
+        let dir = temp_dir(&format!("rej-v{version}-{tag}"));
         let path = dir.join("x.idx");
+        match version {
+            VERSION => idx.write_v2(&path).unwrap(),
+            VERSION_V1 => save_v1(&idx, &path),
+            _ => unreachable!(),
+        }
+        assert!(
+            InvertedIndex::load(&path).is_err(),
+            "v{version} {tag} loaded"
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// The first term with at least `n` postings.
+    fn term_with(ix: &InvertedIndex, n: u64) -> usize {
+        ix.offsets
+            .windows(2)
+            .position(|w| w[1] - w[0] >= n)
+            .unwrap()
+    }
+
+    /// The second posting of a list repeats the first. Position 1 of a list of
+    /// three or more never ends a block, so the block metadata still matches
+    /// and only the strictly-increasing check can catch it.
+    fn repeat_a_doc_id(ix: &mut InvertedIndex) {
+        let s = ix.offsets[term_with(ix, 3)] as usize;
+        let mut d = ix.docs.to_vec();
+        d[s + 1] = d[s];
+        ix.docs = d.into();
+    }
+
+    /// The last posting of a list becomes the document count (one past the
+    /// last valid id), with its block's `last_doc` changed to match.
+    fn last_posting_is_the_doc_count(ix: &mut InvertedIndex) {
+        let m = ix.num_docs() as u32;
+        let t = term_with(ix, 1);
+        let mut d = ix.docs.to_vec();
+        d[ix.offsets[t + 1] as usize - 1] = m;
+        ix.docs = d.into();
+        let mut l = ix.blocks.last_doc.to_vec();
+        l[ix.blocks.offsets[t + 1] as usize - 1] = m;
+        ix.blocks.last_doc = l.into();
+    }
+
+    /// One term gets an extra block that repeats its last block, and the
+    /// later terms' block offsets shift to keep the table consistent: every
+    /// `last_doc` still matches, so only the block-count check can catch it.
+    fn one_block_too_many(ix: &mut InvertedIndex) {
+        let t = term_with(ix, 1);
+        let at = ix.blocks.offsets[t + 1] as usize;
+        let dup = |a: &Arr<u32>| {
+            let mut v = a.to_vec();
+            v.insert(at, v[at - 1]);
+            Arr::from(v)
+        };
+        let (l, x, n) = (
+            dup(&ix.blocks.last_doc),
+            dup(&ix.blocks.max_tf),
+            dup(&ix.blocks.min_len),
+        );
+        (ix.blocks.last_doc, ix.blocks.max_tf, ix.blocks.min_len) = (l, x, n);
+        let mut o = ix.blocks.offsets.to_vec();
+        for b in &mut o[t + 1..] {
+            *b += 1;
+        }
+        ix.blocks.offsets = o.into();
+    }
+
+    /// Corruptions that pass every structural check (lengths, offsets, block
+    /// table shape) and are caught only by reading the postings, in both
+    /// file formats; version 1 also gets its own offset checks.
+    #[test]
+    fn each_posting_check_rejects_its_corruption_in_both_versions() {
+        for v in [VERSION, VERSION_V1] {
+            assert_rejected_as(v, "repeated-doc-id", repeat_a_doc_id);
+            assert_rejected_as(
+                v,
+                "last-posting-is-doc-count",
+                last_posting_is_the_doc_count,
+            );
+        }
+        assert_rejected_as(VERSION, "one-block-too-many", one_block_too_many);
+        assert_rejected_as(VERSION_V1, "offsets-last", |ix| {
+            let mut o = ix.offsets.to_vec();
+            *o.last_mut().unwrap() -= 1;
+            ix.offsets = o.into();
+        });
+        for v in [VERSION, VERSION_V1] {
+            // Term 0's list stays valid and term 1's ends before it starts: a
+            // reader that skipped the monotonic check would slice backwards.
+            assert_rejected_as(v, "offsets-step-back", |ix| {
+                let mut o = ix.offsets.to_vec();
+                o[2] = o[1] - 1;
+                ix.offsets = o.into();
+            });
+        }
+        // The uncorrupted index loads in both formats, so the rejections above
+        // come from the corruptions.
+        let (idx, _) = random_index(15, 400);
+        let dir = temp_dir("rej-control");
+        let path = dir.join("ok.idx");
         idx.write_v2(&path).unwrap();
-        assert!(InvertedIndex::load(&path).is_err(), "{tag} loaded");
+        assert!(InvertedIndex::load(&path).is_ok());
+        save_v1(&idx, &path);
+        assert!(InvertedIndex::load(&path).is_ok());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -1502,6 +1642,73 @@ mod tests {
             o.swap(1, 2);
             ix.blocks.offsets = o.into();
         });
+    }
+
+    /// Corrupted copies of a saved index (bit flips, overwritten words,
+    /// truncation, from a fixed seed) either fail to load or load and answer
+    /// every query with every evaluator without panicking.
+    #[test]
+    fn fuzzed_files_fail_to_load_or_answer_without_panicking() {
+        use rand::{RngExt, SeedableRng};
+        const CASES: usize = 600;
+        let (idx, mut rng) = random_index(16, 400);
+        let queries: Vec<String> = (0..12)
+            .map(|_| {
+                (0..3)
+                    .map(|_| random_word(&mut rng))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+            .collect();
+        let dir = temp_dir("fuzz");
+        let (path, bad) = (dir.join("good.idx"), dir.join("bad.idx"));
+        idx.save(&path).unwrap();
+        let good = std::fs::read(&path).unwrap();
+        let mut rng = rand::rngs::StdRng::seed_from_u64(7);
+        let (mut rejected, mut panicked) = (0, Vec::new());
+        for case in 0..CASES {
+            let mut bytes = good.clone();
+            match case % 3 {
+                0 => bytes[rng.random_range(4..good.len())] ^= 1 << rng.random_range(0..8u32),
+                1 => {
+                    let i = rng.random_range(4..good.len() - 4) & !3;
+                    bytes[i..i + 4].copy_from_slice(&rng.random::<u32>().to_le_bytes());
+                }
+                _ => bytes.truncate(rng.random_range(0..good.len())),
+            }
+            std::fs::write(&bad, &bytes).unwrap();
+            let Ok(ix) = InvertedIndex::load(&bad) else {
+                rejected += 1;
+                continue;
+            };
+            let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                for q in &queries {
+                    for (block_max, maxscore) in [(false, false), (true, false), (false, true)] {
+                        let p = Bm25Params {
+                            block_max,
+                            maxscore,
+                            ..Bm25Params::default()
+                        };
+                        for hit in ix.search(q, 10, p) {
+                            ix.find(ix.ext_id(hit.doc));
+                        }
+                    }
+                }
+                ix.total_len();
+            }));
+            if run.is_err() {
+                panicked.push(case);
+            }
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(
+            panicked.is_empty(),
+            "query-time panics in cases {panicked:?}"
+        );
+        assert!(
+            rejected > CASES / 4,
+            "only {rejected} of {CASES} corruptions rejected"
+        );
     }
 
     #[test]

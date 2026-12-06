@@ -18,6 +18,8 @@ Savi approved the tunnel run through the control session on 2026-12-03; this ses
 
 GitHub Pages is on (Actions build, `.github/workflows/pages.yml`), enabled by this session after you approved sessions publishing to saviturswarup.com. The page is live at https://saviturswarup.com/search-engine/ and, with no API reachable, shows a "Live demo offline" notice, recorded searches and the measured-results tables, all loaded from committed `results/*.json`.
 
+**Running now (since 2026-12-06 17:04Z):** the live demo runs from the worktree `~/Projects/search-engine-diskserve`, detached at `b3f5e9d` (the memory-mapped index, #24), not from the main checkout. Do not remove that worktree while the demo is up. Restart from it with `scripts/demo-tunnel.sh --dir ~/Projects/search-engine/data/demo --publish`. Rollback: `data/demo/bm25.idx.v1` is the pre-upgrade index file; to go back, stop the script, `mv bm25.idx.v1 bm25.idx` in `data/demo`, and start it from a checkout before #24. That backup is deleted after a day of healthy `/health` checks.
+
 Left for you, because it exposes a server on your laptop to the internet:
 
 1. When you want the demo live: `scripts/demo-tunnel.sh --dir data/demo --publish`. It starts the API on localhost, opens a Cloudflare quick tunnel (no account; `cloudflared` is installed from Homebrew), prints the public URL, and pushes `docs/api.json` so the page follows (the push redeploys Pages). It exposes only the search API, on a random hostname, for as long as the script runs. Ctrl-C stops it; the page then falls back to the offline state within a few seconds of loading, so leaving the stale URL in `docs/api.json` is harmless, or reset it to `{"api": ""}`.

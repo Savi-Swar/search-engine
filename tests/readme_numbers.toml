@@ -2266,3 +2266,39 @@ near = "1.5 to 1.9 GB in both builds"
 text = "1.9"
 expr = "J('serve_components_mapped')['steps'][3]['added_footprint_mb'] / 1024"
 fmt = ".1f"
+
+[[n]]
+near = "Loading the demo's 1.1 GB index file"
+text = "1.1"
+expr = "J('index_load')['index_file']['bytes'] / 2**30"
+fmt = ".1f"
+
+[[n]]
+near = "now takes 1.19 s from disk"
+text = "1.19"
+expr = "J('index_load')['arms']['check']['cold_median_s']"
+fmt = ".2f"
+
+[[n]]
+near = "and 0.26 s from the page cache"
+text = "0.26"
+expr = "J('index_load')['arms']['check']['warm_median_s']"
+fmt = ".2f"
+
+[[n]]
+near = "against 0.13 s and 0.024 s"
+text = "0.13"
+expr = "J('index_load')['arms']['no-check']['cold_median_s']"
+fmt = ".2f"
+
+[[n]]
+near = "against 0.13 s and 0.024 s"
+text = "0.024"
+expr = "J('index_load')['arms']['no-check']['warm_median_s']"
+fmt = ".3f"
+
+[[n]]
+near = "The machine was at a load of 2.4"
+text = "2.4"
+expr = "J('index_load')['machine']['loadavg_at_start'][0]"
+fmt = ".1f"
