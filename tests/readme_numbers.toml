@@ -1786,3 +1786,131 @@ near = "measured 0.9645 (`results"
 text = "0.9645"
 expr = "[p['recall@10'] for p in J('hnsw_1000000_2026-12-03')['ours']['points'] if p['ef'] == 40][0]"
 fmt = ".4f"
+
+# -- Learned sparse retrieval (SPLADE) ----------------------------------------
+
+[[n]]
+near = "| +4 nDCG@10 over BM25 on 13 BEIR datasets |"
+kind = "target"
+reason = "roadmap target"
+
+[[n]]
+near = "beats our BM25 by 4 nDCG@10 points on average over 13 BEIR datasets"
+kind = "target"
+reason = "roadmap target"
+
+[[n]]
+near = "keeping the top 256 terms per document"
+text = "256"
+expr = "J('beir_splade_v2')['doc_top_k']"
+
+[[n]]
+near = "0.7024"
+text = "0.7024"
+expr = "[r for r in J('beir_splade_reference')['results'] if r['dataset'] == 'scifact'][0]['ndcg@10']"
+fmt = ".4f"
+
+[[n]]
+near = "0.3482"
+text = "0.3482"
+expr = "[r for r in J('beir_splade_reference')['results'] if r['dataset'] == 'nfcorpus'][0]['ndcg@10']"
+fmt = ".4f"
+
+[[n]]
+near = "0.4853"
+text = "0.4853"
+expr = "[r for r in J('beir_splade_reference')['results'] if r['dataset'] == 'arguana'][0]['ndcg@10']"
+fmt = ".4f"
+
+[[n]]
+near = "2.48, 2.76 and 8.21"
+text = "2.48"
+expr = "[r for r in J('beir_splade_reference')['results'] if r['dataset'] == 'scifact'][0]['delta_ndcg10_points']"
+fmt = ".2f"
+
+[[n]]
+near = "2.48, 2.76 and 8.21"
+text = "2.76"
+expr = "[r for r in J('beir_splade_reference')['results'] if r['dataset'] == 'nfcorpus'][0]['delta_ndcg10_points']"
+fmt = ".2f"
+
+[[n]]
+near = "2.48, 2.76 and 8.21"
+text = "8.21"
+expr = "[r for r in J('beir_splade_reference')['results'] if r['dataset'] == 'arguana'][0]['delta_ndcg10_points']"
+fmt = ".2f"
+
+[[n]]
+near = "keeps only their first 64 tokens"
+kind = "definition"
+reason = "default of --q-len in bench/beir_splade.py, which the reference run used"
+
+[[n]]
+near = "trained for 50,000 steps"
+text = "50,000"
+expr = "J('splade_train_v2')['steps']"
+fmt = ","
+
+[[n]]
+near = "steps of batch 32"
+text = "32"
+expr = "J('splade_train_v2')['batch']"
+
+[[n]]
+near = "in 6.8 hours on the T4"
+text = "6.8"
+expr = "J('splade_train_v2')['seconds'] / 3600"
+fmt = ".1f"
+
+[[n]]
+near = "by only 0.83 points"
+text = "0.83"
+expr = "J('beir_splade_v2')['mean_delta_ndcg10_points']"
+fmt = ".2f"
+
+[[n]]
+near = "+7.26 on"
+text = "+7.26"
+expr = "[r for r in J('beir_splade_v2')['results'] if r['dataset'] == 'fiqa'][0]['delta_ndcg10_points']"
+fmt = "+.2f"
+
+[[n]]
+near = "+3.52 on"
+text = "+3.52"
+expr = "[r for r in J('beir_splade_v2')['results'] if r['dataset'] == 'arguana'][0]['delta_ndcg10_points']"
+fmt = "+.2f"
+
+[[n]]
+near = "-4.49 on"
+text = "-4.49"
+expr = "[r for r in J('beir_splade_v2')['results'] if r['dataset'] == 'scifact'][0]['delta_ndcg10_points']"
+fmt = "+.2f"
+
+[[n]]
+near = "-0.82 on"
+text = "-0.82"
+expr = "[r for r in J('beir_splade_v2')['results'] if r['dataset'] == 'trec-covid'][0]['delta_ndcg10_points']"
+fmt = "+.2f"
+
+[[n]]
+near = "-0.55 on"
+text = "-0.55"
+expr = "[r for r in J('beir_splade_v2')['results'] if r['dataset'] == 'scidocs'][0]['delta_ndcg10_points']"
+fmt = "+.2f"
+
+[[n]]
+near = "+0.05 on"
+text = "+0.05"
+expr = "[r for r in J('beir_splade_v2')['results'] if r['dataset'] == 'nfcorpus'][0]['delta_ndcg10_points']"
+fmt = "+.2f"
+
+[[n]]
+near = "fill the 256-term cap"
+text = "256"
+expr = "J('beir_splade_v2')['doc_top_k']"
+
+[[n]]
+near = "keeps 190 terms per SciFact document"
+text = "190"
+expr = "[r for r in J('beir_splade_reference')['results'] if r['dataset'] == 'scifact'][0]['mean_terms_per_doc']"
+fmt = ".0f"
