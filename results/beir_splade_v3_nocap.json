@@ -1,0 +1,135 @@
+{
+  "generated_at": "2026-12-06T10:30:27+00:00",
+  "model": "/kaggle/working/out/splade-co-condenser-marco",
+  "model_revision": null,
+  "training": {
+    "generated_at": "2026-12-06T09:56:23+00:00",
+    "base": "Luyu/co-condenser-marco",
+    "steps": 43000,
+    "batch": 32,
+    "lambda_q": 0.001,
+    "lambda_d": 0.001,
+    "seconds": 24612.786329345
+  },
+  "doc_top_k": 0,
+  "amp_float16": true,
+  "results": [
+    {
+      "dataset": "scifact",
+      "q_len": 64,
+      "machine": {
+        "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
+        "python": "3.12.3",
+        "machine": "x86_64",
+        "loadavg_at_start": [
+          1.2900390625,
+          1.1943359375,
+          1.10498046875
+        ],
+        "rayon_threads": "all",
+        "extension_build": "release",
+        "heavy_processes": []
+      },
+      "num_docs": 5183,
+      "num_queries": 300,
+      "ndcg@10": 0.6303300632805057,
+      "recall@100": 0.8896666666666666,
+      "encode_docs_s": 32.38398699800018,
+      "docs_per_s": 160.048236195255,
+      "query_encode_and_search_s": 1.530163908002578,
+      "postings": 12238698,
+      "mean_terms_per_doc": 2361.315454370056,
+      "mean_terms_per_query": 464.3833333333333,
+      "bm25_ndcg@10": 0.6776773829324201,
+      "delta_ndcg10_points": -4.7347319651914415
+    },
+    {
+      "dataset": "nfcorpus",
+      "q_len": 64,
+      "machine": {
+        "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
+        "python": "3.12.3",
+        "machine": "x86_64",
+        "loadavg_at_start": [
+          1.1474609375,
+          1.16796875,
+          1.09716796875
+        ],
+        "rayon_threads": "all",
+        "extension_build": "release",
+        "heavy_processes": []
+      },
+      "num_docs": 3633,
+      "num_queries": 323,
+      "ndcg@10": 0.3443452289797866,
+      "recall@100": 0.2919851603715483,
+      "encode_docs_s": 22.674473483999463,
+      "docs_per_s": 160.22422759071665,
+      "query_encode_and_search_s": 0.5395871510008874,
+      "postings": 8328839,
+      "mean_terms_per_doc": 2292.551334984861,
+      "mean_terms_per_query": 84.16718266253869,
+      "bm25_ndcg@10": 0.32064930019307614,
+      "delta_ndcg10_points": 2.369592878671045
+    },
+    {
+      "dataset": "arguana",
+      "q_len": 64,
+      "machine": {
+        "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
+        "python": "3.12.3",
+        "machine": "x86_64",
+        "loadavg_at_start": [
+          1.087890625,
+          1.150390625,
+          1.09130859375
+        ],
+        "rayon_threads": "all",
+        "extension_build": "release",
+        "heavy_processes": []
+      },
+      "num_docs": 8674,
+      "num_queries": 1406,
+      "ndcg@10": 0.31984391972409487,
+      "recall@100": 0.852773826458037,
+      "encode_docs_s": 52.538541201000044,
+      "docs_per_s": 165.0978462994495,
+      "query_encode_and_search_s": 19.61777812299988,
+      "postings": 15319736,
+      "mean_terms_per_doc": 1766.1673968180771,
+      "mean_terms_per_query": 1201.9096728307254,
+      "bm25_ndcg@10": 0.4032136411612813,
+      "delta_ndcg10_points": -8.33697214371864
+    },
+    {
+      "dataset": "scidocs",
+      "q_len": 64,
+      "machine": {
+        "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
+        "python": "3.12.3",
+        "machine": "x86_64",
+        "loadavg_at_start": [
+          1.11767578125,
+          1.1533203125,
+          1.09423828125
+        ],
+        "rayon_threads": "all",
+        "extension_build": "release",
+        "heavy_processes": []
+      },
+      "num_docs": 25657,
+      "num_queries": 1000,
+      "ndcg@10": 0.13380239170139296,
+      "recall@100": 0.33218333333333233,
+      "encode_docs_s": 155.4322667009983,
+      "docs_per_s": 165.06868583056706,
+      "query_encode_and_search_s": 6.925573266998981,
+      "postings": 44879261,
+      "mean_terms_per_doc": 1749.2014265112834,
+      "mean_terms_per_query": 123.336,
+      "bm25_ndcg@10": 0.1498242879768623,
+      "delta_ndcg10_points": -1.602189627546935
+    }
+  ],
+  "mean_delta_ndcg10_points": -3.076075214446493
+}
