@@ -107,6 +107,10 @@ def test_margin_triples_join_texts_and_read_only_named_passages(tmp_path) -> Non
     for f in corpus[2:]:
         pq.write_table(pa.table({"passage_id": ["p8"], "passage": ["more"]}), tmp_path / f)
     assert load_margin_triples(tmp_path, 10, seed=0) == [("what is x", "x is y", "x is not z", 3.5)]
+    # a negative passage with no text stops the run instead of training on a hole
+    pq.write_table(pa.table({"passage_id": ["p7"], "passage": ["other"]}), tmp_path / corpus[1])
+    with pytest.raises(SystemExit, match="1 ids of the margin data have no text"):
+        load_margin_triples(tmp_path, 10, seed=0)
 
 
 def test_fetch_margin_data_stops_on_a_wrong_checksum(tmp_path, monkeypatch) -> None:
@@ -133,3 +137,18 @@ def test_fetch_margin_data_stops_on_a_wrong_checksum(tmp_path, monkeypatch) -> N
     body["data"] = b"tampered"
     with pytest.raises(SystemExit, match="is not the pinned"):
         train_splade.fetch_margin_data(tmp_path)
+
+
+def test_merge_rows_keys_by_dataset_and_query_length() -> None:
+    from search_engine.bench.beir_splade import merge_rows
+
+    old = [
+        {"dataset": "scifact", "ndcg@10": 1},  # written before q_len was recorded
+        {"dataset": "scifact", "q_len": 64, "ndcg@10": 2},
+        {"dataset": "nfcorpus", "q_len": 64, "ndcg@10": 3},
+    ]
+    new = [
+        {"dataset": "scifact", "q_len": 32, "ndcg@10": 4},
+        {"dataset": "scifact", "q_len": 64, "ndcg@10": 5},
+    ]
+    assert [r["ndcg@10"] for r in merge_rows(old, new)] == [1, 3, 4, 5]

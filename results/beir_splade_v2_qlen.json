@@ -1,0 +1,141 @@
+{
+  "generated_at": "2026-12-06T07:31:48+00:00",
+  "model": "/kaggle/input/datasets/saviturswarup1/search-engine-splade-v2",
+  "model_revision": null,
+  "training": {
+    "generated_at": "2026-12-06T01:59:12+00:00",
+    "base": "distilbert/distilbert-base-uncased",
+    "steps": 50000,
+    "batch": 32,
+    "lambda_q": 0.0005,
+    "lambda_d": 0.0003,
+    "seconds": 24449.577148024
+  },
+  "commit": "51cb6a567c597ce50233c5da560e26316661d783",
+  "doc_top_k": 256,
+  "amp_float16": false,
+  "results": [
+    {
+      "dataset": "scifact",
+      "q_len": 32,
+      "machine": {
+        "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
+        "python": "3.12.3",
+        "machine": "x86_64",
+        "loadavg_at_start": [
+          2.98046875,
+          1.53125,
+          0.60888671875
+        ],
+        "rayon_threads": "all",
+        "extension_build": "release",
+        "heavy_processes": []
+      },
+      "num_docs": 5183,
+      "num_queries": 300,
+      "ndcg@10": 0.638349222831857,
+      "recall@100": 0.8970000000000001,
+      "encode_docs_s": 1908.4359024279997,
+      "docs_per_s": 2.715836561975149,
+      "query_encode_and_search_s": 13.187537109999994,
+      "postings": 1326848,
+      "mean_terms_per_doc": 256.0,
+      "mean_terms_per_query": 302.25666666666666,
+      "bm25_ndcg@10": 0.6776773829324201,
+      "delta_ndcg10_points": -3.932816010056306
+    },
+    {
+      "dataset": "scifact",
+      "q_len": 64,
+      "machine": {
+        "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
+        "python": "3.12.3",
+        "machine": "x86_64",
+        "loadavg_at_start": [
+          2.98046875,
+          1.53125,
+          0.60888671875
+        ],
+        "rayon_threads": "all",
+        "extension_build": "release",
+        "heavy_processes": []
+      },
+      "num_docs": 5183,
+      "num_queries": 300,
+      "ndcg@10": 0.6327838103853696,
+      "recall@100": 0.8858888888888888,
+      "encode_docs_s": 1908.4359024279997,
+      "docs_per_s": 2.715836561975149,
+      "query_encode_and_search_s": 19.667053871999997,
+      "postings": 1326848,
+      "mean_terms_per_doc": 256.0,
+      "mean_terms_per_query": 516.38,
+      "bm25_ndcg@10": 0.6776773829324201,
+      "delta_ndcg10_points": -4.489357254705051
+    },
+    {
+      "dataset": "nfcorpus",
+      "q_len": 32,
+      "machine": {
+        "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
+        "python": "3.12.3",
+        "machine": "x86_64",
+        "loadavg_at_start": [
+          1.7783203125,
+          1.9560546875,
+          1.8798828125
+        ],
+        "rayon_threads": "all",
+        "extension_build": "release",
+        "heavy_processes": []
+      },
+      "num_docs": 3633,
+      "num_queries": 323,
+      "ndcg@10": 0.32231756580069937,
+      "recall@100": 0.2677959477767298,
+      "encode_docs_s": 1342.4131825189997,
+      "docs_per_s": 2.7063202651085265,
+      "query_encode_and_search_s": 7.052950957000121,
+      "postings": 929902,
+      "mean_terms_per_doc": 255.95981282686486,
+      "mean_terms_per_query": 62.54489164086687,
+      "bm25_ndcg@10": 0.32064930019307614,
+      "delta_ndcg10_points": 0.16682656076232316
+    },
+    {
+      "dataset": "nfcorpus",
+      "q_len": 64,
+      "machine": {
+        "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
+        "python": "3.12.3",
+        "machine": "x86_64",
+        "loadavg_at_start": [
+          1.7783203125,
+          1.9560546875,
+          1.8798828125
+        ],
+        "rayon_threads": "all",
+        "extension_build": "release",
+        "heavy_processes": []
+      },
+      "num_docs": 3633,
+      "num_queries": 323,
+      "ndcg@10": 0.32231756580069937,
+      "recall@100": 0.2677959477767298,
+      "encode_docs_s": 1342.4131825189997,
+      "docs_per_s": 2.7063202651085265,
+      "query_encode_and_search_s": 6.959995183000046,
+      "postings": 929902,
+      "mean_terms_per_doc": 255.95981282686486,
+      "mean_terms_per_query": 62.54489164086687,
+      "bm25_ndcg@10": 0.32064930019307614,
+      "delta_ndcg10_points": 0.16682656076232316
+    }
+  ],
+  "mean_delta_ndcg10_points": -1.8829947246469914,
+  "mean_delta_ndcg10_points_by_q_len": {
+    "32": -1.8829947246469914,
+    "64": -2.161265346971364
+  },
+  "model_sha256": "71143bd2563ee5985a4a27d5ef868390f1fbf2e419beff17fae7150c382143a0"
+}
