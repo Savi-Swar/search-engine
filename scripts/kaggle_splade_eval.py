@@ -5,13 +5,16 @@ Pushed by ``KIND=splade-eval scripts/kaggle-answer-eval.sh push`` (with
 checkpoint comes in as a private Kaggle dataset attached to the kernel
 (``DATASET``, e.g. the v2 model fetched from the training kernel); its
 ``model.safetensors`` sha256 is recorded with the results. The kernel clones
-this repository at a pinned commit and runs ``bench/beir_splade.py`` on
-``EVAL`` at every query length in ``Q_LENS`` (documents are encoded once per
-dataset), writing ``results/<RESULT>.json``.
+this repository at a pinned commit and runs ``bench/beir_splade.py`` on every
+dataset in ``EVAL`` at every query length in ``Q_LENS`` (documents are
+encoded once per dataset and document length) and every document length in
+``MAX_LENS``, writing ``results/<RESULT>.json``; ``{d}`` in ``RESULT`` becomes
+the document length, one file per length. All five come from the push
+environment (``kaggle-answer-eval.sh``).
 
-First use: the v2 model trained on 32-token queries and was evaluated at 64.
-Scoring the same checkpoint at both lengths shows whether that mismatch is
-part of its result.
+First use: the v2 model trained on 32-token queries and was evaluated at 64
+(``EVAL="scifact nfcorpus" Q_LENS="32 64" RESULT=beir_splade_v2_qlen``).
+Second: v3 with documents read at 256 and at 512 tokens.
 """
 
 from __future__ import annotations
@@ -27,10 +30,11 @@ SHA = "__SHA__"
 REPO_URL = "https://github.com/Savi-Swar/search-engine.git"
 REPO = "/tmp/search-engine"
 OUT = "/kaggle/working/out"
-EVAL = ["scifact", "nfcorpus"]
-Q_LENS = "32 64"
-RESULT = "beir_splade_v2_qlen"
-TRAIN_JSON = "splade_train_v2"
+EVAL = "__EVAL__".split()  # noqa: SIM905 (a placeholder the push fills)
+Q_LENS = "__Q_LENS__"
+MAX_LENS = "__MAX_LENS__".split()  # noqa: SIM905
+RESULT = "__RESULT__"
+TRAIN_JSON = "__TRAIN_JSON__"
 HOME = os.path.expanduser("~")
 ENV = dict(os.environ, PATH=f"{HOME}/.cargo/bin:{HOME}/.local/bin:{os.environ['PATH']}")
 RUSTUP = "https://sh.rustup.rs"
@@ -66,21 +70,26 @@ def main() -> int:
     sh("uv sync -q --python 3.12 --group bench")
     gpu = shutil.which("nvidia-smi") is not None
     rc = 0
-    for name in EVAL:  # one at a time, so a late failure keeps the earlier rows
-        rc |= sh(
-            f"uv run --no-sync python -m search_engine.bench.beir_splade {name} "
-            f"--model {model} {'--amp' if gpu else ''} --q-len {Q_LENS} --out {RESULT} "
-            f"--train-json {TRAIN_JSON} 2>&1 | tee -a {OUT}/eval.log; exit ${{PIPESTATUS[0]}}",
-            check=False,
-        )
-        src = f"{REPO}/results/{RESULT}.json"
-        if os.path.exists(src):
-            with open(src) as f:
-                payload = json.load(f)
-            payload["model_sha256"] = digest
-            with open(f"{OUT}/{RESULT}.json", "w") as f:
-                json.dump(payload, f, indent=2)
-                f.write("\n")
+    # dataset by dataset, both document lengths together, so a late failure
+    # still leaves complete pairs
+    for name in EVAL:
+        for max_len in MAX_LENS:
+            result = RESULT.replace("{d}", max_len)
+            rc |= sh(
+                f"uv run --no-sync python -m search_engine.bench.beir_splade {name} "
+                f"--model {model} {'--amp' if gpu else ''} --q-len {Q_LENS} "
+                f"--max-length {max_len} --out {result} --train-json {TRAIN_JSON} "
+                f"2>&1 | tee -a {OUT}/eval.log; exit ${{PIPESTATUS[0]}}",
+                check=False,
+            )
+            src = f"{REPO}/results/{result}.json"
+            if os.path.exists(src):
+                with open(src) as f:
+                    payload = json.load(f)
+                payload["model_sha256"] = digest
+                with open(f"{OUT}/{result}.json", "w") as f:
+                    json.dump(payload, f, indent=2)
+                    f.write("\n")
     return rc
 
 

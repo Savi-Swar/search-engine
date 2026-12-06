@@ -75,6 +75,9 @@ case "${1:-}" in
       -e "s/__LAMBDA_D__/${LAMBDA_D:-3e-4}/" -e "s/__STEPS__/${STEPS:-0}/" \
       -e "s/__D_LEN__/${D_LEN:-0}/" -e "s/__GRAD_CKPT__/${GRAD_CKPT:-0}/" \
       -e "s/__TRAIN_HOURS__/${TRAIN_HOURS:-7.0}/" -e "s/__NOCAP__/${NOCAP:-1}/" \
+      -e "s/__EVAL__/${EVAL:-scifact nfcorpus}/" -e "s/__Q_LENS__/${Q_LENS:-64}/" \
+      -e "s/__MAX_LENS__/${MAX_LENS:-256}/" -e "s/__RESULT__/${RESULT:-beir_splade_eval}/" \
+      -e "s/__TRAIN_JSON__/${TRAIN_JSON:-splade_train}/" \
       "$SCRIPT" >"$DIR/run.py"
     grep -q "__[A-Z_]*__\"" "$DIR/run.py" && { echo "unfilled placeholder in run.py" >&2; exit 1; }
     cat >"$DIR/kernel-metadata.json" <<EOF
