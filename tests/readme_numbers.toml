@@ -1984,18 +1984,18 @@ expr = "J('splade_train_v3')['lambda_d']"
 fmt = "g"
 
 [[n]]
-near = "trained for 43,000 steps"
+near = "ran 43,000 steps"
 text = "43,000"
 expr = "J('splade_train_v3')['steps']"
 fmt = ","
 
 [[n]]
-near = "43,000 steps at batch 32,"
+near = "43,000 steps at batch 32 instead"
 text = "32"
 expr = "J('splade_train_v3')['batch']"
 
 [[n]]
-near = "in 6.8 hours, and"
+near = "in 6.8 hours. It"
 text = "6.8"
 expr = "J('splade_train_v3')['seconds'] / 3600"
 fmt = ".1f"
@@ -2071,6 +2071,65 @@ near = "ArguAna at -8.34"
 text = "-8.34"
 expr = "[r for r in J('beir_splade_v3_nocap')['results'] if r['dataset'] == 'arguana'][0]['delta_ndcg10_points']"
 fmt = "+.2f"
+
+[[n]]
+near = "instead of 50,000"
+text = "50,000"
+expr = "J('splade_train_v2')['steps']"
+fmt = ","
+
+[[n]]
+near = "cut to 128 tokens"
+text = "128"
+expr = "J('splade_train_v3')['d_len']"
+
+[[n]]
+near = "tokens instead of 256 (the"
+text = "256"
+expr = "J('splade_train_v2')['d_len']"
+
+[[n]]
+near = "evaluation still reads 256)"
+kind = "definition"
+reason = "default of --max-length in bench/beir_splade.py, which the v3 evaluation used (not recorded in that file; recorded as doc_max_length from this commit)"
+
+[[n]]
+near = "at the 128-token training length"
+text = "128"
+expr = "J('splade_train_v3')['d_len']"
+
+[[n]]
+near = "by 0.12 points"
+text = "0.12"
+expr = "abs([r for r in J('beir_splade_v2_qlen')['results'] if r['dataset'] == 'nfcorpus' and r['q_len'] == 64][0]['ndcg@10'] - [r for r in J('beir_splade_v2')['results'] if r['dataset'] == 'nfcorpus'][0]['ndcg@10']) * 100"
+fmt = ".2f"
+
+[[n]]
+near = "noise floor for the 0.56"
+text = "0.56"
+expr = "([r for r in J('beir_splade_v2_qlen')['results'] if r['dataset'] == 'scifact' and r['q_len'] == 32][0]['ndcg@10'] - [r for r in J('beir_splade_v2_qlen')['results'] if r['dataset'] == 'scifact' and r['q_len'] == 64][0]['ndcg@10']) * 100"
+fmt = ".2f"
+
+[[n]]
+near = "not scored at 32."
+text = "32"
+expr = "[r for r in J('beir_splade_v2_qlen')['results'] if r['dataset'] == 'scifact' and r['q_len'] == 32][0]['q_len']"
+
+[[n]]
+near = "-0.30 with the cap"
+text = "-0.30"
+expr = "sum(r['delta_ndcg10_points'] for r in J('beir_splade_v3')['results'] if r['dataset'] in ['scifact', 'nfcorpus', 'arguana', 'scidocs']) / 4"
+fmt = "+.2f"
+
+[[n]]
+near = "The 64-token SciFact score"
+text = "64"
+expr = "[r for r in J('beir_splade_v2_qlen')['results'] if r['dataset'] == 'scifact' and r['q_len'] == 64][0]['q_len']"
+
+[[n]]
+near = "a 128-token training length held fixed"
+kind = "definition"
+reason = "planned setting for the next ablations, not a result"
 
 [[n]]
 near = "fill the 256-term cap"

@@ -80,6 +80,20 @@ def _score(name, model, index, queries, qrels, qids, batch, q_len, k, info, enco
     }
 
 
+# training settings copied into each evaluation of a local checkpoint
+TRAIN_KEYS = (
+    "base",
+    "steps",
+    "batch",
+    "lambda_q",
+    "lambda_d",
+    "q_len",
+    "d_len",
+    "seconds",
+    "generated_at",
+)
+
+
 def merge_rows(old: list[dict], new: list[dict]) -> list[dict]:
     """Earlier rows, minus those the new run replaces, then the new rows. A row
     is keyed by (dataset, q_len); rows written before q_len was recorded have
@@ -146,15 +160,17 @@ def main() -> None:
         "training": {
             k: v
             for k, v in (json.loads(train.read_text()) if train.exists() else {}).items()
-            if k in ("base", "steps", "batch", "lambda_q", "lambda_d", "seconds", "generated_at")
+            if k in TRAIN_KEYS
         }
         if local
         else {},
         "commit": commit(),
         "doc_top_k": args.doc_top_k,
+        "doc_max_length": args.max_length,
         "amp_float16": model.amp,
         "results": rows,
-        # over the rows at the first --q-len; every query length separately below
+        # over the rows at the first --q-len (rows from before q_len was recorded are
+        # left out); every query length separately below
         "mean_delta_ndcg10_points": statistics.mean(deltas) if deltas else None,
         "mean_delta_ndcg10_points_by_q_len": {q: statistics.mean(v) for q, v in by_q_len.items()},
     }
