@@ -1,0 +1,127 @@
+{
+  "generated_at": "2026-12-06T17:38:56+00:00",
+  "index_file": {
+    "name": "bm25.idx",
+    "bytes": 1209138288
+  },
+  "rounds": 3,
+  "warm_loads_per_round": 5,
+  "arms": {
+    "check": {
+      "cold_s": [
+        1.3046900000190362,
+        1.186457874980988,
+        1.1945751250023022
+      ],
+      "warm_s": [
+        0.23558258300181478,
+        0.24970908398972824,
+        0.26672095799585804,
+        0.2655035830102861,
+        0.2649776659964118,
+        0.26479899999685585,
+        0.25812754200887866,
+        0.2629419580043759,
+        0.2574744999874383,
+        0.25970141700236127,
+        0.24919904198031873,
+        0.25243262501317076,
+        0.2433315840025898,
+        0.22877587500261143,
+        0.2536030830233358
+      ],
+      "cached_share_before_cold": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "mapped": true,
+      "docs": 1999486,
+      "extension": "~/Projects/search-engine-diskserve2/src/search_engine/_core.abi3.so",
+      "commit": "edbe65f2455748c501bd8f31c5376a4b3b435e2b",
+      "uncommitted_changes": false,
+      "extension_sha256": "536744fea5c5075377dab33d3c7598a61ef69f4e4d799562f804c45cdc8a748e",
+      "cold_median_s": 1.1945751250023022,
+      "warm_median_s": 0.2574744999874383
+    },
+    "no-check": {
+      "cold_s": [
+        0.1343042500084266,
+        0.13598400002229027,
+        0.13226233300520107
+      ],
+      "warm_s": [
+        0.02464962500380352,
+        0.02585629202076234,
+        0.024493042001267895,
+        0.02402095901197754,
+        0.023593875026563182,
+        0.022486083005787805,
+        0.02500937500735745,
+        0.024945667013525963,
+        0.02424270799383521,
+        0.024309541011461988,
+        0.021810124977491796,
+        0.023729916982119903,
+        0.023879667016444728,
+        0.02533179201418534,
+        0.02300358298816718
+      ],
+      "cached_share_before_cold": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "mapped": true,
+      "docs": 1999486,
+      "extension": "~/Projects/search-engine-diskserve/src/search_engine/_core.abi3.so",
+      "commit": "b3f5e9d851930433492d5ed65e3508b99cd330e0",
+      "uncommitted_changes": true,
+      "extension_sha256": "04b39008167848ed55f18039e4ba16c150fb33ec3df3f7d777f8cad46b6f5118",
+      "cold_median_s": 0.1343042500084266,
+      "warm_median_s": 0.02424270799383521
+    }
+  },
+  "box_before": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "python": "3.12.16",
+    "machine": "arm64",
+    "loadavg_at_start": [
+      2.50537109375,
+      3.3232421875,
+      3.49609375
+    ],
+    "rayon_threads": "2",
+    "extension_build": "release",
+    "cpu": "Apple M4",
+    "cores": 10,
+    "memory_gb": 16.0,
+    "swap_used_gb": 1.706787109375,
+    "memory_free_pct": 56,
+    "heavy_processes": [],
+    "power_source": "Battery Power",
+    "battery_pct": 69,
+    "battery_state": "discharging"
+  },
+  "machine": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "python": "3.12.16",
+    "machine": "arm64",
+    "loadavg_at_start": [
+      2.43359375,
+      3.27978515625,
+      3.478515625
+    ],
+    "rayon_threads": "2",
+    "extension_build": "release",
+    "cpu": "Apple M4",
+    "cores": 10,
+    "memory_gb": 16.0,
+    "swap_used_gb": 1.706787109375,
+    "memory_free_pct": 56,
+    "heavy_processes": [],
+    "power_source": "Battery Power",
+    "battery_pct": 69,
+    "battery_state": "discharging"
+  }
+}
