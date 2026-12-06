@@ -35,6 +35,15 @@ def ndcg_at_k(run: Run, qrels: Qrels, k: int = 10) -> float:
     return total / n if n else 0.0
 
 
+def ndcg_by_query(run: Run, qrels: Qrels, k: int = 10) -> dict[str, float]:
+    """nDCG@k of each query ``ndcg_at_k`` counts; their mean is ``ndcg_at_k``."""
+    return {
+        qid: ndcg_at_k(run, {qid: judged}, k)
+        for qid, judged in qrels.items()
+        if any(r > 0 for r in judged.values())
+    }
+
+
 def recall_at_k(run: Run, qrels: Qrels, k: int = 100) -> float:
     total = 0.0
     n = 0

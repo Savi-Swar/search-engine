@@ -24,7 +24,7 @@ from pathlib import Path
 from search_engine.beir import download, iter_corpus, judged_queries, split_for
 from search_engine.bench.beir_bm25 import remove_query
 from search_engine.bench.util import RESULTS_DIR, machine, save
-from search_engine.evaluation import ndcg_at_k, recall_at_k
+from search_engine.evaluation import ndcg_at_k, ndcg_by_query, recall_at_k
 from search_engine.pins import revision_for
 from search_engine.splade import SparseIndex, Splade
 
@@ -70,6 +70,8 @@ def _score(name, model, index, queries, qrels, qids, batch, q_len, k, info, enco
         "num_docs": n_docs,
         "num_queries": len(qids),
         "ndcg@10": ndcg_at_k(run, qrels, 10),
+        # per query, for paired comparisons between models (bench/compare_splade.py)
+        "ndcg@10_by_query": ndcg_by_query(run, qrels, 10),
         "recall@100": recall_at_k(run, qrels, 100),
         "encode_docs_s": encode_s,
         "docs_per_s": n_docs / encode_s if encode_s else None,

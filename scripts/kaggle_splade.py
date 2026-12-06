@@ -9,18 +9,25 @@ every file checked against its pinned sha256), and trains by distillation
 (``train_splade --distil``):
 
 1. times a short probe run to measure training steps per second on this GPU,
-   with 256-token documents, or 128 if those do not fit in the T4's memory;
+   with 256-token documents, or 128 if the 256 probe fails (``plan.json``
+   records why: ``cuda_oom`` or the exit code); ``D_LEN`` fixes the length
+   instead, with no fallback;
 2. sizes the real run to ``TRAIN_HOURS`` from that rate, so the learning-rate
-   schedule decays to zero at the last step instead of being cut off;
+   schedule decays to zero at the last step instead of being cut off, unless
+   ``STEPS`` fixes it (then with a fixed ``D_LEN`` there is no probe); both
+   warmups scale with the step count, as in the 43,000-step v3 run (1,000 and
+   5,000 steps there);
 3. trains (float16 autocast, checkpoints every 2,000 steps into the output
    directory, so a killed session still leaves a model);
 4. evaluates on the BEIR datasets in ``EVAL``, which are the smaller ones (the
    large corpora need sessions of their own), keeping 256 terms per document,
    and again with no cap on the four smallest (``NOCAP``).
 
-The base checkpoint (``BASE``, a pinned repo id) and the FLOPS weights
-(``LAMBDA_Q``, ``LAMBDA_D``) come from the push: ``BASE``, ``LAMBDA_Q`` and
-``LAMBDA_D`` in its environment, with ``train_splade``'s defaults otherwise.
+The base checkpoint (``BASE``, a pinned repo id), the FLOPS weights
+(``LAMBDA_Q``, ``LAMBDA_D``), ``STEPS``, ``D_LEN``, ``GRAD_CKPT`` (1 turns on
+gradient checkpointing: same maths, less GPU memory), ``TRAIN_HOURS`` and
+``NOCAP`` (0 skips the no-cap evaluation) come from the push environment, with
+the defaults of ``kaggle-answer-eval.sh`` otherwise.
 
 Everything lands in /kaggle/working/out: the model, results/splade_train.json,
 results/beir_splade.json, results/beir_splade_nocap.json and the logs. The free tier costs nothing.
@@ -43,7 +50,12 @@ LAMBDA_Q = "__LAMBDA_Q__"
 LAMBDA_D = "__LAMBDA_D__"
 MODEL = f"{OUT}/splade-{BASE.split('/')[-1]}"
 DISTIL = "data/msmarco-margin"
-TRAIN_HOURS = 7.0  # Kaggle stops a GPU session at 12 h; the rest is setup and eval
+# Kaggle stops a GPU session at 12 h; the rest is setup and eval
+TRAIN_HOURS = float("__TRAIN_HOURS__")
+STEPS = int("__STEPS__")  # 0: size the run to TRAIN_HOURS from the probe
+D_LEN = int("__D_LEN__")  # 0: 256-token documents, or 128 if 256 does not fit
+GRAD_CKPT = "__GRAD_CKPT__" == "1"
+RUN_NOCAP = "__NOCAP__" == "1"
 PROBE_STEPS = 150
 BATCH = 32
 EVAL = ["scifact", "nfcorpus", "arguana", "scidocs", "fiqa", "trec-covid"]
@@ -77,38 +89,55 @@ def main() -> int:
     train = (
         f"uv run --no-sync python -m search_engine.bench.train_splade --amp --distil {DISTIL} "
         f"--base {BASE} --lambda-q {LAMBDA_Q} --lambda-d {LAMBDA_D}"
+        + (" --grad-checkpoint" if GRAD_CKPT else "")
     )
     sh(f"{train} --fetch-distil")
     sh("nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader")
 
     t0 = time.time()
-    for d_len in (256, 128):  # the longer documents unless they run out of GPU memory
-        probe_rc = sh(
-            f"{train} --d-len {d_len} --steps {PROBE_STEPS} --warmup 10 --log-every 50 "
-            f"--out /tmp/probe",
-            check=False,
-        )
-        if probe_rc == 0:
-            break
-    if probe_rc:
-        return probe_rc
-    with open(f"{REPO}/results/splade_train.json") as f:
-        probe = json.load(f)
-    # the probe's wall time includes loading the data; the rate counts training only
-    rate = probe["steps"] / probe["seconds"]
-    steps = int(rate * TRAIN_HOURS * 3600 * 0.95) // 1000 * 1000
-    plan = {
-        "probe_steps_per_s": rate,
-        "probe_wall_s": time.time() - t0,
-        "steps": steps,
-        "d_len": d_len,
-    }
+    plan: dict = {"d_len": D_LEN or None, "probe_failures": {}}
+    rate = None
+    if not (STEPS and D_LEN):
+        for d_len in (D_LEN,) if D_LEN else (256, 128):  # 128 only if 256 fails
+            probe_rc = sh(
+                f"{train} --d-len {d_len} --steps {PROBE_STEPS} --warmup 10 --log-every 50 "
+                f"--out /tmp/probe 2>&1 | tee {OUT}/probe_{d_len}.log; exit ${{PIPESTATUS[0]}}",
+                check=False,
+            )
+            if probe_rc == 0:
+                plan["d_len"] = d_len
+                break
+            with open(f"{OUT}/probe_{d_len}.log", errors="replace") as f:
+                oom = "CUDA out of memory" in f.read()
+            plan["probe_failures"][str(d_len)] = "cuda_oom" if oom else f"exit {probe_rc}"
+        if probe_rc:
+            with open(f"{OUT}/plan.json", "w") as f:
+                json.dump(plan, f)
+            return probe_rc
+        with open(f"{REPO}/results/splade_train.json") as f:
+            probe = json.load(f)
+        # the probe's wall time includes loading the data; the rate counts training only
+        rate = probe["steps"] / probe["seconds"]
+    d_len = plan["d_len"]
+    steps = STEPS or int(rate * TRAIN_HOURS * 3600 * 0.95) // 100 * 100
+    # the 43,000-step v3 run warmed up the learning rate over 1,000 steps and
+    # the FLOPS weights over 5,000; shorter runs keep those fractions
+    warmup, reg_warmup = max(10, steps // 43), max(50, 5 * steps // 43)
+    plan.update(
+        probe_steps_per_s=rate,
+        probe_wall_s=time.time() - t0,
+        steps=steps,
+        warmup=warmup,
+        reg_warmup=reg_warmup,
+        grad_checkpoint=GRAD_CKPT,
+    )
     print(json.dumps(plan), flush=True)
     with open(f"{OUT}/plan.json", "w") as f:
         json.dump(plan, f)
 
     rc = sh(
         f"{train} --d-len {d_len} --steps {steps} --batch {BATCH} --out {MODEL} "
+        f"--warmup {warmup} --reg-warmup {reg_warmup} "
         f"--max-hours {TRAIN_HOURS + 0.5} 2>&1 | tee {OUT}/train.log; exit ${{PIPESTATUS[0]}}",
         check=False,
     )
@@ -122,7 +151,7 @@ def main() -> int:
             check=False,
         )
         collect()
-    for name in NOCAP:
+    for name in NOCAP if RUN_NOCAP else []:
         rc |= sh(
             f"uv run --no-sync python -m search_engine.bench.beir_splade {name} "
             f"--model {MODEL} --amp --doc-top-k 0 --out beir_splade_nocap "
