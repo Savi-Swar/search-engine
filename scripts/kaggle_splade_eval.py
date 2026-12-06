@@ -14,7 +14,8 @@ environment (``kaggle-answer-eval.sh``).
 
 First use: the v2 model trained on 32-token queries and was evaluated at 64
 (``EVAL="scifact nfcorpus" Q_LENS="32 64" RESULT=beir_splade_v2_qlen``).
-Second: v3 with documents read at 256 and at 512 tokens.
+Second: v3 with documents read at 256 and at 512 tokens. Third: the same on
+all six datasets, TREC-COVID split into shards (``SHARD``).
 """
 
 from __future__ import annotations
@@ -35,6 +36,7 @@ Q_LENS = "__Q_LENS__"
 MAX_LENS = "__MAX_LENS__".split()  # noqa: SIM905
 RESULT = "__RESULT__"
 TRAIN_JSON = "__TRAIN_JSON__"
+SHARD = "__SHARD__"  # "I/N": encode slice I of N and save vectors, no scoring
 HOME = os.path.expanduser("~")
 ENV = dict(os.environ, PATH=f"{HOME}/.cargo/bin:{HOME}/.local/bin:{os.environ['PATH']}")
 RUSTUP = "https://sh.rustup.rs"
@@ -79,9 +81,12 @@ def main() -> int:
                 f"uv run --no-sync python -m search_engine.bench.beir_splade {name} "
                 f"--model {model} {'--amp' if gpu else ''} --q-len {Q_LENS} "
                 f"--max-length {max_len} --out {result} --train-json {TRAIN_JSON} "
+                f"{'--shard ' + SHARD if SHARD else ''} "
                 f"2>&1 | tee -a {OUT}/eval.log; exit ${{PIPESTATUS[0]}}",
                 check=False,
             )
+            for npz in glob.glob(f"{REPO}/results/{result}.shard*.npz"):
+                shutil.copy(npz, OUT)
             src = f"{REPO}/results/{result}.json"
             if os.path.exists(src):
                 with open(src) as f:
