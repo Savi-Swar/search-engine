@@ -1493,12 +1493,119 @@ mod tests {
 
     /// Saves `idx` after `corrupt` breaks one invariant and expects `load` to refuse it.
     fn assert_rejected(tag: &str, corrupt: impl FnOnce(&mut InvertedIndex)) {
+        assert_rejected_as(VERSION, tag, corrupt);
+    }
+
+    /// The same, writing the file in format `version` (1 or 2).
+    fn assert_rejected_as(version: u32, tag: &str, corrupt: impl FnOnce(&mut InvertedIndex)) {
         let (mut idx, _) = random_index(15, 400);
         corrupt(&mut idx);
-        let dir = temp_dir(&format!("rej-{tag}"));
+        let dir = temp_dir(&format!("rej-v{version}-{tag}"));
         let path = dir.join("x.idx");
+        match version {
+            VERSION => idx.write_v2(&path).unwrap(),
+            VERSION_V1 => save_v1(&idx, &path),
+            _ => unreachable!(),
+        }
+        assert!(
+            InvertedIndex::load(&path).is_err(),
+            "v{version} {tag} loaded"
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// The first term with at least `n` postings.
+    fn term_with(ix: &InvertedIndex, n: u64) -> usize {
+        ix.offsets
+            .windows(2)
+            .position(|w| w[1] - w[0] >= n)
+            .unwrap()
+    }
+
+    /// The second posting of a list repeats the first. Position 1 of a list of
+    /// three or more never ends a block, so the block metadata still matches
+    /// and only the strictly-increasing check can catch it.
+    fn repeat_a_doc_id(ix: &mut InvertedIndex) {
+        let s = ix.offsets[term_with(ix, 3)] as usize;
+        let mut d = ix.docs.to_vec();
+        d[s + 1] = d[s];
+        ix.docs = d.into();
+    }
+
+    /// The last posting of a list becomes the document count (one past the
+    /// last valid id), with its block's `last_doc` changed to match.
+    fn last_posting_is_the_doc_count(ix: &mut InvertedIndex) {
+        let m = ix.num_docs() as u32;
+        let t = term_with(ix, 1);
+        let mut d = ix.docs.to_vec();
+        d[ix.offsets[t + 1] as usize - 1] = m;
+        ix.docs = d.into();
+        let mut l = ix.blocks.last_doc.to_vec();
+        l[ix.blocks.offsets[t + 1] as usize - 1] = m;
+        ix.blocks.last_doc = l.into();
+    }
+
+    /// One term gets an extra block that repeats its last block, and the
+    /// later terms' block offsets shift to keep the table consistent: every
+    /// `last_doc` still matches, so only the block-count check can catch it.
+    fn one_block_too_many(ix: &mut InvertedIndex) {
+        let t = term_with(ix, 1);
+        let at = ix.blocks.offsets[t + 1] as usize;
+        let dup = |a: &Arr<u32>| {
+            let mut v = a.to_vec();
+            v.insert(at, v[at - 1]);
+            Arr::from(v)
+        };
+        let (l, x, n) = (
+            dup(&ix.blocks.last_doc),
+            dup(&ix.blocks.max_tf),
+            dup(&ix.blocks.min_len),
+        );
+        (ix.blocks.last_doc, ix.blocks.max_tf, ix.blocks.min_len) = (l, x, n);
+        let mut o = ix.blocks.offsets.to_vec();
+        for b in &mut o[t + 1..] {
+            *b += 1;
+        }
+        ix.blocks.offsets = o.into();
+    }
+
+    /// Corruptions that pass every structural check (lengths, offsets, block
+    /// table shape) and are caught only by reading the postings, in both
+    /// file formats; version 1 also gets its own offset checks.
+    #[test]
+    fn each_posting_check_rejects_its_corruption_in_both_versions() {
+        for v in [VERSION, VERSION_V1] {
+            assert_rejected_as(v, "repeated-doc-id", repeat_a_doc_id);
+            assert_rejected_as(
+                v,
+                "last-posting-is-doc-count",
+                last_posting_is_the_doc_count,
+            );
+        }
+        assert_rejected_as(VERSION, "one-block-too-many", one_block_too_many);
+        assert_rejected_as(VERSION_V1, "offsets-last", |ix| {
+            let mut o = ix.offsets.to_vec();
+            *o.last_mut().unwrap() -= 1;
+            ix.offsets = o.into();
+        });
+        for v in [VERSION, VERSION_V1] {
+            // Term 0's list stays valid and term 1's ends before it starts: a
+            // reader that skipped the monotonic check would slice backwards.
+            assert_rejected_as(v, "offsets-step-back", |ix| {
+                let mut o = ix.offsets.to_vec();
+                o[2] = o[1] - 1;
+                ix.offsets = o.into();
+            });
+        }
+        // The uncorrupted index loads in both formats, so the rejections above
+        // come from the corruptions.
+        let (idx, _) = random_index(15, 400);
+        let dir = temp_dir("rej-control");
+        let path = dir.join("ok.idx");
         idx.write_v2(&path).unwrap();
-        assert!(InvertedIndex::load(&path).is_err(), "{tag} loaded");
+        assert!(InvertedIndex::load(&path).is_ok());
+        save_v1(&idx, &path);
+        assert!(InvertedIndex::load(&path).is_ok());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
