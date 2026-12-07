@@ -2556,7 +2556,7 @@ expr = "[d['delta_points'] for d in J('splade_abl_dlen')['datasets'] if d['datas
 fmt = "+.2f"
 
 [[n]]
-near = "the next long run trains at 256."
+near = "only just clears; by that rule the next long run trains at 256"
 text = "256"
 expr = "J('splade_train_abl_d256')['d_len']"
 
@@ -2572,7 +2572,7 @@ expr = "J('beir_splade_abl_d256')['mean_delta_ndcg10_points']"
 fmt = ".2f"
 
 [[n]]
-near = "more than v3 did after 43,000 steps"
+near = "more than v3 did after 43,000 steps on 128-token documents"
 text = "43,000"
 expr = "J('splade_train_v3')['steps']"
 fmt = ",.0f"
@@ -2588,3 +2588,20 @@ near = "took 2.77 of the week's 3 search GPU-hours"
 text = "3"
 expr = "J('splade_abl_dlen_outcome')['gpu_hours']['search_week_budget']"
 fmt = ".0f"
+
+[[n]]
+near = "a mean of at least +1.0, which +1.16 only just clears"
+text = "+1.0"
+kind = "definition"
+reason = "threshold of the decision rule committed in results/splade_abl_dlen_prediction.json"
+
+[[n]]
+near = "a mean of at least +1.0, which +1.16 only just clears"
+text = "+1.16"
+expr = "J('splade_abl_dlen')['mean_delta_points']"
+fmt = "+.2f"
+
+[[n]]
+near = "more than v3 did after 43,000 steps on 128-token documents"
+text = "128"
+expr = "J('splade_train_v3')['d_len']"
