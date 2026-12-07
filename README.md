@@ -9,7 +9,8 @@ A search and ranking engine with AI answers, built from the inverted index up. L
 | What | Result | Baseline |
 | --- | --- | --- |
 | BM25 on 13 BEIR datasets (nDCG@10) | within 0.3 points of Lucene on every dataset with Lucene's 1-byte length norms (mean gap -0.03) | Pyserini's Lucene BM25, `k1 = 0.9`, `b = 0.4` |
-| HNSW on 100,000 arXiv abstract vectors, `ef = 40`, all cores | recall@10 0.9851 at 43,960 queries/s | hnswlib on the same vectors: 0.9794 at 34,197 queries/s |
+| HNSW on 1,000,000 arXiv abstract vectors (the target scale), `ef = 40`, all cores | recall@10 0.9661 at 29,360 queries/s | hnswlib on the same 1M vectors: 0.9626 at 24,635 queries/s; its macOS arm64 build has no NEON kernels, so read its queries/s as a floor |
+| HNSW on 100,000 arXiv abstract vectors, `ef = 40`, all cores | recall@10 0.9851 at 43,960 queries/s | hnswlib on the same vectors: 0.9794 at 34,197 queries/s (same NEON caveat) |
 | Live demo | BM25 search, autocomplete and spelling correction over 2M arXiv documents: **https://saviturswarup.com/search-engine/** | |
 
 With exact document lengths instead of Lucene's norms, the mean BM25 gap is -0.06 and the largest single gap is ArguAna's +0.62 (in this index's favour). The demo API runs on a laptop behind a free tunnel, so it is up only when the laptop is; otherwise the page shows committed example results. Every number here comes from a committed file in `results/`, with the machine and the noise floor in the sections below.
@@ -23,7 +24,7 @@ cargo test -p searchcore && uv run pytest         # Rust and Python tests
 uv run python -m search_engine.bench.beir_bm25 scifact --reference results/pyserini_bm25.json
 ```
 
-The last command downloads SciFact, builds the index and rewrites its row of `results/beir_bm25.json`; `git diff results/` then shows the same SciFact nDCG@10 with this machine's timings.
+The last command downloads SciFact, builds the index and rewrites its row of `results/beir_bm25.json`; `git diff results/` then shows the same SciFact nDCG@10 with this machine's timings, and `git checkout results/` puts the committed file back (the README's generated tables are checked against it, so the new timings would fail `tests/test_readme_numbers.py`).
 
 ## Results
 

@@ -36,6 +36,41 @@ expr = "J('beir_bm25')['mean_delta_ndcg10_points_lucene_norms']"
 fmt = "+.2f"
 
 [[n]]
+near = "| HNSW on 1,000,000 arXiv abstract vectors"
+text = "1,000,000"
+expr = "J('hnsw_1000000')['n']"
+fmt = ",.0f"
+
+[[n]]
+near = "recall@10 0.9661 at 29,360 queries/s"
+text = "0.9661"
+expr = "[p['recall@10'] for p in J('hnsw_1000000')['ours']['points'] if p['ef'] == 40][0]"
+fmt = ".4f"
+
+[[n]]
+near = "recall@10 0.9661 at 29,360 queries/s"
+text = "29,360"
+expr = "[p['qps']['median'] for p in J('hnsw_1000000')['ours']['points'] if p['ef'] == 40][0]"
+fmt = ",.0f"
+
+[[n]]
+near = "hnswlib on the same 1M vectors: 0.9626 at 24,635 queries/s"
+text = "1"
+expr = "J('hnsw_1000000')['n'] // 1_000_000"
+
+[[n]]
+near = "hnswlib on the same 1M vectors: 0.9626 at 24,635 queries/s"
+text = "0.9626"
+expr = "[p['recall@10'] for p in J('hnsw_1000000')['hnswlib']['points'] if p['ef'] == 40][0]"
+fmt = ".4f"
+
+[[n]]
+near = "hnswlib on the same 1M vectors: 0.9626 at 24,635 queries/s"
+text = "24,635"
+expr = "[p['qps']['median'] for p in J('hnsw_1000000')['hnswlib']['points'] if p['ef'] == 40][0]"
+fmt = ",.0f"
+
+[[n]]
 near = "| HNSW on 100,000 arXiv abstract vectors"
 text = "100,000"
 expr = "J('hnsw_100000')['n']"
