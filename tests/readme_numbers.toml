@@ -184,6 +184,12 @@ expr = "J('hnsw_x86_prediction')['predictions']['qps_ratio_ours_native_over_hnsw
 fmt = ".2f"
 
 [[n]]
+near = "The faiss prediction missed: it was 0.7x hnswlib"
+text = "0.7"
+expr = "J('hnsw_x86_prediction')['predictions']['qps_ratio_faiss_over_hnswlib_ef40']['point']"
+fmt = ".1f"
+
+[[n]]
 near = "spelling correction over 2M arXiv documents"
 text = "2"
 expr = "round(J('demo_build')['docs'] / 1e6)"
