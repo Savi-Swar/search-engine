@@ -1,0 +1,134 @@
+{
+  "prediction_file": "results/splade_v3_evallen6_prediction.json",
+  "prediction_written_at": "2026-12-06T20:21:54+00:00",
+  "comparison_file": "results/splade_v3_evallen6.json",
+  "vs_bm25_files": [
+    "results/splade_v3_cpu256_vs_bm25.json",
+    "results/splade_v3_cpu512_vs_bm25.json"
+  ],
+  "checks": {
+    "arguana_delta_points": {
+      "predicted": {
+        "low": -0.7,
+        "high": 0.7
+      },
+      "actual": 1.06,
+      "ci95": [
+        0.59,
+        1.53
+      ],
+      "in_range": false
+    },
+    "scidocs_delta_points": {
+      "predicted": {
+        "low": -0.5,
+        "high": 0.7
+      },
+      "actual": -0.13,
+      "ci95": [
+        -0.31,
+        0.05
+      ],
+      "in_range": true
+    },
+    "fiqa_delta_points": {
+      "predicted": {
+        "low": -0.5,
+        "high": 0.7
+      },
+      "actual": -1.43,
+      "ci95": [
+        -2.22,
+        -0.67
+      ],
+      "in_range": false
+    },
+    "trec-covid_delta_points": {
+      "predicted": {
+        "low": -2.0,
+        "high": 3.0
+      },
+      "actual": -3.61,
+      "ci95": [
+        -6.4,
+        -1.02
+      ],
+      "in_range": false
+    },
+    "mean_delta_points_6": {
+      "predicted": {
+        "low": 0.0,
+        "high": 1.3,
+        "point": 0.65
+      },
+      "actual": -0.31,
+      "ci95": [
+        -0.9,
+        0.26
+      ],
+      "in_range": false
+    },
+    "mean_ci95_excludes_zero": {
+      "predicted": true,
+      "actual": false,
+      "in_range": false
+    },
+    "mean_vs_bm25_points_at_512": {
+      "predicted": {
+        "low": 2.0,
+        "high": 3.3,
+        "point": 2.6
+      },
+      "actual": 1.59,
+      "ci95": [
+        0.19,
+        2.92
+      ],
+      "in_range": false
+    },
+    "postings_change_percent": {
+      "predicted": {
+        "low": -0.5,
+        "high": 2.0
+      },
+      "actual_by_dataset": {
+        "scifact": 0.0,
+        "nfcorpus": 0.0,
+        "arguana": 0.0,
+        "scidocs": 0.0,
+        "fiqa": 0.0,
+        "trec-covid": 0.0
+      },
+      "in_range": true
+    },
+    "encode_time_ratio_512_over_256_new_datasets": {
+      "predicted": {
+        "low": 1.1,
+        "high": 1.7
+      },
+      "actual": {
+        "arguana": 1.14,
+        "scidocs": 1.18,
+        "fiqa": 1.24,
+        "trec-covid": 1.49
+      },
+      "in_range": true
+    }
+  },
+  "missed": [
+    "arguana_delta_points",
+    "fiqa_delta_points",
+    "trec-covid_delta_points",
+    "mean_delta_points_6",
+    "mean_ci95_excludes_zero",
+    "mean_vs_bm25_points_at_512"
+  ],
+  "decision_rule": "move the README headline to 512 tokens only if the six-dataset mean change is positive with a 95% interval excluding zero; report index size and encode time either way",
+  "decision": "keep evaluation at 256-token documents; this reverses the two-dataset decision in results/splade_v3_evallen_outcome.json, which SciFact and NFCorpus alone supported",
+  "index_size": "postings identical at both lengths on every dataset: a document longer than 256 tokens already fills the 256-term cap",
+  "provenance": "SciFact and NFCorpus rows from kernels at d7ca2d5 (results/beir_splade_v3_dlen256/512.json); ArguAna, SciDocs and FiQA from kernels at 798217b (kept reachable as branch keep/splade-e6-798217b); TREC-COVID encoded in 7 shards per length by kernels at 798217b and merged locally at 2d5f455 with the merge checks of PR 31 (the shards predate doc_top_k in shard metadata, so the cap is checked by every shard having the same largest document vector, 256 terms)",
+  "cost": {
+    "encode_docs_cpu_hours_new_datasets_both_lengths": 68.6,
+    "note": "sum of encode_docs_s over the eight new rows (Kaggle CPU kernels, several in parallel), no GPU hours"
+  }
+}

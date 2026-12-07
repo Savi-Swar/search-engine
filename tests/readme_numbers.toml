@@ -2740,3 +2740,177 @@ near = "The p50 missed the predicted 60 ms by 12x to 27x"
 text = "27"
 expr = "max(r['rerank_latency_ms']['p50'] for r in J('hybrid_phase_a')['results']) / J('hybrid_phase_a_prediction')['predictions']['rerank_latency_ms_mps_top100']['p50']['point']"
 fmt = ".0f"
+
+# -- SPLADE evaluation length, six datasets (results/splade_v3_evallen6*.json) ---
+
+[[n]]
+near = "Reading 512 tokens instead of 256 at evaluation does not help."
+text = "512"
+expr = "J('beir_splade_v3_cpu512')['doc_max_length']"
+
+[[n]]
+near = "Reading 512 tokens instead of 256 at evaluation does not help."
+text = "256"
+expr = "J('beir_splade_v3_cpu256')['doc_max_length']"
+
+[[n]]
+near = "reads each document at 256 and at 512 tokens"
+text = "256"
+expr = "J('beir_splade_v3_cpu256')['doc_max_length']"
+
+[[n]]
+near = "reads each document at 256 and at 512 tokens"
+text = "512"
+expr = "J('beir_splade_v3_cpu512')['doc_max_length']"
+
+[[n]]
+near = "with queries at 64 tokens, 256 terms kept per document"
+text = "64"
+expr = "J('beir_splade_v3_cpu512')['results'][0]['q_len']"
+
+[[n]]
+near = "512 looked better: +1.13 points"
+text = "+1.13"
+expr = "J('splade_v3_evallen')['mean_delta_points']"
+fmt = "+.2f"
+
+[[n]]
+near = "512 looked better: +1.13 points"
+text = "512"
+expr = "J('beir_splade_v3_dlen512')['doc_max_length']"
+
+[[n]]
+near = "(interval +0.16 to +2.11;"
+text = "+0.16"
+expr = "J('splade_v3_evallen')['mean_ci95_points'][0]"
+fmt = "+.2f"
+
+[[n]]
+near = "(interval +0.16 to +2.11;"
+text = "+2.11"
+expr = "J('splade_v3_evallen')['mean_ci95_points'][1]"
+fmt = "+.2f"
+
+[[n]]
+near = "the mean change is -0.31 points"
+text = "-0.31"
+expr = "J('splade_v3_evallen6')['mean_delta_points']"
+fmt = "+.2f"
+
+[[n]]
+near = "(paired bootstrap 95% interval -0.90 to +0.26;"
+text = "95"
+kind = "definition"
+reason = "confidence level of the bootstrap interval"
+
+[[n]]
+near = "(paired bootstrap 95% interval -0.90 to +0.26;"
+text = "-0.90"
+expr = "J('splade_v3_evallen6')['mean_ci95_points'][0]"
+fmt = "+.2f"
+
+[[n]]
+near = "(paired bootstrap 95% interval -0.90 to +0.26;"
+text = "+0.26"
+expr = "J('splade_v3_evallen6')['mean_ci95_points'][1]"
+fmt = "+.2f"
+
+[[n]]
+near = "ArguAna gains 1.06, while FiQA loses 1.43 and TREC-COVID 3.61"
+text = "1.06"
+expr = "[d['delta_points'] for d in J('splade_v3_evallen6')['datasets'] if d['dataset'] == 'arguana'][0]"
+fmt = ".2f"
+
+[[n]]
+near = "ArguAna gains 1.06, while FiQA loses 1.43 and TREC-COVID 3.61"
+text = "1.43"
+expr = "-[d['delta_points'] for d in J('splade_v3_evallen6')['datasets'] if d['dataset'] == 'fiqa'][0]"
+fmt = ".2f"
+
+[[n]]
+near = "ArguAna gains 1.06, while FiQA loses 1.43 and TREC-COVID 3.61"
+text = "3.61"
+expr = "-[d['delta_points'] for d in J('splade_v3_evallen6')['datasets'] if d['dataset'] == 'trec-covid'][0]"
+fmt = ".2f"
+
+[[n]]
+near = "By its rule evaluation stays at 256 tokens"
+text = "256"
+expr = "J('beir_splade_v3_cpu256')['doc_max_length']"
+
+[[n]]
+near = "which we read as a document past 256 tokens"
+text = "256"
+expr = "J('beir_splade_v3_cpu256')['doc_max_length']"
+
+[[n]]
+near = "Encoding at 512 took 1.14 to 1.49 times as long"
+text = "512"
+expr = "J('beir_splade_v3_cpu512')['doc_max_length']"
+
+[[n]]
+near = "Encoding at 512 took 1.14 to 1.49 times as long"
+text = "1.14"
+expr = "sorted(b['encode_docs_s'] / a['encode_docs_s'] for a in J('beir_splade_v3_cpu256')['results'] for b in J('beir_splade_v3_cpu512')['results'] if a['dataset'] == b['dataset'] and a['dataset'] not in ('scifact', 'nfcorpus'))[0]"
+fmt = ".2f"
+
+[[n]]
+near = "Encoding at 512 took 1.14 to 1.49 times as long"
+text = "1.49"
+expr = "sorted(b['encode_docs_s'] / a['encode_docs_s'] for a in J('beir_splade_v3_cpu256')['results'] for b in J('beir_splade_v3_cpu512')['results'] if a['dataset'] == b['dataset'] and a['dataset'] not in ('scifact', 'nfcorpus'))[-1]"
+fmt = ".2f"
+
+[[n]]
+near = "(interval +0.53 to +3.20;"
+text = "+0.53"
+expr = "J('splade_v3_cpu256_vs_bm25')['mean_ci95_points'][0]"
+fmt = "+.2f"
+
+[[n]]
+near = "(interval +0.53 to +3.20;"
+text = "+3.20"
+expr = "J('splade_v3_cpu256_vs_bm25')['mean_ci95_points'][1]"
+fmt = "+.2f"
+
+[[n]]
+near = "close to the 1.97 of the float16 T4 run"
+text = "1.97"
+expr = "J('beir_splade_v3')['mean_delta_ndcg10_points']"
+fmt = ".2f"
+
+[[n]]
+near = "SPLADE reads only its first 256 or 512 tokens"
+text = "256"
+expr = "J('beir_splade_v3_cpu256')['doc_max_length']"
+
+[[n]]
+near = "SPLADE reads only its first 256 or 512 tokens"
+text = "512"
+expr = "J('beir_splade_v3_cpu512')['doc_max_length']"
+
+[[n]]
+near = "At 256 tokens this float32 CPU run beats BM25 by 1.90 points"
+text = "256"
+expr = "J('beir_splade_v3_cpu256')['doc_max_length']"
+
+[[n]]
+near = "At 256 tokens this float32 CPU run beats BM25 by 1.90 points"
+text = "1.90"
+expr = "J('splade_v3_cpu256_vs_bm25')['mean_delta_points']"
+fmt = ".2f"
+
+[[n]]
+near = "with queries at 64 tokens, 256 terms kept per document"
+text = "256"
+expr = "max(J('e6_covid_d256')['results'][0]['shard_widest_doc_vector'])"
+
+[[n]]
+near = "filling the 256-term cap"
+text = "256"
+# 256 only while every dataset has the same number of postings at both lengths
+expr = "max(J('e6_covid_d256')['results'][0]['shard_widest_doc_vector']) if [r['postings'] for r in J('beir_splade_v3_cpu256')['results']] == [r['postings'] for r in J('beir_splade_v3_cpu512')['results']] else -1"
+
+[[n]]
+near = "the 512 read can still pick different terms"
+text = "512"
+expr = "J('beir_splade_v3_cpu512')['doc_max_length']"
