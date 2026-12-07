@@ -1,0 +1,17 @@
+{
+  "prediction": "results/splade_abl_dlen_prediction.json",
+  "comparison": "results/splade_abl_dlen.json",
+  "arms": {
+    "d_len_128": {"results": "results/beir_splade_abl_d128.json", "train": "results/splade_train_abl_d128.json", "kernel_wall_s": 4424, "train_s": 2434},
+    "d_len_256": {"results": "results/beir_splade_abl_d256.json", "train": "results/splade_train_abl_d256.json", "kernel_wall_s": 5532, "train_s": 3116}
+  },
+  "scored": {
+    "mean_delta_points_in_predicted_range": false,
+    "mean_ci95_contains_zero_as_predicted": false,
+    "no_dataset_beyond_1_5_points_as_predicted": false,
+    "note": "All three predictions missed. 256-token training documents beat 128 by +1.16 points (95% interval +0.37 to +1.93); ArguAna moved +3.06."
+  },
+  "decision": "The rule's condition holds (interval excludes zero, mean >= +1.0): the next long run trains at d_len 256 with gradient checkpointing.",
+  "gpu_hours": {"arm_256": 1.54, "arm_128": 1.23, "search_week_total": 2.77, "search_week_budget": 3.0},
+  "kernel_wall_source": "the last timestamp in each kernel's log (search-engine-splade.log), in seconds"
+}

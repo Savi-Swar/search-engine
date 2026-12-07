@@ -1,0 +1,1 @@
+{"d_len": 128, "probe_failures": {}, "probe_steps_per_s": null, "probe_wall_s": 1.1444091796875e-05, "steps": 3300, "warmup": 76, "reg_warmup": 383, "grad_checkpoint": true}
