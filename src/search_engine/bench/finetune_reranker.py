@@ -69,6 +69,12 @@ def main() -> None:
     ap.add_argument("--depth", type=int, default=100)
     ap.add_argument("--seed", type=int, default=5)
     ap.add_argument("--out-model", type=Path, default=None)
+    ap.add_argument(
+        "--max-train-seconds",
+        type=float,
+        default=0.0,
+        help="stop training after this long (0: no limit); the row records it",
+    )
     args = ap.parse_args()
 
     import torch
@@ -127,7 +133,10 @@ def main() -> None:
     t0 = time.perf_counter()
     log = []
     step = 0
+    stopped_early = False
     for epoch in range(args.epochs):
+        if stopped_early:
+            break
         rng.shuffle(groups)
         model.train()
         for s in range(0, len(groups), args.groups_per_step):
@@ -152,6 +161,9 @@ def main() -> None:
             if step % 50 == 0:
                 log.append({"epoch": epoch, "step": step, "loss": loss.item()})
                 print(json.dumps(log[-1]), flush=True)
+            if args.max_train_seconds and time.perf_counter() - t0 > args.max_train_seconds:
+                stopped_early = True
+                break
     train_s = time.perf_counter() - t0
     if args.out_model:
         model.save_pretrained(args.out_model)
@@ -179,6 +191,11 @@ def main() -> None:
         "negatives": args.negatives,
         "lr": args.lr,
         "train_seconds": train_s,
+        "train_steps": step,
+        "steps_per_epoch": -(-len(groups) // args.groups_per_step),
+        "groups_per_step": args.groups_per_step,
+        "stopped_early": stopped_early,
+        "max_train_seconds": args.max_train_seconds or None,
         "ndcg@10": ndcg,
         "delta_fine_tuned_over_bm25_points": (ndcg["rrf+rerank_fine_tuned"] - ndcg["bm25"]) * 100,
         "loss_log": log,
