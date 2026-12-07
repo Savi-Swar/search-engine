@@ -1,0 +1,14 @@
+{
+  "written_before": "the hnsw-x86 Actions run (first push of branch hnsw-x86/run1)",
+  "setup": "GitHub ubuntu-latest x86 runner, one job: ours (default x86-64 build, then -C target-cpu=native), hnswlib 0.8.0 built from source with -march=native, faiss-cpu IndexHNSWFlat; the same 100k arXiv papers (id-list sha256 checked) re-embedded on CPU with all-MiniLM-L6-v2, 1,000 queries, M 16, ef_construction 200, ef 10-160",
+  "reasoning": "On the Mac hnswlib runs scalar distance code (no NEON), while our 8-lane chunked loops autovectorise to NEON; that is most of our 1.29x lead at ef 40 on 100k. On x86 hnswlib gets AVX2 or AVX-512 intrinsics. Our default x86-64 build only has SSE2 (4 lanes), and LLVM does not fuse multiply-adds without fast-math, so even the native build gives up FMA. The graphs are close to identical (recall per ef within 0.01 on the Mac), so the QPS gap is mostly distance-kernel speed.",
+  "predictions": {
+    "recall_at_10_gap_ours_minus_hnswlib_each_ef": {"range": [-0.01, 0.01]},
+    "qps_ratio_ours_default_over_hnswlib_ef40": {"point": 0.75, "range": [0.55, 1.0]},
+    "qps_ratio_ours_native_over_hnswlib_ef40": {"point": 0.85, "range": [0.65, 1.1]},
+    "qps_ratio_faiss_over_hnswlib_ef40": {"point": 0.7, "range": [0.4, 1.1]},
+    "p_ours_default_at_or_above_hnswlib_ef40": 0.2,
+    "p_ours_native_at_or_above_hnswlib_ef40": 0.3
+  },
+  "decision_rule": "The headline says 'ahead of hnswlib' only if ours beats it on QPS at matched recall on x86 in both rounds, beyond the round-to-round spread. 'Level' needs the two to be within that spread. Otherwise the headline states the x86 ratio as measured, and the Mac lead is described as a NEON gap in hnswlib's macOS build."
+}

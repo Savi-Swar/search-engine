@@ -59,6 +59,13 @@ if lib == "ours":
     from search_engine import Hnsw
     idx = Hnsw(x, m=m, ef_construction=efc, metric="cosine")
     extra = {"max_level": idx.max_level, "memory_bytes_reported": idx.memory_bytes}
+elif lib == "faiss":
+    import faiss
+    xn = np.ascontiguousarray(x / np.linalg.norm(x, axis=1, keepdims=True), dtype=np.float32)
+    idx = faiss.IndexHNSWFlat(x.shape[1], m, faiss.METRIC_INNER_PRODUCT)
+    idx.hnsw.efConstruction = efc
+    idx.add(xn)
+    extra = {}
 else:
     import hnswlib
     idx = hnswlib.Index(space="cosine", dim=x.shape[1])
@@ -180,6 +187,58 @@ def bench_hnswlib(
     return {"build_seconds_in_process": build, "points": points}
 
 
+def bench_faiss(
+    x: np.ndarray, q: np.ndarray, truth: np.ndarray, m: int, efc: int, efs: list[int], repeats: int
+) -> dict:
+    """faiss ``IndexHNSWFlat`` on unit vectors with inner product (= cosine).
+
+    The same M and ef_construction; faiss's ``M`` is the upper-layer degree and
+    it keeps ``2 * M`` links on layer 0, like hnswlib and ours.
+    """
+    import os
+
+    import faiss
+
+    def unit(a: np.ndarray) -> np.ndarray:
+        return np.ascontiguousarray(a / np.linalg.norm(a, axis=1, keepdims=True), dtype=np.float32)
+
+    xn, qn = unit(x), unit(q)
+    faiss.omp_set_num_threads(os.cpu_count() or 1)
+    t0 = time.perf_counter()
+    idx = faiss.IndexHNSWFlat(x.shape[1], m, faiss.METRIC_INNER_PRODUCT)
+    idx.hnsw.efConstruction = efc
+    idx.add(xn)
+    build = time.perf_counter() - t0
+    points = []
+    for ef in efs:
+        idx.hnsw.efSearch = ef
+        faiss.omp_set_num_threads(os.cpu_count() or 1)
+        _, labels = idx.search(qn, K)
+        rec = recall_at_k_ann(labels.tolist(), truth.tolist())
+
+        def qps() -> float:
+            t = time.perf_counter()
+            idx.search(qn, K)
+            return len(qn) / (time.perf_counter() - t)
+
+        qps_stats = repeat(qps, repeats)
+        faiss.omp_set_num_threads(1)
+        lat = []
+        for row in qn[:1000]:
+            t = time.perf_counter()
+            idx.search(row[None, :], K)
+            lat.append((time.perf_counter() - t) * 1e3)
+        points.append(
+            {"ef": ef, "recall@10": rec, "qps": qps_stats, "latency_ms": percentiles(lat)}
+        )
+    return {
+        "build_seconds_in_process": build,
+        "compile_options": faiss.get_compile_options(),
+        "version": faiss.__version__,
+        "points": points,
+    }
+
+
 def markdown(res: dict) -> str:
     n, dim = res["n"], res["dim"]
     lines = [
@@ -191,7 +250,7 @@ def markdown(res: dict) -> str:
         "| p50 / p99 ms, 1 thread |",
         "|---|---:|---:|---:|---:|",
     ]
-    for lib in ("ours", "hnswlib"):
+    for lib in ("ours", "hnswlib", "faiss"):
         if lib not in res:
             continue
         for p in res[lib]["points"]:
@@ -203,7 +262,7 @@ def markdown(res: dict) -> str:
                 f"| {lat['p50']:.3f} / {lat['p99']:.3f} |"
             )
     lines += ["", "| Library | Build s (fresh process) | Peak RSS |", "|---|---:|---:|"]
-    for lib in ("ours", "hnswlib"):
+    for lib in ("ours", "hnswlib", "faiss"):
         b = res.get("build", {}).get(lib)
         if b:
             gib = b["peak_rss_bytes"] / 2**30
@@ -220,6 +279,8 @@ def main() -> None:
     ap.add_argument("--efs", type=int, nargs="+", default=[10, 20, 40, 80, 160])
     ap.add_argument("--repeats", type=int, default=5)
     ap.add_argument("--skip-hnswlib", action="store_true")
+    ap.add_argument("--faiss", action="store_true", help="add faiss IndexHNSWFlat as a third arm")
+    ap.add_argument("--note", default=None, help="free text kept in the results (e.g. build flags)")
     ap.add_argument("--name", default=None)
     ap.add_argument(
         "--save-graph",
@@ -246,6 +307,8 @@ def main() -> None:
         "ef_construction": args.ef_construction,
         "build": {},
     }
+    if args.note:
+        res["note"] = args.note
     m, efc = args.m, args.ef_construction
     name = args.name or f"hnsw_{len(x)}"
     graph = None if args.no_save_graph else args.save_graph or Path("data/graphs") / f"{name}.hnsw"
@@ -254,6 +317,9 @@ def main() -> None:
     if not args.skip_hnswlib:
         res["hnswlib"] = bench_hnswlib(x, q, truth, m, efc, args.efs, args.repeats)
         res["build"]["hnswlib"] = build_in_subprocess("hnswlib", args.vectors, m, efc)
+    if args.faiss:
+        res["faiss"] = bench_faiss(x, q, truth, m, efc, args.efs, args.repeats)
+        res["build"]["faiss"] = build_in_subprocess("faiss", args.vectors, m, efc)
     path = save(name, res)
     print(markdown(res))
     if flag := load_flag(res["machine"]):
