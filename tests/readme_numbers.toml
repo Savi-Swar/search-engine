@@ -71,34 +71,117 @@ expr = "[p['qps']['median'] for p in J('hnsw_1000000')['hnswlib']['points'] if p
 fmt = ",.0f"
 
 [[n]]
-near = "| HNSW on 100,000 arXiv abstract vectors"
+near = "| HNSW against hnswlib on x86 (100,000 vectors"
 text = "100,000"
-expr = "J('hnsw_100000')['n']"
+expr = "J('hnsw_x86_100000_native')['n']"
 fmt = ",.0f"
 
 [[n]]
-near = "recall@10 0.9851 at 43,960 queries/s"
-text = "0.9851"
-expr = "[p['recall@10'] for p in J('hnsw_100000')['ours']['points'] if p['ef'] == 40][0]"
+near = "ours reaches 0.77x its queries/s (16,905 against 21,960) at recall@10 0.9849 against 0.9811"
+text = "0.77"
+expr = "[p['qps']['median'] for p in J('hnsw_x86_100000_native')['ours']['points'] if p['ef'] == 40][0] / [p['qps']['median'] for p in J('hnsw_x86_100000_native')['hnswlib']['points'] if p['ef'] == 40][0]"
+fmt = ".2f"
+
+[[n]]
+near = "ours reaches 0.77x its queries/s (16,905 against 21,960) at recall@10 0.9849 against 0.9811"
+text = "16,905"
+expr = "[p['qps']['median'] for p in J('hnsw_x86_100000_native')['ours']['points'] if p['ef'] == 40][0]"
+fmt = ",.0f"
+
+[[n]]
+near = "ours reaches 0.77x its queries/s (16,905 against 21,960) at recall@10 0.9849 against 0.9811"
+text = "21,960"
+expr = "[p['qps']['median'] for p in J('hnsw_x86_100000_native')['hnswlib']['points'] if p['ef'] == 40][0]"
+fmt = ",.0f"
+
+[[n]]
+near = "ours reaches 0.77x its queries/s (16,905 against 21,960) at recall@10 0.9849 against 0.9811"
+text = "0.9849"
+expr = "[p['recall@10'] for p in J('hnsw_x86_100000_native')['ours']['points'] if p['ef'] == 40][0]"
 fmt = ".4f"
 
 [[n]]
-near = "recall@10 0.9851 at 43,960 queries/s"
-text = "43,960"
-expr = "[p['qps']['median'] for p in J('hnsw_100000')['ours']['points'] if p['ef'] == 40][0]"
-fmt = ",.0f"
-
-[[n]]
-near = "hnswlib on the same vectors: 0.9794 at 34,197 queries/s"
-text = "0.9794"
-expr = "[p['recall@10'] for p in J('hnsw_100000')['hnswlib']['points'] if p['ef'] == 40][0]"
+near = "ours reaches 0.77x its queries/s (16,905 against 21,960) at recall@10 0.9849 against 0.9811"
+text = "0.9811"
+expr = "[p['recall@10'] for p in J('hnsw_x86_100000_native')['hnswlib']['points'] if p['ef'] == 40][0]"
 fmt = ".4f"
 
 [[n]]
-near = "hnswlib on the same vectors: 0.9794 at 34,197 queries/s"
-text = "34,197"
-expr = "[p['qps']['median'] for p in J('hnsw_100000')['hnswlib']['points'] if p['ef'] == 40][0]"
+near = ", 4 vCPUs, AVX-512), on the same 100,000 papers"
+text = "4"
+expr = "J('hnsw_x86_100000_native')['machine']['cores']"
+
+[[n]]
+near = ", 4 vCPUs, AVX-512), on the same 100,000 papers"
+text = "100,000"
+expr = "J('hnsw_x86_100000_native')['n']"
 fmt = ",.0f"
+
+[[n]]
+near = "At `ef = 40` ours reaches 0.77x hnswlib's queries/s when built"
+text = "0.77"
+expr = "[p['qps']['median'] for p in J('hnsw_x86_100000_native')['ours']['points'] if p['ef'] == 40][0] / [p['qps']['median'] for p in J('hnsw_x86_100000_native')['hnswlib']['points'] if p['ef'] == 40][0]"
+fmt = ".2f"
+
+[[n]]
+near = "(16,905 against 21,960, recall@10 0.9849 against 0.9811)"
+text = "16,905"
+expr = "[p['qps']['median'] for p in J('hnsw_x86_100000_native')['ours']['points'] if p['ef'] == 40][0]"
+fmt = ",.0f"
+
+[[n]]
+near = "(16,905 against 21,960, recall@10 0.9849 against 0.9811)"
+text = "21,960"
+expr = "[p['qps']['median'] for p in J('hnsw_x86_100000_native')['hnswlib']['points'] if p['ef'] == 40][0]"
+fmt = ",.0f"
+
+[[n]]
+near = "(16,905 against 21,960, recall@10 0.9849 against 0.9811)"
+text = "0.9849"
+expr = "[p['recall@10'] for p in J('hnsw_x86_100000_native')['ours']['points'] if p['ef'] == 40][0]"
+fmt = ".4f"
+
+[[n]]
+near = "(16,905 against 21,960, recall@10 0.9849 against 0.9811)"
+text = "0.9811"
+expr = "[p['recall@10'] for p in J('hnsw_x86_100000_native')['hnswlib']['points'] if p['ef'] == 40][0]"
+fmt = ".4f"
+
+[[n]]
+near = "and 0.67-0.68x with the default build, over two rounds"
+text = "0.67"
+expr = "min([[p['qps']['median'] for p in J('hnsw_x86_100000_r1')['ours']['points'] if p['ef'] == 40][0] / [p['qps']['median'] for p in J('hnsw_x86_100000_r1')['hnswlib']['points'] if p['ef'] == 40][0], [p['qps']['median'] for p in J('hnsw_x86_100000_r2')['ours']['points'] if p['ef'] == 40][0] / [p['qps']['median'] for p in J('hnsw_x86_100000_r2')['hnswlib']['points'] if p['ef'] == 40][0]])"
+fmt = ".2f"
+
+[[n]]
+near = "and 0.67-0.68x with the default build, over two rounds"
+text = "0.68"
+expr = "max([[p['qps']['median'] for p in J('hnsw_x86_100000_r1')['ours']['points'] if p['ef'] == 40][0] / [p['qps']['median'] for p in J('hnsw_x86_100000_r1')['hnswlib']['points'] if p['ef'] == 40][0], [p['qps']['median'] for p in J('hnsw_x86_100000_r2')['ours']['points'] if p['ef'] == 40][0] / [p['qps']['median'] for p in J('hnsw_x86_100000_r2')['hnswlib']['points'] if p['ef'] == 40][0]])"
+fmt = ".2f"
+
+[[n]]
+near = "runs at 0.96x to 1.14x hnswlib across the three rounds"
+text = "0.96"
+expr = "min([[p['qps']['median'] for p in J('hnsw_x86_100000_r1')['faiss']['points'] if p['ef'] == 40][0] / [p['qps']['median'] for p in J('hnsw_x86_100000_r1')['hnswlib']['points'] if p['ef'] == 40][0], [p['qps']['median'] for p in J('hnsw_x86_100000_r2')['faiss']['points'] if p['ef'] == 40][0] / [p['qps']['median'] for p in J('hnsw_x86_100000_r2')['hnswlib']['points'] if p['ef'] == 40][0], [p['qps']['median'] for p in J('hnsw_x86_100000_native')['faiss']['points'] if p['ef'] == 40][0] / [p['qps']['median'] for p in J('hnsw_x86_100000_native')['hnswlib']['points'] if p['ef'] == 40][0]])"
+fmt = ".2f"
+
+[[n]]
+near = "runs at 0.96x to 1.14x hnswlib across the three rounds"
+text = "1.14"
+expr = "max([[p['qps']['median'] for p in J('hnsw_x86_100000_r1')['faiss']['points'] if p['ef'] == 40][0] / [p['qps']['median'] for p in J('hnsw_x86_100000_r1')['hnswlib']['points'] if p['ef'] == 40][0], [p['qps']['median'] for p in J('hnsw_x86_100000_r2')['faiss']['points'] if p['ef'] == 40][0] / [p['qps']['median'] for p in J('hnsw_x86_100000_r2')['hnswlib']['points'] if p['ef'] == 40][0], [p['qps']['median'] for p in J('hnsw_x86_100000_native')['faiss']['points'] if p['ef'] == 40][0] / [p['qps']['median'] for p in J('hnsw_x86_100000_native')['hnswlib']['points'] if p['ef'] == 40][0]])"
+fmt = ".2f"
+
+[[n]]
+near = "were 0.75x and 0.85x, and both measurements"
+text = "0.75"
+expr = "J('hnsw_x86_prediction')['predictions']['qps_ratio_ours_default_over_hnswlib_ef40']['point']"
+fmt = ".2f"
+
+[[n]]
+near = "were 0.75x and 0.85x, and both measurements"
+text = "0.85"
+expr = "J('hnsw_x86_prediction')['predictions']['qps_ratio_ours_native_over_hnswlib_ef40']['point']"
+fmt = ".2f"
 
 [[n]]
 near = "spelling correction over 2M arXiv documents"
