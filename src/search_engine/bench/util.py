@@ -38,8 +38,37 @@ def machine() -> dict[str, Any]:
         info["memory_gb"] = int(mem) / 2**30
     except (OSError, subprocess.CalledProcessError, ValueError):
         pass
+    info.update(linux_cpu())
     info.update(box())
     return info
+
+
+def linux_cpu(cpuinfo: str | None = None) -> dict[str, Any]:
+    """CPU model, core count and SIMD flags on Linux (CI runners), where
+    ``sysctl`` has no ``machdep`` keys. Empty elsewhere."""
+    if cpuinfo is None:
+        try:
+            cpuinfo = Path("/proc/cpuinfo").read_text()
+        except OSError:
+            return {}
+    out: dict[str, Any] = {}
+    flags: set[str] = set()
+    cores = 0
+    for line in cpuinfo.splitlines():
+        key, _, value = line.partition(":")
+        key, value = key.strip(), value.strip()
+        if key == "model name":
+            out.setdefault("cpu", value)
+        elif key == "processor":
+            cores += 1
+        elif key == "flags" and not flags:
+            flags = set(value.split())
+    if cores:
+        out["cores"] = cores
+    simd = ("sse4_2", "avx", "avx2", "fma", "avx512f", "avx512bw", "avx512vl")
+    if flags:
+        out["cpu_simd_flags"] = [f for f in simd if f in flags]
+    return out
 
 
 def box() -> dict[str, Any]:
