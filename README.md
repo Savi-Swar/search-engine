@@ -2,7 +2,7 @@
 
 [![ci](https://github.com/Savi-Swar/search-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/Savi-Swar/search-engine/actions/workflows/ci.yml)
 
-**Problem:** search stacks are usually assembled from black boxes: Lucene for text, FAISS or hnswlib for vectors, a reranker from a model hub. This engine builds every layer itself (inverted index and BM25, HNSW, hybrid fusion, reranking, cited answers), in Rust on the hot path and Python for the models, and measures each against the open reference it replaces ([DESIGN.md](DESIGN.md)).
+**Problem:** search stacks are usually assembled from black boxes: Lucene for text, FAISS or hnswlib for vectors, a reranker from a model hub. This engine builds every layer itself (inverted index and BM25, HNSW, hybrid fusion, reranking, cited answers), in Rust on the hot path and Python for the models. BM25 is measured against Lucene and HNSW against hnswlib and faiss ([DESIGN.md](DESIGN.md)).
 
 ## Headline results
 
