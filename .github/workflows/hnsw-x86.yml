@@ -30,7 +30,8 @@ jobs:
         run: uv sync
       - name: hnswlib 0.8.0 from source (its setup.py adds -march=native)
         run: |
-          python3 -m pip wheel --no-binary :all: --no-deps -v hnswlib==0.8.0 -w wheels 2>&1 | tee x86/hnswlib-build.log
+          uv pip install pip
+          .venv/bin/python -m pip wheel --no-binary :all: --no-deps -v hnswlib==0.8.0 -w wheels 2>&1 | tee x86/hnswlib-build.log
           grep -c -- "-march=native" x86/hnswlib-build.log
           uv pip install wheels/hnswlib-*.whl
       - name: faiss, torch (CPU) and sentence-transformers
