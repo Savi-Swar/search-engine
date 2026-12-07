@@ -64,10 +64,13 @@ def splade_run(splade, name: str, docs: dict[str, str], texts, qids, k: int, q_l
 
     import numpy as np
 
-    from search_engine.bench.beir_splade import _flat, _unflat
+    from search_engine.bench.beir_splade import _flat, _unflat, _weights_sha256
     from search_engine.splade import SparseIndex
 
-    tag = hashlib.sha256(str(Path(splade.model.name_or_path).resolve()).encode()).hexdigest()[:8]
+    # Keyed on the weights, so a retrained checkpoint at the same path re-encodes.
+    model_dir = Path(splade.model.name_or_path)
+    weights = _weights_sha256(model_dir) if model_dir.is_dir() else None
+    tag = (weights or hashlib.sha256(str(model_dir.resolve()).encode()).hexdigest())[:12]
     cache = DATA / "splade_cache" / f"{name}.{tag}.d{splade.max_length}.k{top_k}.npz"
     ids = list(docs)
     t0 = time.perf_counter()
@@ -193,6 +196,42 @@ def markdown(results: list[dict]) -> str:
     return "\n".join(lines)
 
 
+def code_commit() -> str:
+    """HEAD of the checkout this module runs from, with ``-dirty`` when tracked
+    source files differ from it (results files do not count)."""
+    import subprocess
+
+    root = Path(__file__).resolve().parents[3]
+
+    def git(*a: str) -> str:
+        r = subprocess.run(["git", "-C", str(root), *a], capture_output=True, text=True)
+        return r.stdout.strip() if r.returncode == 0 else ""
+
+    head = git("rev-parse", "HEAD") or "unknown"
+    dirty = git("status", "--porcelain", "--untracked-files=no", "--", "src", "crates")
+    return head + ("-dirty" if dirty else "")
+
+
+def run_resumable(partial: Path, settings: dict, datasets: list[str], run_one) -> list[dict]:
+    """Run ``run_one(name)`` per dataset, keeping each finished row in
+    ``partial`` so a stopped run picks up where it left off. Saved rows are
+    reused only when their settings (which include the code commit) equal
+    these; otherwise every dataset is recomputed."""
+    done: dict[str, dict] = {}
+    if partial.exists():
+        old = json.loads(partial.read_text())
+        if old.get("settings") == settings:
+            done = {r["dataset"]: r for r in old["results"]}
+    for n in datasets:
+        if n in done:
+            print(f"{n}: kept from {partial.name}")
+            continue
+        done[n] = run_one(n)
+        partial.write_text(json.dumps({"settings": settings, "results": list(done.values())}))
+        print(f"{n}: done, kept in {partial.name}", flush=True)
+    return [done[n] for n in datasets]
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("datasets", nargs="+")
@@ -222,32 +261,28 @@ def main() -> None:
             "device": str(splade.device),
         }
         extra["fusion3"] = "rrf k=60 over the BM25, SPLADE and dense top-100 lists"
-    # Each finished dataset is kept in <out>.partial.json, so a run that is
-    # stopped (or run one dataset per step) picks up where it left off; rows
-    # are reused only if they came from the same settings.
-    partial = RESULTS_DIR / f"{args.out}.partial.json"
-    settings = {"bi_encoder": DEFAULT_MODEL, "reranker": RERANKER, **extra}
-    done = {}
-    if partial.exists():
-        old = json.loads(partial.read_text())
-        if old.get("settings") == settings:
-            done = {r["dataset"]: r for r in old["results"]}
-    for n in args.datasets:
-        if n in done:
-            print(f"{n}: kept from {partial.name}")
-            continue
-        done[n] = run_dataset(
+    settings = {
+        "bi_encoder": DEFAULT_MODEL,
+        "reranker": RERANKER,
+        "code_commit": code_commit(),
+        **extra,
+    }
+
+    def run_one(n: str) -> dict:
+        row = run_dataset(
             n, enc, reranker, splade=splade, q_len=args.splade_q_len, top_k=args.splade_top_k
         )
-        done[n]["machine"] = machine()
-        partial.write_text(json.dumps({"settings": settings, "results": list(done.values())}))
-        print(f"{n}: done, kept in {partial.name}", flush=True)
-    results = [done[n] for n in args.datasets]
+        row["machine"] = machine()
+        return row
+
+    partial = RESULTS_DIR / f"{args.out}.partial.json"
+    results = run_resumable(partial, settings, args.datasets, run_one)
     payload = {
         "machine": machine(),
         "bi_encoder": DEFAULT_MODEL,
         "reranker": RERANKER,
         "fusion": "rrf k=60 over top-100 lists",
+        "code_commit": settings["code_commit"],
         **extra,
         "results": results,
     }

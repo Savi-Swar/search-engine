@@ -14,8 +14,17 @@
     "rerank_minus_rrf3_in_range": false,
     "rerank_latency_p50_in_range": false,
     "rerank_latency_p99_in_range": false,
-    "note": "Dense (bge-small) is the best single retriever, not SPLADE. Three-way RRF ties dense: +0.23 points, interval -0.63 to +1.12, inside the predicted range only at its low edge and with an interval that does not exclude zero. Reranking the three-way list with zero-shot MiniLM-L6 costs 4.59 points (interval -5.63 to -3.59), far outside the predicted -2 to +1. Latency missed by an order of magnitude, but the runs shared the machine (load up to 4.4 at start, swap 6 to 14 GB), so the latency numbers are not a measurement of the reranker."
+    "note": "Dense (bge-small) is the best single retriever, not SPLADE. Three-way RRF ties dense: +0.23 points, interval -0.63 to +1.12, inside the predicted range only at its low edge and with an interval that does not exclude zero. Reranking the three-way list with zero-shot MiniLM-L6 costs 4.59 points (interval -5.63 to -3.59), far outside the predicted -2 to +1. Latency missed by an order of magnitude, but the runs shared the machine (load up to 4.4 at start, swap 6 to 14 GB), so the latency numbers are not a measurement of the reranker. The p50 was high on every dataset, including the low-load ones, so per-query MiniLM-L6 over 100 pairs on MPS may simply be that slow; the p99s of 35 to 36 s on NFCorpus and ArguAna are contention. SciFact and NFCorpus ran on battery power.",
+    "rrf3_minus_best_single_point_in_range_note": "+0.23 is inside the predicted 0 to 3 range, at its low edge; the miss is the interval, which does not exclude zero"
   },
-  "decision": "The rule's condition fails: three-way RRF does not beat the best single retriever with an interval above zero, and the rerank lowers nDCG@10. The demo keeps the dense and BM25 modes as they are and gets no rerank; Phase B (seven more datasets) is not needed to settle the demo question.",
-  "latency_claimed": false
+  "decision": "The rule's condition fails: three-way RRF does not beat the best single retriever with an interval above zero, and the rerank lowers nDCG@10. The demo keeps the dense and BM25 modes as they are and gets no rerank. SPLADE as a third list was read with 64-token queries, which cut almost every ArguAna query, so this does not show that SPLADE adds nothing with full-length queries.",
+  "latency_claimed": false,
+  "arguana_query_length": {
+    "queries": 1406,
+    "longer_than_q_len": 1401,
+    "median_tokens": 219,
+    "q_len": 64,
+    "how": "len(AutoTokenizer.from_pretrained(<the SPLADE checkpoint>)(text)['input_ids']) over the ArguAna test queries (data/beir/arguana/queries.jsonl filtered by qrels/test.tsv), special tokens included",
+    "why": "the SPLADE arm reads queries at 64 tokens, so almost every ArguAna query (a whole argument) is cut; ArguAna is also the largest three-way-fusion loss"
+  }
 }

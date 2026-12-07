@@ -324,3 +324,28 @@ def test_hybrid_splade_arm_fuses_three_lists_and_times_the_rerank(tmp_path, monk
     out = beir_hybrid.comparisons([row, {**again, "dataset": "toy2"}])
     assert out["best_single"] in ("bm25", "splade", "dense")
     assert len(out["rrf3+rerank_vs_rrf3"]["datasets"]) == 2
+
+
+def test_hybrid_resume_keeps_rows_only_from_the_same_settings(tmp_path) -> None:
+    from search_engine.bench import beir_hybrid
+
+    calls: list[str] = []
+
+    def run_one(n: str) -> dict:
+        calls.append(n)
+        return {"dataset": n, "value": len(calls)}
+
+    partial = tmp_path / "out.partial.json"
+    first = beir_hybrid.run_resumable(partial, {"code_commit": "a"}, ["x", "y"], run_one)
+    assert calls == ["x", "y"]
+    # same settings: nothing recomputed, rows come back in the asked order
+    again = beir_hybrid.run_resumable(partial, {"code_commit": "a"}, ["y", "x"], run_one)
+    assert calls == ["x", "y"]
+    assert again == [first[1], first[0]]
+    # a new dataset under the same settings runs alone
+    beir_hybrid.run_resumable(partial, {"code_commit": "a"}, ["x", "z"], run_one)
+    assert calls == ["x", "y", "z"]
+    # any settings change (here the code commit) recomputes everything
+    beir_hybrid.run_resumable(partial, {"code_commit": "b"}, ["x"], run_one)
+    assert calls == ["x", "y", "z", "x"]
+    assert beir_hybrid.code_commit()
