@@ -2724,7 +2724,19 @@ expr = "max(r['machine']['swap_used_gb'] for r in J('hybrid_phase_a')['results']
 fmt = ".0f"
 
 [[n]]
-near = "Without ArguAna the mean difference is +1.26 points"
-text = "+1.26"
+near = "Without ArguAna the mean difference is +1.25 points"
+text = "+1.25"
 expr = "sum(d['delta_points'] for d in J('hybrid_phase_a')['comparisons']['rrf3_vs_dense']['datasets'] if d['dataset'] != 'arguana') / 5"
 fmt = "+.2f"
+
+[[n]]
+near = "The p50 missed the predicted 60 ms by 12x to 27x"
+text = "12"
+expr = "min(r['rerank_latency_ms']['p50'] for r in J('hybrid_phase_a')['results']) / J('hybrid_phase_a_prediction')['predictions']['rerank_latency_ms_mps_top100']['p50']['point']"
+fmt = ".0f"
+
+[[n]]
+near = "The p50 missed the predicted 60 ms by 12x to 27x"
+text = "27"
+expr = "max(r['rerank_latency_ms']['p50'] for r in J('hybrid_phase_a')['results']) / J('hybrid_phase_a_prediction')['predictions']['rerank_latency_ms_mps_top100']['p50']['point']"
+fmt = ".0f"
