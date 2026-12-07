@@ -2839,25 +2839,25 @@ text = "256"
 expr = "J('beir_splade_v3_cpu256')['doc_max_length']"
 
 [[n]]
-near = "because a document past 256 tokens"
+near = "which we read as a document past 256 tokens"
 text = "256"
 expr = "J('beir_splade_v3_cpu256')['doc_max_length']"
 
 [[n]]
-near = "encoding at 512 took 1.14 to 2.09 times as long"
+near = "Encoding at 512 took 1.14 to 1.49 times as long"
 text = "512"
 expr = "J('beir_splade_v3_cpu512')['doc_max_length']"
 
 [[n]]
-near = "encoding at 512 took 1.14 to 2.09 times as long"
+near = "Encoding at 512 took 1.14 to 1.49 times as long"
 text = "1.14"
-expr = "sorted(b['encode_docs_s'] / a['encode_docs_s'] for a in J('beir_splade_v3_cpu256')['results'] for b in J('beir_splade_v3_cpu512')['results'] if a['dataset'] == b['dataset'])[0]"
+expr = "sorted(b['encode_docs_s'] / a['encode_docs_s'] for a in J('beir_splade_v3_cpu256')['results'] for b in J('beir_splade_v3_cpu512')['results'] if a['dataset'] == b['dataset'] and a['dataset'] not in ('scifact', 'nfcorpus'))[0]"
 fmt = ".2f"
 
 [[n]]
-near = "encoding at 512 took 1.14 to 2.09 times as long"
-text = "2.09"
-expr = "sorted(b['encode_docs_s'] / a['encode_docs_s'] for a in J('beir_splade_v3_cpu256')['results'] for b in J('beir_splade_v3_cpu512')['results'] if a['dataset'] == b['dataset'])[-1]"
+near = "Encoding at 512 took 1.14 to 1.49 times as long"
+text = "1.49"
+expr = "sorted(b['encode_docs_s'] / a['encode_docs_s'] for a in J('beir_splade_v3_cpu256')['results'] for b in J('beir_splade_v3_cpu512')['results'] if a['dataset'] == b['dataset'] and a['dataset'] not in ('scifact', 'nfcorpus'))[-1]"
 fmt = ".2f"
 
 [[n]]
@@ -2905,6 +2905,12 @@ text = "256"
 expr = "max(J('e6_covid_d256')['results'][0]['shard_widest_doc_vector'])"
 
 [[n]]
-near = "fills the 256-term cap"
+near = "filling the 256-term cap"
 text = "256"
-expr = "max(J('e6_covid_d256')['results'][0]['shard_widest_doc_vector'])"
+# 256 only while every dataset has the same number of postings at both lengths
+expr = "max(J('e6_covid_d256')['results'][0]['shard_widest_doc_vector']) if [r['postings'] for r in J('beir_splade_v3_cpu256')['results']] == [r['postings'] for r in J('beir_splade_v3_cpu512')['results']] else -1"
+
+[[n]]
+near = "the 512 read can still pick different terms"
+text = "512"
+expr = "J('beir_splade_v3_cpu512')['doc_max_length']"
