@@ -1,0 +1,33 @@
+{
+  "written_at": "2026-12-06T20:21:54+00:00",
+  "state_when_written": "no kernel for this step pushed yet; SciFact and NFCorpus already measured (results/splade_v3_evallen.json: +1.76 and +0.49 points)",
+  "experiment": {
+    "model": "the v3 checkpoint (results/splade_train_v3.json, model.safetensors sha256 5561493f3ca2e3e673dbd509c52f131cdef881643714d8766b937c9ce347667c), no training",
+    "baseline": "documents read at 256 tokens",
+    "candidate": "documents read at 512 tokens",
+    "held_fixed": "queries at 64 tokens, 256 terms kept per document, float32 on Kaggle CPU kernels for both lengths",
+    "datasets": ["scifact", "nfcorpus", "arguana", "scidocs", "fiqa", "trec-covid"],
+    "new_in_this_step": "arguana, scidocs, fiqa and trec-covid at both lengths; trec-covid split into shards (bench/beir_splade.py --shard, --merge-shards); documents batched by token length (splade.Splade.encode), which changes speed, not vectors",
+    "comparison": "bench/compare_splade.py paired per-query bootstrap, 512 minus 256 per dataset and the 6-dataset mean; and each length against BM25 (results/beir_bm25.json, full documents)"
+  },
+  "evidence": {
+    "share_of_documents_cut_at_256": {"scifact": 0.71, "nfcorpus": 0.788, "arguana": 0.257, "scidocs": 0.305, "fiqa": 0.192, "trec-covid": 0.479},
+    "headline_terms_per_doc_at_256": {"arguana": 256.0, "scidocs": 253.7, "fiqa": 255.4, "trec-covid": 225.8},
+    "length_sorted_padded_tokens_512_over_256": {"arguana": 1.13, "scidocs": 1.13, "fiqa": 1.18, "trec-covid": 1.35}
+  },
+  "prediction": {
+    "delta_points_512_minus_256": {
+      "arguana": {"low": -0.7, "high": 0.7},
+      "scidocs": {"low": -0.5, "high": 0.7},
+      "fiqa": {"low": -0.5, "high": 0.7},
+      "trec-covid": {"low": -2.0, "high": 3.0}
+    },
+    "mean_delta_points_6": {"low": 0.0, "high": 1.3, "point": 0.65},
+    "mean_ci95_excludes_zero": {"call": true, "confidence": 0.6},
+    "mean_vs_bm25_points_at_512": {"low": 2.0, "high": 3.3, "point": 2.6, "note": "the committed headline +1.97 is float16 on a T4 at 256; this is float32 on CPU at 512"},
+    "postings_change_percent": {"low": -0.5, "high": 2.0},
+    "encode_time_ratio_512_over_256_new_datasets": {"low": 1.1, "high": 1.7},
+    "reason": "the four new datasets have far fewer documents past 256 tokens than SciFact and NFCorpus, so their changes should be small; TREC-COVID has half its documents cut but only 50 queries, so its interval is wide either way. The mean over six is pulled toward zero by the four small changes, so the headline moves up by about half a point, not one."
+  },
+  "decision_rule": "move the README headline to 512 tokens only if the six-dataset mean change is positive with a 95% interval excluding zero; report index size and encode time either way"
+}

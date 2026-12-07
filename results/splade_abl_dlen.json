@@ -1,0 +1,117 @@
+{
+  "generated_at": "2026-12-07T04:12:22+00:00",
+  "baseline": "beir_splade_abl_d128",
+  "candidate": "beir_splade_abl_d256",
+  "q_len": 64,
+  "datasets": [
+    {
+      "dataset": "scifact",
+      "queries": 300,
+      "baseline_ndcg@10": 0.6283429728844119,
+      "candidate_ndcg@10": 0.6416499519273016,
+      "delta_points": 1.3306979042889524,
+      "ci95_points": [
+        -0.9233972857099717,
+        3.5570264025606644
+      ],
+      "queries_better": 58,
+      "queries_worse": 43
+    },
+    {
+      "dataset": "nfcorpus",
+      "queries": 323,
+      "baseline_ndcg@10": 0.32810300808350434,
+      "candidate_ndcg@10": 0.32265788865195866,
+      "delta_points": -0.5445119431545813,
+      "ci95_points": [
+        -1.5751343037082066,
+        0.47539881278325324
+      ],
+      "queries_better": 87,
+      "queries_worse": 88
+    },
+    {
+      "dataset": "arguana",
+      "queries": 1406,
+      "baseline_ndcg@10": 0.41727996536394174,
+      "candidate_ndcg@10": 0.4478413864682014,
+      "delta_points": 3.0561421104260598,
+      "ci95_points": [
+        1.9242020705958105,
+        4.200662490510832
+      ],
+      "queries_better": 411,
+      "queries_worse": 280
+    },
+    {
+      "dataset": "scidocs",
+      "queries": 1000,
+      "baseline_ndcg@10": 0.14465224770756754,
+      "candidate_ndcg@10": 0.15115390051298544,
+      "delta_points": 0.6501652805417891,
+      "ci95_points": [
+        0.14568657227504211,
+        1.1506740438897494
+      ],
+      "queries_better": 234,
+      "queries_worse": 183
+    },
+    {
+      "dataset": "fiqa",
+      "queries": 648,
+      "baseline_ndcg@10": 0.28198813467474265,
+      "candidate_ndcg@10": 0.29331218177127855,
+      "delta_points": 1.1324047096535863,
+      "ci95_points": [
+        -0.13866843159919037,
+        2.3512289016778944
+      ],
+      "queries_better": 153,
+      "queries_worse": 122
+    },
+    {
+      "dataset": "trec-covid",
+      "queries": 50,
+      "baseline_ndcg@10": 0.7140846125520218,
+      "candidate_ndcg@10": 0.7272109981897508,
+      "delta_points": 1.312638563772915,
+      "ci95_points": [
+        -2.2263279340930864,
+        4.9384495849212655
+      ],
+      "queries_better": 24,
+      "queries_worse": 23
+    }
+  ],
+  "mean_delta_points": 1.1562561042547868,
+  "mean_ci95_points": [
+    0.366040037020089,
+    1.9307159488522259
+  ],
+  "bootstrap_rounds": 10000,
+  "seed": 0,
+  "training": {
+    "baseline": {
+      "generated_at": "2026-12-07T03:29:29+00:00",
+      "base": "Luyu/co-condenser-marco",
+      "steps": 3300,
+      "batch": 32,
+      "lambda_q": 0.001,
+      "lambda_d": 0.001,
+      "q_len": 32,
+      "d_len": 128,
+      "seconds": 2434.206805223
+    },
+    "candidate": {
+      "generated_at": "2026-12-06T22:29:25+00:00",
+      "base": "Luyu/co-condenser-marco",
+      "steps": 3300,
+      "batch": 32,
+      "lambda_q": 0.001,
+      "lambda_d": 0.001,
+      "q_len": 32,
+      "d_len": 256,
+      "seconds": 3116.478435061
+    }
+  }
+}

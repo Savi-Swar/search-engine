@@ -10,23 +10,34 @@ exact sparse dot product (``search_engine.splade.SparseIndex``). Several
 into ``results/beir_splade.json`` by (dataset, q_len), next to the BM25 nDCG@10 of the
 same dataset from ``results/beir_bm25.json``, so the delta is computed against
 our committed BM25 numbers.
+
+A collection too large for one machine's time limit is split: ``--shard I/N``
+encodes the I-th of N contiguous slices of the documents (and every query at
+every ``--q-len``) and saves the vectors to ``results/<out>.shard<I>of<N>.npz``
+instead of scoring; ``--merge-shards`` then scores the N files together with no
+model loaded, as one run whose encode time is the sum of the shards'. Queries
+come from the first shard (every shard encodes the same queries).
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import platform
 import statistics
 import subprocess
 import time
 from pathlib import Path
 
+import numpy as np
+
 from search_engine.beir import download, iter_corpus, judged_queries, split_for
 from search_engine.bench.beir_bm25 import remove_query
 from search_engine.bench.util import RESULTS_DIR, machine, save
-from search_engine.evaluation import ndcg_at_k, recall_at_k
+from search_engine.evaluation import ndcg_at_k, ndcg_by_query, recall_at_k
 from search_engine.pins import revision_for
-from search_engine.splade import SparseIndex, Splade
+from search_engine.splade import SparseBatch, SparseIndex, Splade
 
 
 def run_dataset(
@@ -36,17 +47,31 @@ def run_dataset(
     batch: int,
     q_lens: tuple[int, ...] = (64,),
     k: int = 100,
+    shard: tuple[int, int] | None = None,
+    shard_out: Path | None = None,
 ) -> list[dict]:
-    """One row per query length; the documents are encoded once."""
+    """One row per query length; the documents are encoded once. With
+    ``shard`` = (i, n), encode slice i of n and save it to ``shard_out``."""
     info = machine()
     d = download(name)
     docs = dict(iter_corpus(d))
     queries, qrels = judged_queries(d, split_for(name))
     qids = list(queries)
     ids = list(docs)
+    n_all = len(ids)
+    if shard:
+        i, n = shard
+        ids = ids[i * n_all // n : (i + 1) * n_all // n]
     t0 = time.perf_counter()
     dvec = model.encode([docs[i] for i in ids], batch_size=batch, top_k=doc_top_k)
     encode_s = time.perf_counter() - t0
+    if shard:
+        qvecs = {
+            q_len: model.encode([queries[q] for q in qids], batch_size=batch, max_length=q_len)
+            for q_len in q_lens
+        }
+        save_shard(shard_out, name, shard, n_all, ids, dvec, qids, qvecs, encode_s, model, info)
+        return []
     index = SparseIndex(ids, dvec, model.tokenizer.vocab_size)
     return [
         _score(name, model, index, queries, qrels, qids, batch, q_len, k, info, encode_s, len(ids))
@@ -54,11 +79,133 @@ def run_dataset(
     ]
 
 
-def _score(name, model, index, queries, qrels, qids, batch, q_len, k, info, encode_s, n_docs):
+def _flat(b: SparseBatch) -> dict[str, np.ndarray]:
+    indptr = np.zeros(len(b.indices) + 1, dtype=np.int64)
+    indptr[1:] = np.cumsum([len(x) for x in b.indices])
+    return {
+        "indptr": indptr,
+        "indices": np.concatenate(b.indices) if b.indices else np.zeros(0, np.int32),
+        "values": np.concatenate(b.values) if b.values else np.zeros(0, np.float32),
+    }
+
+
+def _unflat(z, prefix: str) -> SparseBatch:
+    ptr, ind, val = z[f"{prefix}indptr"], z[f"{prefix}indices"], z[f"{prefix}values"]
+    return SparseBatch(
+        [ind[ptr[j] : ptr[j + 1]] for j in range(len(ptr) - 1)],
+        [val[ptr[j] : ptr[j + 1]] for j in range(len(ptr) - 1)],
+    )
+
+
+def _weights_sha256(model_dir: Path) -> str | None:
+    w = model_dir / "model.safetensors"
+    if not w.exists():
+        return None
+    h = hashlib.sha256()
+    with w.open("rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def save_shard(path, name, shard, n_all, ids, dvec, qids, qvecs, encode_s, model, info) -> None:
+    arrays = {f"doc_{k}": v for k, v in _flat(dvec).items()}
+    for q_len, qv in qvecs.items():
+        arrays.update({f"q{q_len}_{k}": v for k, v in _flat(qv).items()})
+    meta = {
+        "dataset": name,
+        "shard": list(shard),
+        "num_docs_total": n_all,
+        "q_lens": list(qvecs),
+        "encode_docs_s": encode_s,
+        "max_length": model.max_length,
+        "vocab_size": model.tokenizer.vocab_size,
+        "amp_float16": model.amp,
+        "model_sha256": _weights_sha256(Path(model.model.name_or_path)),
+        "machine": info,
+    }
+    np.savez(
+        path,
+        ids=np.array(ids),
+        qids=np.array(qids),
+        meta=np.array(json.dumps(meta)),
+        **arrays,
+    )
+    print(f"wrote shard {shard[0]} of {shard[1]}: {len(ids)} of {n_all} documents to {path}")
+
+
+def merge_shards(paths: list[Path], k: int = 100) -> tuple[list[dict], dict]:
+    """Score N shard files of one dataset as one run; also returns their
+    common settings (document length, float16, vocabulary)."""
+    pairs = [(np.load(p), None) for p in paths]
+    pairs = [(z, json.loads(str(z["meta"]))) for z, _ in pairs]
+    pairs.sort(key=lambda zm: zm[1]["shard"][0])
+    loaded = [z for z, _ in pairs]
+    metas = [m for _, m in pairs]
+    first = metas[0]
+    n = first["shard"][1]
+    same = (
+        "dataset",
+        "num_docs_total",
+        "q_lens",
+        "max_length",
+        "vocab_size",
+        "amp_float16",
+        "model_sha256",
+    )
+    if [m["shard"] for m in metas] != [[i, n] for i in range(n)]:
+        raise SystemExit(f"need shards 0..{n - 1} of {n}, got {[m['shard'] for m in metas]}")
+    if any(m[key] != first[key] for m in metas for key in same):
+        raise SystemExit("shards disagree on dataset, length, queries or vocabulary")
+    name = first["dataset"]
+    ids = [str(x) for z in loaded for x in z["ids"]]
+    if len(ids) != first["num_docs_total"] or len(set(ids)) != len(ids):
+        raise SystemExit(f"shards cover {len(set(ids))} distinct of {first['num_docs_total']}")
+    parts = [_unflat(z, "doc_") for z in loaded]
+    dvec = SparseBatch([x for b in parts for x in b.indices], [x for b in parts for x in b.values])
+    encode_s = sum(m["encode_docs_s"] for m in metas)
+    index = SparseIndex(ids, dvec, first["vocab_size"])
+    d = download(name)
+    queries, qrels = judged_queries(d, split_for(name))
+    qids = [str(x) for x in loaded[0]["qids"]]
+    if qids != list(queries):
+        raise SystemExit("shard queries differ from this checkout's judged queries")
+    rows = []
+    for q_len in first["q_lens"]:
+        row = _score(
+            name,
+            None,
+            index,
+            queries,
+            qrels,
+            qids,
+            0,
+            q_len,
+            k,
+            first["machine"],
+            encode_s,
+            len(ids),
+            qvec=_unflat(loaded[0], f"q{q_len}_"),
+        )
+        row["shards"] = n
+        row["model_sha256"] = first.get("model_sha256")
+        row["shard_encode_docs_s"] = [m["encode_docs_s"] for m in metas]
+        row["shard_machines"] = [
+            m["machine"].get("cpu", m["machine"].get("platform")) for m in metas
+        ]
+        row["merged_on"] = platform.platform()
+        rows.append(row)
+    return rows, first
+
+
+def _score(
+    name, model, index, queries, qrels, qids, batch, q_len, k, info, encode_s, n_docs, qvec=None
+):
     t0 = time.perf_counter()
     # ArguAna queries are whole arguments (median 174 words): 64 tokens keeps
     # only their start, so its scores need a longer --q-len.
-    qvec = model.encode([queries[q] for q in qids], batch_size=batch, max_length=q_len)
+    if qvec is None:
+        qvec = model.encode([queries[q] for q in qids], batch_size=batch, max_length=q_len)
     hits = index.search(qvec, k=k + 1)
     search_s = time.perf_counter() - t0
     run = remove_query(dict(zip(qids, hits, strict=True)))
@@ -70,6 +217,8 @@ def _score(name, model, index, queries, qrels, qids, batch, q_len, k, info, enco
         "num_docs": n_docs,
         "num_queries": len(qids),
         "ndcg@10": ndcg_at_k(run, qrels, 10),
+        # per query, for paired comparisons between models (bench/compare_splade.py)
+        "ndcg@10_by_query": ndcg_by_query(run, qrels, 10),
         "recall@100": recall_at_k(run, qrels, 100),
         "encode_docs_s": encode_s,
         "docs_per_s": n_docs / encode_s if encode_s else None,
@@ -125,14 +274,75 @@ def main() -> None:
     ap.add_argument(
         "--train-json", default="splade_train", help="results/<name>.json of the model's training"
     )
+    ap.add_argument("--shard", help="I/N: encode slice I of N and save it, no scoring")
+    ap.add_argument(
+        "--merge-shards", type=Path, nargs="+", help="score these shard files (one dataset)"
+    )
+    ap.add_argument(
+        "--collect",
+        nargs="+",
+        help="gather the rows of these results/<name>.json files (same document length) "
+        "into --out instead of running anything",
+    )
     args = ap.parse_args()
 
-    model = Splade(args.model, max_length=args.max_length, amp=args.amp)
-    rows = [
-        row
-        for n in args.datasets
-        for row in run_dataset(n, model, args.doc_top_k, args.batch, tuple(args.q_len))
-    ]
+    if args.collect:
+        files = [json.loads((RESULTS_DIR / f"{c}.json").read_text()) for c in args.collect]
+        if (
+            len({f["doc_max_length"] for f in files}) != 1
+            or len({f["amp_float16"] for f in files}) != 1
+        ):
+            raise SystemExit("--collect files differ in document length or float16")
+        args.max_length, amp = files[0]["doc_max_length"], files[0]["amp_float16"]
+        extra = {
+            k: files[0].get(k) for k in ("model", "model_revision", "training", "model_sha256")
+        }
+        extra["collected_from"] = args.collect
+        rows = []
+        for name, f in zip(args.collect, files, strict=True):
+            for r in f["results"]:
+                r.setdefault("model_sha256", f.get("model_sha256"))
+                rows.append({**r, "from": name, "run_commit": f.get("commit")})
+    elif args.merge_shards:
+        rows, first = merge_shards(args.merge_shards)
+        args.max_length = first["max_length"]
+        amp = first["amp_float16"]
+        train = RESULTS_DIR / f"{args.train_json}.json"
+        extra = {
+            "model": f"shards of model.safetensors sha256 {first.get('model_sha256')}",
+            "model_revision": None,
+            "training": {
+                k: v
+                for k, v in (json.loads(train.read_text()) if train.exists() else {}).items()
+                if k in TRAIN_KEYS
+            },
+            "model_sha256": first.get("model_sha256"),
+            "merged_from": [p.name for p in args.merge_shards],
+        }
+    else:
+        extra = {}
+        model = Splade(args.model, max_length=args.max_length, amp=args.amp)
+        amp = model.amp
+        shard = tuple(int(x) for x in args.shard.split("/")) if args.shard else None
+        if shard and len(args.datasets) != 1:
+            raise SystemExit("--shard takes one dataset")
+        rows = [
+            row
+            for n in args.datasets
+            for row in run_dataset(
+                n,
+                model,
+                args.doc_top_k,
+                args.batch,
+                tuple(args.q_len),
+                shard=shard,
+                shard_out=RESULTS_DIR / f"{args.out}.shard{shard[0]}of{shard[1]}.npz"
+                if shard
+                else None,
+            )
+        ]
+        if shard:
+            return
 
     bm25_path = RESULTS_DIR / "beir_bm25.json"
     bm25 = {}
@@ -167,13 +377,14 @@ def main() -> None:
         "commit": commit(),
         "doc_top_k": args.doc_top_k,
         "doc_max_length": args.max_length,
-        "amp_float16": model.amp,
+        "amp_float16": amp,
         "results": rows,
         # over the rows at the first --q-len (rows from before q_len was recorded are
         # left out); every query length separately below
         "mean_delta_ndcg10_points": statistics.mean(deltas) if deltas else None,
         "mean_delta_ndcg10_points_by_q_len": {q: statistics.mean(v) for q, v in by_q_len.items()},
     }
+    payload.update(extra)
     for r in rows:
         print(
             f"{r['dataset']} (q_len {r.get('q_len')}): nDCG@10 {r['ndcg@10']:.4f} "

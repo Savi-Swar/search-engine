@@ -152,3 +152,87 @@ def test_merge_rows_keys_by_dataset_and_query_length() -> None:
         {"dataset": "scifact", "q_len": 64, "ndcg@10": 5},
     ]
     assert [r["ndcg@10"] for r in merge_rows(old, new)] == [1, 3, 4, 5]
+
+
+def _tiny_splade(tmp_path):
+    """A random four-layer BERT and a 60-word vocabulary, saved and loaded
+    the way a real checkpoint is: no download."""
+    pytest.importorskip("torch")
+    transformers = pytest.importorskip("transformers")
+    import torch
+
+    from search_engine.splade import Splade
+
+    words = [f"w{i}" for i in range(55)]
+    tmp_path.mkdir(exist_ok=True)
+    (tmp_path / "vocab.txt").write_text(
+        "\n".join(["[PAD]", "[UNK]", "[CLS]", "[SEP]", "[MASK]", *words]) + "\n"
+    )
+    transformers.BertTokenizerFast(str(tmp_path / "vocab.txt")).save_pretrained(tmp_path)
+    torch.manual_seed(0)
+    cfg = transformers.BertConfig(
+        vocab_size=60,
+        hidden_size=32,
+        num_hidden_layers=4,
+        num_attention_heads=4,
+        intermediate_size=64,
+        max_position_embeddings=64,
+    )
+    transformers.BertForMaskedLM(cfg).save_pretrained(tmp_path)
+    return Splade(str(tmp_path), dev="cpu", max_length=48), words
+
+
+def test_encode_returns_input_order_whatever_the_batching(tmp_path) -> None:
+    model, words = _tiny_splade(tmp_path)
+    rng = np.random.default_rng(3)
+    # lengths from 1 to 60 words (past max_length, so some are cut), shuffled
+    texts = [" ".join(rng.choice(words, size=n)) for n in rng.permutation(np.arange(1, 61))]
+    one_by_one = [model.encode([t], batch_size=1, top_k=8) for t in texts]
+    for batch in (4, 7, 64):
+        got = model.encode(texts, batch_size=batch, top_k=8)
+        for k, single in enumerate(one_by_one):
+            assert set(got.indices[k]) == set(single.indices[0]), (batch, k)
+            np.testing.assert_allclose(
+                np.sort(got.values[k]), np.sort(single.values[0]), rtol=1e-4, atol=1e-6
+            )
+
+
+def _toy_beir(root, words, rng):
+    """A 40-document BEIR directory with 6 judged queries."""
+    import json
+
+    root.mkdir()
+    with (root / "corpus.jsonl").open("w") as f:
+        for i in range(40):
+            text = " ".join(rng.choice(words, size=int(rng.integers(3, 50))))
+            f.write(json.dumps({"_id": f"d{i}", "title": "", "text": text}) + "\n")
+    with (root / "queries.jsonl").open("w") as f:
+        for i in range(6):
+            f.write(json.dumps({"_id": f"q{i}", "text": " ".join(rng.choice(words, 4))}) + "\n")
+    (root / "qrels").mkdir()
+    (root / "qrels" / "test.tsv").write_text(
+        "query-id\tcorpus-id\tscore\n"
+        + "".join(f"q{i}\td{j}\t1\n" for i in range(6) for j in rng.choice(40, 3, replace=False))
+    )
+    return root
+
+
+def test_merged_shards_score_like_one_run(tmp_path, monkeypatch) -> None:
+    model, words = _tiny_splade(tmp_path / "model")
+    from search_engine.bench import beir_splade
+
+    toy = _toy_beir(tmp_path / "toy", words, np.random.default_rng(5))
+    monkeypatch.setattr(beir_splade, "download", lambda name: toy)
+    whole = beir_splade.run_dataset("toy", model, 8, 4, (8, 16))
+    paths = [tmp_path / f"s{i}.npz" for i in range(3)]
+    for i, p in enumerate(paths):
+        assert beir_splade.run_dataset("toy", model, 8, 4, (8, 16), shard=(i, 3), shard_out=p) == []
+    merged, first = beir_splade.merge_shards(list(reversed(paths)))  # order does not matter
+    assert first["max_length"] == 48 and [r["q_len"] for r in merged] == [8, 16]
+    for a, b in zip(whole, merged, strict=True):
+        assert b["num_docs"] == 40 and b["shards"] == 3 and a["postings"] == b["postings"]
+        assert len(b["model_sha256"]) == 64
+        assert b["ndcg@10"] == pytest.approx(a["ndcg@10"], abs=1e-9)
+        assert b["ndcg@10_by_query"] == pytest.approx(a["ndcg@10_by_query"], abs=1e-9)
+    with pytest.raises(SystemExit):
+        beir_splade.merge_shards(paths[:2])  # a shard missing

@@ -18,6 +18,10 @@
 #                          Kaggle dataset DATASET (owner/slug), evaluated with no
 #                          training (scripts/kaggle_splade_eval.py)
 #
+#                          SHARD=I/N encodes slice I of N of one dataset's
+#                          documents and saves vectors (bench/beir_splade.py
+#                          --shard); fetch puts them in data/splade_shards/.
+#
 #   scripts/kaggle-answer-eval.sh push [SHA]   # SHA must be on GitHub; default origin/main
 #   CPU=1 scripts/kaggle-answer-eval.sh push   # a CPU machine instead of the T4
 #                                              # (splade-ref and splade-eval only)
@@ -42,6 +46,9 @@ case "$KIND" in
   splade-eval) SLUG=search-engine-splade-eval SCRIPT=scripts/kaggle_splade_eval.py ;;
   *) echo "KIND must be answer, judge, judge2, judge3, splade, splade-ref or splade-eval" >&2; exit 2 ;;
 esac
+# SUFFIX names a separate kernel of the same kind (search-engine-splade-eval-<SUFFIX>),
+# so shards of one evaluation can run side by side.
+SLUG=$SLUG${SUFFIX:+-$SUFFIX}
 KERNEL="$USER_SLUG/$SLUG"
 
 pin() { uv run --no-sync python -c "from search_engine.pins import $1; print($1['$2'])"; }
@@ -72,7 +79,12 @@ case "${1:-}" in
       -e "s/__QWEN_DIGEST__/$(pin OLLAMA_ANSWER digest)/" -e "s/__LLAMA__/$(pin OLLAMA_JUDGE model)/" \
       -e "s/__LLAMA_DIGEST__/$(pin OLLAMA_JUDGE digest)/" -e "s/__JUDGE_SET__/${SET:-public}/" \
       -e "s|__BASE__|${BASE:-$(pin DISTILBERT repo)}|" -e "s/__LAMBDA_Q__/${LAMBDA_Q:-5e-4}/" \
-      -e "s/__LAMBDA_D__/${LAMBDA_D:-3e-4}/" \
+      -e "s/__LAMBDA_D__/${LAMBDA_D:-3e-4}/" -e "s/__STEPS__/${STEPS:-0}/" \
+      -e "s/__D_LEN__/${D_LEN:-0}/" -e "s/__GRAD_CKPT__/${GRAD_CKPT:-0}/" \
+      -e "s/__TRAIN_HOURS__/${TRAIN_HOURS:-7.0}/" -e "s/__NOCAP__/${NOCAP:-1}/" \
+      -e "s/__EVAL__/${EVAL:-scifact nfcorpus}/" -e "s/__Q_LENS__/${Q_LENS:-64}/" \
+      -e "s/__MAX_LENS__/${MAX_LENS:-256}/" -e "s/__RESULT__/${RESULT:-beir_splade_eval}/" \
+      -e "s/__TRAIN_JSON__/${TRAIN_JSON:-splade_train}/" -e "s|__SHARD__|${SHARD:-}|" \
       "$SCRIPT" >"$DIR/run.py"
     grep -q "__[A-Z_]*__\"" "$DIR/run.py" && { echo "unfilled placeholder in run.py" >&2; exit 1; }
     cat >"$DIR/kernel-metadata.json" <<EOF
@@ -114,6 +126,11 @@ EOF
       "$DIR"/out/splade_train.json "$DIR"/out/beir_splade.json \
       "$DIR"/out/beir_splade_*.json; do
       [[ -f $f ]] && cp "$f" results/
+    done
+    for f in "$DIR"/out/*.npz; do
+      [[ -f $f ]] || continue
+      mkdir -p data/splade_shards
+      cp "$f" data/splade_shards/
     done
     for f in "$DIR"/out/judgements_answer_eval_7b*.jsonl "$DIR"/judgements_answer_eval_7b*.jsonl; do
       [[ -f $f ]] && cp "$f" eval/answers/

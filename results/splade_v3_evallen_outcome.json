@@ -1,0 +1,84 @@
+{
+  "prediction_file": "results/splade_v3_evallen_prediction.json",
+  "prediction_written_at": "2026-12-06T12:58:01+00:00",
+  "comparison_file": "results/splade_v3_evallen.json",
+  "checks": {
+    "scifact_delta_points": {
+      "predicted": {
+        "low": -0.5,
+        "high": 1.5
+      },
+      "actual": 1.76,
+      "ci95": [
+        -0.04,
+        3.62
+      ],
+      "in_range": false
+    },
+    "nfcorpus_delta_points": {
+      "predicted": {
+        "low": -0.5,
+        "high": 1.0
+      },
+      "actual": 0.49,
+      "ci95": [
+        -0.21,
+        1.25
+      ],
+      "in_range": true
+    },
+    "mean_ci95_contains_zero": {
+      "predicted": true,
+      "actual": false,
+      "mean_delta_points": 1.13,
+      "ci95": [
+        0.16,
+        2.11
+      ],
+      "in_range": false
+    },
+    "scifact_postings_change_percent": {
+      "predicted": {
+        "low": -1.0,
+        "high": 1.0
+      },
+      "actual": 0.0,
+      "in_range": true
+    },
+    "scifact_encode_time_ratio_512_over_256": {
+      "predicted": {
+        "low": 1.8,
+        "high": 3.0
+      },
+      "actual": 2.09,
+      "in_range": true
+    },
+    "nfcorpus_postings_change_percent": {
+      "predicted": {
+        "low": -1.0,
+        "high": 1.0
+      },
+      "actual": 0.0,
+      "in_range": true
+    },
+    "nfcorpus_encode_time_ratio_512_over_256": {
+      "predicted": {
+        "low": 1.8,
+        "high": 3.0
+      },
+      "actual": 2.04,
+      "in_range": true
+    }
+  },
+  "missed": [
+    "scifact_delta_points",
+    "mean_ci95_contains_zero"
+  ],
+  "decision_rule": "adopt 512 for evaluation only if the mean interval excludes zero with a gain of at least +0.5 points; report the encode-time ratio next to it either way",
+  "decision": "adopt 512-token documents for evaluation",
+  "decision_reading": "the mean interval excludes zero (lower bound above 0) and the mean gain is at least +0.5 points; the rule does not require the lower bound itself to reach +0.5",
+  "cost": {
+    "encode_docs_cpu_hours": 4.34,
+    "note": "Kaggle CPU kernel, no GPU hours"
+  }
+}

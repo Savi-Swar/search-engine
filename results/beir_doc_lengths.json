@@ -1,0 +1,70 @@
+{
+  "generated_at": "2026-12-06T12:37:21+00:00",
+  "tokenizer": "data/models/splade-co-condenser-marco-kaggle/tokenizer.json",
+  "tokenizer_sha256": "2fc687b11de0bc1b3d8348f92e3b49ef1089a621506c7661fbf3248fcd54947e",
+  "results": [
+    {
+      "dataset": "scifact",
+      "docs": 5183,
+      "median_tokens": 316,
+      "p90_tokens": 502,
+      "share_over_128": 0.978776770210303,
+      "share_over_256": 0.710206444144318
+    },
+    {
+      "dataset": "nfcorpus",
+      "docs": 3633,
+      "median_tokens": 357,
+      "p90_tokens": 504,
+      "share_over_128": 0.9735755573905863,
+      "share_over_256": 0.7883292045141757
+    },
+    {
+      "dataset": "arguana",
+      "docs": 8674,
+      "median_tokens": 187.0,
+      "p90_tokens": 342,
+      "share_over_128": 0.760318192298824,
+      "share_over_256": 0.25697486741987546
+    },
+    {
+      "dataset": "scidocs",
+      "docs": 25657,
+      "median_tokens": 211,
+      "p90_tokens": 349,
+      "share_over_128": 0.8819425497914799,
+      "share_over_256": 0.3050629457847761
+    },
+    {
+      "dataset": "fiqa",
+      "docs": 57638,
+      "median_tokens": 120.0,
+      "p90_tokens": 371,
+      "share_over_128": 0.46807661612130885,
+      "share_over_256": 0.19154030327214686
+    },
+    {
+      "dataset": "trec-covid",
+      "docs": 171332,
+      "median_tokens": 246.0,
+      "p90_tokens": 468,
+      "share_over_128": 0.6939334158242476,
+      "share_over_256": 0.4793441972311069
+    },
+    {
+      "dataset": "msmarco-train-passages",
+      "source": {
+        "repo": "sentence-transformers/msmarco-bm25",
+        "revision": "ce8a493a65af5e872c3c92f72a89e2e99e175f02",
+        "file": "triplet/train-00000-of-00001.parquet"
+      },
+      "sampled_rows": 50000,
+      "seed": 0,
+      "docs": 100000,
+      "median_tokens": 71.0,
+      "p90_tokens": 126,
+      "share_over_128": 0.0895,
+      "share_over_256": 0.0002
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "written_at": "2026-12-06T12:37:56+00:00",
+  "state_when_written": "kernel saviturswarup1/search-engine-splade version 4 (d_len 256) queued, not started; the matched d_len 128 run not pushed",
+  "experiment": {
+    "baseline": "v3 recipe (Luyu/co-condenser-marco, lambda_q = lambda_d = 1e-3, batch 32, MarginMSE), d_len 128, N steps, gradient checkpointing",
+    "candidate": "the same with d_len 256",
+    "steps": "N, set by the 256 run's probe to fit 0.9 h; warmups scaled at v3's fractions",
+    "evaluation": "the six datasets of results/beir_splade_v3.json, documents read at 256 tokens in both, 256 terms kept",
+    "comparison": "bench/compare_splade.py: paired per-query change in nDCG@10 points, bootstrap 95% interval"
+  },
+  "evidence": {
+    "file": "results/beir_doc_lengths.json",
+    "msmarco_train_passages": "median 71 wordpieces, 9% over 128, 0.02% over 256: a 128-token d_len cuts few training passages, and only their tails",
+    "beir_split": "v3 over BM25 averages +2.99 on the three sets with the shortest documents (FiQA, ArguAna, SciDocs) and +0.95 on the three longest (TREC-COVID, SciFact, NFCorpus); rank correlation of median length with the change -0.6 over six datasets, not significant; SciDocs is short and -3.76, TREC-COVID long and +6.08",
+    "v3_minus_v2": "v3 (trained at 128) did not lose ground to v2 (trained at 256) on the long-document sets: TREC-COVID +6.91, NFCorpus +0.79, SciFact +0.43 points"
+  },
+  "prediction": {
+    "mean_delta_points": { "low": -0.5, "high": 0.5 },
+    "mean_ci95_contains_zero": true,
+    "no_dataset_changes_by_more_than_points": 1.5,
+    "reason": "training length changes about 9% of training passages; evaluation reads 256 tokens either way, so long BEIR documents are cut the same in both"
+  },
+  "decision_rule": "if the mean interval excludes zero and the mean is at least +1.0, the next long run trains at 256 with gradient checkpointing; otherwise it stays at 128 (faster) and the next ablation is the document sparsity weight at 128"
+}

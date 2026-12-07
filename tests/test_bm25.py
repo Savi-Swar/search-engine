@@ -106,3 +106,15 @@ def test_rerunning_a_subset_keeps_the_committed_row_order():
     merged = merge_rows(old, new)
     assert [r["dataset"] for r in merged] == ["scifact", "nfcorpus", "fiqa", "touche"]
     assert [r["v"] for r in merged] == [1, 0, 0, 1]
+
+
+def test_documents_are_indexed_whole_with_no_length_cut() -> None:
+    """BM25 sees every word of a document, however long (the SPLADE runs
+    read only the first 256 or 512 tokens, so any cut favours BM25)."""
+    filler = " ".join(f"word{i % 997}" for i in range(20_000))
+    ix = InvertedIndex()
+    ix.add("long", f"{filler} zebra")
+    ix.add("short", "a short note about lions")
+    ix.build()
+    hits = ix.search("zebra")
+    assert [h[0] for h in hits] == ["long"]

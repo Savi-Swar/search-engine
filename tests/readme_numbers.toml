@@ -2498,3 +2498,110 @@ near = "The machine was at a load of 2.4"
 text = "2.4"
 expr = "J('index_load')['machine']['loadavg_at_start'][0]"
 fmt = ".1f"
+
+[[n]]
+near = "the v3 recipe for 3,300 steps"
+text = "3,300"
+expr = "J('splade_train_abl_d256')['steps']"
+fmt = ",.0f"
+
+[[n]]
+near = "truncated at 128 tokens in one and 256 in the other"
+text = "128"
+expr = "J('splade_train_abl_d128')['d_len']"
+
+[[n]]
+near = "truncated at 128 tokens in one and 256 in the other"
+text = "256"
+expr = "J('splade_train_abl_d256')['d_len']"
+
+[[n]]
+near = "Evaluation reads 256-token documents in both"
+text = "256"
+expr = "J('beir_splade_abl_d256')['doc_max_length']"
+
+[[n]]
+near = "training at 256 wins by +1.16 points"
+text = "256"
+expr = "J('splade_train_abl_d256')['d_len']"
+
+[[n]]
+near = "training at 256 wins by +1.16 points"
+text = "+1.16"
+expr = "J('splade_abl_dlen')['mean_delta_points']"
+fmt = "+.2f"
+
+[[n]]
+near = "(paired bootstrap 95% interval +0.37 to +1.93)"
+text = "95"
+kind = "definition"
+reason = "confidence level"
+
+[[n]]
+near = "(paired bootstrap 95% interval +0.37 to +1.93)"
+text = "+0.37"
+expr = "J('splade_abl_dlen')['mean_ci95_points'][0]"
+fmt = "+.2f"
+
+[[n]]
+near = "(paired bootstrap 95% interval +0.37 to +1.93)"
+text = "+1.93"
+expr = "J('splade_abl_dlen')['mean_ci95_points'][1]"
+fmt = "+.2f"
+
+[[n]]
+near = "most of it on ArguAna (+3.06;"
+text = "+3.06"
+expr = "[d['delta_points'] for d in J('splade_abl_dlen')['datasets'] if d['dataset'] == 'arguana'][0]"
+fmt = "+.2f"
+
+[[n]]
+near = "only just clears; by that rule the next long run trains at 256"
+text = "256"
+expr = "J('splade_train_abl_d256')['d_len']"
+
+[[n]]
+near = "The short 256-token run alone beats BM25 by 3.38 points"
+text = "256"
+expr = "J('splade_train_abl_d256')['d_len']"
+
+[[n]]
+near = "The short 256-token run alone beats BM25 by 3.38 points"
+text = "3.38"
+expr = "J('beir_splade_abl_d256')['mean_delta_ndcg10_points']"
+fmt = ".2f"
+
+[[n]]
+near = "more than v3 did after 43,000 steps on 128-token documents"
+text = "43,000"
+expr = "J('splade_train_v3')['steps']"
+fmt = ",.0f"
+
+[[n]]
+near = "took 2.77 of the week's 3 search GPU-hours"
+text = "2.77"
+expr = "J('splade_abl_dlen_outcome')['gpu_hours']['search_week_total']"
+fmt = ".2f"
+
+[[n]]
+near = "took 2.77 of the week's 3 search GPU-hours"
+text = "3"
+expr = "J('splade_abl_dlen_outcome')['gpu_hours']['search_week_budget']"
+fmt = ".0f"
+
+[[n]]
+near = "a mean of at least +1.0, which +1.16 only just clears"
+text = "+1.0"
+kind = "definition"
+reason = "threshold of the decision rule committed in results/splade_abl_dlen_prediction.json"
+
+[[n]]
+near = "a mean of at least +1.0, which +1.16 only just clears"
+text = "+1.16"
+expr = "J('splade_abl_dlen')['mean_delta_points']"
+fmt = "+.2f"
+
+[[n]]
+near = "more than v3 did after 43,000 steps on 128-token documents"
+text = "128"
+expr = "J('splade_train_v3')['d_len']"

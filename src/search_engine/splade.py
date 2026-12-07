@@ -86,10 +86,25 @@ class Splade:
         max_length: int | None = None,
         top_k: int | None = None,
     ) -> SparseBatch:
-        """Sparse vectors without gradients. ``top_k`` keeps the largest
-        weights per text (a document-side pruning knob; None keeps all)."""
+        """Sparse vectors without gradients, in the order of ``texts``.
+        ``top_k`` keeps the largest weights per text (a document-side pruning
+        knob; None keeps all).
+
+        Texts are batched by token length, so a batch pads to a length close
+        to its own texts' rather than to the longest text among 32 or 64 taken
+        in corpus order; padded positions are masked, so each text's vector
+        does not depend on its batch beyond float rounding."""
         torch = self.torch
         self.model.eval()
+        texts = list(texts)
+        lengths = [
+            len(x)
+            for x in self.tokenizer(
+                texts, truncation=True, max_length=max_length or self.max_length
+            )["input_ids"]
+        ]
+        order = sorted(range(len(texts)), key=lambda i: lengths[i])
+        texts = [texts[i] for i in order]
         idx_out: list[np.ndarray] = []
         val_out: list[np.ndarray] = []
         with torch.inference_mode():
@@ -108,7 +123,10 @@ class Splade:
                         nz = np.flatnonzero(row)
                         idx_out.append(nz.astype(np.int32))
                         val_out.append(row[nz].astype(np.float32))
-        return SparseBatch(idx_out, val_out)
+        back = [0] * len(order)
+        for pos, i in enumerate(order):
+            back[i] = pos
+        return SparseBatch([idx_out[p] for p in back], [val_out[p] for p in back])
 
     def terms(self, vec: tuple[np.ndarray, np.ndarray], n: int = 20) -> list[tuple[str, float]]:
         """The ``n`` heaviest terms of one encoded text, for inspection."""
