@@ -95,6 +95,22 @@ def beir_hybrid() -> str:
     return "\n".join(rows)
 
 
+def hybrid_phase_a() -> str:
+    rows = [
+        "| Dataset | BM25 (ours) | SPLADE | Dense | RRF(BM25, dense) "
+        "| RRF(BM25, SPLADE, dense) (vs dense) | That + rerank (vs RRF of three) |",
+        "|---|---:|---:|---:|---:|---:|---:|",
+    ]
+    for r in J("hybrid_phase_a")["results"]:
+        n = r["ndcg@10"]
+        rows.append(
+            f"| {r['dataset']} | {n['bm25']:.4f} | {n['splade']:.4f} | {n['dense']:.4f} "
+            f"| {n['rrf']:.4f} | {n['rrf3']:.4f} ({(n['rrf3'] - n['dense']) * 100:+.2f}) "
+            f"| {n['rrf3+rerank']:.4f} ({(n['rrf3+rerank'] - n['rrf3']) * 100:+.2f}) |"
+        )
+    return "\n".join(rows)
+
+
 def hnsw(name: str) -> str:
     h = J(name)
     rows = [
@@ -539,6 +555,7 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "beir_bm25": beir_bm25,
     "analyzer_agreement": analyzer_agreement,
     "beir_hybrid": beir_hybrid,
+    "hybrid_phase_a": hybrid_phase_a,
     "hnsw_100000": lambda: hnsw("hnsw_100000"),
     "hnsw_1000000": lambda: hnsw("hnsw_1000000"),
     "demo_load": demo_load,

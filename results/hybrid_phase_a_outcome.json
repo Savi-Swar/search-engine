@@ -1,0 +1,21 @@
+{
+  "prediction": "results/hybrid_phase_a_prediction.json",
+  "results": "results/hybrid_phase_a.json",
+  "sanity_check": {
+    "rule": "local SPLADE nDCG@10 within 0.005 of results/beir_splade_abl_d256.json on every dataset",
+    "passed": true,
+    "largest_gap": 0.0011
+  },
+  "scored": {
+    "best_single_is_splade": false,
+    "best_single": "dense",
+    "rrf3_minus_best_single_point_in_range": true,
+    "rrf3_interval_excludes_zero_above": false,
+    "rerank_minus_rrf3_in_range": false,
+    "rerank_latency_p50_in_range": false,
+    "rerank_latency_p99_in_range": false,
+    "note": "Dense (bge-small) is the best single retriever, not SPLADE. Three-way RRF ties dense: +0.23 points, interval -0.63 to +1.12, inside the predicted range only at its low edge and with an interval that does not exclude zero. Reranking the three-way list with zero-shot MiniLM-L6 costs 4.59 points (interval -5.63 to -3.59), far outside the predicted -2 to +1. Latency missed by an order of magnitude, but the runs shared the machine (load up to 4.4 at start, swap 6 to 14 GB), so the latency numbers are not a measurement of the reranker."
+  },
+  "decision": "The rule's condition fails: three-way RRF does not beat the best single retriever with an interval above zero, and the rerank lowers nDCG@10. The demo keeps the dense and BM25 modes as they are and gets no rerank; Phase B (seven more datasets) is not needed to settle the demo question.",
+  "latency_claimed": false
+}

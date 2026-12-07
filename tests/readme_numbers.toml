@@ -2605,3 +2605,70 @@ fmt = "+.2f"
 near = "more than v3 did after 43,000 steps on 128-token documents"
 text = "128"
 expr = "J('splade_train_v3')['d_len']"
+
+# -- Hybrid Phase A: SPLADE as a third list (results/hybrid_phase_a*.json) -----
+
+[[n]]
+near = "(the arm trained on 256-token documents)"
+text = "256"
+expr = "J('splade_train_abl_d256')['d_len']"
+
+[[n]]
+near = "within 0.0011 nDCG@10 on every dataset"
+text = "0.0011"
+expr = "max(abs(r['ndcg@10']['splade'] - {k['dataset']: k['ndcg@10'] for k in J('beir_splade_abl_d256')['results']}[r['dataset']]) for r in J('hybrid_phase_a')['results'])"
+fmt = ".4f"
+
+[[n]]
+near = "within 0.0011 nDCG@10 on every dataset"
+text = "10"
+kind = "definition"
+reason = "the metric's name (nDCG at rank 10)"
+
+[[n]]
+near = "three-way RRF ties it: +0.23 points"
+text = "+0.23"
+expr = "J('hybrid_phase_a')['comparisons']['rrf3_vs_dense']['mean_delta_points']"
+fmt = "+.2f"
+
+[[n]]
+near = "(paired bootstrap 95% interval -0.63 to +1.12)"
+text = "95"
+kind = "definition"
+reason = "confidence level of the bootstrap interval"
+
+[[n]]
+near = "(paired bootstrap 95% interval -0.63 to +1.12)"
+text = "-0.63"
+expr = "J('hybrid_phase_a')['comparisons']['rrf3_vs_dense']['mean_ci95_points'][0]"
+fmt = "+.2f"
+
+[[n]]
+near = "(paired bootstrap 95% interval -0.63 to +1.12)"
+text = "+1.12"
+expr = "J('hybrid_phase_a')['comparisons']['rrf3_vs_dense']['mean_ci95_points'][1]"
+fmt = "+.2f"
+
+[[n]]
+near = "zero-shot cross-encoder lowers it by 4.59 points"
+text = "4.59"
+expr = "-J('hybrid_phase_a')['comparisons']['rrf3+rerank_vs_rrf3']['mean_delta_points']"
+fmt = ".2f"
+
+[[n]]
+near = "(interval -5.63 to -3.59), by 14.54"
+text = "-5.63"
+expr = "J('hybrid_phase_a')['comparisons']['rrf3+rerank_vs_rrf3']['mean_ci95_points'][0]"
+fmt = "+.2f"
+
+[[n]]
+near = "(interval -5.63 to -3.59), by 14.54"
+text = "-3.59"
+expr = "J('hybrid_phase_a')['comparisons']['rrf3+rerank_vs_rrf3']['mean_ci95_points'][1]"
+fmt = "+.2f"
+
+[[n]]
+near = "(interval -5.63 to -3.59), by 14.54"
+text = "14.54"
+expr = "-[d['delta_points'] for d in J('hybrid_phase_a')['comparisons']['rrf3+rerank_vs_rrf3']['datasets'] if d['dataset'] == 'arguana'][0]"
+fmt = ".2f"
