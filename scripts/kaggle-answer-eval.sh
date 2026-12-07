@@ -18,13 +18,18 @@
 #                          Kaggle dataset DATASET (owner/slug), evaluated with no
 #                          training (scripts/kaggle_splade_eval.py)
 #
+#   KIND=rerank-ft         fine-tune the cross-encoder reranker on the BEIR
+#                          train split of every dataset in EVAL
+#                          (scripts/kaggle_reranker.py); EPOCHS, MAX_TRAIN_S.
+#                          Fetch puts the models in data/models/reranker-<d>.
+#
 #                          SHARD=I/N encodes slice I of N of one dataset's
 #                          documents and saves vectors (bench/beir_splade.py
 #                          --shard); fetch puts them in data/splade_shards/.
 #
 #   scripts/kaggle-answer-eval.sh push [SHA]   # SHA must be on GitHub; default origin/main
 #   CPU=1 scripts/kaggle-answer-eval.sh push   # a CPU machine instead of the T4
-#                                              # (splade-ref and splade-eval only)
+#                                              # (splade-ref, splade-eval, rerank-ft)
 #   scripts/kaggle-answer-eval.sh status
 #   scripts/kaggle-answer-eval.sh fetch        # kernel output -> results/ and eval/answers/
 #
@@ -44,7 +49,8 @@ case "$KIND" in
   splade) SLUG=search-engine-splade SCRIPT=scripts/kaggle_splade.py ;;
   splade-ref) SLUG=search-engine-splade-reference SCRIPT=scripts/kaggle_splade_reference.py ;;
   splade-eval) SLUG=search-engine-splade-eval SCRIPT=scripts/kaggle_splade_eval.py ;;
-  *) echo "KIND must be answer, judge, judge2, judge3, splade, splade-ref or splade-eval" >&2; exit 2 ;;
+  rerank-ft) SLUG=search-engine-reranker SCRIPT=scripts/kaggle_reranker.py ;;
+  *) echo "KIND must be answer, judge, judge2, judge3, splade, splade-ref, splade-eval or rerank-ft" >&2; exit 2 ;;
 esac
 # SUFFIX names a separate kernel of the same kind (search-engine-splade-eval-<SUFFIX>),
 # so shards of one evaluation can run side by side.
@@ -60,8 +66,8 @@ case "${1:-}" in
     [[ -n $(git branch -r --contains "$SHA") ]] || { echo "$SHA is not on GitHub; push it first" >&2; exit 1; }
     git cat-file -e "$SHA:src/search_engine/pins.py" ||
       { echo "$SHA: no pins.py" >&2; exit 1; }
-    if [[ ${CPU:-0} == 1 && $KIND != splade-ref && $KIND != splade-eval ]]; then
-      echo "CPU=1 is only for KIND=splade-ref and KIND=splade-eval" >&2
+    if [[ ${CPU:-0} == 1 && $KIND != splade-ref && $KIND != splade-eval && $KIND != rerank-ft ]]; then
+      echo "CPU=1 is only for KIND=splade-ref, splade-eval and rerank-ft" >&2
       exit 2
     fi
     SOURCES=""
@@ -85,6 +91,7 @@ case "${1:-}" in
       -e "s/__EVAL__/${EVAL:-scifact nfcorpus}/" -e "s/__Q_LENS__/${Q_LENS:-64}/" \
       -e "s/__MAX_LENS__/${MAX_LENS:-256}/" -e "s/__RESULT__/${RESULT:-beir_splade_eval}/" \
       -e "s/__TRAIN_JSON__/${TRAIN_JSON:-splade_train}/" -e "s|__SHARD__|${SHARD:-}|" \
+      -e "s/__EPOCHS__/${EPOCHS:-2}/" -e "s/__MAX_TRAIN_S__/${MAX_TRAIN_S:-0}/" \
       "$SCRIPT" >"$DIR/run.py"
     grep -q "__[A-Z_]*__\"" "$DIR/run.py" && { echo "unfilled placeholder in run.py" >&2; exit 1; }
     cat >"$DIR/kernel-metadata.json" <<EOF
@@ -124,7 +131,7 @@ EOF
     for f in "$DIR"/out/answer_eval_7b*.json "$DIR"/answer_eval_7b*.json \
       "$DIR"/out/judge_validation_*.json "$DIR"/out/judge_negatives_*.json \
       "$DIR"/out/splade_train.json "$DIR"/out/beir_splade.json \
-      "$DIR"/out/beir_splade_*.json; do
+      "$DIR"/out/beir_splade_*.json "$DIR"/out/reranker_finetune.json; do
       [[ -f $f ]] && cp "$f" results/
     done
     for f in "$DIR"/out/*.npz; do
@@ -134,6 +141,12 @@ EOF
     done
     for f in "$DIR"/out/judgements_answer_eval_7b*.jsonl "$DIR"/judgements_answer_eval_7b*.jsonl; do
       [[ -f $f ]] && cp "$f" eval/answers/
+    done
+    for m in "$DIR"/out/reranker-*/; do
+      [[ -d $m ]] || continue
+      mkdir -p data/models
+      rm -rf "data/models/$(basename "$m")"
+      cp -R "$m" "data/models/$(basename "$m")"
     done
     for m in "$DIR"/out/splade-*/; do
       [[ -d $m ]] || continue
