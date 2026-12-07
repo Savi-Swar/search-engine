@@ -93,6 +93,17 @@ def run_dataset(name: str, k: int = 100, repeats: int = 5, runs_dir: Path | None
     }
 
 
+def merge_rows(old: list[dict], new: list[dict]) -> list[dict]:
+    """Replace re-run datasets in place and append the ones not seen before.
+
+    Keeping the committed order means re-running a subset (the README's
+    quickstart runs SciFact alone) leaves the generated tables in the same order.
+    """
+    fresh = {r["dataset"]: r for r in new}
+    kept = [fresh.pop(r["dataset"], r) for r in old]
+    return kept + [r for r in new if r["dataset"] in fresh]
+
+
 def markdown_table(results: list[dict], reference: dict | None) -> str:
     header = (
         "| Dataset | Docs | Queries | Pyserini (Lucene) BM25 | Ours, exact lengths | Delta "
@@ -149,8 +160,7 @@ def main() -> None:
     if previous.exists():
         old = json.loads(previous.read_text())
         reference = {**(old.get("reference") or {}), **(reference or {})} or None
-        done = {r["dataset"] for r in results}
-        results = [r for r in old.get("results", []) if r["dataset"] not in done] + results
+        results = merge_rows(old.get("results", []), results)
     deltas = [
         (r["ndcg@10"] - reference[r["dataset"]]["ndcg@10"]) * 100
         for r in results

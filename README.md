@@ -2,26 +2,29 @@
 
 A search and ranking engine with AI answers, built from the inverted index up. Lexical index and BM25, HNSW vector index, hybrid fusion, cross-encoder reranking and a cited-answer layer, each written here and each measured against the strongest open reference on public benchmarks.
 
-## Problem
+**Problem:** search quality is usually assembled from black boxes (Lucene for text, FAISS or hnswlib for vectors, a reranker from a model hub); this project builds every layer itself, in Rust where the hot path is and Python where the models are, and measures each against the reference it replaces ([DESIGN.md](DESIGN.md)).
 
-Search quality is usually assembled from black boxes: Lucene for text, FAISS or hnswlib for vectors, a reranker from a model hub. This project builds every layer itself, in Rust where the hot path is and Python where the models are, and reports how far each layer is from the reference it replaces. The design and evaluation rules are in [DESIGN.md](DESIGN.md).
+## Headline results
 
-## Targets
-
-From the roadmap. The first block is this quarter's scope; the rest are later rows built early, and the README says for each which part is measured.
-
-| Component | Target | Reference |
+| What | Result | Baseline |
 | --- | --- | --- |
-| Inverted index + BM25 | within 1.0 nDCG@10 of Lucene on 5 BEIR datasets | Pyserini BM25 (`k1 = 0.9`, `b = 0.4`) |
-| HNSW (no FAISS, no hnswlib in serving) | recall@10 ≥ 0.95 on 1M vectors at 5k QPS, p99 < 20 ms | brute force; hnswlib for build time and memory |
-| Hybrid fusion + reranker | +5 nDCG@10 over BM25 | our BM25 |
-| Answer layer with citations | 90% citation precision on 200 questions | model judge, itself measured against public human labels (none ours) |
-| arXiv demo, 2M documents | end-to-end p99 < 100 ms | load generator |
-| Query understanding (later row) | autocomplete p99 < 10 ms | none |
-| Live index (later row) | updates visible within 60 s | none |
-| Learned sparse retrieval (later row) | +4 nDCG@10 over BM25 on 13 BEIR datasets | our BM25 |
-| Interleaving (later row) | a click-trained ranker wins ≥ 55% of comparisons | the offline ranker |
-| Distributed index (later row) | 50M documents, 10k QPS, p99 < 50 ms | needs a cluster; not claimed here |
+| BM25 on 13 BEIR datasets (nDCG@10) | within 0.3 points of Lucene on every dataset with Lucene's 1-byte length norms (mean gap -0.03) | Pyserini's Lucene BM25, `k1 = 0.9`, `b = 0.4` |
+| HNSW on 1,000,000 arXiv abstract vectors (the target scale), `ef = 40`, all cores | recall@10 0.9661 at 29,360 queries/s | hnswlib on the same 1M vectors: 0.9626 at 24,635 queries/s; its macOS arm64 build has no NEON kernels, so read its queries/s as a floor |
+| HNSW on 100,000 arXiv abstract vectors, `ef = 40`, all cores | recall@10 0.9851 at 43,960 queries/s | hnswlib on the same vectors: 0.9794 at 34,197 queries/s (same NEON caveat) |
+| Live demo | BM25 search, autocomplete and spelling correction over 2M arXiv documents: **https://saviturswarup.com/search-engine/** | |
+
+With exact document lengths instead of Lucene's norms, the mean BM25 gap is -0.06 and the largest single gap is ArguAna's +0.62 (in this index's favour). The demo API runs on a laptop behind a free tunnel, so it is up only when the laptop is; otherwise the page shows committed example results. Every number here comes from a committed file in `results/`, with the machine and the noise floor in the sections below.
+
+## Quickstart
+
+```bash
+git clone https://github.com/Savi-Swar/search-engine.git && cd search-engine
+uv sync                                          # builds the Rust core (needs rustup) and the Python package
+cargo test -p searchcore && uv run pytest         # Rust and Python tests
+uv run python -m search_engine.bench.beir_bm25 scifact --reference results/pyserini_bm25.json
+```
+
+The last command downloads SciFact, builds the index and rewrites its row of `results/beir_bm25.json`; `git diff results/` then shows the same SciFact nDCG@10 with this machine's timings, and `git checkout results/` puts the committed file back (the README's generated tables are checked against it, so the new timings would fail `tests/test_readme_numbers.py`).
 
 ## Results
 
@@ -422,6 +425,23 @@ The demo API held about 4 GB at its peak: the BM25 index was read onto the heap 
 These runs predate the load-time posting check described above: they were measured on the build just before it, which did not read the postings at load. Every pass of every run returned the same top-10 ids and scores (to four decimals) for all 1,000 queries. Peak footprint falls by 1.7 GB. On that build the cost was the first touch: on the cold pass the postings came from disk and p99 roughly doubled, to 19.2 ms, still far under the latency target. Warm, the mapped build is 0.1 to 0.3 ms slower at p50 and 0.5 to 1.0 ms at p99, against round-to-round spreads of 0.04 and 0.05 ms for the heap build. The second mapped round started with a Chrome renderer at 88% CPU, so the warm gap is not settled. Startup was faster because the index no longer loaded. The load-time check now reads every posting's doc id once, so on the current build part of that first-touch cost moves into startup: the doc-id and block arrays are in the page cache after loading, while the term frequencies and document lengths are still read from disk by the first queries that touch them. Loading the demo's 1.1 GB index file now takes 1.19 s from disk and 0.26 s from the page cache, against 0.13 s and 0.024 s on the build before the check (the merged memory-mapping change, from a checkout whose only local edit was the published tunnel URL; `bench/index_load.py`, `results/index_load.json`: medians of three cold and fifteen warm loads per build, each in a fresh process, the two builds alternating on one copy of the file). The machine was at a load of 2.4 with Chrome running, so these are indicative. Startup and the cold query pass have not been re-measured as a whole. The footprint should stay the same, since those pages are clean page cache, but that is an expectation, not a measurement. The last column is the share of the index file left in the page cache after the run: the mapped build's resident set counts those pages, but the kernel can drop them, while the heap build holds its copy in the footprint.
 
 Per component (`bench/serve_components.py`, memory only), loading the lexical index adds 0.7 MB of footprint instead of 1,894 MB, and the snippet store adds 0 MB instead of 313 MB. The speller adds 1.5 to 1.9 GB in both builds, because its SymSpell table of deletions is built in memory at load. It is now most of the footprint and the next thing to move to disk.
+
+## Targets
+
+From the roadmap. The first block is this quarter's scope; the rest are later rows built early, and the README says for each which part is measured.
+
+| Component | Target | Reference |
+| --- | --- | --- |
+| Inverted index + BM25 | within 1.0 nDCG@10 of Lucene on 5 BEIR datasets | Pyserini BM25 (`k1 = 0.9`, `b = 0.4`) |
+| HNSW (no FAISS, no hnswlib in serving) | recall@10 ≥ 0.95 on 1M vectors at 5k QPS, p99 < 20 ms | brute force; hnswlib for build time and memory |
+| Hybrid fusion + reranker | +5 nDCG@10 over BM25 | our BM25 |
+| Answer layer with citations | 90% citation precision on 200 questions | model judge, itself measured against public human labels (none ours) |
+| arXiv demo, 2M documents | end-to-end p99 < 100 ms | load generator |
+| Query understanding (later row) | autocomplete p99 < 10 ms | none |
+| Live index (later row) | updates visible within 60 s | none |
+| Learned sparse retrieval (later row) | +4 nDCG@10 over BM25 on 13 BEIR datasets | our BM25 |
+| Interleaving (later row) | a click-trained ranker wins ≥ 55% of comparisons | the offline ranker |
+| Distributed index (later row) | 50M documents, 10k QPS, p99 < 50 ms | needs a cluster; not claimed here |
 
 ## How to run
 

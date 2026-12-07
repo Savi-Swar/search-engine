@@ -96,3 +96,13 @@ def test_delete_and_global_stats():
     assert whole.is_deleted("b") and whole.num_deleted == 1
     assert "b" not in [d for d, _ in whole.search("quick", 10)]
     assert "b" not in [d for d, _ in whole.search_batch(["quick"], 10)[0]]
+
+
+def test_rerunning_a_subset_keeps_the_committed_row_order():
+    from search_engine.bench.beir_bm25 import merge_rows
+
+    old = [{"dataset": d, "v": 0} for d in ("scifact", "nfcorpus", "fiqa")]
+    new = [{"dataset": "touche", "v": 1}, {"dataset": "scifact", "v": 1}]
+    merged = merge_rows(old, new)
+    assert [r["dataset"] for r in merged] == ["scifact", "nfcorpus", "fiqa", "touche"]
+    assert [r["v"] for r in merged] == [1, 0, 0, 1]
