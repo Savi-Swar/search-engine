@@ -183,7 +183,8 @@ def merge_shards(paths: list[Path], k: int = 100) -> tuple[list[dict], dict]:
     if len(ids) != first["num_docs_total"] or len(set(ids)) != len(ids):
         raise SystemExit(f"shards cover {len(set(ids))} distinct of {first['num_docs_total']}")
     d = download(name)
-    if ids != [doc_id for doc_id, _ in iter_corpus(d)]:
+    # The same id list run_dataset slices: dict() keeps one entry per id.
+    if ids != list(dict(iter_corpus(d))):
         raise SystemExit("shard document ids are not this checkout's corpus, in order")
     parts = [_unflat(z, "doc_") for z in loaded]
     dvec = SparseBatch([x for b in parts for x in b.indices], [x for b in parts for x in b.values])
@@ -331,6 +332,9 @@ def main() -> None:
     elif args.merge_shards:
         rows, first = merge_shards(args.merge_shards)
         args.max_length = first["max_length"]
+        # What the shards used, not this command's default: null for shards
+        # written before doc_top_k was recorded.
+        args.doc_top_k = first.get("doc_top_k")
         amp = first["amp_float16"]
         train = RESULTS_DIR / f"{args.train_json}.json"
         extra = {
@@ -343,6 +347,12 @@ def main() -> None:
             },
             "model_sha256": first.get("model_sha256"),
             "merged_from": [p.name for p in args.merge_shards],
+            "doc_top_k_check": (
+                "recorded in every shard and equal"
+                if first.get("doc_top_k") is not None
+                else "not recorded (older shards); only checked by every shard having the "
+                "same largest document vector"
+            ),
         }
     else:
         extra = {}
