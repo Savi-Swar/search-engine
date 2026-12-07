@@ -1,8 +1,8 @@
 # search-engine
 
-A search and ranking engine with AI answers, built from the inverted index up. Lexical index and BM25, HNSW vector index, hybrid fusion, cross-encoder reranking and a cited-answer layer, each written here and each measured against the strongest open reference on public benchmarks.
+[![ci](https://github.com/Savi-Swar/search-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/Savi-Swar/search-engine/actions/workflows/ci.yml)
 
-**Problem:** search quality is usually assembled from black boxes (Lucene for text, FAISS or hnswlib for vectors, a reranker from a model hub); this project builds every layer itself, in Rust where the hot path is and Python where the models are, and measures each against the reference it replaces ([DESIGN.md](DESIGN.md)).
+**Problem:** search stacks are usually assembled from black boxes: Lucene for text, FAISS or hnswlib for vectors, a reranker from a model hub. This engine builds every layer itself (inverted index and BM25, HNSW, hybrid fusion, reranking, cited answers), in Rust on the hot path and Python for the models, and measures each against the open reference it replaces ([DESIGN.md](DESIGN.md)).
 
 ## Headline results
 
@@ -11,9 +11,9 @@ A search and ranking engine with AI answers, built from the inverted index up. L
 | BM25 on 13 BEIR datasets (nDCG@10) | within 0.3 points of Lucene on every dataset with Lucene's 1-byte length norms (mean gap -0.03) | Pyserini's Lucene BM25, `k1 = 0.9`, `b = 0.4` |
 | HNSW on 1,000,000 arXiv abstract vectors (the target scale), `ef = 40`, all cores of an Apple M4 | recall@10 0.9661 at 29,360 queries/s | hnswlib on the same 1M vectors: 0.9626 at 24,635 queries/s, but its macOS arm64 build has no NEON kernels, so this is not a fair speed comparison |
 | HNSW against hnswlib on x86 (100,000 vectors, `ef = 40`, one GitHub Actions job with AVX-512) | hnswlib is faster: ours reaches 0.77x its queries/s (16,905 against 21,960) at recall@10 0.9849 against 0.9811 | hnswlib built with `-march=native`, ours built for the same CPU, one round |
-| Live demo | BM25 search, autocomplete and spelling correction over 2M arXiv documents: **https://saviturswarup.com/search-engine/** | |
+| Live demo | BM25 search, autocomplete and spelling correction over 2M arXiv documents: **https://saviturswarup.com/search-engine/** | runs on a laptop behind a free tunnel; when it is down the page shows committed example results |
 
-With exact document lengths instead of Lucene's norms, the mean BM25 gap is -0.06 and the largest single gap is ArguAna's +0.62 (in this index's favour). The demo API runs on a laptop behind a free tunnel, so it is up only when the laptop is; otherwise the page shows committed example results. Every number here comes from a committed file in `results/`, with the machine and the noise floor in the sections below.
+With exact document lengths instead of Lucene's norms, the mean BM25 gap is -0.06 and the largest single gap is ArguAna's +0.62 (in this index's favour). Every number comes from a committed file in `results/`; CI fails if the README drifts from it.
 
 ## Quickstart
 
@@ -24,7 +24,7 @@ cargo test -p searchcore && uv run pytest         # Rust and Python tests
 uv run python -m search_engine.bench.beir_bm25 scifact --reference results/pyserini_bm25.json
 ```
 
-The last command downloads SciFact, builds the index and rewrites its row of `results/beir_bm25.json`; `git diff results/` then shows the same SciFact nDCG@10 with this machine's timings, and `git checkout results/` puts the committed file back (the README's generated tables are checked against it, so the new timings would fail `tests/test_readme_numbers.py`).
+The last command downloads SciFact and rewrites its row of `results/beir_bm25.json` with the same nDCG@10 and this machine's timings; `git checkout results/` restores the committed file, which the README check reads.
 
 ## Results
 
