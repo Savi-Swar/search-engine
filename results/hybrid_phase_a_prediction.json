@@ -1,0 +1,20 @@
+{
+  "written_before": "any Phase A run (no hybrid run with SPLADE exists yet)",
+  "datasets": ["scifact", "nfcorpus", "arguana", "scidocs", "fiqa", "trec-covid"],
+  "setup": {
+    "retrievers": "BM25 (ours, k1 0.9, b 0.4); SPLADE = the d_len-256 ablation checkpoint (results/beir_splade_abl_d256.json, model.safetensors sha256 4b324e896b65fd06207c37653ebfae84ee35fc8c8dfd7066c58cd949c3831662), documents read at 256 tokens, 256 terms kept, queries at 64 tokens, encoded locally on MPS in float32; dense = BAAI/bge-small-en-v1.5 through our HNSW (ef 256)",
+    "fusion": "RRF k = 60 over the three top-100 lists",
+    "rerank": "cross-encoder/ms-marco-MiniLM-L-6-v2 over the fused top-100, one query at a time for latency (MPS)",
+    "comparison": "paired per-query nDCG@10, bootstrap 95% interval (bench/compare_splade.compare), against the best single retriever = the one with the highest six-dataset mean nDCG@10"
+  },
+  "sanity_check": "local SPLADE nDCG@10 per dataset within 0.005 of the Kaggle row in results/beir_splade_abl_d256.json (float16 on a T4 there, float32 on MPS here); a larger gap stops the run",
+  "predictions": {
+    "best_single": "SPLADE",
+    "rrf3_minus_best_single_mean_points": {"point": 1.5, "range": [0.0, 3.0]},
+    "p_rrf3_interval_excludes_zero_above": 0.7,
+    "rerank_minus_rrf3_mean_points": {"point": -0.5, "range": [-2.0, 1.0]},
+    "rerank_latency_ms_mps_top100": {"p50": {"point": 60, "range": [25, 150]}, "p99": {"point": 150, "range": [60, 400]}}
+  },
+  "reasoning": "On the three datasets measured before, RRF(BM25, dense) beat BM25 by +7.03 and reranking that list lowered it (+5.91), so MiniLM-L6 zero-shot is weaker than fusion on these domains. A third, different retriever usually adds a little to RRF. ArguAna's long queries push the rerank p99 up.",
+  "decision_rule": "If RRF3 beats the best single retriever with an interval above zero, the demo candidate becomes fusion (dense-only fusion first, since SPLADE on 2M documents waits for GPU budget). Rerank ships to the demo only if it does not lower nDCG@10 here and its p99 fits the 100 ms demo target with headroom."
+}
