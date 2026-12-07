@@ -2605,3 +2605,138 @@ fmt = "+.2f"
 near = "more than v3 did after 43,000 steps on 128-token documents"
 text = "128"
 expr = "J('splade_train_v3')['d_len']"
+
+# -- Hybrid Phase A: SPLADE as a third list (results/hybrid_phase_a*.json) -----
+
+[[n]]
+near = "(the arm trained on 256-token documents)"
+text = "256"
+expr = "J('splade_train_abl_d256')['d_len']"
+
+[[n]]
+near = "within 0.0011 nDCG@10 on every dataset"
+text = "0.0011"
+expr = "max(abs(r['ndcg@10']['splade'] - {k['dataset']: k['ndcg@10'] for k in J('beir_splade_abl_d256')['results']}[r['dataset']]) for r in J('hybrid_phase_a')['results'])"
+fmt = ".4f"
+
+[[n]]
+near = "within 0.0011 nDCG@10 on every dataset"
+text = "10"
+kind = "definition"
+reason = "the metric's name (nDCG at rank 10)"
+
+[[n]]
+near = "Three-way RRF ties dense: +0.23 points"
+text = "+0.23"
+expr = "J('hybrid_phase_a')['comparisons']['rrf3_vs_dense']['mean_delta_points']"
+fmt = "+.2f"
+
+[[n]]
+near = "(paired bootstrap 95% interval -0.63 to +1.12)"
+text = "95"
+kind = "definition"
+reason = "confidence level of the bootstrap interval"
+
+[[n]]
+near = "(paired bootstrap 95% interval -0.63 to +1.12)"
+text = "-0.63"
+expr = "J('hybrid_phase_a')['comparisons']['rrf3_vs_dense']['mean_ci95_points'][0]"
+fmt = "+.2f"
+
+[[n]]
+near = "(paired bootstrap 95% interval -0.63 to +1.12)"
+text = "+1.12"
+expr = "J('hybrid_phase_a')['comparisons']['rrf3_vs_dense']['mean_ci95_points'][1]"
+fmt = "+.2f"
+
+[[n]]
+near = "by 4.59 points on the mean"
+text = "4.59"
+expr = "-J('hybrid_phase_a')['comparisons']['rrf3+rerank_vs_rrf3']['mean_delta_points']"
+fmt = ".2f"
+
+[[n]]
+near = "(interval -5.63 to -3.59) and by 14.54"
+text = "-5.63"
+expr = "J('hybrid_phase_a')['comparisons']['rrf3+rerank_vs_rrf3']['mean_ci95_points'][0]"
+fmt = "+.2f"
+
+[[n]]
+near = "(interval -5.63 to -3.59) and by 14.54"
+text = "-3.59"
+expr = "J('hybrid_phase_a')['comparisons']['rrf3+rerank_vs_rrf3']['mean_ci95_points'][1]"
+fmt = "+.2f"
+
+[[n]]
+near = "(interval -5.63 to -3.59) and by 14.54"
+text = "14.54"
+expr = "-[d['delta_points'] for d in J('hybrid_phase_a')['comparisons']['rrf3+rerank_vs_rrf3']['datasets'] if d['dataset'] == 'arguana'][0]"
+fmt = ".2f"
+
+[[n]]
+near = "encoded locally and reading queries at 64 tokens"
+text = "64"
+expr = "J('hybrid_phase_a')['splade']['q_len']"
+
+[[n]]
+near = "1,401 of its 1,406 queries are longer than the 64-token limit (median 219 tokens)"
+text = "1,401"
+expr = "J('hybrid_phase_a_outcome')['arguana_query_length']['longer_than_q_len']"
+fmt = ","
+
+[[n]]
+near = "1,401 of its 1,406 queries are longer than the 64-token limit (median 219 tokens)"
+text = "1,406"
+expr = "J('hybrid_phase_a_outcome')['arguana_query_length']['queries']"
+fmt = ","
+
+[[n]]
+near = "1,401 of its 1,406 queries are longer than the 64-token limit (median 219 tokens)"
+text = "64"
+expr = "J('hybrid_phase_a')['splade']['q_len']"
+
+[[n]]
+near = "1,401 of its 1,406 queries are longer than the 64-token limit (median 219 tokens)"
+text = "219"
+expr = "J('hybrid_phase_a_outcome')['arguana_query_length']['median_tokens']"
+
+[[n]]
+near = "The p50 missed the predicted 60 ms by"
+text = "60"
+expr = "J('hybrid_phase_a_prediction')['predictions']['rerank_latency_ms_mps_top100']['p50']['point']"
+
+[[n]]
+near = "a per-query MiniLM-L6 pass over 100 pairs on MPS"
+text = "100"
+kind = "definition"
+reason = "rerank depth (the fused top-100), a setting of the run"
+
+[[n]]
+near = "the p99 reached 36 s under memory pressure"
+text = "36"
+expr = "max(r['rerank_latency_ms']['p99'] for r in J('hybrid_phase_a')['results']) / 1000"
+fmt = ".0f"
+
+[[n]]
+near = "(swap up to 14 GB)"
+text = "14"
+expr = "max(r['machine']['swap_used_gb'] for r in J('hybrid_phase_a')['results'])"
+fmt = ".0f"
+
+[[n]]
+near = "Without ArguAna the mean difference is +1.25 points"
+text = "+1.25"
+expr = "sum(d['delta_points'] for d in J('hybrid_phase_a')['comparisons']['rrf3_vs_dense']['datasets'] if d['dataset'] != 'arguana') / 5"
+fmt = "+.2f"
+
+[[n]]
+near = "The p50 missed the predicted 60 ms by 12x to 27x"
+text = "12"
+expr = "min(r['rerank_latency_ms']['p50'] for r in J('hybrid_phase_a')['results']) / J('hybrid_phase_a_prediction')['predictions']['rerank_latency_ms_mps_top100']['p50']['point']"
+fmt = ".0f"
+
+[[n]]
+near = "The p50 missed the predicted 60 ms by 12x to 27x"
+text = "27"
+expr = "max(r['rerank_latency_ms']['p50'] for r in J('hybrid_phase_a')['results']) / J('hybrid_phase_a_prediction')['predictions']['rerank_latency_ms_mps_top100']['p50']['point']"
+fmt = ".0f"

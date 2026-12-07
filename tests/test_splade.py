@@ -288,3 +288,64 @@ def test_merge_refuses_shards_that_are_not_one_run(tmp_path, monkeypatch) -> Non
     renamed = np.array(["x" + str(i) for i in np.load(good[1])["ids"]])
     _rewrite_shard(good[1], bad, ids=renamed)
     refused([good[0], bad, good[2]], "corpus")
+
+
+def test_hybrid_splade_arm_fuses_three_lists_and_times_the_rerank(tmp_path, monkeypatch) -> None:
+    model, words = _tiny_splade(tmp_path / "model")
+    from search_engine.bench import beir_hybrid
+
+    toy = _toy_beir(tmp_path / "toy", words, np.random.default_rng(5))
+    monkeypatch.setattr(beir_hybrid, "download", lambda name: toy)
+    monkeypatch.setattr(beir_hybrid, "DATA", tmp_path / "data")
+
+    class Enc:  # a tiny dense encoder: bag of word ids
+        def encode(self, texts, query=False):
+            out = np.zeros((len(texts), len(words)), dtype=np.float32)
+            for i, t in enumerate(texts):
+                for w in t.split():
+                    if w in words:
+                        out[i, words.index(w)] += 1
+            return out + 1e-3
+
+    class Rerank:
+        def predict(self, pairs, batch_size=64):
+            return [float(len(set(q.split()) & set(d.split()))) for q, d in pairs]
+
+    monkeypatch.setattr(
+        beir_hybrid, "encode_corpus_cached", lambda enc, docs, path: enc.encode(list(docs.values()))
+    )
+    row = beir_hybrid.run_dataset("toy", Enc(), Rerank(), k=10, splade=model, q_len=8, top_k=8)
+    for run in ("bm25", "splade", "dense", "rrf3", "rrf3+rerank"):
+        assert 0.0 <= row["ndcg@10"][run] <= 1.0
+        assert set(row["ndcg@10_by_query"][run]) == set(row["ndcg@10_by_query"]["bm25"])
+    assert row["rerank_latency_ms"]["n"] == len(row["ndcg@10_by_query"]["bm25"])
+    again = beir_hybrid.run_dataset("toy", Enc(), Rerank(), k=10, splade=model, q_len=8, top_k=8)
+    assert again["ndcg@10"]["splade"] == row["ndcg@10"]["splade"]  # from the vector cache
+    out = beir_hybrid.comparisons([row, {**again, "dataset": "toy2"}])
+    assert out["best_single"] in ("bm25", "splade", "dense")
+    assert len(out["rrf3+rerank_vs_rrf3"]["datasets"]) == 2
+
+
+def test_hybrid_resume_keeps_rows_only_from_the_same_settings(tmp_path) -> None:
+    from search_engine.bench import beir_hybrid
+
+    calls: list[str] = []
+
+    def run_one(n: str) -> dict:
+        calls.append(n)
+        return {"dataset": n, "value": len(calls)}
+
+    partial = tmp_path / "out.partial.json"
+    first = beir_hybrid.run_resumable(partial, {"code_commit": "a"}, ["x", "y"], run_one)
+    assert calls == ["x", "y"]
+    # same settings: nothing recomputed, rows come back in the asked order
+    again = beir_hybrid.run_resumable(partial, {"code_commit": "a"}, ["y", "x"], run_one)
+    assert calls == ["x", "y"]
+    assert again == [first[1], first[0]]
+    # a new dataset under the same settings runs alone
+    beir_hybrid.run_resumable(partial, {"code_commit": "a"}, ["x", "z"], run_one)
+    assert calls == ["x", "y", "z"]
+    # any settings change (here the code commit) recomputes everything
+    beir_hybrid.run_resumable(partial, {"code_commit": "b"}, ["x"], run_one)
+    assert calls == ["x", "y", "z", "x"]
+    assert beir_hybrid.code_commit()

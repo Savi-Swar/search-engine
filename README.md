@@ -158,6 +158,21 @@ Mean over the three datasets: RRF +7.03, BM25 + rerank +5.09, RRF + rerank +5.91
 
 Script: `uv run python -m search_engine.bench.beir_hybrid scifact nfcorpus fiqa` (needs `uv sync --group bench`) writes `results/beir_hybrid.json`.
 
+**Adding SPLADE as a third list does not beat dense on these six datasets.** The third retriever is the learned-sparse model from the training-length ablation (the arm trained on 256-token documents), encoded locally and reading queries at 64 tokens; its scores match the Kaggle run within 0.0011 nDCG@10 on every dataset. The prediction, committed before the run in `results/hybrid_phase_a_prediction.json`, was that SPLADE would be the best single retriever and that fusing all three would beat it with an interval above zero. SPLADE is not the best single retriever; dense is, on the six-dataset mean. Three-way RRF ties dense: +0.23 points (paired bootstrap 95% interval -0.63 to +1.12), inside the predicted range but with an interval that does not exclude zero. The tie is a split: fusion helps on SciFact, NFCorpus and TREC-COVID and hurts on ArguAna, SciDocs and FiQA. The largest loss is on ArguAna, where each query is a whole argument and 1,401 of its 1,406 queries are longer than the 64-token limit (median 219 tokens). Without ArguAna the mean difference is +1.25 points (a point estimate; no interval was computed for it), so this run does not show what SPLADE adds as a third list with full-length queries.
+
+<!-- BEGIN GENERATED: hybrid_phase_a -->
+| Dataset | BM25 (ours) | SPLADE | Dense | RRF(BM25, dense) | RRF(BM25, SPLADE, dense) (vs dense) | That + rerank (vs RRF of three) |
+|---|---:|---:|---:|---:|---:|---:|
+| scifact | 0.6777 | 0.6412 | 0.7005 | 0.7247 | 0.7297 (+2.92) | 0.6864 (-4.32) |
+| nfcorpus | 0.3206 | 0.3231 | 0.3443 | 0.3641 | 0.3611 (+1.69) | 0.3514 (-0.97) |
+| arguana | 0.4032 | 0.4489 | 0.6049 | 0.5422 | 0.5560 (-4.89) | 0.4107 (-14.54) |
+| scidocs | 0.1498 | 0.1520 | 0.2035 | 0.1924 | 0.1902 (-1.34) | 0.1677 (-2.25) |
+| fiqa | 0.2353 | 0.2939 | 0.3896 | 0.3592 | 0.3713 (-1.83) | 0.3679 (-0.34) |
+| trec-covid | 0.5946 | 0.7266 | 0.7465 | 0.7999 | 0.7948 (+4.84) | 0.7436 (-5.13) |
+<!-- END GENERATED: hybrid_phase_a -->
+
+Reranking the three-way list with the same zero-shot cross-encoder lowers it on all six datasets, clearly on four (the intervals on NFCorpus and FiQA include zero): by 4.59 points on the mean (interval -5.63 to -3.59) and by 14.54 on ArguAna. So the demo gets no reranker. Rerank latency is stored as percentiles per dataset but not claimed. The p50 missed the predicted 60 ms by 12x to 27x on every dataset, low-load ones included, so a per-query MiniLM-L6 pass over 100 pairs on MPS may simply be that slow; the p99 reached 36 s under memory pressure (swap up to 14 GB). The datasets ran in separate sessions on a shared machine, two of them on battery power, so latency needs a quiet rerun before any claim. Scoring and decision: `results/hybrid_phase_a_outcome.json`. Script: `uv run python -m search_engine.bench.beir_hybrid scifact nfcorpus arguana scidocs fiqa trec-covid --splade data/models/abl-d256 --out hybrid_phase_a`.
+
 ### Learned sparse retrieval (SPLADE): target not met yet
 
 The target is a SPLADE model trained here, on Kaggle's free T4, that beats our BM25 by 4 nDCG@10 points on average over 13 BEIR datasets. Evaluation goes through our own index: the model's document vectors become postings with integer weights and its query vectors are scored against them (`bench/beir_splade.py`), keeping the top 256 terms per document.
@@ -483,7 +498,7 @@ The answer layer needs a language model. The default is a free local one through
 - The demo API is one uvicorn process. At 32 concurrent clients the server's own p99 stays at 30.9 ms but the client p99 is 409.1 ms: requests queue in front of the single process. More uvicorn workers (they would share the memory-mapped index's pages, but each would build its own speller) or admission control that sheds load past a queue depth would bound it.
 - The machine is shared. Results files record the machine state at the start (load average, swap, free memory, foreign processes above 50% CPU or 1 GB), and from the second version of the shared benchmark protocol whether other sessions were allowed to build meanwhile (`bg_work`); interference that happened anyway is written into the file (`contention`).
 - `f32` vectors only, held in RAM, at a measured 1,669 bytes per 384-dimensional vector including the graph. The 100M-vector study is scaled to this 16 GB machine (1M arXiv vectors, then the DEEP 10M benchmark against hnswlib and FAISS); the plan and the memory math are in `DESIGN.md` section 8, and the 100M point is not claimed.
-- The reranker is zero-shot and hurts two of three datasets after fusion; the fine-tuned reranker and the learned-sparse retriever are not built.
+- The reranker is zero-shot. It hurts two of three datasets after two-way fusion and lowers all six after three-way fusion, four of them clearly; the fine-tuned reranker is not built.
 - Citation precision is judged by 3B, 7B and 8B models, not by a human. The judges' agreement with human annotators is measured on public data from other systems, and it does not transfer to our pairs, so no human-equivalent citation precision is claimed. The lower bound from in-domain negatives assumes the judge misses real errors no more often than it accepts another paper's abstract, an assumption that probably makes it optimistic.
 - Not backed by a committed artifact: the NLI-judge negative result (reported without a number) and the hnswlib NEON remark (from hnswlib's build, not measured here).
 - The analyzer is English only and matches Lucene's English analysis chain, not a multilingual one.
