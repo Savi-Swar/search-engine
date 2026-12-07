@@ -1,0 +1,86 @@
+name: hnsw-x86
+
+# HNSW (ours) vs hnswlib vs faiss on an x86 Linux runner, all three in one job,
+# so hnswlib gets its AVX distance kernels (its macOS arm64 build has no NEON
+# ones). Runner timings are relative only: compare arms within this job.
+# Triggered by pushing a branch named hnsw-x86/<anything> or by hand.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["hnsw-x86/**"]
+
+jobs:
+  hnsw:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - run: uv python install 3.12
+      - name: CPU
+        run: |
+          mkdir -p x86
+          lscpu | tee x86/lscpu.txt
+          nproc
+      - name: Build the extension (release, default x86-64 target)
+        run: uv sync
+      - name: hnswlib 0.8.0 from source (its setup.py adds -march=native)
+        run: |
+          uv pip install pip
+          .venv/bin/python -m pip wheel --no-binary :all: --no-deps -v hnswlib==0.8.0 -w wheels 2>&1 | tee x86/hnswlib-build.log
+          grep -c -- "-march=native" x86/hnswlib-build.log
+          uv pip install wheels/hnswlib-*.whl
+      - name: faiss, torch (CPU) and sentence-transformers
+        run: |
+          uv pip install torch --index-url https://download.pytorch.org/whl/cpu
+          uv pip install faiss-cpu sentence-transformers==6.3.0 transformers==5.25.1 pyarrow==26.0.1 psutil
+      - name: arXiv abstracts (the same parquet shards as the local runs)
+        run: |
+          mkdir -p data/arxiv
+          for i in 0 1 2 3 4; do
+            curl -sSfL -o data/arxiv/train-$i.parquet \
+              https://huggingface.co/api/datasets/gfissore/arxiv-abstracts-2021/parquet/default/train/$i.parquet
+          done
+          ls -la data/arxiv
+      - name: Embed the 100k vectors and 1,000 queries (CPU)
+        run: uv run --no-sync python -m search_engine.bench.embed --n 100000 --queries 1000
+      - name: Same 100,000 papers as the local vectors
+        run: |
+          uv run --no-sync python - <<'PY'
+          import hashlib, json
+          ids = json.load(open("data/vectors/arxiv_cs_100000.ids.json"))
+          h = hashlib.sha256(json.dumps(ids).encode()).hexdigest()
+          print(len(ids), h)
+          assert h == "d6402060cceb2f373944f3fda8b7816651920b3963a040ff4c1f9a3caf02b9a1", h
+          PY
+          cp data/vectors/arxiv_cs_100000.meta.json x86/
+      - name: Bench tests with faiss installed
+        run: uv run --no-sync pytest -q tests/test_bench_x86.py
+      - name: Round 1 (ours default build, hnswlib, faiss)
+        run: >-
+          uv run --no-sync python -m search_engine.bench.hnsw
+          --vectors data/vectors/arxiv_cs_100000.npy --name hnsw_x86_100000_r1
+          --no-save-graph --faiss --note "ours built with the default x86-64 target"
+      - name: Round 2 (same, for the run-to-run spread)
+        run: >-
+          uv run --no-sync python -m search_engine.bench.hnsw
+          --vectors data/vectors/arxiv_cs_100000.npy --name hnsw_x86_100000_r2
+          --no-save-graph --faiss --note "ours built with the default x86-64 target"
+      - name: Rebuild ours with -C target-cpu=native
+        run: RUSTFLAGS="-C target-cpu=native" uv sync --inexact --reinstall-package search-engine
+      - name: Round 3 (ours native build, hnswlib, faiss)
+        run: >-
+          uv run --no-sync python -m search_engine.bench.hnsw
+          --vectors data/vectors/arxiv_cs_100000.npy --name hnsw_x86_100000_native
+          --no-save-graph --faiss --note "ours built with RUSTFLAGS=-C target-cpu=native"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hnsw_x86
+          path: |
+            results/hnsw_x86_*.json
+            x86/
