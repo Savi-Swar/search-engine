@@ -70,7 +70,9 @@ def run_dataset(
             q_len: model.encode([queries[q] for q in qids], batch_size=batch, max_length=q_len)
             for q_len in q_lens
         }
-        save_shard(shard_out, name, shard, n_all, ids, dvec, qids, qvecs, encode_s, model, info)
+        save_shard(
+            shard_out, name, shard, n_all, ids, dvec, qids, qvecs, encode_s, model, info, doc_top_k
+        )
         return []
     index = SparseIndex(ids, dvec, model.tokenizer.vocab_size)
     return [
@@ -108,7 +110,9 @@ def _weights_sha256(model_dir: Path) -> str | None:
     return h.hexdigest()
 
 
-def save_shard(path, name, shard, n_all, ids, dvec, qids, qvecs, encode_s, model, info) -> None:
+def save_shard(
+    path, name, shard, n_all, ids, dvec, qids, qvecs, encode_s, model, info, doc_top_k=None
+) -> None:
     arrays = {f"doc_{k}": v for k, v in _flat(dvec).items()}
     for q_len, qv in qvecs.items():
         arrays.update({f"q{q_len}_{k}": v for k, v in _flat(qv).items()})
@@ -119,6 +123,7 @@ def save_shard(path, name, shard, n_all, ids, dvec, qids, qvecs, encode_s, model
         "q_lens": list(qvecs),
         "encode_docs_s": encode_s,
         "max_length": model.max_length,
+        "doc_top_k": doc_top_k,
         "vocab_size": model.tokenizer.vocab_size,
         "amp_float16": model.amp,
         "model_sha256": _weights_sha256(Path(model.model.name_or_path)),
@@ -136,7 +141,13 @@ def save_shard(path, name, shard, n_all, ids, dvec, qids, qvecs, encode_s, model
 
 def merge_shards(paths: list[Path], k: int = 100) -> tuple[list[dict], dict]:
     """Score N shard files of one dataset as one run; also returns their
-    common settings (document length, float16, vocabulary)."""
+    common settings (document length, float16, vocabulary).
+
+    Refuses shards that do not form one run: a missing or repeated shard,
+    different settings (including ``doc_top_k``; for shards written before it
+    was recorded, a different largest document vector), different query ids
+    in any shard, or document ids that are not this checkout's corpus in order.
+    """
     pairs = [(np.load(p), None) for p in paths]
     pairs = [(z, json.loads(str(z["meta"]))) for z, _ in pairs]
     pairs.sort(key=lambda zm: zm[1]["shard"][0])
@@ -152,22 +163,34 @@ def merge_shards(paths: list[Path], k: int = 100) -> tuple[list[dict], dict]:
         "vocab_size",
         "amp_float16",
         "model_sha256",
+        "doc_top_k",
     )
     if [m["shard"] for m in metas] != [[i, n] for i in range(n)]:
         raise SystemExit(f"need shards 0..{n - 1} of {n}, got {[m['shard'] for m in metas]}")
-    if any(m[key] != first[key] for m in metas for key in same):
-        raise SystemExit("shards disagree on dataset, length, queries or vocabulary")
+    for key in same:
+        if any(m.get(key) != first.get(key) for m in metas):
+            raise SystemExit(f"shards disagree on {key}: {[m.get(key) for m in metas]}")
+    # Largest document vector per shard: with doc_top_k unrecorded (older
+    # shards), a different cap shows up here.
+    widest = [int(np.diff(z["doc_indptr"]).max(initial=0)) for z in loaded]
+    if first.get("doc_top_k") is None and len(set(widest)) != 1:
+        raise SystemExit(f"shards' largest document vectors differ: {widest}")
+    qid_lists = [[str(x) for x in z["qids"]] for z in loaded]
+    if any(q != qid_lists[0] for q in qid_lists):
+        raise SystemExit("shards were encoded with different query ids")
     name = first["dataset"]
     ids = [str(x) for z in loaded for x in z["ids"]]
     if len(ids) != first["num_docs_total"] or len(set(ids)) != len(ids):
         raise SystemExit(f"shards cover {len(set(ids))} distinct of {first['num_docs_total']}")
+    d = download(name)
+    if ids != [doc_id for doc_id, _ in iter_corpus(d)]:
+        raise SystemExit("shard document ids are not this checkout's corpus, in order")
     parts = [_unflat(z, "doc_") for z in loaded]
     dvec = SparseBatch([x for b in parts for x in b.indices], [x for b in parts for x in b.values])
     encode_s = sum(m["encode_docs_s"] for m in metas)
     index = SparseIndex(ids, dvec, first["vocab_size"])
-    d = download(name)
     queries, qrels = judged_queries(d, split_for(name))
-    qids = [str(x) for x in loaded[0]["qids"]]
+    qids = qid_lists[0]
     if qids != list(queries):
         raise SystemExit("shard queries differ from this checkout's judged queries")
     rows = []
@@ -188,6 +211,8 @@ def merge_shards(paths: list[Path], k: int = 100) -> tuple[list[dict], dict]:
             qvec=_unflat(loaded[0], f"q{q_len}_"),
         )
         row["shards"] = n
+        row["doc_top_k"] = first.get("doc_top_k")
+        row["shard_widest_doc_vector"] = widest
         row["model_sha256"] = first.get("model_sha256")
         row["shard_encode_docs_s"] = [m["encode_docs_s"] for m in metas]
         row["shard_machines"] = [

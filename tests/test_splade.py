@@ -236,3 +236,55 @@ def test_merged_shards_score_like_one_run(tmp_path, monkeypatch) -> None:
         assert b["ndcg@10_by_query"] == pytest.approx(a["ndcg@10_by_query"], abs=1e-9)
     with pytest.raises(SystemExit):
         beir_splade.merge_shards(paths[:2])  # a shard missing
+
+
+def _rewrite_shard(src, dst, meta=None, drop=(), **arrays) -> None:
+    """Copy a shard file, changing meta keys (or dropping them) and arrays."""
+    import json
+
+    z = dict(np.load(src))
+    m = json.loads(str(z["meta"]))
+    m.update(meta or {})
+    for key in drop:
+        m.pop(key, None)
+    z["meta"] = np.array(json.dumps(m))
+    z.update(arrays)
+    np.savez(dst, **z)
+
+
+def test_merge_refuses_shards_that_are_not_one_run(tmp_path, monkeypatch) -> None:
+    model, words = _tiny_splade(tmp_path / "model")
+    from search_engine.bench import beir_splade
+
+    toy = _toy_beir(tmp_path / "toy", words, np.random.default_rng(5))
+    monkeypatch.setattr(beir_splade, "download", lambda name: toy)
+    good = [tmp_path / f"s{i}.npz" for i in range(3)]
+    for i, p in enumerate(good):
+        beir_splade.run_dataset("toy", model, 8, 4, (8,), shard=(i, 3), shard_out=p)
+    narrow = tmp_path / "narrow1.npz"  # shard 1 again, with a smaller doc_top_k
+    beir_splade.run_dataset("toy", model, 3, 4, (8,), shard=(1, 3), shard_out=narrow)
+    rows, first = beir_splade.merge_shards(good)
+    assert first["doc_top_k"] == 8 and rows[0]["doc_top_k"] == 8
+
+    def refused(paths, why):
+        with pytest.raises(SystemExit, match=why):
+            beir_splade.merge_shards(paths)
+
+    refused([good[0], good[0], good[2]], "need shards")  # a repeated shard
+    refused([good[0], narrow, good[2]], "doc_top_k")
+    # Shards written before doc_top_k was recorded: the widest vector differs.
+    legacy = [tmp_path / f"legacy{i}.npz" for i in range(3)]
+    for src, dst in zip([good[0], narrow, good[2]], legacy, strict=True):
+        _rewrite_shard(src, dst, drop=("doc_top_k",))
+    refused(legacy, "largest document vectors differ")
+    for src, dst in zip(good, legacy, strict=True):
+        _rewrite_shard(src, dst, drop=("doc_top_k",))
+    assert beir_splade.merge_shards(legacy)[0][0]["doc_top_k"] is None  # still merges
+    bad = tmp_path / "bad.npz"
+    _rewrite_shard(good[1], bad, meta={"model_sha256": "0" * 64})
+    refused([good[0], bad, good[2]], "model_sha256")
+    _rewrite_shard(good[2], bad, qids=np.load(good[2])["qids"][::-1])
+    refused([good[0], good[1], bad], "query ids")
+    renamed = np.array(["x" + str(i) for i in np.load(good[1])["ids"]])
+    _rewrite_shard(good[1], bad, ids=renamed)
+    refused([good[0], bad, good[2]], "corpus")
