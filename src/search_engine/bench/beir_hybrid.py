@@ -24,13 +24,14 @@ best single retriever (highest mean nDCG@10 over the datasets).
 from __future__ import annotations
 
 import argparse
+import json
 import time
 from pathlib import Path
 
 from search_engine import InvertedIndex
 from search_engine.beir import download, iter_corpus, judged_queries
 from search_engine.bench.beir_bm25 import remove_query
-from search_engine.bench.util import machine, percentiles, save
+from search_engine.bench.util import RESULTS_DIR, machine, percentiles, save
 from search_engine.dense import DEFAULT_MODEL, DenseIndex, Encoder, encode_corpus_cached
 from search_engine.evaluation import ndcg_at_k, ndcg_by_query, recall_at_k
 from search_engine.fusion import rrf
@@ -221,12 +222,27 @@ def main() -> None:
             "device": str(splade.device),
         }
         extra["fusion3"] = "rrf k=60 over the BM25, SPLADE and dense top-100 lists"
-    results = [
-        run_dataset(
+    # Each finished dataset is kept in <out>.partial.json, so a run that is
+    # stopped (or run one dataset per step) picks up where it left off; rows
+    # are reused only if they came from the same settings.
+    partial = RESULTS_DIR / f"{args.out}.partial.json"
+    settings = {"bi_encoder": DEFAULT_MODEL, "reranker": RERANKER, **extra}
+    done = {}
+    if partial.exists():
+        old = json.loads(partial.read_text())
+        if old.get("settings") == settings:
+            done = {r["dataset"]: r for r in old["results"]}
+    for n in args.datasets:
+        if n in done:
+            print(f"{n}: kept from {partial.name}")
+            continue
+        done[n] = run_dataset(
             n, enc, reranker, splade=splade, q_len=args.splade_q_len, top_k=args.splade_top_k
         )
-        for n in args.datasets
-    ]
+        done[n]["machine"] = machine()
+        partial.write_text(json.dumps({"settings": settings, "results": list(done.values())}))
+        print(f"{n}: done, kept in {partial.name}", flush=True)
+    results = [done[n] for n in args.datasets]
     payload = {
         "machine": machine(),
         "bi_encoder": DEFAULT_MODEL,
