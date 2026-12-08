@@ -70,12 +70,14 @@ def cooldown(
 ) -> dict:
     """Wait until at most ``max_busy`` cores are busy and no other process is
     above 50% CPU, for at most ``max_wait_s`` seconds. The load average is
-    recorded next to the busy cores but does not gate: on macOS it counts
-    threads waiting on the efficiency cores (BENCH-PROTOCOL, 2026-12-08)."""
+    recorded next to the busy cores but does not gate: it counts runnable
+    threads, not busy CPU (BENCH-PROTOCOL, 2026-12-08). A machine whose busy
+    cores cannot be measured is flagged at once, as in ``wait_for_quiet``,
+    rather than waited on."""
     t0 = time.monotonic()
     cores = busy_cores()
     busy = foreign_busy(top_processes(), own_pid=os.getpid())
-    while (cores is None or cores > max_busy or busy) and time.monotonic() - t0 < max_wait_s:
+    while ((cores is not None and cores > max_busy) or busy) and time.monotonic() - t0 < max_wait_s:
         time.sleep(5)
         cores = busy_cores()
         busy = foreign_busy(top_processes(), own_pid=os.getpid())

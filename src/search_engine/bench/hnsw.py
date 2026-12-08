@@ -304,7 +304,7 @@ def main() -> None:
         help="wait (at most 3 minutes) until at most this many cores are busy",
     )
     args = ap.parse_args()
-    gate = wait_for_quiet(args.max_busy)
+    wait_for_quiet(args.max_busy)  # machine() below records the gate
 
     x = np.load(args.vectors)
     qpath = args.queries or args.vectors.with_name(args.vectors.stem + ".queries.npy")
@@ -312,7 +312,6 @@ def main() -> None:
     truth = ground_truth(x, q, K, args.vectors.with_name(args.vectors.stem + ".truth10.npy"))
     res: dict = {
         "machine": machine(),
-        "quiet_gate": gate,
         "vectors": str(args.vectors),
         "n": len(x),
         "dim": int(x.shape[1]),

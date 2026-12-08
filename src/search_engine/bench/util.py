@@ -25,8 +25,8 @@ def machine() -> dict[str, Any]:
         # every number. The quiet gate uses this, not the load average.
         "cpu_busy_at_start": cpu_busy(),
         # 1/5/15-minute load averages, kept for comparison with older results.
-        # On macOS they count threads waiting on the efficiency cores, so they
-        # can read 20 while two cores are busy (BENCH-PROTOCOL, 2026-12-08).
+        # They count runnable threads, not busy CPU, so they do not gate
+        # (BENCH-PROTOCOL, 2026-12-08).
         "loadavg_at_start": os.getloadavg(),
         # Rayon worker threads for the Rust core ("all" = one per core).
         "rayon_threads": os.environ.get("RAYON_NUM_THREADS", "all"),
@@ -45,6 +45,10 @@ def machine() -> dict[str, Any]:
         pass
     info.update(linux_cpu())
     info.update(box())
+    # The quiet gate this process last waited on (wait_for_quiet), so every
+    # result written after the wait says whether its timing started quiet.
+    if LAST_GATE:
+        info["quiet_gate"] = dict(LAST_GATE)
     return info
 
 
@@ -52,6 +56,8 @@ def machine() -> dict[str, Any]:
 # QUIET_WAIT_S seconds, then runs anyway and records whether the gate was met.
 QUIET_BUSY_CORES = 1.5
 QUIET_WAIT_S = 180.0
+# The last gate wait_for_quiet returned in this process; machine() records it.
+LAST_GATE: dict[str, Any] = {}
 
 
 def busy_from_top(text: str, cores: int) -> float | None:
@@ -76,7 +82,9 @@ def busy_from_proc_stat(before: str, after: str, cores: int) -> float | None:
         for line in text.splitlines():
             parts = line.split()
             if parts and parts[0] == "cpu":
-                xs = [int(x) for x in parts[1:]]
+                # user nice system idle iowait irq softirq steal: guest and
+                # guest_nice after them are already counted inside user/nice.
+                xs = [int(x) for x in parts[1:9]]
                 return sum(xs), xs[3] + (xs[4] if len(xs) > 4 else 0)
         return None
 
@@ -267,12 +275,15 @@ def wait_for_quiet(
         print(f"{now:.1f} cores busy > {max_busy}; waiting for a quiet machine", flush=True)
         time.sleep(poll_s)
         now = busy()
-    return {
+    gate = {
         "waited_s": round(time.monotonic() - t0, 1),
         "cpu_busy_at_start": now,
         "max_busy": max_busy,
         "quiet_gate_met": now is not None and now <= max_busy,
     }
+    LAST_GATE.clear()
+    LAST_GATE.update(gate)
+    return gate
 
 
 def load_flag(info: dict[str, Any]) -> str:

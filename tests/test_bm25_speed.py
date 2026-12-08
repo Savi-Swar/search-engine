@@ -60,3 +60,15 @@ def test_step_clean_needs_load_gate_and_no_busy_foreign_process() -> None:
     assert step_clean(step)
     assert not step_clean({**step, "top_processes_after": [chrome]})
     assert not step_clean({**step, "quiet_gate_met": False})
+
+
+def test_cooldown_waits_for_cores_and_flags_an_unmeasured_machine_at_once(monkeypatch) -> None:
+    monkeypatch.setattr(bs, "top_processes", lambda: [])
+    slept = []
+    monkeypatch.setattr(bs.time, "sleep", slept.append)
+    seen = iter([3.0, 2.0, 1.0])
+    gate = bs.cooldown(max_busy=1.5, max_wait_s=60, busy_cores=lambda: next(seen))
+    assert gate["quiet_gate_met"] and gate["cpu_busy_at_start"] == 1.0 and len(slept) == 2
+    slept.clear()
+    gate = bs.cooldown(max_busy=1.5, max_wait_s=60, busy_cores=lambda: None)
+    assert not gate["quiet_gate_met"] and slept == []

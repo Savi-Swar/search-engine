@@ -1,5 +1,7 @@
 """The quiet gate counts busy cores (util.cpu_busy), not the load average."""
 
+import inspect
+
 from search_engine.bench import util
 
 TOP = """Processes: 600 total, 3 running
@@ -24,6 +26,11 @@ def test_proc_stat_counts_idle_and_iowait_as_not_busy():
     after = "cpu  250 0 250 1300 200 0 0 0\ncpu0 1 2 3 4\n"
     assert util.busy_from_proc_stat(before, after, 4) == 1.2
     assert util.busy_from_proc_stat(after, before, 4) is None
+    # guest time is already inside user: counting it again would shrink the
+    # busy share (300 of 1100 ticks instead of 300 of 1000).
+    guest_before = before.replace("0 0 0\n", "0 0 0 0 0\n", 1)
+    guest_after = after.replace("0 0 0\n", "0 0 0 100 0\n", 1)
+    assert util.busy_from_proc_stat(guest_before, guest_after, 4) == 1.2
     assert util.busy_from_proc_stat("", after, 4) is None
 
 
@@ -41,6 +48,26 @@ def test_wait_for_quiet_waits_for_cores_and_records_the_gate():
     assert gate["cpu_busy_at_start"] == 6.0 and not gate["quiet_gate_met"]
     # A machine that cannot be measured is never reported as quiet.
     assert not util.wait_for_quiet(1.5, timeout_s=0, busy=lambda: None)["quiet_gate_met"]
+    # Exactly at the limit counts as quiet.
+    assert util.wait_for_quiet(1.5, timeout_s=0, busy=lambda: 1.5)["quiet_gate_met"]
+
+
+def test_the_gate_defaults_are_the_bench_protocol_ones():
+    # BENCH-PROTOCOL 2026-12-08: at most 1.5 busy cores, waiting at most 3 minutes.
+    assert (util.QUIET_BUSY_CORES, util.QUIET_WAIT_S) == (1.5, 180.0)
+    defaults = inspect.signature(util.wait_for_quiet).parameters
+    assert defaults["max_busy"].default == 1.5 and defaults["timeout_s"].default == 180.0
+
+
+def test_results_written_after_a_wait_record_its_gate(monkeypatch):
+    """beir_bm25 and hnsw wait, then call machine() for every result they
+    write: the gate travels with the result without either bench copying it."""
+    monkeypatch.setattr(util, "LAST_GATE", {})
+    assert "quiet_gate" not in util.machine()
+    gate = util.wait_for_quiet(1.5, timeout_s=0, busy=lambda: 4.0)
+    assert util.machine()["quiet_gate"] == gate and not gate["quiet_gate_met"]
+    later = util.wait_for_quiet(1.5, timeout_s=0, busy=lambda: 0.5)
+    assert util.machine()["quiet_gate"] == later
 
 
 def test_load_flag_uses_busy_cores_and_falls_back_for_old_results():
