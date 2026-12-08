@@ -1,0 +1,220 @@
+{
+  "generated_at": "2026-12-04T19:17:18+00:00",
+  "where": "Kaggle CPU",
+  "timing_note": "Timings come from one shared Kaggle CPU session: build seconds and QPS are relative comparisons within this run only, not absolute numbers for the library.",
+  "machine": {
+    "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
+    "python": "3.12.3",
+    "machine": "x86_64",
+    "loadavg_at_start": [
+      3.986328125,
+      4.48828125,
+      4.47998046875
+    ],
+    "rayon_threads": "4",
+    "extension_build": "release",
+    "run_env": {
+      "where": "Kaggle CPU",
+      "kernel_part": "faiss",
+      "commit": "70fafca3c708bf98ddc2661f26bd729395359050",
+      "lscpu": "CPU(s):                                  4\nModel name:                              Intel(R) Xeon(R) CPU @ 2.20GHz\nThread(s) per core:                      2\nCore(s) per socket:                      2\nSocket(s):                               1\nL3 cache:                                55 MiB (1 instance)",
+      "versions": {
+        "numpy": "2.5.5",
+        "search-engine": "0.1.0",
+        "faiss-cpu": "1.16.0"
+      },
+      "rustflags": "-C target-cpu=native"
+    },
+    "heavy_processes": []
+  },
+  "host": {
+    "os_cpu_count": 4,
+    "affinity_cpus": 4,
+    "cpu": "Intel(R) Xeon(R) CPU @ 2.20GHz",
+    "simd": [
+      "avx2",
+      "fma"
+    ],
+    "memory_gb": 31.346603393554688,
+    "cgroup_cpu_max": "400000 100000"
+  },
+  "dataset": {
+    "name": "DEEP (big-ann-benchmarks), prefix of base.1B.fbin",
+    "licence": "CC BY 4.0 (big-ann-benchmarks.com/neurips21.html dataset table)",
+    "base_url": "https://storage.yandexcloud.net/yandex-research/ann-datasets/DEEP/base.1B.fbin",
+    "queries_url": "https://storage.yandexcloud.net/yandex-research/ann-datasets/DEEP/query.public.10K.fbin",
+    "metric": "l2",
+    "dim": 96,
+    "num_queries": 10000
+  },
+  "truth": {
+    "file": "/tmp/deep/truth_10000000.npy",
+    "sha256_ids_int32": "6d655b745a1a2b6143c0982834249a78103fb6db37cc30415a67b45645db909c"
+  },
+  "builds": {
+    "ours": "maturin release build, RUSTFLAGS='-C target-cpu=native'",
+    "hnswlib": "hnswlib 0.8.0 sdist built in the kernel (-O3 -march=native)",
+    "faiss": "faiss-cpu 1.16.0 manylinux wheel (SIMD level chosen at run time)"
+  },
+  "library": "faiss",
+  "version": "1.16.0",
+  "n": 10000000,
+  "dim": 96,
+  "num_queries": 10000,
+  "params": {
+    "m": 16,
+    "ef_construction": 200,
+    "efs": [
+      10,
+      20,
+      40,
+      80,
+      160,
+      320,
+      640
+    ],
+    "threads": 4,
+    "repeats": 5,
+    "latency_queries": 1000,
+    "seed": 100,
+    "k": 10
+  },
+  "build": {
+    "seconds": 4938.234801578,
+    "peak_rss_bytes": 9333829632,
+    "rss_before_load_bytes": 77410304,
+    "rss_after_load_bytes": 3917414400,
+    "rss_after_build_bytes": 9218883584,
+    "rss_index_only_bytes": 5378879488,
+    "input_array_bytes": 3840000000,
+    "max_level": 6
+  },
+  "points": [
+    {
+      "ef": 10,
+      "recall@10": 0.6148399999999986,
+      "qps": {
+        "median": 19906.542089403,
+        "min": 18538.28204368611,
+        "max": 20349.179300312808,
+        "runs": 5
+      },
+      "first_batch_seconds": 0.5449728969997523,
+      "latency_ms_1_thread": {
+        "p50": 0.16365600004064618,
+        "p90": 0.22259700017457362,
+        "p99": 0.2969569995912025,
+        "max": 0.4774850003741449,
+        "n": 1000
+      }
+    },
+    {
+      "ef": 20,
+      "recall@10": 0.7505999999999898,
+      "qps": {
+        "median": 12644.299879684771,
+        "min": 12599.248913915857,
+        "max": 12709.494473799614,
+        "runs": 5
+      },
+      "first_batch_seconds": 0.8066546729996844,
+      "latency_ms_1_thread": {
+        "p50": 0.2563189991633408,
+        "p90": 0.3297100001873332,
+        "p99": 0.4294299997127382,
+        "max": 1.7419780006093788,
+        "n": 1000
+      }
+    },
+    {
+      "ef": 40,
+      "recall@10": 0.8582299999999741,
+      "qps": {
+        "median": 7378.297683851993,
+        "min": 7219.037125290181,
+        "max": 7458.107333785305,
+        "runs": 5
+      },
+      "first_batch_seconds": 1.350884978999602,
+      "latency_ms_1_thread": {
+        "p50": 0.42292099988117116,
+        "p90": 0.5041759995947359,
+        "p99": 0.6567039999936242,
+        "max": 0.771623000218824,
+        "n": 1000
+      }
+    },
+    {
+      "ef": 80,
+      "recall@10": 0.929669999999974,
+      "qps": {
+        "median": 4209.454016310822,
+        "min": 4154.599000294839,
+        "max": 4260.156239099639,
+        "runs": 5
+      },
+      "first_batch_seconds": 2.3504529760002697,
+      "latency_ms_1_thread": {
+        "p50": 0.7598219999636058,
+        "p90": 0.8602380003139842,
+        "p99": 1.0409959995740792,
+        "max": 1.1964989998887177,
+        "n": 1000
+      }
+    },
+    {
+      "ef": 160,
+      "recall@10": 0.9685499999999775,
+      "qps": {
+        "median": 2335.463392175593,
+        "min": 2299.080097428511,
+        "max": 2377.1507452624282,
+        "runs": 5
+      },
+      "first_batch_seconds": 4.444579447000251,
+      "latency_ms_1_thread": {
+        "p50": 1.3333329998204135,
+        "p90": 1.5501990001212107,
+        "p99": 1.6716649997761124,
+        "max": 1.9245670000600512,
+        "n": 1000
+      }
+    },
+    {
+      "ef": 320,
+      "recall@10": 0.9876399999999874,
+      "qps": {
+        "median": 1222.8995197133154,
+        "min": 1216.539512578176,
+        "max": 1251.7880460648746,
+        "runs": 5
+      },
+      "first_batch_seconds": 8.209491068000716,
+      "latency_ms_1_thread": {
+        "p50": 2.427376000014192,
+        "p90": 2.9213589996288647,
+        "p99": 3.1171640002867207,
+        "max": 3.7352680001276894,
+        "n": 1000
+      }
+    },
+    {
+      "ef": 640,
+      "recall@10": 0.9953199999999932,
+      "qps": {
+        "median": 630.4323951680967,
+        "min": 624.9966289634935,
+        "max": 636.9633009640617,
+        "runs": 5
+      },
+      "first_batch_seconds": 15.84838130099979,
+      "latency_ms_1_thread": {
+        "p50": 4.727764000563184,
+        "p90": 5.844940999850223,
+        "p99": 6.450355000197305,
+        "max": 6.858505000309378,
+        "n": 1000
+      }
+    }
+  ]
+}
