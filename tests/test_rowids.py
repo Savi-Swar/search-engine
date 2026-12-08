@@ -62,3 +62,10 @@ def test_the_memory_benchmark_prefers_the_mapped_id_table(tmp_path: Path):
     assert dense_files(tmp_path) == (tmp_path / "dense.hnsw", tmp_path / "dense_ids.json")
     save_row_ids(tmp_path / "dense_ids.npy", IDS)
     assert dense_files(tmp_path) == (tmp_path / "dense.hnsw", tmp_path / "dense_ids.npy")
+
+
+def test_a_two_dimensional_table_of_bytes_is_refused(tmp_path: Path):
+    # Right dtype, wrong shape: one row per id is what the server indexes.
+    np.save(tmp_path / "ids.npy", np.array([[b"a", b"b"], [b"c", b"d"]], dtype="S1"))
+    with pytest.raises(ValueError, match=r"1-d array of bytes.*shape \(2, 2\)"):
+        RowIds(tmp_path / "ids.npy")
