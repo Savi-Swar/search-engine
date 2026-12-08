@@ -3,6 +3,7 @@
 use pyo3::buffer::PyBuffer;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
+use pyo3::types::PyBytes;
 use rayon::prelude::*;
 
 use searchcore::hnsw::{Hnsw as RsHnsw, HnswParams, Metric};
@@ -159,6 +160,32 @@ impl PyInvertedIndex {
         self.built()?
             .save(std::path::Path::new(path))
             .map_err(|e| PyValueError::new_err(e.to_string()))
+    }
+
+    /// The built index as the bytes `save` writes to a file.
+    fn to_bytes<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
+        let mut out = Vec::new();
+        self.built()?
+            .save_to(&mut out)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(PyBytes::new(py, &out))
+    }
+
+    /// Load an index from the bytes `to_bytes` (or `save`) wrote.
+    #[staticmethod]
+    #[pyo3(signature = (data, k1 = 0.9, b = 0.4, lucene_norms = false))]
+    fn from_bytes(data: &[u8], k1: f32, b: f32, lucene_norms: bool) -> PyResult<Self> {
+        let idx = RsIndex::from_bytes(data).map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(PyInvertedIndex {
+            state: Some(IndexState::Built(idx)),
+            k1,
+            b,
+            lucene_norms,
+            block_max: false,
+            maxscore: true,
+            deleted: Vec::new(),
+            num_deleted: 0,
+        })
     }
 
     /// Load an index written by `save`.

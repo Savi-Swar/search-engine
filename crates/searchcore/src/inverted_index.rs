@@ -19,7 +19,7 @@
 use crate::analyzer::Analyzer;
 use crate::io::*;
 use crate::storage::{Arr, Reader, StrTable, Writer, heap, invalid};
-use memmap2::Mmap;
+use memmap2::{Mmap, MmapMut};
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap};
 use std::fs::File;
@@ -390,25 +390,31 @@ impl InvertedIndex {
 
     fn write_v2(&self, path: &Path) -> std::io::Result<()> {
         let mut f = BufWriter::new(File::create(path)?);
-        f.write_all(MAGIC)?;
-        write_u32(&mut f, VERSION)?;
-        write_f32(&mut f, self.avg_doc_len)?;
-        write_u32(&mut f, self.blocks.size as u32)?;
-        let mut w = Writer::new(f, 16);
-        w.strings(&self.dict)?;
-        w.arr(&self.offsets)?;
-        w.arr(&self.docs)?;
-        w.arr(&self.tfs)?;
-        w.arr(&self.doc_len)?;
-        w.strings(&self.ext_ids)?;
-        w.arr(&self.ext_order)?;
-        w.arr(&self.blocks.offsets)?;
-        w.arr(&self.blocks.last_doc)?;
-        w.arr(&self.blocks.max_tf)?;
-        w.arr(&self.blocks.min_len)?;
-        let mut f = w.into_inner();
-        f.flush()?;
+        self.save_to(&mut f)?;
         f.get_ref().sync_all()
+    }
+
+    /// Write the index (format version 2) to any writer: the bytes `save`
+    /// puts in a file, so a segment can be one value in another store.
+    pub fn save_to(&self, w: &mut impl Write) -> std::io::Result<()> {
+        w.write_all(MAGIC)?;
+        write_u32(w, VERSION)?;
+        write_f32(w, self.avg_doc_len)?;
+        write_u32(w, self.blocks.size as u32)?;
+        let mut wr = Writer::new(&mut *w, 16);
+        wr.strings(&self.dict)?;
+        wr.arr(&self.offsets)?;
+        wr.arr(&self.docs)?;
+        wr.arr(&self.tfs)?;
+        wr.arr(&self.doc_len)?;
+        wr.strings(&self.ext_ids)?;
+        wr.arr(&self.ext_order)?;
+        wr.arr(&self.blocks.offsets)?;
+        wr.arr(&self.blocks.last_doc)?;
+        wr.arr(&self.blocks.max_tf)?;
+        wr.arr(&self.blocks.min_len)?;
+        wr.into_inner();
+        w.flush()
     }
 
     /// Load an index. A version-2 file is memory-mapped: its arrays stay in
@@ -422,17 +428,43 @@ impl InvertedIndex {
             return Err(invalid("not an index file"));
         }
         match u32::from_le_bytes(head[4..8].try_into().unwrap()) {
-            VERSION_V1 => Self::load_v1(path),
-            VERSION => Self::load_v2(path),
+            VERSION_V1 => Self::load_v1(&mut BufReader::with_capacity(1 << 20, File::open(path)?)),
+            // SAFETY: the map is read-only and shared; `save` never writes an
+            // existing file in place (it renames a new one over it). Another
+            // program truncating the file under us is outside what this guards.
+            VERSION => Self::load_v2(Arc::new(unsafe { Mmap::map(&File::open(path)?)? })),
             v => Err(invalid(&format!("unsupported index version {v}"))),
         }
     }
 
-    fn load_v2(path: &Path) -> std::io::Result<InvertedIndex> {
-        // SAFETY: the map is read-only and shared; `save` never writes an
-        // existing file in place (it renames a new one over it). Another
-        // program truncating the file under us is outside what this guards.
-        let map = Arc::new(unsafe { Mmap::map(&File::open(path)?)? });
+    /// Load an index from any reader of the bytes `save_to` wrote (or an
+    /// older version-1 file's bytes).
+    pub fn load_from(r: &mut impl Read) -> std::io::Result<InvertedIndex> {
+        let mut bytes = Vec::new();
+        r.read_to_end(&mut bytes)?;
+        Self::from_bytes(&bytes)
+    }
+
+    /// Load an index from its serialised bytes. A version-2 index is copied
+    /// once into an anonymous memory map and validated like a file, so
+    /// `is_mapped` is true for it too, but its pages are this process's own
+    /// memory, not page cache.
+    pub fn from_bytes(bytes: &[u8]) -> std::io::Result<InvertedIndex> {
+        if bytes.len() < 8 || &bytes[..4] != MAGIC {
+            return Err(invalid("not an index file"));
+        }
+        match u32::from_le_bytes(bytes[4..8].try_into().unwrap()) {
+            VERSION_V1 => Self::load_v1(&mut &bytes[..]),
+            VERSION => {
+                let mut map = MmapMut::map_anon(bytes.len())?;
+                map.copy_from_slice(bytes);
+                Self::load_v2(Arc::new(map.make_read_only()?))
+            }
+            v => Err(invalid(&format!("unsupported index version {v}"))),
+        }
+    }
+
+    fn load_v2(map: Arc<Mmap>) -> std::io::Result<InvertedIndex> {
         if map.len() < 16 {
             return Err(invalid("index file truncated"));
         }
@@ -493,23 +525,22 @@ impl InvertedIndex {
         })
     }
 
-    fn load_v1(path: &Path) -> std::io::Result<InvertedIndex> {
-        let mut r = BufReader::with_capacity(1 << 20, File::open(path)?);
-        check_magic(&mut r, MAGIC, VERSION_V1)?;
-        let avg_doc_len = read_f32(&mut r)?;
-        let n = read_u64(&mut r)? as usize;
+    fn load_v1(r: &mut impl Read) -> std::io::Result<InvertedIndex> {
+        check_magic(r, MAGIC, VERSION_V1)?;
+        let avg_doc_len = read_f32(r)?;
+        let n = read_u64(r)? as usize;
         let mut dict = Vec::with_capacity(n);
         for _ in 0..n {
-            dict.push(read_str(&mut r)?);
+            dict.push(read_str(r)?);
         }
-        let offsets = read_u64s(&mut r)?;
-        let docs = read_u32s(&mut r)?;
-        let tfs = read_u32s(&mut r)?;
-        let doc_len = read_u32s(&mut r)?;
-        let m = read_u64(&mut r)? as usize;
+        let offsets = read_u64s(r)?;
+        let docs = read_u32s(r)?;
+        let tfs = read_u32s(r)?;
+        let doc_len = read_u32s(r)?;
+        let m = read_u64(r)? as usize;
         let mut ext_ids = Vec::with_capacity(m);
         for _ in 0..m {
-            ext_ids.push(read_str(&mut r)?);
+            ext_ids.push(read_str(r)?);
         }
         let consistent = offsets.len() == dict.len() + 1
             && offsets.first() == Some(&0)
@@ -1343,6 +1374,53 @@ mod tests {
             idx.search("quick dog", 10, p)
         );
         assert_eq!(back.ext_id(2), "d2");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// The bytes twin of `save_and_load_round_trip`: the same index through
+    /// `save_to` and `from_bytes` / `load_from`, with no file involved, so a
+    /// segment can live as a value in another store.
+    #[test]
+    fn save_to_and_from_bytes_round_trip() {
+        let idx = tiny();
+        let mut bytes = Vec::new();
+        idx.save_to(&mut bytes).unwrap();
+        let dir = std::env::temp_dir().join(format!("searchcore-ii-bytes-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("tiny.idx");
+        idx.save(&path).unwrap();
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            bytes,
+            "save and save_to write the same bytes"
+        );
+        let p = Bm25Params::default();
+        for back in [
+            InvertedIndex::from_bytes(&bytes).unwrap(),
+            InvertedIndex::load_from(&mut &bytes[..]).unwrap(),
+        ] {
+            assert_eq!(back.num_docs(), idx.num_docs());
+            assert_eq!(back.num_terms(), idx.num_terms());
+            assert_eq!(
+                back.search("quick dog", 10, p),
+                idx.search("quick dog", 10, p)
+            );
+            assert_eq!(back.ext_id(2), "d2");
+        }
+        // a version-1 file's bytes load too
+        let v1 = dir.join("tiny.v1.idx");
+        save_v1(&idx, &v1);
+        let back = InvertedIndex::from_bytes(&std::fs::read(&v1).unwrap()).unwrap();
+        assert_eq!(
+            back.search("quick dog", 10, p),
+            idx.search("quick dog", 10, p)
+        );
+        // damaged bytes are an error, not a panic
+        assert!(InvertedIndex::from_bytes(b"").is_err());
+        assert!(InvertedIndex::from_bytes(b"nope1234").is_err());
+        // (cut in the middle: the last bytes of a file can be zero padding,
+        // and a file without them still holds every section)
+        assert!(InvertedIndex::from_bytes(&bytes[..bytes.len() / 2]).is_err());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

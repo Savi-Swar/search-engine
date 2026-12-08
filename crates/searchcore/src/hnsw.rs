@@ -22,7 +22,7 @@ use rayon::prelude::*;
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 use std::fs::File;
-use std::io::{BufReader, BufWriter, Write};
+use std::io::{BufRead, BufReader, BufWriter, Write};
 use std::path::Path;
 use std::sync::RwLock;
 
@@ -477,55 +477,63 @@ impl Hnsw {
 
     /// Write the frozen index (vectors and graph) to one file.
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
-        let mut w = BufWriter::with_capacity(4 << 20, File::create(path)?);
+        self.save_to(&mut BufWriter::with_capacity(4 << 20, File::create(path)?))
+    }
+
+    /// Write the frozen index to any writer: the bytes `save` puts in a file.
+    pub fn save_to(&self, w: &mut impl Write) -> std::io::Result<()> {
         w.write_all(MAGIC)?;
-        write_u32(&mut w, VERSION)?;
-        write_u32(&mut w, self.store.dim as u32)?;
-        write_u8(&mut w, self.store.metric.to_u8())?;
-        write_u32(&mut w, self.params.m as u32)?;
-        write_u32(&mut w, self.params.ef_construction as u32)?;
-        write_u64(&mut w, self.params.seed)?;
-        write_u32(&mut w, self.entry)?;
-        write_u8(&mut w, self.max_level)?;
-        write_u8s(&mut w, &self.levels)?;
-        write_u8s(&mut w, &self.len0)?;
-        write_u32s(&mut w, &self.adj0)?;
-        write_u64(&mut w, self.upper.len() as u64)?;
+        write_u32(w, VERSION)?;
+        write_u32(w, self.store.dim as u32)?;
+        write_u8(w, self.store.metric.to_u8())?;
+        write_u32(w, self.params.m as u32)?;
+        write_u32(w, self.params.ef_construction as u32)?;
+        write_u64(w, self.params.seed)?;
+        write_u32(w, self.entry)?;
+        write_u8(w, self.max_level)?;
+        write_u8s(w, &self.levels)?;
+        write_u8s(w, &self.len0)?;
+        write_u32s(w, &self.adj0)?;
+        write_u64(w, self.upper.len() as u64)?;
         for lists in &self.upper {
-            write_u8(&mut w, lists.len() as u8)?;
+            write_u8(w, lists.len() as u8)?;
             for l in lists {
-                write_u32s(&mut w, l)?;
+                write_u32s(w, l)?;
             }
         }
-        write_f32s(&mut w, &self.store.data)?;
+        write_f32s(w, &self.store.data)?;
         w.flush()
     }
 
     pub fn load(path: &Path) -> std::io::Result<Hnsw> {
+        Self::load_from(&mut BufReader::with_capacity(4 << 20, File::open(path)?))
+    }
+
+    /// Load an index from any reader of the bytes `save_to` wrote.
+    pub fn load_from(r: &mut impl BufRead) -> std::io::Result<Hnsw> {
         let bad = |m: &str| std::io::Error::new(std::io::ErrorKind::InvalidData, m.to_string());
-        let mut r = BufReader::with_capacity(4 << 20, File::open(path)?);
-        check_magic(&mut r, MAGIC, VERSION)?;
-        let dim = read_u32(&mut r)? as usize;
-        let metric = Metric::from_u8(read_u8(&mut r)?).ok_or_else(|| bad("bad metric"))?;
-        let m = read_u32(&mut r)? as usize;
-        let ef_construction = read_u32(&mut r)? as usize;
-        let seed = read_u64(&mut r)?;
-        let entry = read_u32(&mut r)?;
-        let max_level = read_u8(&mut r)?;
-        let levels = read_u8s(&mut r)?;
-        let len0 = read_u8s(&mut r)?;
-        let adj0 = read_u32s(&mut r)?;
-        let n = read_u64(&mut r)? as usize;
+        check_magic(r, MAGIC, VERSION)?;
+        let dim = read_u32(r)? as usize;
+        let metric = Metric::from_u8(read_u8(r)?).ok_or_else(|| bad("bad metric"))?;
+        let m = read_u32(r)? as usize;
+        let ef_construction = read_u32(r)? as usize;
+        let seed = read_u64(r)?;
+        let entry = read_u32(r)?;
+        let max_level = read_u8(r)?;
+        let levels = read_u8s(r)?;
+        let len0 = read_u8s(r)?;
+        let adj0 = read_u32s(r)?;
+        let n = read_u64(r)? as usize;
         let mut upper = Vec::with_capacity(n);
         for _ in 0..n {
-            let k = read_u8(&mut r)? as usize;
+            let k = read_u8(r)? as usize;
             let mut lists = Vec::with_capacity(k);
             for _ in 0..k {
-                lists.push(read_u32s(&mut r)?);
+                lists.push(read_u32s(r)?);
             }
             upper.push(lists);
         }
-        let data = read_f32s(&mut r)?;
+        let data = read_f32s(r)?;
         let m0 = m * 2;
         if n != levels.len() || n != len0.len() || adj0.len() != n * m0 || data.len() != n * dim {
             return Err(bad("inconsistent index file"));
@@ -1094,6 +1102,31 @@ mod tests {
             assert_eq!(back.search(q, 5, 32), idx.search(q, 5, 32));
         }
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// The bytes twin of `save_and_load_round_trip`: `save_to` / `load_from`
+    /// with no file involved.
+    #[test]
+    fn save_to_and_load_from_round_trip() {
+        let dim = 24;
+        let idx = Hnsw::build(
+            random_data(1500, dim, 9),
+            dim,
+            HnswParams {
+                m: 8,
+                ..Default::default()
+            },
+        );
+        let mut bytes = Vec::new();
+        idx.save_to(&mut bytes).unwrap();
+        let back = Hnsw::load_from(&mut &bytes[..]).unwrap();
+        assert_eq!(back.len(), idx.len());
+        assert_eq!(back.max_level(), idx.max_level());
+        assert_eq!(back.memory_bytes(), idx.memory_bytes());
+        for q in random_data(20, dim, 10).chunks(dim) {
+            assert_eq!(back.search(q, 5, 32), idx.search(q, 5, 32));
+        }
+        assert!(Hnsw::load_from(&mut &bytes[..bytes.len() - 5]).is_err());
     }
 
     #[test]

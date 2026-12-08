@@ -18,7 +18,7 @@
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
 use std::fs::File;
-use std::io::{BufReader, BufWriter, Write};
+use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::Path;
 
 use unicode_segmentation::UnicodeSegmentation;
@@ -247,27 +247,35 @@ impl Speller {
     }
 
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
-        let mut w = BufWriter::new(File::create(path)?);
+        self.save_to(&mut BufWriter::new(File::create(path)?))
+    }
+
+    /// Write the vocabulary to any writer: the bytes `save` puts in a file.
+    pub fn save_to(&self, w: &mut impl Write) -> std::io::Result<()> {
         w.write_all(SPELLER_MAGIC)?;
-        write_u32(&mut w, VERSION)?;
-        write_u32(&mut w, self.max_distance as u32)?;
-        write_u64(&mut w, self.words.len() as u64)?;
+        write_u32(w, VERSION)?;
+        write_u32(w, self.max_distance as u32)?;
+        write_u64(w, self.words.len() as u64)?;
         for (word, c) in self.words.iter().zip(&self.counts) {
-            write_str(&mut w, word)?;
-            write_u32(&mut w, *c)?;
+            write_str(w, word)?;
+            write_u32(w, *c)?;
         }
         w.flush()
     }
 
     pub fn load(path: &Path) -> std::io::Result<Speller> {
-        let mut r = BufReader::new(File::open(path)?);
-        check_magic(&mut r, SPELLER_MAGIC, VERSION)?;
-        let max_distance = read_u32(&mut r)? as usize;
-        let n = read_u64(&mut r)? as usize;
+        Self::load_from(&mut BufReader::new(File::open(path)?))
+    }
+
+    /// Load a speller from any reader of the bytes `save_to` wrote.
+    pub fn load_from(r: &mut impl Read) -> std::io::Result<Speller> {
+        check_magic(r, SPELLER_MAGIC, VERSION)?;
+        let max_distance = read_u32(r)? as usize;
+        let n = read_u64(r)? as usize;
         let mut pairs = Vec::with_capacity(n);
         for _ in 0..n {
-            let w = read_str(&mut r)?;
-            let c = read_u32(&mut r)?;
+            let w = read_str(r)?;
+            let c = read_u32(r)?;
             pairs.push((w, c));
         }
         Ok(Speller::build(pairs, max_distance, 1))
@@ -393,27 +401,35 @@ impl Autocomplete {
     }
 
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
-        let mut w = BufWriter::new(File::create(path)?);
+        self.save_to(&mut BufWriter::new(File::create(path)?))
+    }
+
+    /// Write the entries to any writer: the bytes `save` puts in a file.
+    pub fn save_to(&self, w: &mut impl Write) -> std::io::Result<()> {
         w.write_all(AUTOCOMPLETE_MAGIC)?;
-        write_u32(&mut w, VERSION)?;
-        write_u32(&mut w, self.precomputed_k as u32)?;
-        write_u64(&mut w, self.entries.len() as u64)?;
+        write_u32(w, VERSION)?;
+        write_u32(w, self.precomputed_k as u32)?;
+        write_u64(w, self.entries.len() as u64)?;
         for (s, c) in &self.entries {
-            write_str(&mut w, s)?;
-            write_u32(&mut w, *c)?;
+            write_str(w, s)?;
+            write_u32(w, *c)?;
         }
         w.flush()
     }
 
     pub fn load(path: &Path) -> std::io::Result<Autocomplete> {
-        let mut r = BufReader::new(File::open(path)?);
-        check_magic(&mut r, AUTOCOMPLETE_MAGIC, VERSION)?;
-        let k = read_u32(&mut r)? as usize;
-        let n = read_u64(&mut r)? as usize;
+        Self::load_from(&mut BufReader::new(File::open(path)?))
+    }
+
+    /// Load from any reader of the bytes `save_to` wrote.
+    pub fn load_from(r: &mut impl Read) -> std::io::Result<Autocomplete> {
+        check_magic(r, AUTOCOMPLETE_MAGIC, VERSION)?;
+        let k = read_u32(r)? as usize;
+        let n = read_u64(r)? as usize;
         let mut items = Vec::with_capacity(n);
         for _ in 0..n {
-            let s = read_str(&mut r)?;
-            let c = read_u32(&mut r)?;
+            let s = read_str(r)?;
+            let c = read_u32(r)?;
             items.push((s, c));
         }
         Ok(Autocomplete::build(items, k))
@@ -487,6 +503,17 @@ mod tests {
         std::fs::remove_file(dir).unwrap();
     }
 
+    #[test]
+    fn speller_bytes_roundtrip() {
+        let sp = speller();
+        let mut bytes = Vec::new();
+        sp.save_to(&mut bytes).unwrap();
+        let back = Speller::load_from(&mut &bytes[..]).unwrap();
+        assert_eq!(back.len(), 5);
+        assert_eq!(back.suggest("netwrok", 1)[0].word, "network");
+        assert!(Speller::load_from(&mut &bytes[..bytes.len() - 1]).is_err());
+    }
+
     fn ac() -> Autocomplete {
         Autocomplete::build(
             [
@@ -533,6 +560,17 @@ mod tests {
         assert_eq!(back.len(), a.len());
         assert_eq!(back.complete("ne", 1), a.complete("ne", 1));
         std::fs::remove_file(dir).unwrap();
+    }
+
+    #[test]
+    fn autocomplete_bytes_roundtrip() {
+        let a = ac();
+        let mut bytes = Vec::new();
+        a.save_to(&mut bytes).unwrap();
+        let back = Autocomplete::load_from(&mut &bytes[..]).unwrap();
+        assert_eq!(back.len(), a.len());
+        assert_eq!(back.complete("ne", 1), a.complete("ne", 1));
+        assert!(Autocomplete::load_from(&mut &bytes[..bytes.len() - 1]).is_err());
     }
 
     #[test]
