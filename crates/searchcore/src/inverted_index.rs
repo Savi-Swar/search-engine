@@ -428,9 +428,7 @@ impl InvertedIndex {
             return Err(invalid("not an index file"));
         }
         match u32::from_le_bytes(head[4..8].try_into().unwrap()) {
-            VERSION_V1 => {
-                Self::load_v1(&mut BufReader::with_capacity(1 << 20, File::open(path)?))
-            }
+            VERSION_V1 => Self::load_v1(&mut BufReader::with_capacity(1 << 20, File::open(path)?)),
             // SAFETY: the map is read-only and shared; `save` never writes an
             // existing file in place (it renames a new one over it). Another
             // program truncating the file under us is outside what this guards.
@@ -1392,7 +1390,11 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("tiny.idx");
         idx.save(&path).unwrap();
-        assert_eq!(std::fs::read(&path).unwrap(), bytes, "save and save_to write the same bytes");
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            bytes,
+            "save and save_to write the same bytes"
+        );
         let p = Bm25Params::default();
         for back in [
             InvertedIndex::from_bytes(&bytes).unwrap(),
@@ -1400,14 +1402,20 @@ mod tests {
         ] {
             assert_eq!(back.num_docs(), idx.num_docs());
             assert_eq!(back.num_terms(), idx.num_terms());
-            assert_eq!(back.search("quick dog", 10, p), idx.search("quick dog", 10, p));
+            assert_eq!(
+                back.search("quick dog", 10, p),
+                idx.search("quick dog", 10, p)
+            );
             assert_eq!(back.ext_id(2), "d2");
         }
         // a version-1 file's bytes load too
         let v1 = dir.join("tiny.v1.idx");
         save_v1(&idx, &v1);
         let back = InvertedIndex::from_bytes(&std::fs::read(&v1).unwrap()).unwrap();
-        assert_eq!(back.search("quick dog", 10, p), idx.search("quick dog", 10, p));
+        assert_eq!(
+            back.search("quick dog", 10, p),
+            idx.search("quick dog", 10, p)
+        );
         // damaged bytes are an error, not a panic
         assert!(InvertedIndex::from_bytes(b"").is_err());
         assert!(InvertedIndex::from_bytes(b"nope1234").is_err());
