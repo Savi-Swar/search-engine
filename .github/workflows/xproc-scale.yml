@@ -1,0 +1,39 @@
+name: xproc-scale
+
+# The coordinator across real processes on one free GitHub runner
+# (bench/xproc_scale.py): one serve process over the whole BEIR NQ index
+# against a coordinator over 1, 2 and 4 shard processes, QPS and p99 at 1, 8
+# and 32 clients. Single machine, multi-process: every process and the load
+# generator share the runner's cores. Triggered by pushing a branch named
+# xproc/<anything> or by hand.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["xproc/**"]
+
+jobs:
+  xproc-scale:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - run: uv python install 3.12
+      - name: Build the extension (release)
+        run: uv sync
+      - name: Free disk for the corpus and indexes
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - name: Coordinator over real processes, NQ
+        env:
+          SE_WHERE: GitHub Actions ubuntu-latest
+        run: uv run --no-sync python -m search_engine.bench.xproc_scale nq --shards 2 4
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: xproc_scale_nq
+          path: results/xproc_scale_nq.json
+          if-no-files-found: warn
