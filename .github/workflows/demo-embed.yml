@@ -7,19 +7,23 @@ name: demo-embed
 # Kaggle session. Each job uploads its vectors (float16 .npy) and its record
 # as an artifact; bench/build_demo_dense.py checks the records against the
 # corpus before it builds the index. Triggered by pushing a branch named
-# embed/<anything> (the default range below) or by hand.
+# embed/<anything> (the default range below, the corpus's last eighth) or by
+# hand.
 on:
   workflow_dispatch:
     inputs:
       start:
         description: first row
-        default: "1499614"
+        default: "1749550"
       end:
         description: one past the last row
         default: "1999486"
       step:
         description: rows per job
         default: "62484"
+      parallel:
+        description: jobs running at once
+        default: "2"
   push:
     branches: ["embed/**"]
 
@@ -32,7 +36,7 @@ jobs:
     steps:
       - id: cut
         env:
-          START: ${{ inputs.start || '1499614' }}
+          START: ${{ inputs.start || '1749550' }}
           END: ${{ inputs.end || '1999486' }}
           STEP: ${{ inputs.step || '62484' }}
         run: |
@@ -54,8 +58,10 @@ jobs:
     timeout-minutes: 350
     strategy:
       fail-fast: false
-      # a free account runs ~20 jobs at once across all repos; leave room for others
-      max-parallel: 8
+      # A free account runs about 20 jobs at once across all its repositories,
+      # and each of these holds a runner for hours: two at a time by default,
+      # so pull requests' CI runs are not left waiting behind them.
+      max-parallel: ${{ fromJSON(inputs.parallel || '2') }}
       matrix:
         range: ${{ fromJSON(needs.ranges.outputs.ranges) }}
     steps:
