@@ -10,6 +10,9 @@ data/
 # raw diagnostic output a committed result is regenerated from
 !results/hnsw_lowrecall/*.log
 
+# storage-engine, checked out by the rkv-cluster action
+.rkv/
+
 # python
 *.so
 *.dylib

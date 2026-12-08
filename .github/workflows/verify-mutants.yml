@@ -47,6 +47,10 @@ on:
         description: "fail the run unless every mutant is killed"
         type: boolean
         default: false
+      baseline_may_fail:
+        description: "keep the run green when the commands fail on the unmodified commit (no mutant runs)"
+        type: boolean
+        default: false
       timeout_min:
         description: "limit for each command, minutes"
         required: false
@@ -71,18 +75,29 @@ jobs:
     steps:
       # The driver comes from the ref the workflow was dispatched on: the
       # commit under test may predate it.
+      # It is checked out into its own directory and removed again: a
+      # second checkout on top of a sparse one leaves the tree empty.
       - name: The driver
         uses: actions/checkout@v4
         with:
+          path: .verify-driver
           sparse-checkout: scripts/verify_mutants.py
           sparse-checkout-cone-mode: false
           persist-credentials: false
-      - run: cp scripts/verify_mutants.py "$RUNNER_TEMP/verify_mutants.py"
+      - run: |
+          cp .verify-driver/scripts/verify_mutants.py "$RUNNER_TEMP/verify_mutants.py"
+          rm -rf .verify-driver
       - name: The commit under test
         uses: actions/checkout@v4
         with:
           ref: ${{ inputs.sha }}
           persist-credentials: false
+      # Before anything is installed or built: no file the commit lacks, and
+      # none of its files missing or changed.
+      - name: The tree is the commit's and nothing more
+        run: |
+          extra=$(git status --porcelain --untracked-files=all)
+          test -z "$extra" || { echo "the tree differs from the commit:"; echo "$extra"; exit 2; }
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - uses: astral-sh/setup-uv@v5
@@ -96,6 +111,7 @@ jobs:
           TEST_CMD: ${{ inputs.test_cmd }}
           BUILD_CMD: ${{ inputs.build_cmd }}
           STRICT: ${{ inputs.strict }}
+          BASELINE_MAY_FAIL: ${{ inputs.baseline_may_fail }}
           TIMEOUT_MIN: ${{ inputs.timeout_min }}
           WANT_SHA: ${{ inputs.sha }}
         run: |

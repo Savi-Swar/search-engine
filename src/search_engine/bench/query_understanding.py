@@ -7,7 +7,10 @@ abstract). Speller: for ``--typos`` vocabulary words with count >= 5, apply one
 random edit (delete, insert, substitute, adjacent transpose) and, separately,
 two, and report how often the top suggestion is the original word, with the
 per-lookup latency. Autocomplete over the titles, weighted 1 each: latency per
-prefix for prefix lengths 1 to 8 drawn from real titles, top-10. Single thread.
+lookup for strings of 1 to 8 characters cut at a random position of real
+titles (so most are not the start of any title; ``bench/autocomplete_demo.py``
+times title starts and the largest ranges on the demo's table), top-10. Single
+thread.
 """
 
 from __future__ import annotations
@@ -16,6 +19,7 @@ import argparse
 import random
 import string
 import time
+from collections.abc import Sequence
 
 from search_engine import Autocomplete, Speller, surface_words
 from search_engine.bench.answer_eval import load_corpus
@@ -38,6 +42,60 @@ def one_edit(word: str, rng: random.Random) -> str:
         if word[i] != word[i + 1]:
             return word[:i] + word[i + 1] + word[i] + word[i + 2 :]
     return word[:i] + rng.choice(letters) + word[i:]
+
+
+def time_prefixes(
+    ac: Autocomplete,
+    titles: Sequence[str],
+    per_length: int,
+    rng: random.Random,
+    k: int = 10,
+    at_start: bool = False,
+    scan: bool = False,
+) -> dict[str, dict]:
+    """Latency of ``ac.complete(s, k)`` for strings ``s`` of 1 to 8 characters.
+
+    For each length, ``per_length`` strings are cut from a random title of
+    ``titles`` (lower-cased). By default the cut is at a random position, so
+    most of them are not the start of any title: the table completes from the
+    start of an entry, and such a string matches only where some title happens
+    to begin with it. With ``at_start`` the string is the title's first
+    characters (the title trimmed first, as the table trims its entries): what
+    someone typing that title sends, and it always has a completion.
+
+    ``scan`` answers strings of three or more characters by reading their whole
+    range (``complete(..., block_max=False)``), as every lookup of that length
+    was answered before the table had block maxima; one and two characters
+    keep their precomputed tables either way.
+
+    Titles shorter than the length and strings that are only whitespace are
+    skipped, so a length can have fewer queries than asked for. The keys are
+    ``prefix_len_<n>`` in every mode."""
+    out: dict[str, dict] = {}
+    for plen in range(1, 9):
+        lat = []
+        sizes = []
+        block_max = not (scan and plen >= 3)
+        for _ in range(per_length):
+            t = rng.choice(titles).lower()
+            if at_start:
+                t = t.strip()
+            if len(t) < plen:
+                continue
+            start = 0 if at_start else rng.randrange(0, max(1, len(t) - plen))
+            prefix = t[start : start + plen]
+            if not prefix.strip():
+                continue
+            t1 = time.perf_counter()
+            found = ac.complete(prefix, k, block_max)
+            lat.append((time.perf_counter() - t1) * 1e3)
+            sizes.append(len(found))
+        out[f"prefix_len_{plen}"] = {
+            "queries": len(lat),
+            "latency_ms": percentiles(lat),
+            "mean_results": sum(sizes) / len(sizes) if sizes else 0,
+        }
+    return out
 
 
 def main() -> None:
@@ -89,28 +147,7 @@ def main() -> None:
             "latency_ms": percentiles(lat),
         }
 
-    title_list = list(titles.values())
-    autocomplete: dict[str, dict] = {}
-    for plen in range(1, 9):
-        lat = []
-        sizes = []
-        for _ in range(args.prefixes):
-            t = rng.choice(title_list).lower()
-            if len(t) < plen:
-                continue
-            start = rng.randrange(0, max(1, len(t) - plen))
-            prefix = t[start : start + plen]
-            if not prefix.strip():
-                continue
-            t1 = time.perf_counter()
-            out = ac.complete(prefix, 10)
-            lat.append((time.perf_counter() - t1) * 1e3)
-            sizes.append(len(out))
-        autocomplete[f"prefix_len_{plen}"] = {
-            "queries": len(lat),
-            "latency_ms": percentiles(lat),
-            "mean_results": sum(sizes) / len(sizes) if sizes else 0,
-        }
+    autocomplete = time_prefixes(ac, list(titles.values()), args.prefixes, rng)
 
     payload = {
         "machine": machine(),

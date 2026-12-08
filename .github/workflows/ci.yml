@@ -8,7 +8,13 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # dir: segments as files (the default). rkv: the same suite with the
+        # live index's segments stored in a 3-node rkv cluster (storage-engine).
+        store: [dir, rkv]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -31,7 +37,46 @@ jobs:
         run: |
           uv run ruff check .
           uv run ruff format --check .
+      # From here on .rkv/storage-engine exists in the workspace (the action
+      # checks storage-engine out there), so lint runs before it.
+      # storage-engine is pinned to one commit, twice: the action's own
+      # version and the source it builds (its `ref` input defaults to main).
+      # At main, any storage-engine merge that touched the action or its
+      # protocol vectors would turn this job red here with no change on this
+      # side. To move to a newer storage-engine: change both SHAs and copy its
+      # docs/protocol-vectors.json to tests/fixtures/rkv-protocol-vectors.json
+      # in the same commit (the next step compares the two files).
+      - name: rkv cluster
+        if: matrix.store == 'rkv'
+        uses: Savi-Swar/storage-engine/.github/actions/rkv-cluster@7d67f595d8a2075ab3ac87686a320a52179aee48
+        with:
+          ref: 7d67f595d8a2075ab3ac87686a320a52179aee48
+      - name: Golden frames are storage-engine's
+        if: matrix.store == 'rkv'
+        run: cmp tests/fixtures/rkv-protocol-vectors.json .rkv/storage-engine/docs/protocol-vectors.json
+      - name: Conformance kit against our client
+        if: matrix.store == 'rkv'
+        run: |
+          python3 .rkv/storage-engine/scripts/rkv_conformance.py \
+            --rkv "$RKV" --port 26100 \
+            --driver "$PWD/.venv/bin/python -m search_engine.rkv" \
+            --json "$RUNNER_TEMP/rkv-conformance.json"
       - name: Tests
-        run: uv run pytest -q
+        run: |
+          if [ "${{ matrix.store }}" = rkv ]; then export SEARCH_STORE="rkv://$RKV_ADDRS"; fi
+          uv run pytest -q -rs
+      - name: The segments went to rkv
+        if: matrix.store == 'rkv'
+        run: |
+          uv run python - <<'PY'
+          import os
+          from search_engine.rkv import Client
+
+          c = Client(os.environ["RKV_ADDRS"].split(","))
+          keys = [k for k, _ in c.scan_all(b"s/", b"s0", page=8)]
+          kinds = {k.split(b"/")[2].decode() for k in keys}
+          print(len(keys), "keys under s/:", sorted(kinds))
+          assert {"manifest", "head", "seg"} <= kinds, kinds
+          PY
       - name: README numbers against results/
         run: uv run python -m search_engine.readme --check

@@ -1,6 +1,9 @@
 [workspace]
 resolver = "3"
 members = ["crates/searchcore", "crates/py"]
+# CI's rkv leg checks storage-engine out into .rkv/ and builds it there with
+# its own manifest and lock file; it is not part of this workspace.
+exclude = [".rkv"]
 
 [workspace.package]
 version = "0.1.0"

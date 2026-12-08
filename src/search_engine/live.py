@@ -12,9 +12,11 @@ holding the document; a re-add of an existing id deletes the old copy first.
 documents.
 
 Freshness is the refresh interval: a document is visible to the next search
-after the refresh that follows its add. The directory layout is
-``seg-<n>.idx``, ``seg-<n>.jsonl``, ``seg-<n>.deleted`` (one id per line) and
-``manifest.json``.
+after the refresh that follows its add. Segments, tombstones and the manifest
+live in a :class:`~search_engine.segment_store.SegmentStore`. The default is
+the index's directory: ``seg-<n>.idx``, ``seg-<n>.jsonl``, ``seg-<n>.deleted``
+(one id per line) and ``manifest.json``. ``SEARCH_STORE=rkv://host:port,...``
+(or ``store=``) keeps them in an rkv cluster instead.
 
 A live index can sit on top of a prebuilt index (``base``), such as the
 2M-document demo build: the base is a read-only first segment whose deletes go
@@ -25,12 +27,12 @@ crawler (``search_engine.crawl``) without rebuilding the whole corpus.
 
 from __future__ import annotations
 
-import json
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from search_engine import InvertedIndex
+from search_engine.segment_store import SegmentStore, store_for
 
 
 @dataclass
@@ -53,6 +55,14 @@ class LiveIndex:
     _where: dict[str, str] = field(default_factory=dict)  # doc id -> segment name
     _next: int = 0
     base: Segment | None = None
+    # Where the segments live. None: ``store_for(directory)``, which reads
+    # SEARCH_STORE; a store that is passed in is used as it is, and the
+    # environment is not looked at.
+    store: SegmentStore | None = None
+
+    def __post_init__(self) -> None:
+        if self.store is None:
+            self.store = store_for(self.directory)
 
     @classmethod
     def open(
@@ -61,45 +71,41 @@ class LiveIndex:
         k1: float = 0.9,
         b: float = 0.4,
         base: str | Path | None = None,
+        store: SegmentStore | None = None,
     ) -> LiveIndex:
+        """Open (or create) the live index at ``directory``. ``store`` says
+        where its segments live; the default is ``store_for(directory)``: the
+        directory itself unless ``SEARCH_STORE`` names an rkv cluster. The
+        ``base`` index is always a file."""
         d = Path(directory)
         d.mkdir(parents=True, exist_ok=True)
-        li = cls(d, k1, b)
+        li = cls(d, k1, b, store=store)
         if base is not None:
             ix = InvertedIndex.load(str(base), k1, b)
-            deleted_path = d / "base.deleted"
-            if deleted_path.exists():
-                for doc_id in deleted_path.read_text().split():
-                    ix.delete(doc_id)
+            for doc_id in li.store.tombstones("base"):
+                ix.delete(doc_id)
             li.base = Segment("base", ix, ix.num_docs - ix.num_deleted)
             li.segments.append(li.base)
-        manifest = d / "manifest.json"
-        if manifest.exists():
-            m = json.loads(manifest.read_text())
+        m = li.store.read_manifest()
+        if m is not None:
             li._next = m["next"]
             for name in m["segments"]:
                 li._load_segment(name)
         return li
 
     def _load_segment(self, name: str) -> None:
-        ix = InvertedIndex.load(str(self.directory / f"{name}.idx"), self.k1, self.b)
-        deleted_path = self.directory / f"{name}.deleted"
-        deleted = set(deleted_path.read_text().split()) if deleted_path.exists() else set()
-        with (self.directory / f"{name}.jsonl").open() as f:
-            for line in f:
-                doc_id = json.loads(line)["_id"]
-                if doc_id in deleted:
-                    ix.delete(doc_id)
-                else:
-                    self._where[doc_id] = name
+        ix = self.store.load_index(name, self.k1, self.b)
+        deleted = self.store.tombstones(name)
+        for doc_id, _ in self.store.read_docs(name):
+            if doc_id in deleted:
+                ix.delete(doc_id)
+            else:
+                self._where[doc_id] = name
         self.segments.append(Segment(name, ix, ix.num_docs - ix.num_deleted))
 
     def _write_manifest(self) -> None:
         names = [s.name for s in self.segments if s is not self.base]
-        payload = {"next": self._next, "segments": names}
-        tmp = self.directory / "manifest.json.tmp"
-        tmp.write_text(json.dumps(payload))
-        tmp.replace(self.directory / "manifest.json")
+        self.store.write_manifest({"next": self._next, "segments": names})
 
     # -- writes -----------------------------------------------------------
 
@@ -120,17 +126,23 @@ class LiveIndex:
     def delete(self, doc_id: str) -> bool:
         if self.pending.pop(doc_id, None) is not None:
             return True
-        name = self._where.pop(doc_id, None)
+        name = self._where.get(doc_id)
         if name is None:
             if not self._in_base(doc_id):
                 return False
             name = "base"
         seg = self.base if name == "base" else next(s for s in self.segments if s.name == name)
         assert seg is not None
+        # The store first, memory second. A store can fail (a network one
+        # gives up after its deadline, and the write may or may not have been
+        # applied): then the caller gets the error and this index still has
+        # the document, so a retry does the whole delete again. The other
+        # order would hide the document now and bring it back at the next
+        # open.
+        self.store.add_tombstone(name, doc_id)
+        self._where.pop(doc_id, None)
         if seg.index.delete(doc_id):
             seg.live_docs -= 1
-            with (self.directory / f"{name}.deleted").open("a") as f:
-                f.write(doc_id + "\n")
         return True
 
     def _write_segment(self, docs: dict[str, str]) -> Segment:
@@ -139,18 +151,16 @@ class LiveIndex:
         name = f"seg-{self._next:06d}"
         self._next += 1
         ix = InvertedIndex(self.k1, self.b)
-        with (self.directory / f"{name}.jsonl").open("w") as f:
-            for doc_id, text in docs.items():
-                ix.add(doc_id, text)
-                f.write(json.dumps({"_id": doc_id, "text": text}) + "\n")
+        for doc_id, text in docs.items():
+            ix.add(doc_id, text)
         ix.build()
-        ix.save(str(self.directory / f"{name}.idx"))
+        self.store.write_segment(name, ix, docs.items())
         return Segment(name, ix, len(docs))
 
     def refresh(self) -> float:
         """Turn the pending buffer into a segment. Returns seconds taken (0 if
         nothing was pending). A crash between saving the segment and writing
-        the manifest leaves an unreferenced segment file that ``open`` ignores."""
+        the manifest leaves an unreferenced segment that ``open`` ignores."""
         if not self.pending:
             return 0.0
         t0 = time.perf_counter()
@@ -174,11 +184,9 @@ class LiveIndex:
         old_segments = [s for s in self.segments if s is not self.base]
         docs: dict[str, str] = {}
         for seg in old_segments:
-            with (self.directory / f"{seg.name}.jsonl").open() as f:
-                for line in f:
-                    d = json.loads(line)
-                    if not seg.index.is_deleted(d["_id"]):
-                        docs[d["_id"]] = d["text"]
+            for doc_id, text in self.store.read_docs(seg.name):
+                if not seg.index.is_deleted(doc_id):
+                    docs[doc_id] = text
         docs.update(self.pending)
         merged = self._write_segment(docs)
         self.segments = [self.base, merged] if self.base is not None else [merged]
@@ -186,8 +194,7 @@ class LiveIndex:
         self.pending = {}
         self._write_manifest()
         for seg in old_segments:
-            for suffix in (".idx", ".jsonl", ".deleted"):
-                (self.directory / f"{seg.name}{suffix}").unlink(missing_ok=True)
+            self.store.delete_segment(seg.name)
         return time.perf_counter() - t0
 
     # -- reads ------------------------------------------------------------

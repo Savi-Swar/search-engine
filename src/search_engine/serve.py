@@ -4,9 +4,11 @@
 
 Configuration by environment: ``SE_LEXICAL_INDEX`` (path from
 ``InvertedIndex.save``), ``SE_DENSE_INDEX`` (path from ``Hnsw.save``) with
-``SE_DENSE_IDS`` (JSON list mapping row to document id) and ``SE_DENSE_MODEL``
-(bi-encoder name), ``SE_DOCS`` (JSONL of ``{"_id", "title", "text"}`` for
-snippets), ``SE_LLM_BACKEND`` (``ollama`` default, ``anthropic``,
+``SE_DENSE_IDS`` (row -> document id: a JSON list, or a ``.npy`` from
+``rowids.save_row_ids``, which is memory-mapped), ``SE_DENSE_MODEL``
+(bi-encoder name) and ``SE_DENSE_DEVICE`` (torch device for it, e.g. ``cpu``;
+default: the Apple GPU when there is one), ``SE_DOCS`` (JSONL of
+``{"_id", "title", "text"}`` for snippets), ``SE_LLM_BACKEND`` (``ollama`` default, ``anthropic``,
 ``claude-cli``) for ``/answer``, ``SE_SPELLER`` and ``SE_AUTOCOMPLETE`` (paths
 from ``Speller.save`` / ``Autocomplete.save``) for ``/correct`` and ``/suggest``,
 ``SE_LIVE_INDEX`` (a :class:`search_engine.live.LiveIndex` directory) for an
@@ -38,7 +40,7 @@ import random
 import threading
 import time
 from collections import deque
-from pathlib import Path
+from collections.abc import Sequence
 from typing import Any, Literal
 
 import numpy as np
@@ -51,6 +53,7 @@ from search_engine import Autocomplete, Hnsw, InvertedIndex, Speller
 from search_engine.clicks import ClickLog, team_draft
 from search_engine.fusion import rrf
 from search_engine.live import LiveIndex
+from search_engine.rowids import RowIds, load_row_ids
 
 Mode = Literal["bm25", "dense", "hybrid"]
 SIMILAR_WORDS = 64  # title + start of the abstract used as the more-like-this query
@@ -64,7 +67,7 @@ class Engine:
         self,
         lexical: InvertedIndex | LiveIndex | None = None,
         dense: Hnsw | None = None,
-        dense_ids: list[str] | None = None,
+        dense_ids: Sequence[str] | RowIds | None = None,
         encoder: Any | None = None,
         docs: dict[str, dict[str, str]] | None = None,
         llm: Any | None = None,
@@ -75,7 +78,7 @@ class Engine:
     ) -> None:
         self.lexical = lexical
         self.dense = dense
-        self.dense_ids = dense_ids or []
+        self.dense_ids: Sequence[str] | RowIds = dense_ids if dense_ids is not None else []
         self.encoder = encoder
         self.docs = docs or {}
         self._llm = llm
@@ -99,7 +102,7 @@ class Engine:
     @classmethod
     def from_env(cls) -> Engine:
         lexical = dense = encoder = None
-        ids: list[str] = []
+        ids: Sequence[str] | RowIds = []
         docs: dict[str, dict[str, str]] = {}
         if p := os.environ.get("SE_LIVE_INDEX"):
             lexical = LiveIndex.open(p, base=os.environ.get("SE_LIVE_BASE") or None)
@@ -107,10 +110,13 @@ class Engine:
             lexical = InvertedIndex.load(p)
         if p := os.environ.get("SE_DENSE_INDEX"):
             dense = Hnsw.load(p)
-            ids = json.loads(Path(os.environ["SE_DENSE_IDS"]).read_text())
+            ids = load_row_ids(os.environ["SE_DENSE_IDS"])
             from search_engine.dense import Encoder
 
-            encoder = Encoder(os.environ.get("SE_DENSE_MODEL", "BAAI/bge-small-en-v1.5"))
+            encoder = Encoder(
+                os.environ.get("SE_DENSE_MODEL", "BAAI/bge-small-en-v1.5"),
+                device=os.environ.get("SE_DENSE_DEVICE") or None,
+            )
         if p := os.environ.get("SE_DOCS"):
             from search_engine.docstore import DocStore
 
