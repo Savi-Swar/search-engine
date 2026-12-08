@@ -822,6 +822,77 @@ near = "The titles come from 100k abstracts"
 text = "100"
 expr = "nums(J('query_understanding')['corpus'])[0] // 1000"
 
+[[n]]
+near = "the demo's table of 1,989,500 titles"
+text = "1,989,500"
+expr = "J('autocomplete_demo')['entries']"
+fmt = ","
+
+[[n]]
+near = "p99 is 0.0015 ms for precomputed prefixes"
+text = "0.0015"
+expr = "max(J('autocomplete_demo')[f'prefix_len_{n}']['latency_ms']['p99'] for n in (1, 2))"
+fmt = ".4f"
+
+[[n]]
+near = "and 0.99 ms at the slowest length"
+text = "0.99"
+expr = "max(J('autocomplete_demo')[f'prefix_len_{n}']['latency_ms']['p99'] for n in (3, 4, 5, 6, 7, 8))"
+fmt = ".2f"
+
+[[n]]
+near = "four characters (0.97 to"
+text = "0.97"
+expr = "J('autocomplete_demo')['across_rounds']['prefix_len_4']['p99']['min']"
+fmt = ".2f"
+
+[[n]]
+near = "to 0.99 ms across"
+text = "0.99"
+expr = "J('autocomplete_demo')['across_rounds']['prefix_len_4']['p99']['max']"
+fmt = ".2f"
+
+[[n]]
+near = "ms across 5 rounds over the same prefixes"
+text = "5"
+expr = "J('autocomplete_demo')['rounds']"
+
+[[n]]
+near = "a margin of 10x where"
+text = "10"
+expr = "10 / max(J('autocomplete_demo')[f'prefix_len_{n}']['latency_ms']['p99'] for n in (3, 4, 5, 6, 7, 8))"
+fmt = ".0f"
+
+[[n]]
+near = "the smaller table had 264x"
+text = "264"
+expr = "10 / J('query_understanding')['autocomplete']['prefix_len_3']['latency_ms']['p99']"
+fmt = ".0f"
+
+[[n]]
+near = "prefixes take 0.68 ms at p99 there"
+text = "0.68"
+expr = "J('autocomplete_demo')['prefix_len_3']['latency_ms']['p99']"
+fmt = ".2f"
+
+[[n]]
+near = "timed on 2,000 prefixes drawn"
+text = "2,000"
+expr = "J('autocomplete_demo')['prefix_len_4']['queries']"
+fmt = ","
+
+[[n]]
+near = "drawn from 20,000 sampled titles"
+text = "20,000"
+expr = "J('autocomplete_demo')['titles_sampled']"
+fmt = ","
+
+[[n]]
+near = "the load average of 6.1 at the start"
+text = "6.1"
+expr = "load1('autocomplete_demo')"
+fmt = ".1f"
+
 # -- Live index ----------------------------------------------------------------
 
 [[n]]
