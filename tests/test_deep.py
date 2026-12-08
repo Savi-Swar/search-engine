@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import numpy as np
@@ -125,3 +126,13 @@ def test_run_library_other_libraries(
         latency_queries=5,
     )
     assert res["points"][0]["recall@10"] > 0.95
+
+
+def test_timing_note_matches_the_session_each_file_ran_in() -> None:
+    root = Path(__file__).resolve().parents[1]
+    kernel = (root / "scripts" / "kaggle_deep10m.py").read_text()
+    assert "--session {'shared' if PART == 'scaling' else 'own'}" in kernel
+    for n, session in [(1, "shared"), (2, "shared"), (5, "shared"), (10, "own")]:
+        for lib in ("ours", "hnswlib", "faiss"):
+            d = json.loads((root / "results" / f"deep{n}m_{lib}.json").read_text())
+            assert d["timing_note"] == deep.TIMING_NOTES[session], (n, lib)

@@ -1,7 +1,8 @@
 {
   "generated_at": "2026-12-04T19:32:15+00:00",
   "where": "Kaggle CPU",
-  "timing_note": "Timings come from one shared Kaggle CPU session: build seconds and QPS are relative comparisons within this run only, not absolute numbers for the library.",
+  "timing_note": "Timings come from this library's own Kaggle CPU session (same machine type as the other libraries' sessions): comparisons with them cross sessions, and none of the numbers are absolute for the library.",
+  "timing_note_corrected": "Corrected 2026-12-07: the kernel at 70fafca wrote the shared-session note into every file, but at 10M each library ran in its own session (kernel part = library). Only this note changed; no measurement was edited.",
   "machine": {
     "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
     "python": "3.12.3",

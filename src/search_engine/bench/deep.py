@@ -56,10 +56,17 @@ DATASET = {
     "queries_url": QUERIES_URL,
     "metric": "l2",
 }
-TIMING_NOTE = (
-    "Timings come from one shared Kaggle CPU session: build seconds and QPS are relative "
-    "comparisons within this run only, not absolute numbers for the library."
-)
+TIMING_NOTES = {
+    "shared": (
+        "Timings come from one shared Kaggle CPU session: build seconds and QPS are relative "
+        "comparisons within this run only, not absolute numbers for the library."
+    ),
+    "own": (
+        "Timings come from this library's own Kaggle CPU session (same machine type as the "
+        "other libraries' sessions): comparisons with them cross sessions, and none of the "
+        "numbers are absolute for the library."
+    ),
+}
 
 
 # ------------------------------------------------------------------ file formats
@@ -427,7 +434,7 @@ def cmd_run(args: argparse.Namespace) -> None:
     )
     payload = {
         "where": args.where,
-        "timing_note": TIMING_NOTE,
+        "timing_note": TIMING_NOTES[args.session],
         "machine": machine(),
         "host": host_info(),
         "dataset": {**DATASET, "dim": res["dim"], "num_queries": res["num_queries"]},
@@ -491,6 +498,12 @@ def main(argv: list[str] | None = None) -> None:
     r.add_argument("--efs", type=int, nargs="+", default=[10, 20, 40, 80, 160, 320, 640])
     r.add_argument("--threads", type=int, default=os.cpu_count() or 1)
     r.add_argument("--repeats", type=int, default=5)
+    r.add_argument(
+        "--session",
+        choices=sorted(TIMING_NOTES),
+        default="shared",
+        help="whether the other libraries ran in this session (timing_note)",
+    )
     tb = sub.add_parser("table", help="print a markdown table from deep*.json results")
     tb.add_argument("files", type=Path, nargs="+")
     args = ap.parse_args(argv)

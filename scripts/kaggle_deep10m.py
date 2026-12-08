@@ -267,7 +267,8 @@ def main() -> int:
         rc = sh(
             f"{py} run {common} --lib {lib} --n {size} --truth {DATA}/truth_{size}.npy "
             f"--m {M} --ef-construction {EF_CONSTRUCTION} --efs {' '.join(map(str, EFS))} "
-            f"--threads {threads} --repeats {REPEATS} --name {name}",
+            f"--threads {threads} --repeats {REPEATS} --name {name} "
+            f"--session {'shared' if PART == 'scaling' else 'own'}",
             name,
             cwd=REPO,
             env=env,
