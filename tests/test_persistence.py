@@ -23,3 +23,6 @@ def test_hnsw_round_trip(tmp_path: Path) -> None:
     back = Hnsw.load(str(tmp_path / "g.hnsw"))
     assert len(back) == 800 and back.dim == 16 and back.max_level == idx.max_level
     assert back.search_batch(x[:50], k=5, ef=32) == idx.search_batch(x[:50], k=5, ef=32)
+    # A loaded index reads its vectors from the mapped file; a built one holds them.
+    assert back.vectors_mapped and not idx.vectors_mapped
+    assert back.memory_bytes == idx.memory_bytes

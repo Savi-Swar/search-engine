@@ -4,6 +4,7 @@ live index on rkv answers like one on files. rkv here is the in-process fake
 cluster."""
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fake_rkv import FakeRkv
@@ -105,6 +106,78 @@ def test_rkv_segments_are_cut_into_parts_and_checked(
     # A segment whose head was never written does not exist.
     del node.rows[b"s/t/head/seg-000000"]
     assert store.segment_names() == []
+
+
+class FailingAfter(rkv.Client):
+    """A client whose writes start failing after ``ok`` more of them: a crash
+    part-way through a multi-key write or delete."""
+
+    def __init__(self, addr: str, ok: int) -> None:
+        super().__init__([addr], timeout=3.0)
+        self.ok = ok
+
+    def _call(self, kind: int, **fields: Any) -> dict[str, Any]:
+        if kind in (rkv.PUT, rkv.DELETE):
+            if self.ok == 0:
+                raise rkv.Unavailable("crashed")
+            self.ok -= 1
+        return super()._call(kind, **fields)
+
+
+def test_a_segment_written_part_way_does_not_exist(node: FakeRkv, monkeypatch: pytest.MonkeyPatch):
+    """The head is written after every part, so a crash before it leaves a
+    segment nobody lists or loads, whichever write it stopped at."""
+    monkeypatch.setattr(segment_store, "PART_BYTES", 64)
+    ix = built(DOCS)
+    store = RkvStore(rkv.Client([node.addr], timeout=3.0), "t")
+    store.write_segment("seg-000000", ix, DOCS)
+    writes = len([k for k in node.rows if k.startswith(b"s/t/")])
+    node.rows.clear()
+    for ok in range(writes):
+        failing = RkvStore(FailingAfter(node.addr, ok), "t")
+        with pytest.raises(rkv.Unavailable):
+            failing.write_segment("seg-000000", ix, DOCS)
+        assert store.segment_names() == [], ok
+        with pytest.raises(FileNotFoundError):
+            store.load_index("seg-000000", 0.9, 0.4)
+        node.rows.clear()
+
+
+def test_a_segment_deleted_part_way_is_gone(node: FakeRkv, monkeypatch: pytest.MonkeyPatch):
+    """The head is deleted first, so a delete that stops after any key leaves
+    no listed segment behind (only unreferenced parts)."""
+    monkeypatch.setattr(segment_store, "PART_BYTES", 64)
+    store = RkvStore(rkv.Client([node.addr], timeout=3.0), "t")
+    store.write_segment("seg-000000", built(DOCS), DOCS)
+    store.add_tombstone("seg-000000", "a")
+    keys = len(node.rows)
+    saved = dict(node.rows)
+    for ok in range(1, keys):
+        failing = RkvStore(FailingAfter(node.addr, ok), "t")
+        with pytest.raises(rkv.Unavailable):
+            failing.delete_segment("seg-000000")
+        assert store.segment_names() == [], ok
+        node.rows.clear()
+        node.rows.update(saved)
+
+
+def test_tombstone_keys_are_hex_so_any_document_id_round_trips(node: FakeRkv):
+    store = RkvStore(rkv.Client([node.addr], timeout=3.0), "t")
+    ids = {"a/b", "x\x00\x00y", "\u00e9t\u00e9", "../manifest", ""}
+    for doc_id in ids:
+        store.add_tombstone("seg-000000", doc_id)
+    assert store.tombstones("seg-000000") == ids
+    prefix = b"s/t/del/seg-000000/"
+    names = [k[len(prefix) :] for k in node.rows if k.startswith(prefix)]
+    assert len(names) == len(ids) and all(set(n) <= set(b"0123456789abcdef") for n in names)
+
+
+def test_a_directory_index_without_its_documents_is_not_a_segment(tmp_path: Path):
+    store = DirectoryStore(tmp_path)
+    store.write_segment("seg-000000", built(DOCS), DOCS)
+    store.write_segment("seg-000001", built(DOCS), DOCS)
+    (tmp_path / "seg-000001.jsonl").unlink()  # a crash between the two files
+    assert store.segment_names() == ["seg-000000"]
 
 
 def test_two_indexes_in_one_cluster_do_not_see_each_other(node: FakeRkv):
