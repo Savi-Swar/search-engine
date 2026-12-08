@@ -85,8 +85,14 @@ PY
     for f in dense.hnsw dense_ids.npy dense_ids.json demo_dense_build.json; do
       [[ -f $DIR/out/$f ]] || { echo "no $f in $DIR/out (still running or failed?)" >&2; exit 1; }
     done
-    mkdir -p data/demo
-    mv "$DIR/out/dense.hnsw" "$DIR/out/dense_ids.npy" "$DIR/out/dense_ids.json" data/demo/
+    # A running server maps dense.hnsw: never write into it in place. Copy
+    # each file next to its target first, then rename it over the old one.
+    mkdir -p data/demo/.incoming
+    for f in dense.hnsw dense_ids.npy dense_ids.json; do
+      cp "$DIR/out/$f" "data/demo/.incoming/$f"
+      mv -f "data/demo/.incoming/$f" "data/demo/$f"
+    done
+    rmdir data/demo/.incoming
     cp "$DIR/out/demo_dense_build.json" results/
     echo "fetched into data/demo and results/ (log: $DIR/out/build.log)"
     ;;

@@ -72,22 +72,44 @@ pub fn read_f32(r: &mut impl Read) -> io::Result<f32> {
     r.read_exact(&mut b)?;
     Ok(f32::from_le_bytes(b))
 }
+/// Largest allocation made ahead of the bytes that fill it. A count read from
+/// a file is not trusted: a damaged one would otherwise ask for terabytes
+/// before the first read could fail.
+const CHUNK: usize = 64 << 20;
+
+/// `n` items of `size` bytes each as a byte count, or an error when it
+/// overflows (a damaged count, not a real file).
+fn byte_count(n: u64, size: usize) -> io::Result<usize> {
+    usize::try_from(n)
+        .ok()
+        .and_then(|n| n.checked_mul(size))
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "length out of range"))
+}
+
+/// Exactly `n` bytes, allocated at most `CHUNK` ahead of what was read, so a
+/// count larger than the file is an `UnexpectedEof`, not an abort.
+fn read_bytes(r: &mut impl Read, n: usize) -> io::Result<Vec<u8>> {
+    let mut b = Vec::with_capacity(n.min(CHUNK));
+    while b.len() < n {
+        let start = b.len();
+        b.resize(start + (n - start).min(CHUNK), 0);
+        r.read_exact(&mut b[start..])?;
+    }
+    Ok(b)
+}
+
 pub fn read_str(r: &mut impl Read) -> io::Result<String> {
     let n = read_u32(r)? as usize;
-    let mut b = vec![0u8; n];
-    r.read_exact(&mut b)?;
+    let b = read_bytes(r, n)?;
     String::from_utf8(b).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
 }
 pub fn read_u8s(r: &mut impl Read) -> io::Result<Vec<u8>> {
-    let n = read_u64(r)? as usize;
-    let mut b = vec![0u8; n];
-    r.read_exact(&mut b)?;
-    Ok(b)
+    let n = byte_count(read_u64(r)?, 1)?;
+    read_bytes(r, n)
 }
 pub fn read_u32s(r: &mut impl Read) -> io::Result<Vec<u32>> {
-    let n = read_u64(r)? as usize;
-    let mut b = vec![0u8; n * 4];
-    r.read_exact(&mut b)?;
+    let n = byte_count(read_u64(r)?, 4)?;
+    let b = read_bytes(r, n)?;
     Ok(b.as_chunks::<4>()
         .0
         .iter()
@@ -95,9 +117,8 @@ pub fn read_u32s(r: &mut impl Read) -> io::Result<Vec<u32>> {
         .collect())
 }
 pub fn read_u64s(r: &mut impl Read) -> io::Result<Vec<u64>> {
-    let n = read_u64(r)? as usize;
-    let mut b = vec![0u8; n * 8];
-    r.read_exact(&mut b)?;
+    let n = byte_count(read_u64(r)?, 8)?;
+    let b = read_bytes(r, n)?;
     Ok(b.as_chunks::<8>()
         .0
         .iter()
@@ -105,10 +126,9 @@ pub fn read_u64s(r: &mut impl Read) -> io::Result<Vec<u64>> {
         .collect())
 }
 pub fn read_f32s(r: &mut impl BufRead) -> io::Result<Vec<f32>> {
-    let n = read_u64(r)? as usize;
-    let mut out = Vec::with_capacity(n);
+    let mut remaining = byte_count(read_u64(r)?, 4)?;
+    let mut out = Vec::with_capacity((remaining / 4).min(CHUNK / 4));
     let mut buf = vec![0u8; 4 << 20];
-    let mut remaining = n * 4;
     while remaining > 0 {
         let take = remaining.min(buf.len());
         r.read_exact(&mut buf[..take])?;
@@ -141,4 +161,40 @@ pub fn check_magic(r: &mut impl Read, magic: &[u8; 4], version: u32) -> io::Resu
         ));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A count far larger than what follows it: an error, with no attempt to
+    /// allocate the count first.
+    #[test]
+    fn a_count_larger_than_the_data_is_an_error_not_an_abort() {
+        let mut huge = (1u64 << 60).to_le_bytes().to_vec();
+        huge.extend_from_slice(&[1, 2, 3, 4]);
+        assert!(read_u8s(&mut &huge[..]).is_err());
+        assert!(read_u32s(&mut &huge[..]).is_err());
+        assert!(read_u64s(&mut &huge[..]).is_err());
+        assert!(read_f32s(&mut &huge[..]).is_err());
+        let max = u64::MAX.to_le_bytes();
+        let err = read_u32s(&mut &max[..]).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData, "{err}");
+        // 200 MB claimed, 4 bytes present: more than one chunk is asked for.
+        let mut big = (50u64 << 20).to_le_bytes().to_vec();
+        big.extend_from_slice(&[0; 4]);
+        let err = read_u32s(&mut &big[..]).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::UnexpectedEof);
+    }
+
+    #[test]
+    fn lists_round_trip_across_a_chunk_boundary() {
+        let v: Vec<u32> = (0..(CHUNK / 4 + 3) as u32).collect();
+        let mut bytes = Vec::new();
+        write_u32s(&mut bytes, &v).unwrap();
+        assert_eq!(read_u32s(&mut &bytes[..]).unwrap(), v);
+        let mut bytes = Vec::new();
+        write_str(&mut bytes, "héllo").unwrap();
+        assert_eq!(read_str(&mut &bytes[..]).unwrap(), "héllo");
+    }
 }
