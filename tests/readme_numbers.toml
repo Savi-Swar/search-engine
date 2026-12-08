@@ -3114,6 +3114,12 @@ expr = "[r for r in J('reranker_finetune_allpos')['results'] if r['dataset'] == 
 fmt = ".4f"
 
 [[n]]
+near = "on a sample of 400 train queries. A train query"
+text = "400"
+expr = "J('reranker_diagnosis_nfcorpus')['train']['queries_sampled']"
+fmt = "d"
+
+[[n]]
 near = "has 42.7 judged positives on average and BM25 returns only 25.0% of them"
 text = "42.7"
 expr = "J('reranker_diagnosis_nfcorpus')['train']['mean_positives_per_train_query']"

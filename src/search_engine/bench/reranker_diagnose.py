@@ -8,7 +8,8 @@ Two measurements, written to ``results/<name>.json``:
 1. Training groups (BM25 only, a sample of train queries): how often a judged
    positive scores below the mean of the hard negatives the trainer would pick
    (the top unjudged BM25 candidates, ``3 * negatives`` of them; the trainer
-   also mixes in dense candidates), and what share of each query's positives
+   appends dense-only candidates after BM25's, so it picks the same ones
+   unless BM25's list runs out), and what share of each query's positives
    the BM25 top-50 contains at all.
 2. Test (a sample of test queries, BM25 top-100): nDCG@10 of BM25 and of the
    list reranked by the zero-shot and by the fine-tuned cross-encoder, and the

@@ -3,23 +3,29 @@
     uv run python -m search_engine.bench.finetune_reranker scifact --epochs 2
 
 Starts from ``cross-encoder/ms-marco-MiniLM-L-6-v2`` (the zero-shot reranker
-in ``beir_hybrid.py``). For every train query, candidates are the union of our
-BM25 and dense top-50 (the same first stages the reranker sits behind); hard
-negatives are the highest-ranked candidates not judged relevant. Each training
+in ``beir_hybrid.py``). For every train query, candidates are our BM25 top-50
+followed by the dense top-50 hits BM25 did not return (the same first stages
+the reranker sits behind); hard negatives are the first ``3 * --negatives``
+candidates not judged relevant, which with 50 BM25 candidates are all BM25's:
+the dense retriever supplies none. Each training
 example is one query with one positive and ``--negatives`` hard negatives,
 scored together with a softmax cross-entropy over the group (a listwise loss).
 ``--positives-in-pool`` keeps only positives that are themselves among the
 candidates: on NFCorpus (about 43 weak, mostly indirect positives per train
-query) 93% of positives score below their hard negatives on BM25 and only 21%
-are in the BM25 top-50, so training on all of them teaches the model to prefer
+query) 91.3% of positives score below the mean BM25 score of their hard
+negatives and BM25's top-50 holds 25.0% of a query's positives on average (a
+sample of 400 train queries, ``results/reranker_diagnosis_nfcorpus.json``), so
+training on all of them teaches the model to prefer
 documents that do not match the query; at test time the reranker only ever
 sees in-pool documents anyway.
 The train and test query sets are disjoint; documents can overlap, as they do
 in BEIR.
 
 Test: RRF of BM25 and dense top-100, reranked by the zero-shot and by the
-fine-tuned model; nDCG@10 for BM25, RRF and both reranked lists. Rows merge
-into ``results/reranker_finetune.json`` by dataset.
+fine-tuned model, both scoring pairs at 256 tokens (``beir_hybrid.py`` reranks
+at 512, so its zero-shot numbers differ from the ones here); nDCG@10 for
+BM25, RRF and both reranked lists. Rows merge into
+``results/reranker_finetune.json`` by dataset.
 """
 
 from __future__ import annotations
@@ -68,8 +74,9 @@ def rerank_run(model, tok, queries, docs, run, depth: int, dev: str, batch: int 
 def build_groups(train_q, train_rel, docs, bm25, dense, negatives: int, in_pool: bool):
     """Training groups ``(query, positive, hard negatives)`` and the number of
     positives dropped for lying outside the candidates (only with ``in_pool``).
-    Candidates are the union of the BM25 and dense lists; hard negatives are
-    the top ``3 * negatives`` candidates not judged relevant."""
+    Candidates are the BM25 list followed by the dense hits not already in it;
+    hard negatives are the first ``3 * negatives`` candidates not judged
+    relevant, so dense hits are used only when BM25's list runs out."""
     groups = []
     dropped = 0
     for q in train_q:

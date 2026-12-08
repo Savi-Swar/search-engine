@@ -3,7 +3,7 @@
   "base": "cross-encoder/ms-marco-MiniLM-L-6-v2",
   "base_revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
   "recipe": "First recipe: every judged positive, the top 21 unjudged first-stage candidates as hard negatives. Free Kaggle CPU sessions, training capped at 6 h (21,600 s).",
-  "note": "Each row comes from its own Kaggle CPU kernel (kaggle_kernel, commit). BM25, dense, RRF and the zero-shot rerank are recomputed in each kernel, so they are close to the README hybrid table (MPS) but not identical: the hardware differs and the HNSW build is not deterministic.",
+  "note": "Each row comes from its own Kaggle CPU kernel (kaggle_kernel, commit). BM25, dense, RRF and the zero-shot rerank are recomputed in each kernel, so they are close to the README hybrid table (MPS) but not identical: the hardware differs, the HNSW build is not deterministic, and the rerank here scores pairs at 256 tokens where that table's uses 512 (this moves the zero-shot column only).",
   "results": [
     {
       "dataset": "scifact",
