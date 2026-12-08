@@ -55,10 +55,14 @@ class LiveIndex:
     _where: dict[str, str] = field(default_factory=dict)  # doc id -> segment name
     _next: int = 0
     base: Segment | None = None
-    store: SegmentStore = field(init=False)
+    # Where the segments live. None: ``store_for(directory)``, which reads
+    # SEARCH_STORE; a store that is passed in is used as it is, and the
+    # environment is not looked at.
+    store: SegmentStore | None = None
 
     def __post_init__(self) -> None:
-        self.store = store_for(self.directory)
+        if self.store is None:
+            self.store = store_for(self.directory)
 
     @classmethod
     def open(
@@ -75,9 +79,7 @@ class LiveIndex:
         ``base`` index is always a file."""
         d = Path(directory)
         d.mkdir(parents=True, exist_ok=True)
-        li = cls(d, k1, b)
-        if store is not None:
-            li.store = store
+        li = cls(d, k1, b, store=store)
         if base is not None:
             ix = InvertedIndex.load(str(base), k1, b)
             for doc_id in li.store.tombstones("base"):
@@ -124,16 +126,23 @@ class LiveIndex:
     def delete(self, doc_id: str) -> bool:
         if self.pending.pop(doc_id, None) is not None:
             return True
-        name = self._where.pop(doc_id, None)
+        name = self._where.get(doc_id)
         if name is None:
             if not self._in_base(doc_id):
                 return False
             name = "base"
         seg = self.base if name == "base" else next(s for s in self.segments if s.name == name)
         assert seg is not None
+        # The store first, memory second. A store can fail (a network one
+        # gives up after its deadline, and the write may or may not have been
+        # applied): then the caller gets the error and this index still has
+        # the document, so a retry does the whole delete again. The other
+        # order would hide the document now and bring it back at the next
+        # open.
+        self.store.add_tombstone(name, doc_id)
+        self._where.pop(doc_id, None)
         if seg.index.delete(doc_id):
             seg.live_docs -= 1
-            self.store.add_tombstone(name, doc_id)
         return True
 
     def _write_segment(self, docs: dict[str, str]) -> Segment:

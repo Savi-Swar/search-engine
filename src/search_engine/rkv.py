@@ -9,9 +9,10 @@ what a fresh cluster serves:
 - one request is in flight per connection, and frames are read until the
   response with the request's id arrives (answers to earlier attempts are
   skipped);
-- ``NotLeader`` with a hint moves to the hint; no hint, a connection error or
-  ``Timeout`` moves to the next replica after a backoff (10 ms doubling to
-  200 ms) until the call's deadline;
+- ``NotLeader`` with a hint moves to the hint; with no hint, or after a
+  connection error, the next replica is tried after a backoff (10 ms doubling
+  to 200 ms); ``Timeout`` retries the same replica after the same backoff. All
+  of it until the call's deadline;
 - every Put and Delete carries a session trailer (a random session id and a
   write number that a retry reuses), so a retried write is applied once;
 - ``Error`` is a refusal and is not retried.

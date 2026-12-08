@@ -246,3 +246,16 @@ def test_conformance_driver_speaks_json_lines(monkeypatch: pytest.MonkeyPatch, c
     ]
     assert out[4]["ok"] is False and out[4]["error"] == "rejected"
     assert out[5:] == [{"ok": True}, {"ok": True, "kvs": []}]
+
+
+def test_ci_pins_the_storage_engine_action_and_its_source_to_one_commit():
+    """The action's version and the source it builds are two fields; a bump
+    that moves one and not the other would build one commit's cluster with
+    another commit's scripts."""
+    import re
+
+    ci = (Path(__file__).parents[1] / ".github" / "workflows" / "ci.yml").read_text()
+    uses = re.findall(r"uses: Savi-Swar/storage-engine/\.github/actions/rkv-cluster@(\S+)", ci)
+    refs = re.findall(r"rkv-cluster@\S+\n\s+with:\n\s+ref: (\S+)", ci)
+    assert len(uses) == 1 and uses == refs
+    assert re.fullmatch(r"[0-9a-f]{40}", uses[0]), "a full commit SHA, not a branch"

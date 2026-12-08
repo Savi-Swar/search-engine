@@ -142,3 +142,57 @@ def test_an_unpublished_segment_is_a_file_the_manifest_does_not_name(tmp_path: P
     orphan = li._write_segment({"x": "alpha orphan"})
     assert (tmp_path / f"{orphan.name}.idx").exists()
     assert orphan.name not in json.loads((tmp_path / "manifest.json").read_text())["segments"]
+
+
+class FailingOnce:
+    """A store that passes everything through, except that its first
+    ``add_tombstone`` fails the way an unreachable store does."""
+
+    def __init__(self, inner) -> None:
+        self.inner = inner
+        self.failed = False
+
+    def __getattr__(self, name: str):
+        return getattr(self.inner, name)
+
+    def add_tombstone(self, name: str, doc_id: str) -> None:
+        if not self.failed:
+            self.failed = True
+            raise OSError("store unreachable")
+        self.inner.add_tombstone(name, doc_id)
+
+
+def test_a_delete_the_store_refused_changes_nothing_and_can_be_retried(tmp_path: Path):
+    li = LiveIndex.open(tmp_path)
+    li.add("a", "the quick brown fox")
+    li.add("z", "another fox")
+    li.refresh()
+    real = li.store
+    li.store = FailingOnce(real)
+    with pytest.raises(OSError, match="unreachable"):
+        li.delete("a")
+    # Memory is not ahead of the store: the document is still found, counted
+    # and known, and a reopened index agrees.
+    assert {d for d, _ in li.search("fox")} == {"a", "z"}
+    assert li.num_docs == 2
+    assert {d for d, _ in LiveIndex.open(tmp_path, store=real).search("fox")} == {"a", "z"}
+    assert li.delete("a")  # the retry does the whole delete
+    assert [d for d, _ in li.search("fox")] == ["z"] and li.num_docs == 1
+    assert [d for d, _ in LiveIndex.open(tmp_path, store=real).search("fox")] == ["z"]
+    assert not li.delete("a")
+
+
+def test_a_store_that_is_passed_in_is_used_without_reading_the_environment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    from search_engine.segment_store import DirectoryStore
+
+    monkeypatch.setenv("SEARCH_STORE", "not a store")
+    with pytest.raises(ValueError, match="SEARCH_STORE"):
+        LiveIndex.open(tmp_path / "from-env")
+    store = DirectoryStore(tmp_path / "given")
+    li = LiveIndex.open(tmp_path / "given", store=store)
+    assert li.store is store
+    li.add("a", "the quick brown fox")
+    li.refresh()
+    assert [d for d, _ in LiveIndex.open(tmp_path / "given", store=store).search("fox")] == ["a"]

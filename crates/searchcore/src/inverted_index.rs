@@ -1377,7 +1377,6 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
-    /// The version-1 writer as it was before version 2, for compatibility tests.
     /// The bytes twin of `save_and_load_round_trip`: the same index through
     /// `save_to` and `from_bytes` / `load_from`, with no file involved, so a
     /// segment can live as a value in another store.
@@ -1425,6 +1424,7 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// The version-1 writer as it was before version 2, for compatibility tests.
     fn save_v1(idx: &InvertedIndex, path: &Path) {
         let mut w = BufWriter::new(File::create(path).unwrap());
         w.write_all(MAGIC).unwrap();

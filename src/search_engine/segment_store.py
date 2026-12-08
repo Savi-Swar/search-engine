@@ -221,8 +221,15 @@ class RkvStore:
 
 
 def index_name(directory: str | Path) -> str:
-    """A stable rkv index name for a live-index directory: the same directory
-    reopens the same index, and two directories never share one."""
+    """A stable rkv index name for a live-index directory: the same path
+    reopens the same index, and two paths on one machine never share one.
+
+    The name is a hash of the resolved path and nothing else, which has two
+    consequences. Deleting the directory does not delete the index: a new live
+    index at the same path opens the old manifest and segments. And two
+    machines that use the same path against one cluster share one index, with
+    nothing to stop both from writing (each would write ``manifest`` and reuse
+    segment numbers). One writer per index is the caller's job."""
     return hashlib.sha256(str(Path(directory).resolve()).encode()).hexdigest()[:24]
 
 

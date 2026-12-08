@@ -39,9 +39,18 @@ jobs:
           uv run ruff format --check .
       # From here on .rkv/storage-engine exists in the workspace (the action
       # checks storage-engine out there), so lint runs before it.
+      # storage-engine is pinned to one commit, twice: the action's own
+      # version and the source it builds (its `ref` input defaults to main).
+      # At main, any storage-engine merge that touched the action or its
+      # protocol vectors would turn this job red here with no change on this
+      # side. To move to a newer storage-engine: change both SHAs and copy its
+      # docs/protocol-vectors.json to tests/fixtures/rkv-protocol-vectors.json
+      # in the same commit (the next step compares the two files).
       - name: rkv cluster
         if: matrix.store == 'rkv'
-        uses: Savi-Swar/storage-engine/.github/actions/rkv-cluster@main
+        uses: Savi-Swar/storage-engine/.github/actions/rkv-cluster@7d67f595d8a2075ab3ac87686a320a52179aee48
+        with:
+          ref: 7d67f595d8a2075ab3ac87686a320a52179aee48
       - name: Golden frames are storage-engine's
         if: matrix.store == 'rkv'
         run: cmp tests/fixtures/rkv-protocol-vectors.json .rkv/storage-engine/docs/protocol-vectors.json
