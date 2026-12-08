@@ -26,7 +26,7 @@ jobs:
     timeout-minutes: 10
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.d1.outputs.page_url || steps.d2.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - name: Build site (docs/ + results/*.json)
@@ -35,5 +35,15 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
-      - id: deployment
+      # deploy-pages sometimes finds no github-pages artifact right after the
+      # upload ("Fetching artifact metadata failed"); a fresh run has always
+      # worked. Try once more after a pause, so the job fails only if both do.
+      - id: d1
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+      - name: Wait before retrying the deploy
+        if: steps.d1.outcome == 'failure'
+        run: sleep 45
+      - id: d2
+        if: steps.d1.outcome == 'failure'
         uses: actions/deploy-pages@v4
