@@ -825,6 +825,71 @@ expr = "nums(J('query_understanding')['corpus'])[0] // 1000"
 # -- Distributed index across processes (bench/xproc_scale.py, GitHub runner) --
 
 [[n]]
+near = "at 400 offered QPS its send lag"
+text = "400"
+expr = "[r for r in [l for l in J('xproc_scale_nq')['layouts'] if l['layout'] == 'single'][0]['sweep']['rows'] if r['offered_qps'] == [l for l in J('xproc_scale_nq')['layouts'] if l['layout'] == 'single'][0]['sweep']['saturation']['first_unsustained_qps']][0]['offered_qps']"
+fmt = ".0f"
+
+[[n]]
+near = "its send lag p99 (12.6 s) is nearly"
+text = "12.6"
+expr = "[r for r in [l for l in J('xproc_scale_nq')['layouts'] if l['layout'] == 'single'][0]['sweep']['rows'] if r['offered_qps'] == [l for l in J('xproc_scale_nq')['layouts'] if l['layout'] == 'single'][0]['sweep']['saturation']['first_unsustained_qps']][0]['send_lag_ms']['p99'] / 1000"
+fmt = ".1f"
+
+[[n]]
+near = "from a p99 of 35 ms at 140 QPS"
+text = "35"
+expr = "[l for l in J('xproc_scale_nq')['layouts'] if l['layout'] == 'coordinator x 1'][0]['sweep']['rows'][1]['server_took_ms']['p99']"
+fmt = ".0f"
+
+[[n]]
+near = "35 ms at 140 QPS"
+text = "140"
+expr = "[l for l in J('xproc_scale_nq')['layouts'] if l['layout'] == 'coordinator x 1'][0]['sweep']['rows'][1]['offered_qps']"
+fmt = ".0f"
+
+[[n]]
+near = "to 487 ms at 210 QPS"
+text = "487"
+expr = "[r for r in [l for l in J('xproc_scale_nq')['layouts'] if l['layout'] == 'coordinator x 1'][0]['sweep']['rows'] if r['offered_qps'] == [l for l in J('xproc_scale_nq')['layouts'] if l['layout'] == 'coordinator x 1'][0]['sweep']['saturation']['highest_sustained_qps']][0]['server_took_ms']['p99']"
+fmt = ".0f"
+
+[[n]]
+near = "487 ms at 210 QPS and"
+text = "210"
+expr = "[r for r in [l for l in J('xproc_scale_nq')['layouts'] if l['layout'] == 'coordinator x 1'][0]['sweep']['rows'] if r['offered_qps'] == [l for l in J('xproc_scale_nq')['layouts'] if l['layout'] == 'coordinator x 1'][0]['sweep']['saturation']['highest_sustained_qps']][0]['offered_qps']"
+fmt = ".0f"
+
+[[n]]
+near = "and 1.9 s at 252 QPS"
+text = "1.9"
+expr = "[r for r in [l for l in J('xproc_scale_nq')['layouts'] if l['layout'] == 'coordinator x 1'][0]['sweep']['rows'] if r['offered_qps'] == [l for l in J('xproc_scale_nq')['layouts'] if l['layout'] == 'coordinator x 1'][0]['sweep']['saturation']['first_unsustained_qps']][0]['server_took_ms']['p99'] / 1000"
+fmt = ".1f"
+
+[[n]]
+near = "1.9 s at 252 QPS, where"
+text = "252"
+expr = "[r for r in [l for l in J('xproc_scale_nq')['layouts'] if l['layout'] == 'coordinator x 1'][0]['sweep']['rows'] if r['offered_qps'] == [l for l in J('xproc_scale_nq')['layouts'] if l['layout'] == 'coordinator x 1'][0]['sweep']['saturation']['first_unsustained_qps']][0]['offered_qps']"
+fmt = ".0f"
+
+[[n]]
+near = "where 7 requests were answered"
+text = "7"
+expr = "[r for r in [l for l in J('xproc_scale_nq')['layouts'] if l['layout'] == 'coordinator x 1'][0]['sweep']['rows'] if r['offered_qps'] == [l for l in J('xproc_scale_nq')['layouts'] if l['layout'] == 'coordinator x 1'][0]['sweep']['saturation']['first_unsustained_qps']][0]['failed']['503']"
+
+[[n]]
+near = "send lag p99 is 48.5 s"
+text = "48.5"
+expr = "[r for r in [l for l in J('xproc_scale_nq')['layouts'] if l['layout'] == 'coordinator x 1'][0]['sweep']['rows'] if r['offered_qps'] == [l for l in J('xproc_scale_nq')['layouts'] if l['layout'] == 'coordinator x 1'][0]['sweep']['saturation']['first_unsustained_qps']][0]['send_lag_ms']['p99'] / 1000"
+fmt = ".1f"
+
+[[n]]
+near = "send lag p99 there (502 ms)"
+text = "502"
+expr = "[r for r in [l for l in J('xproc_scale_nq')['layouts'] if l['layout'] == 'coordinator x 1'][0]['sweep']['rows'] if r['offered_qps'] == [l for l in J('xproc_scale_nq')['layouts'] if l['layout'] == 'coordinator x 1'][0]['sweep']['saturation']['highest_sustained_qps']][0]['send_lag_ms']['p99']"
+fmt = ".0f"
+
+[[n]]
 near = "generator-limited when the generator's send lag p99 is at least half the latency p99"
 kind = "definition"
 reason = "GENERATOR_LAG_SHARE = 0.5 in bench/xproc_scale.py, set after reading this run's rows (the verifier's review of PR 43)"
@@ -860,30 +925,6 @@ expr = "[r for r in [l for l in J('xproc_scale_nq')['layouts'] if l['layout'] ==
 fmt = ".1f"
 
 [[n]]
-near = "at 400 and 252 offered QPS"
-text = "400"
-expr = "[r for r in [l for l in J('xproc_scale_nq')['layouts'] if l['layout'] == 'single'][0]['sweep']['rows'] if r['offered_qps'] == [l for l in J('xproc_scale_nq')['layouts'] if l['layout'] == 'single'][0]['sweep']['saturation']['first_unsustained_qps']][0]['offered_qps']"
-fmt = ".0f"
-
-[[n]]
-near = "400 and 252 offered QPS"
-text = "252"
-expr = "[r for r in [l for l in J('xproc_scale_nq')['layouts'] if l['layout'] == 'coordinator x 1'][0]['sweep']['rows'] if r['offered_qps'] == [l for l in J('xproc_scale_nq')['layouts'] if l['layout'] == 'coordinator x 1'][0]['sweep']['saturation']['first_unsustained_qps']][0]['offered_qps']"
-fmt = ".0f"
-
-[[n]]
-near = "send lag p99 (12.6 s and"
-text = "12.6"
-expr = "[r for r in [l for l in J('xproc_scale_nq')['layouts'] if l['layout'] == 'single'][0]['sweep']['rows'] if r['offered_qps'] == [l for l in J('xproc_scale_nq')['layouts'] if l['layout'] == 'single'][0]['sweep']['saturation']['first_unsustained_qps']][0]['send_lag_ms']['p99'] / 1000"
-fmt = ".1f"
-
-[[n]]
-near = "(12.6 s and 48.5 s)"
-text = "48.5"
-expr = "[r for r in [l for l in J('xproc_scale_nq')['layouts'] if l['layout'] == 'coordinator x 1'][0]['sweep']['rows'] if r['offered_qps'] == [l for l in J('xproc_scale_nq')['layouts'] if l['layout'] == 'coordinator x 1'][0]['sweep']['saturation']['first_unsustained_qps']][0]['send_lag_ms']['p99'] / 1000"
-fmt = ".1f"
-
-[[n]]
 near = "a p99 of at most 27 ms"
 text = "27"
 expr = "max(r['server_took_ms']['p99'] for r in [l for l in J('xproc_scale_nq')['layouts'] if l['layout'] == 'single'][0]['sweep']['rows'] if r['sustained_share'] < 0.95)"
@@ -910,12 +951,6 @@ expr = "[l for l in J('xproc_scale_nq')['layouts'] if l['layout'] == 'coordinato
 near = "at 210 QPS the coordinator"
 text = "210"
 expr = "[l for l in J('xproc_scale_nq')['layouts'] if l['layout'] == 'coordinator x 1'][0]['sweep']['saturation']['highest_sustained_qps']"
-fmt = ".0f"
-
-[[n]]
-near = "send lag p99 there is 502 ms"
-text = "502"
-expr = "[r for r in [l for l in J('xproc_scale_nq')['layouts'] if l['layout'] == 'coordinator x 1'][0]['sweep']['rows'] if r['offered_qps'] == [l for l in J('xproc_scale_nq')['layouts'] if l['layout'] == 'coordinator x 1'][0]['sweep']['saturation']['highest_sustained_qps']][0]['send_lag_ms']['p99']"
 fmt = ".0f"
 
 [[n]]
@@ -946,7 +981,7 @@ expr = "[l for l in J('xproc_scale_nq')['layouts'] if l['layout'] == 'single'][0
 fmt = ".0f"
 
 [[n]]
-near = "and 210 for a coordinator over one shard are lower bounds"
+near = "and 210 for a coordinator over one shard is a lower bound"
 text = "210"
 expr = "[l for l in J('xproc_scale_nq')['layouts'] if l['layout'] == 'coordinator x 1'][0]['sweep']['saturation']['highest_sustained_qps']"
 fmt = ".0f"
