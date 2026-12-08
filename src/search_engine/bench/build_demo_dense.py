@@ -4,12 +4,14 @@
         --shards data/demo/dense --docs data/demo/docs.jsonl --out data/demo
 
 Reads every ``demo_emb_<start>_<end>.json`` record with its ``.npy`` (float16,
-normalised bge-small vectors), refuses to go on unless the shards are complete,
-cover rows ``0:n`` exactly once and agree on the corpus (same model, dimension
-and sha256 of the whole id list), and checks each shard's id checksum against
-the ids in ``--docs`` (the demo's ``docs.jsonl``, one ``{"_id": ...}`` per
-line in row order; ``--corpus`` reads them from the pinned arXiv shards
-instead, for a machine without the demo directory). Then it builds one HNSW
+normalised bge-small vectors), refuses to go on unless the rows the shards
+finished cover ``0:n`` exactly once and the shards agree on the corpus (same
+model, dimension and sha256 of the whole id list), and checks each shard's id
+checksum against the ids in ``--docs`` (the demo's ``docs.jsonl``, one
+``{"_id": ...}`` per line in row order; ``--corpus`` reads them from the pinned
+arXiv shards instead, for a machine without the demo directory). A range that
+``embed_demo --max-seconds`` stopped and a second run finished counts as
+covered. Then it builds one HNSW
 over all rows and writes what ``search_engine.serve`` reads: ``dense.hnsw`` and
 the row -> document id table, twice: ``dense_ids.npy`` (fixed-width bytes that
 the server memory-maps, see ``search_engine.rowids``) and ``dense_ids.json``.
@@ -41,37 +43,58 @@ AGREE = ("model", "dim", "dtype", "normalized", "corpus_rows", "corpus_ids_sha25
 
 
 def load_records(shards: Path) -> list[dict[str, Any]]:
-    """Every shard record in ``shards``, sorted by first row, with its path."""
+    """Every shard record in ``shards`` that has rows, sorted by first row,
+    with its path. A run stopped by ``--max-seconds`` before its first chunk
+    leaves a record of no rows and no dimension; it is left out."""
     records = []
     for path in sorted(shards.glob("demo_emb_*.json")):
         rec = json.loads(path.read_text())
+        start, end = rec["rows_done"]
+        if start == end:
+            continue
         rec["path"] = str(path.with_suffix(".npy"))
         records.append(rec)
     return sorted(records, key=lambda r: r["rows_done"][0])
 
 
+def _stopped(rec: dict[str, Any] | None) -> str:
+    """What to add to a "rows missing" message when the shard before the hole
+    was stopped early: the rows it was asked for."""
+    if rec is None or rec["complete"]:
+        return ""
+    a, b = rec["rows_requested"]
+    return f" ({rec['path']} stopped at row {rec['rows_done'][1]} of {a}:{b})"
+
+
 def check_cover(records: Sequence[dict[str, Any]]) -> int:
     """The row count the shards cover, or ``ValueError`` saying what is wrong:
-    no shards, an unfinished one, shards of different corpora or models, a gap
-    or an overlap, or rows missing at the end."""
+    no shards, shards of different corpora or models, a gap or an overlap, or
+    rows missing at the end.
+
+    What counts is the rows each shard finished (``rows_done``). A run that
+    ``--max-seconds`` stopped (``complete: false``) and the run that took over
+    at the row it stopped at cover their range exactly once, so they pass; a
+    stopped run nobody continued leaves a gap, and the message names it."""
     if not records:
         raise ValueError("no demo_emb_*.json records")
     first = records[0]
     for rec in records:
-        if not rec["complete"]:
-            raise ValueError(f"{rec['path']}: rows {rec['rows_requested']} not finished")
         for key in AGREE:
             if rec[key] != first[key]:
                 raise ValueError(f"{rec['path']}: {key} {rec[key]!r} != {first[key]!r}")
     row = 0
+    before = None
     for rec in records:
         start, end = rec["rows_done"]
-        if start != row:
-            kind = "gap" if start > row else "overlap"
-            raise ValueError(f"{kind} at row {row}: next shard starts at {start}")
-        row = end
+        if start > row:
+            raise ValueError(f"gap at row {row}: next shard starts at {start}{_stopped(before)}")
+        if start < row:
+            raise ValueError(f"overlap at row {row}: next shard starts at {start}")
+        row, before = end, rec
     if row != first["corpus_rows"]:
-        raise ValueError(f"shards end at row {row}, corpus has {first['corpus_rows']}")
+        raise ValueError(
+            f"shards end at row {row}, corpus has {first['corpus_rows']}{_stopped(before)}"
+        )
     return row
 
 

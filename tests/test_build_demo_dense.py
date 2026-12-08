@@ -16,19 +16,24 @@ from search_engine.bench.embed_demo import ids_sha256
 IDS = [f"doc{i}" for i in range(10)]
 
 
-def write_shard(d: Path, start: int, end: int, complete: bool = True, **over) -> None:
+def write_shard(d: Path, start: int, end: int, asked: int | None = None, **over) -> None:
+    """A shard as ``embed_demo`` writes it for rows ``start:end``. ``asked`` is
+    the end of the range the run was asked for when it stopped short of it."""
+    asked = end if asked is None else asked
     emb = np.full((end - start, 4), start, dtype=np.float16)
+    if start == end:  # stopped before the first chunk: no rows, no dimension
+        emb = np.zeros((0, 0), dtype=np.float16)
     np.save(d / f"demo_emb_{start}_{end}.npy", emb)
     rec = {
         "model": "m",
-        "dim": 4,
+        "dim": int(emb.shape[1]),
         "dtype": "float16",
         "normalized": True,
         "corpus_rows": len(IDS),
         "corpus_ids_sha256": ids_sha256(IDS),
-        "rows_requested": [start, end],
+        "rows_requested": [start, asked],
         "rows_done": [start, end],
-        "complete": complete,
+        "complete": end == asked,
         "ids_sha256": ids_sha256(IDS[start:end]),
         "encode_seconds": 1.0,
         **over,
@@ -65,11 +70,46 @@ def test_shards_that_do_not_cover_the_corpus_are_refused(tmp_path: Path, shards,
         check_cover(load_records(tmp_path))
 
 
-def test_unfinished_or_mismatched_shards_are_refused(tmp_path: Path):
-    write_shard(tmp_path, 0, 5)
-    write_shard(tmp_path, 5, 10, complete=False)
-    with pytest.raises(ValueError, match="not finished"):
+def test_a_stopped_shard_and_its_continuation_assemble(tmp_path: Path):
+    write_shard(tmp_path, 0, 4)
+    write_shard(tmp_path, 4, 4, asked=10)  # a first try stopped before any chunk
+    write_shard(tmp_path, 4, 7, asked=10)  # stopped by --max-seconds at row 7
+    write_shard(tmp_path, 7, 10)  # the second run, --rows 7:10
+    records = load_records(tmp_path)
+    assert [(r["rows_done"], r["complete"]) for r in records] == [
+        ([0, 4], True),
+        ([4, 7], False),
+        ([7, 10], True),
+    ]
+    assert check_cover(records) == 10
+    check_ids(records, IDS)
+    assert assemble(records, 10)[:, 0].tolist() == [0, 0, 0, 0, 4, 4, 4, 7, 7, 7]
+
+
+def test_a_stopped_shard_nobody_continued_is_named(tmp_path: Path):
+    write_shard(tmp_path, 0, 3, asked=6)
+    write_shard(tmp_path, 6, 10)
+    with pytest.raises(
+        ValueError, match=r"gap at row 3.*demo_emb_0_3\.npy stopped at row 3 of 0:6"
+    ):
         check_cover(load_records(tmp_path))
+    (tmp_path / "demo_emb_6_10.json").unlink()
+    write_shard(tmp_path, 3, 8, asked=10)
+    with pytest.raises(
+        ValueError, match=r"end at row 8.*demo_emb_3_8\.npy stopped at row 8 of 3:10"
+    ):
+        check_cover(load_records(tmp_path))
+
+
+def test_a_gap_after_a_finished_shard_blames_nobody(tmp_path: Path):
+    write_shard(tmp_path, 0, 3)
+    write_shard(tmp_path, 5, 10)
+    with pytest.raises(ValueError, match=r"gap at row 3: next shard starts at 5$"):
+        check_cover(load_records(tmp_path))
+
+
+def test_mismatched_shards_are_refused(tmp_path: Path):
+    write_shard(tmp_path, 0, 5)
     write_shard(tmp_path, 5, 10, model="another")
     with pytest.raises(ValueError, match="model"):
         check_cover(load_records(tmp_path))

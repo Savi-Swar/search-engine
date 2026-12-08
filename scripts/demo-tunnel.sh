@@ -27,6 +27,13 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+# Seconds between health probes of the public URL. Checked here, before
+# anything starts: the loop below goes on when its sleep fails (so a killed
+# sleep does not end the demo), and a sleep that refuses its argument would
+# turn that loop into a busy one.
+PROBE_S=${PROBE_S:-60}
+[[ "$PROBE_S" =~ ^[1-9][0-9]*$ ]] || { echo "PROBE_S must be a whole number of seconds, 1 or more; got '$PROBE_S'" >&2; exit 2; }
+
 cd "$(dirname "$0")/.."
 command -v cloudflared >/dev/null || { echo "install cloudflared: brew install cloudflared" >&2; exit 1; }
 [[ -f "$DIR/bm25.idx" ]] || { echo "no $DIR/bm25.idx; run: uv run python -m search_engine.bench.build_demo --out $DIR" >&2; exit 1; }
@@ -126,7 +133,6 @@ echo "logs in $LOGS; Ctrl-C to stop"
 # cloudflared exits, or its public hostname stops answering, while the API is
 # still up. A quick tunnel can lose its hostname with cloudflared still
 # running, so the public /health is probed, not just the process.
-PROBE_S=${PROBE_S:-60}
 MAX_MISSES=${MAX_MISSES:-3}
 misses=0
 while true; do
