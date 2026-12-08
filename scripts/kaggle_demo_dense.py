@@ -3,12 +3,13 @@
 Pushed by ``scripts/kaggle-demo-dense.sh push``, which fills in the
 placeholder and lists the embedding kernels (``search-engine-demo-embed-<i>``)
 as this kernel's inputs, so their vectors are mounted under /kaggle/input
-without passing through the laptop. The kernel clones this repository at a
+without passing through the laptop (ranges encoded on GitHub runners come in
+as a private dataset, mounted the same way). The kernel clones this repository at a
 pinned commit, downloads the pinned arXiv shards for the document ids (each
 checked against its sha256), links every ``demo_emb_*`` file into one folder
 and runs ``bench/build_demo_dense.py --corpus``. ``dense.hnsw``,
-``dense_ids.json`` and the build record land in /kaggle/working/out. Free:
-CPU + internet, outside the weekly GPU quota.
+``dense_ids.npy``, ``dense_ids.json`` and the build record land in
+/kaggle/working/out. Free: CPU + internet, outside the weekly GPU quota.
 """
 
 from __future__ import annotations

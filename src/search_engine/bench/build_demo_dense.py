@@ -11,7 +11,8 @@ the ids in ``--docs`` (the demo's ``docs.jsonl``, one ``{"_id": ...}`` per
 line in row order; ``--corpus`` reads them from the pinned arXiv shards
 instead, for a machine without the demo directory). Then it builds one HNSW
 over all rows and writes what ``search_engine.serve`` reads: ``dense.hnsw`` and
-``dense_ids.json`` (row -> document id).
+the row -> document id table, twice: ``dense_ids.npy`` (fixed-width bytes that
+the server memory-maps, see ``search_engine.rowids``) and ``dense_ids.json``.
 
 Before saving it measures the graph against exact search on the same vectors:
 ``--queries`` rows are drawn (seeded) as queries, and recall@10 is reported at
@@ -34,6 +35,7 @@ from typing import Any
 import numpy as np
 
 from search_engine.bench.embed_demo import ids_sha256
+from search_engine.rowids import save_row_ids
 
 AGREE = ("model", "dim", "dtype", "normalized", "corpus_rows", "corpus_ids_sha256")
 
@@ -173,6 +175,7 @@ def main() -> None:
     index_path = args.out / "dense.hnsw"
     index.save(str(index_path))
     (args.out / "dense_ids.json").write_text(json.dumps(ids))
+    save_row_ids(args.out / "dense_ids.npy", ids)
     payload = {
         "machine": machine(),
         "model": records[0]["model"],
@@ -195,6 +198,7 @@ def main() -> None:
         "assemble_seconds": load_s,
         "build_seconds": build_s,
         "index_bytes": index_path.stat().st_size,
+        "ids_bytes": (args.out / "dense_ids.npy").stat().st_size,
         "memory_bytes": index.memory_bytes,
         "max_level": index.max_level,
         "unreachable_before_repair": index.unreachable_before_repair,

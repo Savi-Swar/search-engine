@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
-# The demo's dense index (dense.hnsw + dense_ids.json) on a free Kaggle CPU session, built
+# The demo's dense index (dense.hnsw + dense_ids.npy) on a free Kaggle CPU session, built
 # from the outputs of the embedding kernels (scripts/kaggle-demo-embed.sh) without
 # downloading them first (scripts/kaggle_demo_dense.py -> bench/build_demo_dense.py).
 #
 #   scripts/kaggle-demo-dense.sh push [SHA]   # SHA must be on GitHub; default origin/main
 #   scripts/kaggle-demo-dense.sh status
-#   scripts/kaggle-demo-dense.sh fetch        # -> data/demo/dense.hnsw, dense_ids.json,
+#   scripts/kaggle-demo-dense.sh fetch        # -> data/demo/dense.hnsw, dense_ids.{npy,json},
 #                                             #    results/demo_dense_build.json
 #
 # SHARDS (default 8) is how many embedding kernels there are; EXTRA names further
-# kernels whose outputs finish a range ("search-engine-demo-embed-3b ...").
+# kernels whose outputs finish a range ("search-engine-demo-embed-3b ...");
+# DATASETS names private Kaggle datasets holding further demo_emb_* files, for
+# ranges encoded elsewhere (.github/workflows/demo-embed.yml), e.g.
+#   SHARDS=6 DATASETS=search-engine-demo-emb-actions scripts/kaggle-demo-dense.sh push SHA
 # Every embedding kernel must be complete: the build refuses a gap, an overlap or
 # an unfinished range. The index is about 3.4 GB; fetch needs that much free disk.
 #
@@ -39,8 +42,11 @@ case "${1:-}" in
       echo "unfilled placeholder in $DIR/run.py" >&2
       exit 1
     fi
-    python3 - "$DIR/kernel-metadata.json" "$KERNEL" "${sources[@]}" <<'PY'
+    datasets=()
+    for d in ${DATASETS:-}; do datasets+=("$USER_SLUG/$d"); done
+    DATASET_SOURCES="${datasets[*]:-}" python3 - "$DIR/kernel-metadata.json" "$KERNEL" "${sources[@]}" <<'PY'
 import json
+import os
 import sys
 
 path, kernel, *sources = sys.argv[1:]
@@ -54,7 +60,7 @@ meta = {
     "enable_gpu": False,
     "enable_tpu": False,
     "enable_internet": True,
-    "dataset_sources": [],
+    "dataset_sources": os.environ["DATASET_SOURCES"].split(),
     "kernel_sources": sources,
     "competition_sources": [],
     "model_sources": [],
@@ -68,7 +74,7 @@ PY
       echo "push of $KERNEL refused" >&2
       exit 1
     fi
-    echo "pushed $KERNEL at $SHA with ${#sources[@]} input kernels ($DIR)"
+    echo "pushed $KERNEL at $SHA with ${#sources[@]} input kernels and ${#datasets[@]} datasets ($DIR)"
     ;;
   status)
     kaggle kernels status "$KERNEL"
@@ -76,11 +82,11 @@ PY
   fetch)
     DIR=$(mktemp -d -t kaggle-demo-dense-out)
     kaggle kernels output "$KERNEL" -p "$DIR" >/dev/null
-    for f in dense.hnsw dense_ids.json demo_dense_build.json; do
+    for f in dense.hnsw dense_ids.npy dense_ids.json demo_dense_build.json; do
       [[ -f $DIR/out/$f ]] || { echo "no $f in $DIR/out (still running or failed?)" >&2; exit 1; }
     done
     mkdir -p data/demo
-    mv "$DIR/out/dense.hnsw" "$DIR/out/dense_ids.json" data/demo/
+    mv "$DIR/out/dense.hnsw" "$DIR/out/dense_ids.npy" "$DIR/out/dense_ids.json" data/demo/
     cp "$DIR/out/demo_dense_build.json" results/
     echo "fetched into data/demo and results/ (log: $DIR/out/build.log)"
     ;;
