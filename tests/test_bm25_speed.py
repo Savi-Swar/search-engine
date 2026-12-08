@@ -28,8 +28,13 @@ def test_evaluators_are_exact_and_flags_select_them() -> None:
 
 def test_timing_helpers_and_summary() -> None:
     ix, qs = _index()
-    gate = bs.cooldown(max_load=1e9, max_wait_s=0)
+    gate = bs.cooldown(max_busy=1e9, max_wait_s=0, busy_cores=lambda: 3.0)
     assert gate["quiet_gate_met"] and gate["waited_s"] >= 0
+    assert gate["cpu_busy_at_start"] == 3.0 and "load1_at_start" in gate
+    # Busy cores above the gate fail it, whatever the load average says; an
+    # unmeasured machine fails it too.
+    assert not bs.cooldown(max_busy=1.5, max_wait_s=0, busy_cores=lambda: 2.0)["quiet_gate_met"]
+    assert not bs.cooldown(max_busy=1e9, max_wait_s=0, busy_cores=lambda: None)["quiet_gate_met"]
     rounds = []
     for _ in range(3):
         rounds.append({"one_thread": bs.one_thread(ix, qs, 10), "batch_qps": bs.batch(ix, qs, 10)})

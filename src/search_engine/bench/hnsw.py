@@ -22,7 +22,15 @@ from pathlib import Path
 
 import numpy as np
 
-from search_engine.bench.util import load_flag, machine, percentiles, repeat, save, wait_for_quiet
+from search_engine.bench.util import (
+    QUIET_BUSY_CORES,
+    load_flag,
+    machine,
+    percentiles,
+    repeat,
+    save,
+    wait_for_quiet,
+)
 from search_engine.evaluation import recall_at_k_ann
 
 K = 10
@@ -289,9 +297,14 @@ def main() -> None:
         help="where to keep the measured graph (default data/graphs/<name>.hnsw)",
     )
     ap.add_argument("--no-save-graph", action="store_true")
-    ap.add_argument("--max-load", type=float, default=6.0, help="wait until load1 is below this")
+    ap.add_argument(
+        "--max-busy",
+        type=float,
+        default=QUIET_BUSY_CORES,
+        help="wait (at most 3 minutes) until at most this many cores are busy",
+    )
     args = ap.parse_args()
-    wait_for_quiet(args.max_load)
+    gate = wait_for_quiet(args.max_busy)
 
     x = np.load(args.vectors)
     qpath = args.queries or args.vectors.with_name(args.vectors.stem + ".queries.npy")
@@ -299,6 +312,7 @@ def main() -> None:
     truth = ground_truth(x, q, K, args.vectors.with_name(args.vectors.stem + ".truth10.npy"))
     res: dict = {
         "machine": machine(),
+        "quiet_gate": gate,
         "vectors": str(args.vectors),
         "n": len(x),
         "dim": int(x.shape[1]),

@@ -249,6 +249,8 @@ def test_main_alternates_the_arms_and_records_the_machine_at_both_ends(
         return tmp_path / f"{name}.json"
 
     monkeypatch.setattr(util, "save", save)
+    busy = iter([0.4, 2.0, 0.7])
+    monkeypatch.setattr(util, "cpu_busy", lambda: next(busy))
     argv = ["autocomplete_demo", "--dir", str(tmp_path), "--titles", "200", "--prefixes", "5"]
     argv += ["--reps", "2", "--rounds", "3", "--name", "t"]
     monkeypatch.setattr(sys, "argv", argv)
@@ -257,6 +259,7 @@ def test_main_alternates_the_arms_and_records_the_machine_at_both_ends(
     assert got["arm_order"] == ["block maxima first", "scan first", "block maxima first"]
     assert (got["machine"]["at"], got["machine_after"]["at"]) == ("before", "after")
     assert got["power_source_changed"] is True
+    assert got["cpu_busy_before_each_round"] == [0.4, 2.0, 0.7]
     worst = got["worst_case"]["prefix_len_3"]
     assert worst["prefix"] == "the" and worst["range_entries"] == 3000
     assert worst["entries_read"]["scan"] == 3000 > worst["entries_read"]["block_max"]

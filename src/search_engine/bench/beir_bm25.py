@@ -150,10 +150,12 @@ def main() -> None:
     reference = json.loads(args.reference.read_text()) if args.reference else None
     results: list[dict] = []
     if not args.table_only:
-        wait_for_quiet()
+        gate = wait_for_quiet()
         results = [
             run_dataset(n, repeats=args.repeats, runs_dir=args.runs_dir) for n in args.datasets
         ]
+        for r in results:
+            r["quiet_gate"] = gate
     # Merge into the existing results file: each dataset is one row, re-running a
     # subset replaces those rows and keeps the rest.
     previous = RESULTS_DIR / "beir_bm25.json"

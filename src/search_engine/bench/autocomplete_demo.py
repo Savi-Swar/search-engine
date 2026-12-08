@@ -201,7 +201,7 @@ def main() -> None:
 
     from search_engine import Autocomplete
     from search_engine.bench.query_understanding import time_prefixes
-    from search_engine.bench.util import machine, save
+    from search_engine.bench.util import cpu_busy, machine, save
 
     table = args.dir / "autocomplete.bin"
     t0 = time.perf_counter()
@@ -228,12 +228,13 @@ def main() -> None:
         # in what else the machine was doing.
         return random.Random(args.seed + 1)
 
-    starts, starts_scan, cuts_scan, loads = [], [], [], []
+    starts, starts_scan, cuts_scan, loads, busy = [], [], [], [], []
     worst_rounds: dict[int, list[dict[str, float]]] = {n: [] for n in WORST_LENGTHS}
     worst_scan: dict[int, list[dict[str, float]]] = {n: [] for n in WORST_LENGTHS}
     orders = []
     for r in range(args.rounds):
         loads.append(os.getloadavg()[0])
+        busy.append(cpu_busy())
         scan_first = r % 2 == 1  # take turns, so neither way always runs warm
         orders.append("scan first" if scan_first else "block maxima first")
         for scan in (True, False) if scan_first else (False, True):
@@ -261,6 +262,7 @@ def main() -> None:
         "seed": args.seed,
         "rounds": args.rounds,
         "load1_before_each_round": loads,
+        "cpu_busy_before_each_round": busy,
         "reported": "each percentile is the median of its values over the rounds",
         "title_prefixes_are": "the first n characters of a sampled title (trimmed, lower-cased)",
         "scan_is": "complete(..., block_max=False) for 3 or more characters: the whole range "
