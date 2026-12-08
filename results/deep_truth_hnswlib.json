@@ -1,0 +1,76 @@
+{
+  "generated_at": "2026-12-04T17:51:51+00:00",
+  "where": "Kaggle CPU",
+  "machine": {
+    "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
+    "python": "3.12.3",
+    "machine": "x86_64",
+    "loadavg_at_start": [
+      1.67236328125,
+      1.71240234375,
+      1.22216796875
+    ],
+    "rayon_threads": "4",
+    "extension_build": "release",
+    "run_env": {
+      "where": "Kaggle CPU",
+      "kernel_part": "hnswlib",
+      "commit": "70fafca3c708bf98ddc2661f26bd729395359050",
+      "lscpu": "CPU(s):                                  4\nModel name:                              Intel(R) Xeon(R) CPU @ 2.20GHz\nThread(s) per core:                      2\nCore(s) per socket:                      2\nSocket(s):                               1\nL3 cache:                                55 MiB (1 instance)",
+      "versions": {
+        "numpy": "2.5.5",
+        "search-engine": "0.1.0",
+        "hnswlib": "0.8.0"
+      },
+      "rustflags": "-C target-cpu=native"
+    },
+    "heavy_processes": []
+  },
+  "host": {
+    "os_cpu_count": 4,
+    "affinity_cpus": 4,
+    "cpu": "Intel(R) Xeon(R) CPU @ 2.20GHz",
+    "simd": [
+      "avx2",
+      "fma"
+    ],
+    "memory_gb": 31.346599578857422,
+    "cgroup_cpu_max": "400000 100000"
+  },
+  "dataset": {
+    "name": "DEEP (big-ann-benchmarks), prefix of base.1B.fbin",
+    "licence": "CC BY 4.0 (big-ann-benchmarks.com/neurips21.html dataset table)",
+    "base_url": "https://storage.yandexcloud.net/yandex-research/ann-datasets/DEEP/base.1B.fbin",
+    "queries_url": "https://storage.yandexcloud.net/yandex-research/ann-datasets/DEEP/query.public.10K.fbin",
+    "metric": "l2",
+    "dim": 96,
+    "num_queries": 10000
+  },
+  "k": 10,
+  "method": "numpy float32 brute force, top-32 candidates reranked in float64, ties by id",
+  "load_seconds": 1.6936834250000175,
+  "compute_seconds": 863.1388692689999,
+  "sizes": {
+    "1000000": {
+      "file": "truth_1000000.npy",
+      "sha256_ids_int32": "421755d4a089bce072af29114c820a51fe6a3a54f64064c2e8675f60f8a7cb34"
+    },
+    "2000000": {
+      "file": "truth_2000000.npy",
+      "sha256_ids_int32": "aa3c6dc1dc4af69bb982e9bc4349626c513b1f49a9e8dd1fec00765cb7c4ff3c"
+    },
+    "5000000": {
+      "file": "truth_5000000.npy",
+      "sha256_ids_int32": "7278f196bcf8418abaac427a950c2d233b76bb5415bdfe598238a9fca8d435fb"
+    },
+    "10000000": {
+      "file": "truth_10000000.npy",
+      "sha256_ids_int32": "6d655b745a1a2b6143c0982834249a78103fb6db37cc30415a67b45645db909c"
+    }
+  },
+  "official_10m_check": {
+    "url": "https://dl.fbaipublicfiles.com/billion-scale-ann-benchmarks/GT_10M/deep-10M",
+    "recall@10_of_ours_vs_official": 0.9995899999999998,
+    "queries_with_different_sets": 9
+  }
+}

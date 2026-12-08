@@ -2914,3 +2914,169 @@ expr = "max(J('e6_covid_d256')['results'][0]['shard_widest_doc_vector']) if [r['
 near = "the 512 read can still pick different terms"
 text = "512"
 expr = "J('beir_splade_v3_cpu512')['doc_max_length']"
+
+# -- DEEP 1M-10M: ours, hnswlib, FAISS-HNSW (results/deep*.json) -------------
+
+[[n]]
+near = "on DEEP, up to 10 million vectors"
+text = "10"
+expr = "J('deep10m_ours')['n'] // 1000000"
+
+[[n]]
+near = "DEEP is the 96-dimensional set"
+text = "96"
+expr = "J('deep10m_ours')['dim']"
+
+[[n]]
+near = "use the first 1, 2"
+text = "1"
+expr = "J('deep1m_ours')['n'] // 1000000"
+
+[[n]]
+near = "these runs use the first 1, 2, 5 and 10 million base vectors"
+text = "2"
+expr = "J('deep2m_ours')['n'] // 1000000"
+
+[[n]]
+near = "these runs use the first 1, 2, 5 and 10 million base vectors"
+text = "5"
+expr = "J('deep5m_ours')['n'] // 1000000"
+
+[[n]]
+near = "these runs use the first 1, 2, 5 and 10 million base vectors"
+text = "10"
+expr = "J('deep10m_ours')['n'] // 1000000"
+
+[[n]]
+near = "and the 10,000 public queries"
+text = "10,000"
+expr = "J('deep10m_ours')['num_queries']"
+fmt = ","
+
+[[n]]
+near = "searches with all 4 threads of a free Kaggle CPU session"
+text = "4"
+expr = "J('deep10m_ours')['params']['threads']"
+
+[[n]]
+near = "at 10 million it agrees with the big-ann-benchmarks ground truth"
+text = "10"
+expr = "J('deep10m_ours')['n'] // 1000000"
+
+[[n]]
+near = "ground truth at recall@10 0.9996."
+text = "0.9996"
+expr = "J('deep_truth_ours')['official_10m_check']['recall@10_of_ours_vs_official']"
+fmt = ".4f"
+
+[[n]]
+near = "The 1, 2 and 5 million rows ran in one shared session"
+text = "1"
+expr = "J('deep1m_ours')['n'] // 1000000"
+
+[[n]]
+near = "The 1, 2 and 5 million rows ran in one shared session"
+text = "2"
+expr = "J('deep2m_ours')['n'] // 1000000"
+
+[[n]]
+near = "The 1, 2 and 5 million rows ran in one shared session"
+text = "5"
+expr = "J('deep5m_ours')['n'] // 1000000"
+
+[[n]]
+near = "at 10 million each library had its own session"
+text = "10"
+expr = "J('deep10m_ours')['n'] // 1000000"
+
+[[n]]
+near = "Memory is within 1.5x of hnswlib"
+text = "1.5"
+kind = "target"
+reason = "roadmap target: memory and build time within 1.5x of hnswlib"
+
+[[n]]
+near = "Our peak RSS is 1.10x to 1.11x hnswlib's"
+text = "1.10"
+expr = "min(J('deep1m_ours')['build']['peak_rss_bytes'] / J('deep1m_hnswlib')['build']['peak_rss_bytes'], J('deep2m_ours')['build']['peak_rss_bytes'] / J('deep2m_hnswlib')['build']['peak_rss_bytes'], J('deep5m_ours')['build']['peak_rss_bytes'] / J('deep5m_hnswlib')['build']['peak_rss_bytes'], J('deep10m_ours')['build']['peak_rss_bytes'] / J('deep10m_hnswlib')['build']['peak_rss_bytes'])"
+fmt = ".2f"
+
+[[n]]
+near = "Our peak RSS is 1.10x to 1.11x hnswlib's"
+text = "1.11"
+expr = "max(J('deep1m_ours')['build']['peak_rss_bytes'] / J('deep1m_hnswlib')['build']['peak_rss_bytes'], J('deep2m_ours')['build']['peak_rss_bytes'] / J('deep2m_hnswlib')['build']['peak_rss_bytes'], J('deep5m_ours')['build']['peak_rss_bytes'] / J('deep5m_hnswlib')['build']['peak_rss_bytes'], J('deep10m_ours')['build']['peak_rss_bytes'] / J('deep10m_hnswlib')['build']['peak_rss_bytes'])"
+fmt = ".2f"
+
+[[n]]
+near = "our build takes 1.54x as long at 1 million vectors, 1.82x at 5 million and 2.02x at 10 million"
+text = "1.54"
+expr = "J('deep1m_ours')['build']['seconds'] / J('deep1m_hnswlib')['build']['seconds']"
+fmt = ".2f"
+
+[[n]]
+near = "as long at 1 million vectors"
+text = "1"
+expr = "J('deep1m_ours')['n'] // 1000000"
+
+[[n]]
+near = "our build takes 1.54x as long at 1 million vectors, 1.82x at 5 million and 2.02x at 10 million"
+text = "1.82"
+expr = "J('deep5m_ours')['build']['seconds'] / J('deep5m_hnswlib')['build']['seconds']"
+fmt = ".2f"
+
+[[n]]
+near = "1.82x at 5 million"
+text = "5"
+expr = "J('deep5m_ours')['n'] // 1000000"
+
+[[n]]
+near = "our build takes 1.54x as long at 1 million vectors, 1.82x at 5 million and 2.02x at 10 million"
+text = "2.02"
+expr = "J('deep10m_ours')['build']['seconds'] / J('deep10m_hnswlib')['build']['seconds']"
+fmt = ".2f"
+
+[[n]]
+near = "our build takes 1.54x as long at 1 million vectors, 1.82x at 5 million and 2.02x at 10 million"
+text = "10"
+expr = "J('deep10m_ours')['n'] // 1000000"
+
+[[n]]
+near = "higher recall than hnswlib at 0.38x to 0.76x"
+text = "0.38"
+expr = "min([p['qps']['median'] / h['qps']['median'] for n in ('1m', '2m', '5m', '10m') for p in J('deep' + n + '_ours')['points'] for h in J('deep' + n + '_hnswlib')['points'] if p['ef'] == h['ef']])"
+fmt = ".2f"
+
+[[n]]
+near = "higher recall than hnswlib at 0.38x to 0.76x"
+text = "0.76"
+expr = "max([p['qps']['median'] / h['qps']['median'] for n in ('1m', '2m', '5m', '10m') for p in J('deep' + n + '_ours')['points'] for h in J('deep' + n + '_hnswlib')['points'] if p['ef'] == h['ef']])"
+fmt = ".2f"
+
+[[n]]
+near = "Recall@10 reaches 0.97 at 10 million from `ef = 160` (0.975)."
+text = "0.97"
+kind = "target"
+reason = "roadmap recall@10 target, set for 100M"
+
+[[n]]
+near = "0.97 at 10 million"
+text = "10"
+expr = "J('deep10m_ours')['n'] // 1000000"
+
+[[n]]
+near = "Recall@10 reaches 0.97 at 10 million from `ef = 160` (0.975)."
+text = "0.975"
+expr = "[p['recall@10'] for p in J('deep10m_ours')['points'] if p['ef'] == 160][0]"
+fmt = ".3f"
+
+[[n]]
+near = "The 100 million point is not measured: it needs about 52 GB of RAM"
+text = "100"
+kind = "target"
+reason = "roadmap scale target (100M vectors)"
+
+[[n]]
+near = "The 100 million point is not measured: it needs about 52 GB of RAM"
+text = "52"
+kind = "definition"
+reason = "estimate from DESIGN.md section 8: 100M x 96 float32 plus graph"

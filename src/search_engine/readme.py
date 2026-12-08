@@ -551,6 +551,37 @@ def bm25_speed() -> str:
     return "\n".join(rows)
 
 
+def deep_ann() -> str:
+    """DEEP 1M-10M: ours, hnswlib and FAISS-HNSW (results/deep*m_*.json)."""
+    rows = [
+        "| Vectors | Library | Kaggle session | Build s (vs hnswlib) | Peak RSS GiB (vs hnswlib) "
+        "| ef 40: recall@10, q/s | ef 160: recall@10, q/s (vs hnswlib) |",
+        "|---:|---|---|---:|---:|---:|---:|",
+    ]
+    for n in ("1m", "2m", "5m", "10m"):
+        r = {lib: J(f"deep{n}_{lib}") for lib in ("ours", "hnswlib", "faiss")}
+        h = r["hnswlib"]
+
+        def at(x: dict, ef: int) -> dict:
+            return next(p for p in x["points"] if p["ef"] == ef)
+
+        for lib in ("ours", "hnswlib", "faiss"):
+            x = r[lib]
+            b, hb = x["build"], h["build"]
+            p40, p160 = at(x, 40), at(x, 160)
+            q160 = p160["qps"]["median"] / at(h, 160)["qps"]["median"]
+            part = x["machine"]["run_env"]["kernel_part"]
+            rows.append(
+                f"| {x['n']:,} | {lib} | {'shared' if part == 'scaling' else 'own'} "
+                f"| {b['seconds']:,.0f} ({b['seconds'] / hb['seconds']:.2f}x) "
+                f"| {b['peak_rss_bytes'] / 2**30:.2f} "
+                f"({b['peak_rss_bytes'] / hb['peak_rss_bytes']:.2f}x) "
+                f"| {p40['recall@10']:.3f}, {p40['qps']['median']:,.0f} "
+                f"| {p160['recall@10']:.3f}, {p160['qps']['median']:,.0f} ({q160:.2f}x) |"
+            )
+    return "\n".join(rows)
+
+
 RENDERERS: dict[str, Callable[[], str]] = {
     "beir_bm25": beir_bm25,
     "analyzer_agreement": analyzer_agreement,
@@ -558,6 +589,7 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "hybrid_phase_a": hybrid_phase_a,
     "hnsw_100000": lambda: hnsw("hnsw_100000"),
     "hnsw_1000000": lambda: hnsw("hnsw_1000000"),
+    "deep_ann": deep_ann,
     "demo_load": demo_load,
     "serve_memory": serve_memory,
     "answer_eval": answer_eval,
