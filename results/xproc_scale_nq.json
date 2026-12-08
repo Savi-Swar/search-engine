@@ -1,0 +1,3360 @@
+{
+  "generated_at": "2026-12-08T17:34:15+00:00",
+  "machine": {
+    "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.43",
+    "python": "3.12.16",
+    "machine": "x86_64",
+    "loadavg_at_start": [
+      1.49462890625,
+      1.845703125,
+      2.048828125
+    ],
+    "rayon_threads": "all",
+    "extension_build": "release",
+    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "cores": 4,
+    "cpu_simd_flags": [
+      "sse4_2",
+      "avx",
+      "avx2",
+      "fma"
+    ],
+    "heavy_processes": []
+  },
+  "cpus": 4,
+  "where": "GitHub Actions ubuntu-latest",
+  "scope": "single machine, multi-process: every server, the coordinator and the load generator share this machine's cores",
+  "dataset": "nq",
+  "corpus_load_s": 9.559938224999996,
+  "queries": 3452,
+  "k": 10,
+  "split": "round-robin by document number (i mod S)",
+  "closed_loop": {
+    "clients": [
+      1,
+      8,
+      32
+    ],
+    "seconds": 30,
+    "warmup_s": 3
+  },
+  "open_loop": {
+    "arrivals": "Poisson at the offered rate",
+    "latency_from": "the scheduled send time",
+    "seconds": 20,
+    "warmup_s": 3,
+    "fractions_of_closed_loop_peak": [
+      0.25,
+      0.5,
+      0.75,
+      0.9,
+      1.0,
+      1.1,
+      1.25,
+      1.5,
+      2.0
+    ]
+  },
+  "builds": {
+    "whole": {
+      "docs": 2681468,
+      "build_save_s": 96.97636591899999,
+      "bytes": 1071801256
+    },
+    "s2_0": {
+      "docs": 1340734,
+      "build_save_s": 50.27738514099997,
+      "bytes": 543805288
+    },
+    "s2_1": {
+      "docs": 1340734,
+      "build_save_s": 50.81786288899997,
+      "bytes": 543474184
+    },
+    "s4_0": {
+      "docs": 670367,
+      "build_save_s": 28.458493557999986,
+      "bytes": 277036760
+    },
+    "s4_1": {
+      "docs": 670367,
+      "build_save_s": 28.836242787999993,
+      "bytes": 276632280
+    },
+    "s4_2": {
+      "docs": 670367,
+      "build_save_s": 28.877678878999973,
+      "bytes": 276937416
+    },
+    "s4_3": {
+      "docs": 670367,
+      "build_save_s": 27.337034507999988,
+      "bytes": 277025576
+    }
+  },
+  "layouts": [
+    {
+      "layout": "single",
+      "shards": 0,
+      "ready_s": 1.2441297949999353,
+      "load": [
+        {
+          "mode": "bm25",
+          "k": 10,
+          "concurrency": 1,
+          "seconds": 30,
+          "requests": 5836,
+          "errors": 0,
+          "qps": 194.53456532073528,
+          "external_latency_ms": {
+            "p50": 4.584345000012036,
+            "p90": 8.74419800004489,
+            "p99": 14.677945000016734,
+            "max": 27.498434999984056,
+            "n": 5836
+          },
+          "server_took_ms": {
+            "p50": 3.2947600000170496,
+            "p90": 7.380233999924712,
+            "p99": 13.235224000027301,
+            "max": 25.592865999897185,
+            "n": 5836
+          },
+          "client_cpu_pct": 17.63646517430356
+        },
+        {
+          "mode": "bm25",
+          "k": 10,
+          "concurrency": 8,
+          "seconds": 30,
+          "requests": 16006,
+          "errors": 0,
+          "qps": 533.4755147769137,
+          "external_latency_ms": {
+            "p50": 13.953861000004508,
+            "p90": 23.380500000030224,
+            "p99": 35.863489999997,
+            "max": 66.90602300000137,
+            "n": 16006
+          },
+          "server_took_ms": {
+            "p50": 4.942384999935712,
+            "p90": 13.037619999977323,
+            "p99": 24.522236999928282,
+            "max": 59.03123400003096,
+            "n": 16006
+          },
+          "client_cpu_pct": 55.41878211743984
+        },
+        {
+          "mode": "bm25",
+          "k": 10,
+          "concurrency": 32,
+          "seconds": 30,
+          "requests": 9754,
+          "errors": 0,
+          "qps": 324.38428535074314,
+          "external_latency_ms": {
+            "p50": 66.4949220000608,
+            "p90": 218.97111800001312,
+            "p99": 432.69129099996917,
+            "max": 1044.8135840000532,
+            "n": 9754
+          },
+          "server_took_ms": {
+            "p50": 4.040255000063553,
+            "p90": 10.940387000005103,
+            "p99": 23.376945999984855,
+            "max": 67.9276820000041,
+            "n": 9754
+          },
+          "client_cpu_pct": 98.97405026292415
+        }
+      ],
+      "sweep": {
+        "closed_loop_peak_qps": 533.4755147769137,
+        "rows": [
+          {
+            "mode": "bm25",
+            "k": 10,
+            "arrivals": "Poisson, seed 1",
+            "offered_qps": 133.3688786942284,
+            "seconds": 20,
+            "offered": 2627,
+            "ok": 2627,
+            "failed": {},
+            "answered_in_window": 2626,
+            "achieved_qps": 131.3,
+            "sustained_share": 0.9996193376475067,
+            "latency_ms": {
+              "p50": 6.044232107365488,
+              "p90": 11.15060847577709,
+              "p99": 18.931120072322116,
+              "max": 28.68564402679752,
+              "n": 2627
+            },
+            "latency_is": "from the scheduled send time to the full response",
+            "server_took_ms": {
+              "p50": 3.609155999924951,
+              "p90": 8.36008299995683,
+              "p99": 15.91713899995284,
+              "max": 26.087233999987802,
+              "n": 2627
+            },
+            "send_lag_ms": {
+              "p50": 0.5801959814797364,
+              "p90": 1.054232482877282,
+              "p99": 1.962061084803679,
+              "max": 14.110689848276792,
+              "n": 2627
+            },
+            "max_in_flight": 512,
+            "client_cpu_pct": 14.385386242456615,
+            "events": [],
+            "fraction_of_closed_loop_peak": 0.25
+          },
+          {
+            "mode": "bm25",
+            "k": 10,
+            "arrivals": "Poisson, seed 1",
+            "offered_qps": 266.7377573884568,
+            "seconds": 20,
+            "offered": 5321,
+            "ok": 5321,
+            "failed": {},
+            "answered_in_window": 5320,
+            "achieved_qps": 266.0,
+            "sustained_share": 0.9998120654012403,
+            "latency_ms": {
+              "p50": 7.787807924044543,
+              "p90": 15.490702621736574,
+              "p99": 26.24770219579453,
+              "max": 40.66966415560991,
+              "n": 5321
+            },
+            "latency_is": "from the scheduled send time to the full response",
+            "server_took_ms": {
+              "p50": 4.1688370000656505,
+              "p90": 9.622326999988218,
+              "p99": 17.987860999937766,
+              "max": 33.48386699997263,
+              "n": 5321
+            },
+            "send_lag_ms": {
+              "p50": 0.6288143005193092,
+              "p90": 1.1856172311901503,
+              "p99": 3.4811684931419506,
+              "max": 12.83764744363225,
+              "n": 5321
+            },
+            "max_in_flight": 512,
+            "client_cpu_pct": 33.80584941547861,
+            "events": [],
+            "fraction_of_closed_loop_peak": 0.5
+          },
+          {
+            "mode": "bm25",
+            "k": 10,
+            "arrivals": "Poisson, seed 1",
+            "offered_qps": 400.1066360826852,
+            "seconds": 20,
+            "offered": 8018,
+            "ok": 8018,
+            "failed": {},
+            "answered_in_window": 4963,
+            "achieved_qps": 248.15,
+            "sustained_share": 0.6189822898478423,
+            "latency_ms": {
+              "p50": 4109.1152987409905,
+              "p90": 9986.2070150113,
+              "p99": 12941.43484701513,
+              "max": 13655.456515186497,
+              "n": 8018
+            },
+            "latency_is": "from the scheduled send time to the full response",
+            "server_took_ms": {
+              "p50": 4.545534999920164,
+              "p90": 12.641672999961884,
+              "p99": 27.02884100006031,
+              "max": 59.494427999993604,
+              "n": 8018
+            },
+            "send_lag_ms": {
+              "p50": 3948.2208273168258,
+              "p90": 9800.25978870146,
+              "p99": 12639.663983993742,
+              "max": 13425.929498283565,
+              "n": 8018
+            },
+            "max_in_flight": 512,
+            "client_cpu_pct": 98.23349304439213,
+            "events": [],
+            "fraction_of_closed_loop_peak": 0.75
+          },
+          {
+            "mode": "bm25",
+            "k": 10,
+            "arrivals": "Poisson, seed 1",
+            "offered_qps": 480.1279632992223,
+            "seconds": 20,
+            "offered": 9590,
+            "ok": 9590,
+            "failed": {},
+            "answered_in_window": 5947,
+            "achieved_qps": 297.35,
+            "sustained_share": 0.6201251303441084,
+            "latency_ms": {
+              "p50": 6332.601621414938,
+              "p90": 13375.360862136009,
+              "p99": 14657.727153909065,
+              "max": 15303.658179959346,
+              "n": 9590
+            },
+            "latency_is": "from the scheduled send time to the full response",
+            "server_took_ms": {
+              "p50": 4.54070800003592,
+              "p90": 12.587660000008327,
+              "p99": 27.305571999932,
+              "max": 55.41123000000425,
+              "n": 9590
+            },
+            "send_lag_ms": {
+              "p50": 6188.787539253721,
+              "p90": 13253.493832670269,
+              "p99": 14460.903187921023,
+              "max": 14948.70290862032,
+              "n": 9590
+            },
+            "max_in_flight": 512,
+            "client_cpu_pct": 98.18105058928286,
+            "events": [],
+            "fraction_of_closed_loop_peak": 0.9
+          },
+          {
+            "mode": "bm25",
+            "k": 10,
+            "arrivals": "Poisson, seed 1",
+            "offered_qps": 533.4755147769137,
+            "seconds": 20,
+            "offered": 10678,
+            "ok": 10678,
+            "failed": {},
+            "answered_in_window": 3240,
+            "achieved_qps": 162.0,
+            "sustained_share": 0.3034276081663233,
+            "latency_ms": {
+              "p50": 20492.23409828745,
+              "p90": 32976.60434137067,
+              "p99": 34147.08082733209,
+              "max": 34444.69239352677,
+              "n": 10678
+            },
+            "latency_is": "from the scheduled send time to the full response",
+            "server_took_ms": {
+              "p50": 4.087794999918515,
+              "p90": 10.570346000008612,
+              "p99": 23.836489000018446,
+              "max": 65.60390599997845,
+              "n": 10678
+            },
+            "send_lag_ms": {
+              "p50": 20379.54075540159,
+              "p90": 32876.62959431251,
+              "p99": 34026.688495133036,
+              "max": 34159.52091157169,
+              "n": 10678
+            },
+            "max_in_flight": 512,
+            "client_cpu_pct": 99.18020108357831,
+            "events": [],
+            "fraction_of_closed_loop_peak": 1.0
+          },
+          {
+            "mode": "bm25",
+            "k": 10,
+            "arrivals": "Poisson, seed 1",
+            "offered_qps": 586.8230662546051,
+            "seconds": 20,
+            "offered": 11797,
+            "ok": 11797,
+            "failed": {},
+            "answered_in_window": 3444,
+            "achieved_qps": 172.2,
+            "sustained_share": 0.29193862846486396,
+            "latency_ms": {
+              "p50": 16266.364872610691,
+              "p90": 27881.652961002175,
+              "p99": 31564.17052012983,
+              "max": 32119.899424429583,
+              "n": 11797
+            },
+            "latency_is": "from the scheduled send time to the full response",
+            "server_took_ms": {
+              "p50": 4.1299590000107855,
+              "p90": 11.243908999972518,
+              "p99": 23.234578000028705,
+              "max": 68.71726800000033,
+              "n": 11797
+            },
+            "send_lag_ms": {
+              "p50": 16131.642909913005,
+              "p90": 27726.53468707016,
+              "p99": 31401.07889038582,
+              "max": 31843.12843172422,
+              "n": 11797
+            },
+            "max_in_flight": 512,
+            "client_cpu_pct": 99.14011020313885,
+            "events": [],
+            "fraction_of_closed_loop_peak": 1.1
+          },
+          {
+            "mode": "bm25",
+            "k": 10,
+            "arrivals": "Poisson, seed 1",
+            "offered_qps": 666.8443934711421,
+            "seconds": 20,
+            "offered": 13392,
+            "ok": 13392,
+            "failed": {},
+            "answered_in_window": 2264,
+            "achieved_qps": 113.2,
+            "sustained_share": 0.16905615292712067,
+            "latency_ms": {
+              "p50": 30125.49961323543,
+              "p90": 40282.34303248114,
+              "p99": 46523.742468949196,
+              "max": 47043.496218932785,
+              "n": 13392
+            },
+            "latency_is": "from the scheduled send time to the full response",
+            "server_took_ms": {
+              "p50": 4.175375000045278,
+              "p90": 10.809446999928696,
+              "p99": 23.94306200005758,
+              "max": 77.08034900008442,
+              "n": 13392
+            },
+            "send_lag_ms": {
+              "p50": 29981.970353624863,
+              "p90": 40097.76184432561,
+              "p99": 46385.96153728041,
+              "max": 46737.81759099948,
+              "n": 13392
+            },
+            "max_in_flight": 512,
+            "client_cpu_pct": 99.32308259704448,
+            "events": [],
+            "fraction_of_closed_loop_peak": 1.25
+          },
+          {
+            "mode": "bm25",
+            "k": 10,
+            "arrivals": "Poisson, seed 1",
+            "offered_qps": 800.2132721653704,
+            "seconds": 20,
+            "offered": 16016,
+            "ok": 16014,
+            "failed": {
+              "transport_error": 2
+            },
+            "answered_in_window": 3532,
+            "achieved_qps": 176.6,
+            "sustained_share": 0.22052947052947053,
+            "latency_ms": {
+              "p50": 30295.54789691511,
+              "p90": 54112.91745672393,
+              "p99": 57422.819451512994,
+              "max": 57809.409709730404,
+              "n": 16014
+            },
+            "latency_is": "from the scheduled send time to the full response",
+            "server_took_ms": {
+              "p50": 4.347539000036704,
+              "p90": 10.956787000168333,
+              "p99": 24.351270000124714,
+              "max": 79.21264800006611,
+              "n": 16014
+            },
+            "send_lag_ms": {
+              "p50": 30166.637180394446,
+              "p90": 54008.7977895014,
+              "p99": 57337.13360496508,
+              "max": 57580.43476630286,
+              "n": 16016
+            },
+            "max_in_flight": 512,
+            "client_cpu_pct": 99.10496460494419,
+            "events": [],
+            "fraction_of_closed_loop_peak": 1.5
+          },
+          {
+            "mode": "bm25",
+            "k": 10,
+            "arrivals": "Poisson, seed 1",
+            "offered_qps": 1066.9510295538273,
+            "seconds": 20,
+            "offered": 21365,
+            "ok": 21364,
+            "failed": {
+              "transport_error": 1
+            },
+            "answered_in_window": 846,
+            "achieved_qps": 42.3,
+            "sustained_share": 0.03959747250175521,
+            "latency_ms": {
+              "p50": 55577.37681706731,
+              "p90": 81968.619738685,
+              "p99": 87710.21532857459,
+              "max": 89137.31778137833,
+              "n": 21364
+            },
+            "latency_is": "from the scheduled send time to the full response",
+            "server_took_ms": {
+              "p50": 4.303896000010354,
+              "p90": 10.77773200017873,
+              "p99": 21.698736000189456,
+              "max": 65.97304700017048,
+              "n": 21364
+            },
+            "send_lag_ms": {
+              "p50": 55453.87313626843,
+              "p90": 81831.01795864454,
+              "p99": 87517.85673304374,
+              "max": 88887.63556121029,
+              "n": 21365
+            },
+            "max_in_flight": 512,
+            "client_cpu_pct": 99.38856666207424,
+            "events": [],
+            "fraction_of_closed_loop_peak": 2.0
+          }
+        ],
+        "saturation": {
+          "criterion": ">= 95% of the requests offered in the window answered 200 inside it, and no failed request",
+          "highest_sustained_qps": 266.7377573884568,
+          "achieved_qps_there": 266.0,
+          "latency_ms_there": {
+            "p50": 7.787807924044543,
+            "p90": 15.490702621736574,
+            "p99": 26.24770219579453,
+            "max": 40.66966415560991,
+            "n": 5321
+          },
+          "first_unsustained_qps": 400.1066360826852,
+          "reached_saturation": true,
+          "monotone": true
+        }
+      }
+    },
+    {
+      "layout": "coordinator x 1",
+      "shards": 1,
+      "ready_s": 1.1169195899999522,
+      "check": {
+        "queries": 200,
+        "identical_top_k": 198,
+        "same_up_to_ties": 200,
+        "not_answered_200": 0
+      },
+      "load": [
+        {
+          "mode": "bm25",
+          "k": 10,
+          "concurrency": 1,
+          "seconds": 30,
+          "requests": 3657,
+          "errors": 0,
+          "qps": 121.89727098827697,
+          "external_latency_ms": {
+            "p50": 7.464656000138348,
+            "p90": 12.090528999806338,
+            "p99": 18.064883000079135,
+            "max": 33.12851399982719,
+            "n": 3657
+          },
+          "server_took_ms": {
+            "p50": 6.241549999913332,
+            "p90": 10.72930999998789,
+            "p99": 16.716173000077106,
+            "max": 31.660576000149376,
+            "n": 3657
+          },
+          "client_cpu_pct": 12.969433008722161
+        },
+        {
+          "mode": "bm25",
+          "k": 10,
+          "concurrency": 8,
+          "seconds": 30,
+          "requests": 8410,
+          "errors": 0,
+          "qps": 280.1417308447485,
+          "external_latency_ms": {
+            "p50": 27.535664000197357,
+            "p90": 38.10826499989162,
+            "p99": 51.758161999941876,
+            "max": 70.8425550001266,
+            "n": 8410
+          },
+          "server_took_ms": {
+            "p50": 24.323262999814688,
+            "p90": 34.41275799991672,
+            "p99": 47.8989719999845,
+            "max": 68.4464589999152,
+            "n": 8410
+          },
+          "client_cpu_pct": 31.8286946804844
+        },
+        {
+          "mode": "bm25",
+          "k": 10,
+          "concurrency": 32,
+          "seconds": 30,
+          "requests": 6661,
+          "errors": 0,
+          "qps": 221.39113912642637,
+          "external_latency_ms": {
+            "p50": 129.13610600003267,
+            "p90": 234.71934000008332,
+            "p99": 361.72687200019027,
+            "max": 732.2685159999764,
+            "n": 6661
+          },
+          "server_took_ms": {
+            "p50": 123.16267799997149,
+            "p90": 229.2338560000644,
+            "p99": 355.77128899990385,
+            "max": 727.6769079999212,
+            "n": 6661
+          },
+          "client_cpu_pct": 29.256184183425262
+        }
+      ],
+      "sweep": {
+        "closed_loop_peak_qps": 280.1417308447485,
+        "rows": [
+          {
+            "mode": "bm25",
+            "k": 10,
+            "arrivals": "Poisson, seed 1",
+            "offered_qps": 70.03543271118713,
+            "seconds": 20,
+            "offered": 1361,
+            "ok": 1361,
+            "failed": {},
+            "answered_in_window": 1360,
+            "achieved_qps": 68.0,
+            "sustained_share": 0.9992652461425422,
+            "latency_ms": {
+              "p50": 10.300597098996889,
+              "p90": 16.036902068927716,
+              "p99": 24.270506026947913,
+              "max": 42.62257612807163,
+              "n": 1361
+            },
+            "latency_is": "from the scheduled send time to the full response",
+            "server_took_ms": {
+              "p50": 7.843008000008922,
+              "p90": 13.548637999974744,
+              "p99": 20.92757199989137,
+              "max": 35.74373500009642,
+              "n": 1361
+            },
+            "send_lag_ms": {
+              "p50": 0.6555459926715912,
+              "p90": 1.103104623819462,
+              "p99": 1.9899904208280361,
+              "max": 2.1498380343603074,
+              "n": 1361
+            },
+            "max_in_flight": 512,
+            "client_cpu_pct": 9.170370139951938,
+            "events": [],
+            "fraction_of_closed_loop_peak": 0.25
+          },
+          {
+            "mode": "bm25",
+            "k": 10,
+            "arrivals": "Poisson, seed 1",
+            "offered_qps": 140.07086542237425,
+            "seconds": 20,
+            "offered": 2785,
+            "ok": 2785,
+            "failed": {},
+            "answered_in_window": 2783,
+            "achieved_qps": 139.15,
+            "sustained_share": 0.9992818671454219,
+            "latency_ms": {
+              "p50": 13.577392231942653,
+              "p90": 24.597885226336658,
+              "p99": 40.15721341708911,
+              "max": 68.56771200165923,
+              "n": 2785
+            },
+            "latency_is": "from the scheduled send time to the full response",
+            "server_took_ms": {
+              "p50": 10.85819700006141,
+              "p90": 20.841564999955153,
+              "p99": 35.31238499999745,
+              "max": 55.83190300012575,
+              "n": 2785
+            },
+            "send_lag_ms": {
+              "p50": 0.6389672961724102,
+              "p90": 1.0864298463868494,
+              "p99": 2.174495403316712,
+              "max": 12.034168756310137,
+              "n": 2785
+            },
+            "max_in_flight": 512,
+            "client_cpu_pct": 19.89907381971543,
+            "events": [],
+            "fraction_of_closed_loop_peak": 0.5
+          },
+          {
+            "mode": "bm25",
+            "k": 10,
+            "arrivals": "Poisson, seed 1",
+            "offered_qps": 210.10629813356138,
+            "seconds": 20,
+            "offered": 4171,
+            "ok": 4171,
+            "failed": {},
+            "answered_in_window": 4082,
+            "achieved_qps": 204.1,
+            "sustained_share": 0.9786621913210262,
+            "latency_ms": {
+              "p50": 67.58246489349062,
+              "p90": 253.54365619042517,
+              "p99": 804.7225290549455,
+              "max": 1340.7354354900356,
+              "n": 4171
+            },
+            "latency_is": "from the scheduled send time to the full response",
+            "server_took_ms": {
+              "p50": 51.2674409999363,
+              "p90": 199.64398999991317,
+              "p99": 486.7820599999959,
+              "max": 1028.2079159999284,
+              "n": 4171
+            },
+            "send_lag_ms": {
+              "p50": 0.9545730168483146,
+              "p90": 3.6554244633926203,
+              "p99": 501.62249929295297,
+              "max": 773.5680518551895,
+              "n": 4171
+            },
+            "max_in_flight": 512,
+            "client_cpu_pct": 48.78214888932419,
+            "events": [],
+            "fraction_of_closed_loop_peak": 0.75
+          },
+          {
+            "mode": "bm25",
+            "k": 10,
+            "arrivals": "Poisson, seed 1",
+            "offered_qps": 252.12755776027367,
+            "seconds": 20,
+            "offered": 5013,
+            "ok": 5003,
+            "failed": {
+              "503": 7,
+              "transport_error": 3
+            },
+            "answered_in_window": 1371,
+            "achieved_qps": 68.55,
+            "sustained_share": 0.27348892878515857,
+            "latency_ms": {
+              "p50": 24659.723031838857,
+              "p90": 44113.51115432866,
+              "p99": 48708.80442375953,
+              "max": 49017.59100609493,
+              "n": 5003
+            },
+            "latency_is": "from the scheduled send time to the full response",
+            "server_took_ms": {
+              "p50": 314.1016889999264,
+              "p90": 913.5217160001048,
+              "p99": 1923.3097950000229,
+              "max": 2702.6283289999355,
+              "n": 5003
+            },
+            "send_lag_ms": {
+              "p50": 23346.57038476171,
+              "p90": 42461.44232601522,
+              "p99": 48466.573028615516,
+              "max": 48506.50615232836,
+              "n": 5013
+            },
+            "max_in_flight": 512,
+            "client_cpu_pct": 94.71056753462192,
+            "events": [],
+            "fraction_of_closed_loop_peak": 0.9
+          },
+          {
+            "mode": "bm25",
+            "k": 10,
+            "arrivals": "Poisson, seed 1",
+            "offered_qps": 280.1417308447485,
+            "seconds": 20,
+            "offered": 5581,
+            "ok": 3815,
+            "failed": {
+              "503": 2,
+              "transport_error": 2,
+              "shed": 1731,
+              "unfinished": 31
+            },
+            "answered_in_window": 997,
+            "achieved_qps": 49.85,
+            "sustained_share": 0.17864182046228275,
+            "latency_ms": {
+              "p50": 25997.33719604979,
+              "p90": 42762.155824333844,
+              "p99": 47617.79073736965,
+              "max": 48377.50517997227,
+              "n": 3815
+            },
+            "latency_is": "from the scheduled send time to the full response",
+            "server_took_ms": {
+              "p50": 332.1895939998285,
+              "p90": 1313.192873999924,
+              "p99": 2863.7184619999516,
+              "max": 3364.483758999995,
+              "n": 3815
+            },
+            "send_lag_ms": {
+              "p50": 25404.765317471807,
+              "p90": 39810.853199367186,
+              "p99": 40374.933684595475,
+              "max": 40421.98894085928,
+              "n": 3850
+            },
+            "max_in_flight": 512,
+            "client_cpu_pct": 93.64086996150857,
+            "events": [],
+            "fraction_of_closed_loop_peak": 1.0
+          },
+          {
+            "mode": "bm25",
+            "k": 10,
+            "arrivals": "Poisson, seed 1",
+            "offered_qps": 308.15590392922337,
+            "seconds": 20,
+            "offered": 6128,
+            "ok": 2436,
+            "failed": {
+              "transport_error": 1,
+              "shed": 3645,
+              "unfinished": 46
+            },
+            "answered_in_window": 1149,
+            "achieved_qps": 57.45,
+            "sustained_share": 0.1875,
+            "latency_ms": {
+              "p50": 18234.404381132557,
+              "p90": 28703.043866179836,
+              "p99": 31535.019170513166,
+              "max": 32008.906984946214,
+              "n": 2436
+            },
+            "latency_is": "from the scheduled send time to the full response",
+            "server_took_ms": {
+              "p50": 387.5530069999513,
+              "p90": 1906.2493939998149,
+              "p99": 3542.181790000086,
+              "max": 4135.923907000006,
+              "n": 2436
+            },
+            "send_lag_ms": {
+              "p50": 17524.410239186742,
+              "p90": 25355.453459339948,
+              "p99": 25747.45341253827,
+              "max": 25762.840897855614,
+              "n": 2483
+            },
+            "max_in_flight": 512,
+            "client_cpu_pct": 95.62263879698196,
+            "events": [],
+            "fraction_of_closed_loop_peak": 1.1
+          },
+          {
+            "mode": "bm25",
+            "k": 10,
+            "arrivals": "Poisson, seed 1",
+            "offered_qps": 350.17716355593564,
+            "seconds": 20,
+            "offered": 7026,
+            "ok": 1266,
+            "failed": {
+              "shed": 5720,
+              "unfinished": 40
+            },
+            "answered_in_window": 783,
+            "achieved_qps": 39.15,
+            "sustained_share": 0.11144321093082835,
+            "latency_ms": {
+              "p50": 16934.298510264423,
+              "p90": 22236.300215480584,
+              "p99": 23601.776230433043,
+              "max": 23899.2979866439,
+              "n": 1266
+            },
+            "latency_is": "from the scheduled send time to the full response",
+            "server_took_ms": {
+              "p50": 251.00359299995034,
+              "p90": 1166.2757670001156,
+              "p99": 1619.8952130000634,
+              "max": 1756.959414999983,
+              "n": 1266
+            },
+            "send_lag_ms": {
+              "p50": 16399.697709135857,
+              "p90": 16952.880420855057,
+              "p99": 17068.152969954514,
+              "max": 17072.09665437822,
+              "n": 1306
+            },
+            "max_in_flight": 512,
+            "client_cpu_pct": 93.96831502560958,
+            "events": [],
+            "fraction_of_closed_loop_peak": 1.25
+          },
+          {
+            "mode": "bm25",
+            "k": 10,
+            "arrivals": "Poisson, seed 1",
+            "offered_qps": 420.21259626712276,
+            "seconds": 20,
+            "offered": 8420,
+            "ok": 74,
+            "failed": {
+              "shed": 8021,
+              "unfinished": 325
+            },
+            "answered_in_window": 0,
+            "achieved_qps": 0.0,
+            "sustained_share": 0.0,
+            "latency_ms": {
+              "p50": 20628.244393513505,
+              "p90": 21085.99933187213,
+              "p99": 21124.109151176734,
+              "max": 21134.99472012802,
+              "n": 74
+            },
+            "latency_is": "from the scheduled send time to the full response",
+            "server_took_ms": {
+              "p50": 20338.145064999935,
+              "p90": 20805.097385999943,
+              "p99": 20812.428657000055,
+              "max": 20812.61670599997,
+              "n": 74
+            },
+            "send_lag_ms": {
+              "p50": 6.356344531795344,
+              "p90": 20.65477950575101,
+              "p99": 32.92971223322638,
+              "max": 54.43203358927562,
+              "n": 399
+            },
+            "max_in_flight": 512,
+            "client_cpu_pct": 16.027370940906287,
+            "events": [],
+            "fraction_of_closed_loop_peak": 1.5
+          },
+          {
+            "mode": "bm25",
+            "k": 10,
+            "arrivals": "Poisson, seed 1",
+            "offered_qps": 560.283461689497,
+            "seconds": 20,
+            "offered": 11260,
+            "ok": 2025,
+            "failed": {
+              "shed": 9117,
+              "unfinished": 118
+            },
+            "answered_in_window": 934,
+            "achieved_qps": 46.7,
+            "sustained_share": 0.08294849023090586,
+            "latency_ms": {
+              "p50": 18574.145277301977,
+              "p90": 28107.684033778605,
+              "p99": 31749.197139357668,
+              "max": 32505.87883369434,
+              "n": 2025
+            },
+            "latency_is": "from the scheduled send time to the full response",
+            "server_took_ms": {
+              "p50": 347.7455639999789,
+              "p90": 3370.735995000132,
+              "p99": 4779.722083999786,
+              "max": 5302.175686000055,
+              "n": 2025
+            },
+            "send_lag_ms": {
+              "p50": 18470.394754531262,
+              "p90": 24011.953775171507,
+              "p99": 24068.38448614039,
+              "max": 24085.17303460509,
+              "n": 2143
+            },
+            "max_in_flight": 512,
+            "client_cpu_pct": 83.81833241156251,
+            "events": [],
+            "fraction_of_closed_loop_peak": 2.0
+          }
+        ],
+        "saturation": {
+          "criterion": ">= 95% of the requests offered in the window answered 200 inside it, and no failed request",
+          "highest_sustained_qps": 210.10629813356138,
+          "achieved_qps_there": 204.1,
+          "latency_ms_there": {
+            "p50": 67.58246489349062,
+            "p90": 253.54365619042517,
+            "p99": 804.7225290549455,
+            "max": 1340.7354354900356,
+            "n": 4171
+          },
+          "first_unsustained_qps": 252.12755776027367,
+          "reached_saturation": true,
+          "monotone": true
+        }
+      }
+    },
+    {
+      "layout": "coordinator x 2",
+      "shards": 2,
+      "ready_s": 1.0764849140000479,
+      "check": {
+        "queries": 200,
+        "identical_top_k": 197,
+        "same_up_to_ties": 200,
+        "not_answered_200": 0
+      },
+      "load": [
+        {
+          "mode": "bm25",
+          "k": 10,
+          "concurrency": 1,
+          "seconds": 30,
+          "requests": 3765,
+          "errors": 0,
+          "qps": 125.52653236740973,
+          "external_latency_ms": {
+            "p50": 7.51728499994897,
+            "p90": 10.437788999979603,
+            "p99": 14.4518260001405,
+            "max": 28.854757999852154,
+            "n": 3765
+          },
+          "server_took_ms": {
+            "p50": 6.2997089999043965,
+            "p90": 9.182787000099779,
+            "p99": 13.051267000037114,
+            "max": 27.50175999995008,
+            "n": 3765
+          },
+          "client_cpu_pct": 13.063116181132754
+        },
+        {
+          "mode": "bm25",
+          "k": 10,
+          "concurrency": 8,
+          "seconds": 30,
+          "requests": 4993,
+          "errors": 0,
+          "qps": 166.30785367522736,
+          "external_latency_ms": {
+            "p50": 45.751109999855544,
+            "p90": 64.57720100002007,
+            "p99": 85.67113300000528,
+            "max": 118.51314000000457,
+            "n": 4993
+          },
+          "server_took_ms": {
+            "p50": 41.906690999894636,
+            "p90": 60.475725000060265,
+            "p99": 81.5890760000002,
+            "max": 115.08595899999818,
+            "n": 4993
+          },
+          "client_cpu_pct": 19.804597623220623
+        },
+        {
+          "mode": "bm25",
+          "k": 10,
+          "concurrency": 32,
+          "seconds": 30,
+          "requests": 4447,
+          "errors": 0,
+          "qps": 147.7386166633833,
+          "external_latency_ms": {
+            "p50": 202.13924200015754,
+            "p90": 319.16500400006953,
+            "p99": 446.9735979998859,
+            "max": 677.5098569999045,
+            "n": 4447
+          },
+          "server_took_ms": {
+            "p50": 195.98873500012814,
+            "p90": 312.87757199993393,
+            "p99": 440.4791330000535,
+            "max": 672.6747279999472,
+            "n": 4447
+          },
+          "client_cpu_pct": 19.093391497523907
+        }
+      ],
+      "sweep": {
+        "closed_loop_peak_qps": 166.30785367522736,
+        "rows": [
+          {
+            "mode": "bm25",
+            "k": 10,
+            "arrivals": "Poisson, seed 1",
+            "offered_qps": 41.57696341880684,
+            "seconds": 20,
+            "offered": 798,
+            "ok": 798,
+            "failed": {},
+            "answered_in_window": 798,
+            "achieved_qps": 39.9,
+            "sustained_share": 1.0,
+            "latency_ms": {
+              "p50": 10.614262541054131,
+              "p90": 15.487081160213023,
+              "p99": 23.057078640563056,
+              "max": 28.763470454593154,
+              "n": 798
+            },
+            "latency_is": "from the scheduled send time to the full response",
+            "server_took_ms": {
+              "p50": 8.222952999858535,
+              "p90": 12.668028000007325,
+              "p99": 18.775661999825388,
+              "max": 26.150830999995378,
+              "n": 798
+            },
+            "send_lag_ms": {
+              "p50": 0.6477130983917334,
+              "p90": 1.1102911344238464,
+              "p99": 2.02686008274533,
+              "max": 6.028862672725843,
+              "n": 798
+            },
+            "max_in_flight": 512,
+            "client_cpu_pct": 5.564387460495478,
+            "events": [],
+            "fraction_of_closed_loop_peak": 0.25
+          },
+          {
+            "mode": "bm25",
+            "k": 10,
+            "arrivals": "Poisson, seed 1",
+            "offered_qps": 83.15392683761368,
+            "seconds": 20,
+            "offered": 1654,
+            "ok": 1654,
+            "failed": {},
+            "answered_in_window": 1653,
+            "achieved_qps": 82.65,
+            "sustained_share": 0.9993954050785974,
+            "latency_ms": {
+              "p50": 12.983273982602128,
+              "p90": 23.30999512827958,
+              "p99": 37.906721701428836,
+              "max": 50.348080301251485,
+              "n": 1654
+            },
+            "latency_is": "from the scheduled send time to the full response",
+            "server_took_ms": {
+              "p50": 10.409819999949832,
+              "p90": 20.020201000079396,
+              "p99": 32.9806350000581,
+              "max": 45.91346399979557,
+              "n": 1654
+            },
+            "send_lag_ms": {
+              "p50": 0.6573300194636644,
+              "p90": 1.1112964414117243,
+              "p99": 2.0993454483786422,
+              "max": 3.7164189154950122,
+              "n": 1654
+            },
+            "max_in_flight": 512,
+            "client_cpu_pct": 11.172127349902919,
+            "events": [],
+            "fraction_of_closed_loop_peak": 0.5
+          },
+          {
+            "mode": "bm25",
+            "k": 10,
+            "arrivals": "Poisson, seed 1",
+            "offered_qps": 124.73089025642052,
+            "seconds": 20,
+            "offered": 2481,
+            "ok": 2481,
+            "failed": {},
+            "answered_in_window": 2480,
+            "achieved_qps": 124.0,
+            "sustained_share": 0.9995969367190649,
+            "latency_ms": {
+              "p50": 23.787139783404854,
+              "p90": 73.8572308158929,
+              "p99": 173.51972015458017,
+              "max": 305.8430228690074,
+              "n": 2481
+            },
+            "latency_is": "from the scheduled send time to the full response",
+            "server_took_ms": {
+              "p50": 19.77299400004995,
+              "p90": 67.5902389998555,
+              "p99": 164.58437699998285,
+              "max": 298.00039499991726,
+              "n": 2481
+            },
+            "send_lag_ms": {
+              "p50": 0.6888628697758747,
+              "p90": 1.4338815043295483,
+              "p99": 3.439236458912198,
+              "max": 21.199136810068353,
+              "n": 2481
+            },
+            "max_in_flight": 512,
+            "client_cpu_pct": 21.080817792181108,
+            "events": [],
+            "fraction_of_closed_loop_peak": 0.75
+          },
+          {
+            "mode": "bm25",
+            "k": 10,
+            "arrivals": "Poisson, seed 1",
+            "offered_qps": 149.67706830770464,
+            "seconds": 20,
+            "offered": 2984,
+            "ok": 1164,
+            "failed": {
+              "shed": 1388,
+              "unfinished": 432
+            },
+            "answered_in_window": 1084,
+            "achieved_qps": 54.2,
+            "sustained_share": 0.3632707774798928,
+            "latency_ms": {
+              "p50": 178.76641094934342,
+              "p90": 8681.32748587523,
+              "p99": 15718.406668018742,
+              "max": 17750.366897368942,
+              "n": 1164
+            },
+            "latency_is": "from the scheduled send time to the full response",
+            "server_took_ms": {
+              "p50": 170.1546070000859,
+              "p90": 8336.426211000116,
+              "p99": 11501.632619999782,
+              "max": 12031.220718999975,
+              "n": 1164
+            },
+            "send_lag_ms": {
+              "p50": 0.7485988645674624,
+              "p90": 1.736213015904653,
+              "p99": 5.128666922729064,
+              "max": 21.32844112426291,
+              "n": 1596
+            },
+            "max_in_flight": 512,
+            "client_cpu_pct": 16.678581363406135,
+            "events": [],
+            "fraction_of_closed_loop_peak": 0.9
+          },
+          {
+            "mode": "bm25",
+            "k": 10,
+            "arrivals": "Poisson, seed 1",
+            "offered_qps": 166.30785367522736,
+            "seconds": 20,
+            "offered": 3301,
+            "ok": 1655,
+            "failed": {
+              "shed": 1485,
+              "transport_error": 6,
+              "unfinished": 155
+            },
+            "answered_in_window": 817,
+            "achieved_qps": 40.85,
+            "sustained_share": 0.2475007573462587,
+            "latency_ms": {
+              "p50": 13656.86526215931,
+              "p90": 20562.9583410081,
+              "p99": 22649.406635798186,
+              "max": 22866.282635724467,
+              "n": 1655
+            },
+            "latency_is": "from the scheduled send time to the full response",
+            "server_took_ms": {
+              "p50": 220.56122300000425,
+              "p90": 505.74920300005033,
+              "p99": 1396.0815650000313,
+              "max": 1652.66061300008,
+              "n": 1655
+            },
+            "send_lag_ms": {
+              "p50": 12161.052898044785,
+              "p90": 17596.453214084257,
+              "p99": 17922.618921035115,
+              "max": 17944.745343709135,
+              "n": 1816
+            },
+            "max_in_flight": 512,
+            "client_cpu_pct": 86.752208645799,
+            "events": [],
+            "fraction_of_closed_loop_peak": 1.0
+          },
+          {
+            "mode": "bm25",
+            "k": 10,
+            "arrivals": "Poisson, seed 1",
+            "offered_qps": 182.9386390427501,
+            "seconds": 20,
+            "offered": 3609,
+            "ok": 125,
+            "failed": {
+              "shed": 3203,
+              "unfinished": 281
+            },
+            "answered_in_window": 93,
+            "achieved_qps": 4.65,
+            "sustained_share": 0.025768911055694097,
+            "latency_ms": {
+              "p50": 12698.522818895957,
+              "p90": 16847.445005106438,
+              "p99": 17380.504848214918,
+              "max": 17505.921688746632,
+              "n": 125
+            },
+            "latency_is": "from the scheduled send time to the full response",
+            "server_took_ms": {
+              "p50": 12403.631087000122,
+              "p90": 16585.368601000027,
+              "p99": 17149.601974000005,
+              "max": 17291.498215000047,
+              "n": 125
+            },
+            "send_lag_ms": {
+              "p50": 0.9475519273287603,
+              "p90": 4.872207692105945,
+              "p99": 15.888918861860724,
+              "max": 42.60803663501278,
+              "n": 406
+            },
+            "max_in_flight": 512,
+            "client_cpu_pct": 9.140933901818737,
+            "events": [],
+            "fraction_of_closed_loop_peak": 1.1
+          },
+          {
+            "mode": "bm25",
+            "k": 10,
+            "arrivals": "Poisson, seed 1",
+            "offered_qps": 207.8848170940342,
+            "seconds": 20,
+            "offered": 4135,
+            "ok": 242,
+            "failed": {
+              "shed": 3820,
+              "unfinished": 73
+            },
+            "answered_in_window": 181,
+            "achieved_qps": 9.05,
+            "sustained_share": 0.0437726723095526,
+            "latency_ms": {
+              "p50": 4507.469146003283,
+              "p90": 10285.748944410552,
+              "p99": 10779.743449479987,
+              "max": 10814.667701567547,
+              "n": 242
+            },
+            "latency_is": "from the scheduled send time to the full response",
+            "server_took_ms": {
+              "p50": 4415.401233000011,
+              "p90": 10105.36853099984,
+              "p99": 10554.288321000058,
+              "max": 10585.867665000023,
+              "n": 242
+            },
+            "send_lag_ms": {
+              "p50": 1.1410883332114707,
+              "p90": 3.697641891200476,
+              "p99": 9.2596780487888,
+              "max": 10.094268789845984,
+              "n": 315
+            },
+            "max_in_flight": 512,
+            "client_cpu_pct": 10.22790295935576,
+            "events": [],
+            "fraction_of_closed_loop_peak": 1.25
+          },
+          {
+            "mode": "bm25",
+            "k": 10,
+            "arrivals": "Poisson, seed 1",
+            "offered_qps": 249.46178051284105,
+            "seconds": 20,
+            "offered": 4956,
+            "ok": 272,
+            "failed": {
+              "shed": 4563,
+              "unfinished": 121
+            },
+            "answered_in_window": 235,
+            "achieved_qps": 11.75,
+            "sustained_share": 0.04741727199354318,
+            "latency_ms": {
+              "p50": 5307.789591723245,
+              "p90": 14049.68466077408,
+              "p99": 15467.61435399355,
+              "max": 15603.974789802283,
+              "n": 272
+            },
+            "latency_is": "from the scheduled send time to the full response",
+            "server_took_ms": {
+              "p50": 5202.966803999971,
+              "p90": 13796.204421000084,
+              "p99": 15196.699751999859,
+              "max": 15354.748689999951,
+              "n": 272
+            },
+            "send_lag_ms": {
+              "p50": 1.149977150023851,
+              "p90": 3.837328940434759,
+              "p99": 6.256887628620422,
+              "max": 11.024567494356319,
+              "n": 393
+            },
+            "max_in_flight": 512,
+            "client_cpu_pct": 9.750706427759196,
+            "events": [],
+            "fraction_of_closed_loop_peak": 1.5
+          },
+          {
+            "mode": "bm25",
+            "k": 10,
+            "arrivals": "Poisson, seed 1",
+            "offered_qps": 332.6157073504547,
+            "seconds": 20,
+            "offered": 6634,
+            "ok": 253,
+            "failed": {
+              "shed": 6285,
+              "unfinished": 96
+            },
+            "answered_in_window": 205,
+            "achieved_qps": 10.25,
+            "sustained_share": 0.0309014169430208,
+            "latency_ms": {
+              "p50": 4643.566156655842,
+              "p90": 11928.870349665704,
+              "p99": 12662.458013122645,
+              "max": 12774.632069530375,
+              "n": 253
+            },
+            "latency_is": "from the scheduled send time to the full response",
+            "server_took_ms": {
+              "p50": 4555.063128000029,
+              "p90": 11740.057115000127,
+              "p99": 12422.691968000208,
+              "max": 12556.373009000026,
+              "n": 253
+            },
+            "send_lag_ms": {
+              "p50": 1.2715662968973973,
+              "p90": 3.9534545614454686,
+              "p99": 7.6575641468590305,
+              "max": 8.564768223457975,
+              "n": 349
+            },
+            "max_in_flight": 512,
+            "client_cpu_pct": 9.786333641198105,
+            "events": [],
+            "fraction_of_closed_loop_peak": 2.0
+          }
+        ],
+        "saturation": {
+          "criterion": ">= 95% of the requests offered in the window answered 200 inside it, and no failed request",
+          "highest_sustained_qps": 124.73089025642052,
+          "achieved_qps_there": 124.0,
+          "latency_ms_there": {
+            "p50": 23.787139783404854,
+            "p90": 73.8572308158929,
+            "p99": 173.51972015458017,
+            "max": 305.8430228690074,
+            "n": 2481
+          },
+          "first_unsustained_qps": 149.67706830770464,
+          "reached_saturation": true,
+          "monotone": true
+        }
+      }
+    },
+    {
+      "layout": "coordinator x 4",
+      "shards": 4,
+      "ready_s": 1.063875023000037,
+      "check": {
+        "queries": 200,
+        "identical_top_k": 197,
+        "same_up_to_ties": 200,
+        "not_answered_200": 0
+      },
+      "load": [
+        {
+          "mode": "bm25",
+          "k": 10,
+          "concurrency": 1,
+          "seconds": 30,
+          "requests": 3015,
+          "errors": 0,
+          "qps": 100.49843722250145,
+          "external_latency_ms": {
+            "p50": 9.577139999919382,
+            "p90": 12.088016000006974,
+            "p99": 15.239562999795453,
+            "max": 28.03776099995048,
+            "n": 3015
+          },
+          "server_took_ms": {
+            "p50": 8.388976999867737,
+            "p90": 10.839292999889949,
+            "p99": 13.862052999911612,
+            "max": 26.685906000011528,
+            "n": 3015
+          },
+          "client_cpu_pct": 10.211976849426918
+        },
+        {
+          "mode": "bm25",
+          "k": 10,
+          "concurrency": 8,
+          "seconds": 30,
+          "requests": 2885,
+          "errors": 0,
+          "qps": 96.10547274985754,
+          "external_latency_ms": {
+            "p50": 78.7910029998784,
+            "p90": 111.81757700001071,
+            "p99": 151.28846900006465,
+            "max": 185.39317200020378,
+            "n": 2885
+          },
+          "server_took_ms": {
+            "p50": 73.76582200004123,
+            "p90": 106.31378599987329,
+            "p99": 146.4012400001593,
+            "max": 178.6778509999749,
+            "n": 2885
+          },
+          "client_cpu_pct": 11.417633305752522
+        },
+        {
+          "mode": "bm25",
+          "k": 10,
+          "concurrency": 32,
+          "seconds": 30,
+          "requests": 2896,
+          "errors": 0,
+          "qps": 95.91048874914223,
+          "external_latency_ms": {
+            "p50": 330.41953200017815,
+            "p90": 356.0925090000637,
+            "p99": 386.4508330002536,
+            "max": 404.59452899995085,
+            "n": 2896
+          },
+          "server_took_ms": {
+            "p50": 311.6773579999972,
+            "p90": 337.49553699999524,
+            "p99": 365.2671949998876,
+            "max": 384.74622800004,
+            "n": 2896
+          },
+          "client_cpu_pct": 12.501950385221622
+        }
+      ],
+      "sweep": {
+        "closed_loop_peak_qps": 100.49843722250145,
+        "rows": [
+          {
+            "mode": "bm25",
+            "k": 10,
+            "arrivals": "Poisson, seed 1",
+            "offered_qps": 25.124609305625363,
+            "seconds": 20,
+            "offered": 497,
+            "ok": 497,
+            "failed": {},
+            "answered_in_window": 496,
+            "achieved_qps": 24.8,
+            "sustained_share": 0.9979879275653923,
+            "latency_ms": {
+              "p50": 13.491025240350396,
+              "p90": 21.190146956831413,
+              "p99": 32.590970191658464,
+              "max": 40.20345539102266,
+              "n": 497
+            },
+            "latency_is": "from the scheduled send time to the full response",
+            "server_took_ms": {
+              "p50": 10.895970000092348,
+              "p90": 17.834307000157423,
+              "p99": 29.370777000167436,
+              "max": 34.280120999937935,
+              "n": 497
+            },
+            "send_lag_ms": {
+              "p50": 0.7152346557823819,
+              "p90": 1.2513533028659651,
+              "p99": 2.045934183453113,
+              "max": 3.499342897820057,
+              "n": 497
+            },
+            "max_in_flight": 512,
+            "client_cpu_pct": 3.4340747294340406,
+            "events": [],
+            "fraction_of_closed_loop_peak": 0.25
+          },
+          {
+            "mode": "bm25",
+            "k": 10,
+            "arrivals": "Poisson, seed 1",
+            "offered_qps": 50.249218611250726,
+            "seconds": 20,
+            "offered": 971,
+            "ok": 971,
+            "failed": {},
+            "answered_in_window": 971,
+            "achieved_qps": 48.55,
+            "sustained_share": 1.0,
+            "latency_ms": {
+              "p50": 17.912974620847955,
+              "p90": 32.543068844551826,
+              "p99": 50.95898071969884,
+              "max": 76.32677973203528,
+              "n": 971
+            },
+            "latency_is": "from the scheduled send time to the full response",
+            "server_took_ms": {
+              "p50": 14.849413999854733,
+              "p90": 28.416489999926853,
+              "p99": 45.60013299987986,
+              "max": 60.50381499971991,
+              "n": 971
+            },
+            "send_lag_ms": {
+              "p50": 0.6999360937207655,
+              "p90": 1.4068446826396297,
+              "p99": 2.9394494990953035,
+              "max": 6.238675126879034,
+              "n": 971
+            },
+            "max_in_flight": 512,
+            "client_cpu_pct": 6.999148220094383,
+            "events": [],
+            "fraction_of_closed_loop_peak": 0.5
+          },
+          {
+            "mode": "bm25",
+            "k": 10,
+            "arrivals": "Poisson, seed 1",
+            "offered_qps": 75.37382791687608,
+            "seconds": 20,
+            "offered": 1482,
+            "ok": 1482,
+            "failed": {},
+            "answered_in_window": 1463,
+            "achieved_qps": 73.15,
+            "sustained_share": 0.9871794871794872,
+            "latency_ms": {
+              "p50": 32.12483130749533,
+              "p90": 121.26594656042667,
+              "p99": 212.25449556611233,
+              "max": 258.0916095977539,
+              "n": 1482
+            },
+            "latency_is": "from the scheduled send time to the full response",
+            "server_took_ms": {
+              "p50": 27.45779799988668,
+              "p90": 113.6031300002287,
+              "p99": 204.21418300020378,
+              "max": 250.88223700004164,
+              "n": 1482
+            },
+            "send_lag_ms": {
+              "p50": 0.7341994377512151,
+              "p90": 1.6244025502789583,
+              "p99": 3.8636716585589426,
+              "max": 7.885977497313235,
+              "n": 1482
+            },
+            "max_in_flight": 512,
+            "client_cpu_pct": 12.332726648587565,
+            "events": [],
+            "fraction_of_closed_loop_peak": 0.75
+          },
+          {
+            "mode": "bm25",
+            "k": 10,
+            "arrivals": "Poisson, seed 1",
+            "offered_qps": 90.4485935002513,
+            "seconds": 20,
+            "offered": 1803,
+            "ok": 14,
+            "failed": {
+              "shed": 1317,
+              "503": 68,
+              "unfinished": 404
+            },
+            "answered_in_window": 12,
+            "achieved_qps": 0.6,
+            "sustained_share": 0.0066555740432612314,
+            "latency_ms": {
+              "p50": 15867.326895168248,
+              "p90": 19744.191972811306,
+              "p99": 22021.35027947434,
+              "max": 22021.35027947434,
+              "n": 14
+            },
+            "latency_is": "from the scheduled send time to the full response",
+            "server_took_ms": {
+              "p50": 15713.070465999863,
+              "p90": 19482.171090000065,
+              "p99": 21698.93077100005,
+              "max": 21698.93077100005,
+              "n": 14
+            },
+            "send_lag_ms": {
+              "p50": 0.6918701393239246,
+              "p90": 1.499991899040154,
+              "p99": 2.364621210548812,
+              "max": 3.7082283091542934,
+              "n": 486
+            },
+            "max_in_flight": 512,
+            "client_cpu_pct": 8.219810402319464,
+            "events": [],
+            "fraction_of_closed_loop_peak": 0.9
+          },
+          {
+            "mode": "bm25",
+            "k": 10,
+            "arrivals": "Poisson, seed 1",
+            "offered_qps": 100.49843722250145,
+            "seconds": 20,
+            "offered": 2001,
+            "ok": 0,
+            "failed": {
+              "shed": 1793,
+              "unfinished": 208
+            },
+            "answered_in_window": 0,
+            "achieved_qps": 0.0,
+            "sustained_share": 0.0,
+            "latency_ms": null,
+            "latency_is": "from the scheduled send time to the full response",
+            "server_took_ms": null,
+            "send_lag_ms": {
+              "p50": 0.7325625937921743,
+              "p90": 1.159036440733452,
+              "p99": 2.0638993750425882,
+              "max": 2.0777930001307787,
+              "n": 208
+            },
+            "max_in_flight": 512,
+            "client_cpu_pct": 2.9943773262626707,
+            "events": [],
+            "fraction_of_closed_loop_peak": 1.0
+          },
+          {
+            "mode": "bm25",
+            "k": 10,
+            "arrivals": "Poisson, seed 1",
+            "offered_qps": 110.54828094475161,
+            "seconds": 20,
+            "offered": 2200,
+            "ok": 0,
+            "failed": {
+              "shed": 2026,
+              "unfinished": 174
+            },
+            "answered_in_window": 0,
+            "achieved_qps": 0.0,
+            "sustained_share": 0.0,
+            "latency_ms": null,
+            "latency_is": "from the scheduled send time to the full response",
+            "server_took_ms": null,
+            "send_lag_ms": {
+              "p50": 0.7598128225696499,
+              "p90": 1.3673019777287188,
+              "p99": 1.9512911925296805,
+              "max": 2.2039924006946876,
+              "n": 174
+            },
+            "max_in_flight": 512,
+            "client_cpu_pct": 3.0662004550136763,
+            "events": [],
+            "fraction_of_closed_loop_peak": 1.1
+          },
+          {
+            "mode": "bm25",
+            "k": 10,
+            "arrivals": "Poisson, seed 1",
+            "offered_qps": 125.62304652812682,
+            "seconds": 20,
+            "offered": 2490,
+            "ok": 0,
+            "failed": {
+              "shed": 2360,
+              "unfinished": 130
+            },
+            "answered_in_window": 0,
+            "achieved_qps": 0.0,
+            "sustained_share": 0.0,
+            "latency_ms": null,
+            "latency_is": "from the scheduled send time to the full response",
+            "server_took_ms": null,
+            "send_lag_ms": {
+              "p50": 0.7689909827890418,
+              "p90": 1.2239584421642746,
+              "p99": 1.9192751858061463,
+              "max": 1.9310624560495704,
+              "n": 130
+            },
+            "max_in_flight": 512,
+            "client_cpu_pct": 2.994685813231672,
+            "events": [],
+            "fraction_of_closed_loop_peak": 1.25
+          },
+          {
+            "mode": "bm25",
+            "k": 10,
+            "arrivals": "Poisson, seed 1",
+            "offered_qps": 150.74765583375216,
+            "seconds": 20,
+            "offered": 3007,
+            "ok": 0,
+            "failed": {
+              "shed": 2945,
+              "unfinished": 62
+            },
+            "answered_in_window": 0,
+            "achieved_qps": 0.0,
+            "sustained_share": 0.0,
+            "latency_ms": null,
+            "latency_is": "from the scheduled send time to the full response",
+            "server_took_ms": null,
+            "send_lag_ms": {
+              "p50": 0.6372498106248514,
+              "p90": 1.300614798240396,
+              "p99": 1.909673361316866,
+              "max": 2.214057863945129,
+              "n": 62
+            },
+            "max_in_flight": 512,
+            "client_cpu_pct": 2.9947764390610767,
+            "events": [],
+            "fraction_of_closed_loop_peak": 1.5
+          },
+          {
+            "mode": "bm25",
+            "k": 10,
+            "arrivals": "Poisson, seed 1",
+            "offered_qps": 200.9968744450029,
+            "seconds": 20,
+            "offered": 4019,
+            "ok": 0,
+            "failed": {
+              "shed": 4019
+            },
+            "answered_in_window": 0,
+            "achieved_qps": 0.0,
+            "sustained_share": 0.0,
+            "latency_ms": null,
+            "latency_is": "from the scheduled send time to the full response",
+            "server_took_ms": null,
+            "send_lag_ms": null,
+            "max_in_flight": 512,
+            "client_cpu_pct": 2.9597571860050116,
+            "events": [],
+            "fraction_of_closed_loop_peak": 2.0
+          }
+        ],
+        "saturation": {
+          "criterion": ">= 95% of the requests offered in the window answered 200 inside it, and no failed request",
+          "highest_sustained_qps": 75.37382791687608,
+          "achieved_qps_there": 73.15,
+          "latency_ms_there": {
+            "p50": 32.12483130749533,
+            "p90": 121.26594656042667,
+            "p99": 212.25449556611233,
+            "max": 258.0916095977539,
+            "n": 1482
+          },
+          "first_unsustained_qps": 90.4485935002513,
+          "reached_saturation": true,
+          "monotone": true
+        }
+      }
+    }
+  ],
+  "faults": {
+    "shards": 2,
+    "offered_qps": 83.15392683761368,
+    "offered_is": "0.50 of the closed-loop peak of coordinator x 2",
+    "kill": "SIGKILL of one serve process of shard 0",
+    "replicated": {
+      "replicas_per_shard": 2,
+      "mode": "bm25",
+      "k": 10,
+      "arrivals": "Poisson, seed 1",
+      "offered_qps": 83.15392683761368,
+      "seconds": 60,
+      "offered": 4945,
+      "ok": 4945,
+      "failed": {},
+      "answered_in_window": 4942,
+      "achieved_qps": 82.36666666666666,
+      "sustained_share": 0.9993933265925177,
+      "latency_ms": {
+        "p50": 13.50683006874931,
+        "p90": 25.052419370879875,
+        "p99": 45.988146494330806,
+        "max": 102.05443469399711,
+        "n": 4945
+      },
+      "latency_is": "from the scheduled send time to the full response",
+      "server_took_ms": {
+        "p50": 10.888930999954027,
+        "p90": 21.327271000245673,
+        "p99": 41.58451299963417,
+        "max": 99.59295399994517,
+        "n": 4945
+      },
+      "send_lag_ms": {
+        "p50": 0.6537806754352005,
+        "p90": 1.1669746559945793,
+        "p99": 2.4422992725519066,
+        "max": 16.009311967373208,
+        "n": 4945
+      },
+      "max_in_flight": 512,
+      "client_cpu_pct": 11.251194004736469,
+      "events": [
+        {
+          "planned_s": 20.0,
+          "fired_s": 20.000612671
+        },
+        {
+          "planned_s": 40.0,
+          "fired_s": 40.000128701999984
+        }
+      ],
+      "timeline": [
+        {
+          "second": 0,
+          "offered": 83,
+          "ok": 83,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 15.414933258030228,
+          "p99_ms": 27.4509351112302,
+          "max_ms": 27.73349398670133
+        },
+        {
+          "second": 1,
+          "offered": 82,
+          "ok": 82,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 12.395761066492206,
+          "p99_ms": 24.606003756995953,
+          "max_ms": 25.78177463675324
+        },
+        {
+          "second": 2,
+          "offered": 78,
+          "ok": 78,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 12.753774454381528,
+          "p99_ms": 21.882979226796273,
+          "max_ms": 23.23433990369317
+        },
+        {
+          "second": 3,
+          "offered": 83,
+          "ok": 83,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 11.505528129067244,
+          "p99_ms": 22.679735441450077,
+          "max_ms": 24.395750926783144
+        },
+        {
+          "second": 4,
+          "offered": 86,
+          "ok": 86,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 12.708898457140627,
+          "p99_ms": 27.15264992079547,
+          "max_ms": 30.608207949996746
+        },
+        {
+          "second": 5,
+          "offered": 86,
+          "ok": 86,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 14.70694262773442,
+          "p99_ms": 47.08898617378132,
+          "max_ms": 48.551128965366175
+        },
+        {
+          "second": 6,
+          "offered": 67,
+          "ok": 67,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 10.919340488873885,
+          "p99_ms": 32.15275317550237,
+          "max_ms": 32.616720528620746
+        },
+        {
+          "second": 7,
+          "offered": 73,
+          "ok": 73,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 11.127900015653225,
+          "p99_ms": 24.289673235456277,
+          "max_ms": 28.075933622806915
+        },
+        {
+          "second": 8,
+          "offered": 72,
+          "ok": 72,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 13.245231316826533,
+          "p99_ms": 28.78432329239189,
+          "max_ms": 29.637251259726938
+        },
+        {
+          "second": 9,
+          "offered": 86,
+          "ok": 86,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 13.288948937232092,
+          "p99_ms": 38.51150546941895,
+          "max_ms": 40.55445612076092
+        },
+        {
+          "second": 10,
+          "offered": 95,
+          "ok": 95,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 13.044219436807225,
+          "p99_ms": 30.397646496474806,
+          "max_ms": 31.649469384090523
+        },
+        {
+          "second": 11,
+          "offered": 82,
+          "ok": 82,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 13.971631994220246,
+          "p99_ms": 35.02165322622197,
+          "max_ms": 35.134048539502416
+        },
+        {
+          "second": 12,
+          "offered": 78,
+          "ok": 78,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 13.9356302897653,
+          "p99_ms": 35.88050589435099,
+          "max_ms": 38.128604820748535
+        },
+        {
+          "second": 13,
+          "offered": 89,
+          "ok": 89,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 13.614992432952278,
+          "p99_ms": 26.712693932630316,
+          "max_ms": 30.582554330230494
+        },
+        {
+          "second": 14,
+          "offered": 66,
+          "ok": 66,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 12.52990547815358,
+          "p99_ms": 19.891056147930186,
+          "max_ms": 20.50584597915517
+        },
+        {
+          "second": 15,
+          "offered": 80,
+          "ok": 80,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 15.797934127171231,
+          "p99_ms": 37.21646399833389,
+          "max_ms": 37.27709116724398
+        },
+        {
+          "second": 16,
+          "offered": 87,
+          "ok": 87,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 13.486639723165439,
+          "p99_ms": 25.55180754795572,
+          "max_ms": 26.457018973196966
+        },
+        {
+          "second": 17,
+          "offered": 102,
+          "ok": 102,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 16.22735484450999,
+          "p99_ms": 44.562172214170914,
+          "max_ms": 49.72363704417759
+        },
+        {
+          "second": 18,
+          "offered": 81,
+          "ok": 81,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 15.815105658191442,
+          "p99_ms": 65.73899933652783,
+          "max_ms": 67.17363663628717
+        },
+        {
+          "second": 19,
+          "offered": 98,
+          "ok": 98,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 16.534722428644955,
+          "p99_ms": 45.545375998568005,
+          "max_ms": 47.828327602548626
+        },
+        {
+          "second": 20,
+          "offered": 74,
+          "ok": 74,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 11.782828897299424,
+          "p99_ms": 32.22274159583094,
+          "max_ms": 42.58292796732377
+        },
+        {
+          "second": 21,
+          "offered": 95,
+          "ok": 95,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 13.481925930250327,
+          "p99_ms": 48.87327793341001,
+          "max_ms": 49.61374678033437
+        },
+        {
+          "second": 22,
+          "offered": 83,
+          "ok": 83,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 13.837330535686476,
+          "p99_ms": 26.050264979023297,
+          "max_ms": 27.524398079297185
+        },
+        {
+          "second": 23,
+          "offered": 96,
+          "ok": 96,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 13.658133459006905,
+          "p99_ms": 40.80033849827913,
+          "max_ms": 42.60808110159431
+        },
+        {
+          "second": 24,
+          "offered": 68,
+          "ok": 68,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 12.079904601510094,
+          "p99_ms": 32.3155020286805,
+          "max_ms": 33.356041150273796
+        },
+        {
+          "second": 25,
+          "offered": 77,
+          "ok": 77,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 13.284759477723895,
+          "p99_ms": 28.716789559251055,
+          "max_ms": 30.850603813924238
+        },
+        {
+          "second": 26,
+          "offered": 81,
+          "ok": 81,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 15.370598336616581,
+          "p99_ms": 34.64997735061104,
+          "max_ms": 35.27342533426747
+        },
+        {
+          "second": 27,
+          "offered": 98,
+          "ok": 98,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 18.546411252565065,
+          "p99_ms": 37.91949403528605,
+          "max_ms": 38.55024710355082
+        },
+        {
+          "second": 28,
+          "offered": 80,
+          "ok": 80,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 12.29102568982654,
+          "p99_ms": 28.458721645908014,
+          "max_ms": 29.113478969492235
+        },
+        {
+          "second": 29,
+          "offered": 77,
+          "ok": 77,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 12.530527531552593,
+          "p99_ms": 32.52441127763461,
+          "max_ms": 33.81110202455773
+        },
+        {
+          "second": 30,
+          "offered": 81,
+          "ok": 81,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 15.873811962009654,
+          "p99_ms": 46.38335867286969,
+          "max_ms": 54.46274092778225
+        },
+        {
+          "second": 31,
+          "offered": 67,
+          "ok": 67,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 12.426221483309519,
+          "p99_ms": 21.51283587365782,
+          "max_ms": 23.031961539665247
+        },
+        {
+          "second": 32,
+          "offered": 78,
+          "ok": 78,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 12.532101414890917,
+          "p99_ms": 39.419528825625605,
+          "max_ms": 40.18866077097982
+        },
+        {
+          "second": 33,
+          "offered": 85,
+          "ok": 85,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 12.917010822846464,
+          "p99_ms": 23.679366871000695,
+          "max_ms": 24.83824988653538
+        },
+        {
+          "second": 34,
+          "offered": 86,
+          "ok": 86,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 14.866250517798107,
+          "p99_ms": 42.483236128624924,
+          "max_ms": 46.08674388717304
+        },
+        {
+          "second": 35,
+          "offered": 99,
+          "ok": 99,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 14.987995840222368,
+          "p99_ms": 63.89998536666752,
+          "max_ms": 65.77424096349915
+        },
+        {
+          "second": 36,
+          "offered": 89,
+          "ok": 89,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 13.437131812409575,
+          "p99_ms": 22.719519685203693,
+          "max_ms": 25.550095435022513
+        },
+        {
+          "second": 37,
+          "offered": 87,
+          "ok": 87,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 15.113501776369276,
+          "p99_ms": 28.80970997481569,
+          "max_ms": 32.50048597453059
+        },
+        {
+          "second": 38,
+          "offered": 69,
+          "ok": 69,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 13.578315128896179,
+          "p99_ms": 27.645233200267683,
+          "max_ms": 28.963945010154646
+        },
+        {
+          "second": 39,
+          "offered": 75,
+          "ok": 75,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 15.510473178700579,
+          "p99_ms": 33.97198857894068,
+          "max_ms": 37.44793024652182
+        },
+        {
+          "second": 40,
+          "offered": 87,
+          "ok": 87,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 18.006084850753723,
+          "p99_ms": 73.58099214215486,
+          "max_ms": 82.39923454455322
+        },
+        {
+          "second": 41,
+          "offered": 74,
+          "ok": 74,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 12.908781930171642,
+          "p99_ms": 25.526443800849563,
+          "max_ms": 32.141993689975834
+        },
+        {
+          "second": 42,
+          "offered": 84,
+          "ok": 84,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 12.392227274908407,
+          "p99_ms": 39.59643494465581,
+          "max_ms": 42.22652425409734
+        },
+        {
+          "second": 43,
+          "offered": 88,
+          "ok": 88,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 14.035263243698637,
+          "p99_ms": 22.350213092259708,
+          "max_ms": 29.97660005323155
+        },
+        {
+          "second": 44,
+          "offered": 85,
+          "ok": 85,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 13.735645463384571,
+          "p99_ms": 33.59595957233097,
+          "max_ms": 35.066450752502476
+        },
+        {
+          "second": 45,
+          "offered": 71,
+          "ok": 71,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 13.07928414360049,
+          "p99_ms": 95.49658455858889,
+          "max_ms": 102.05443469399711
+        },
+        {
+          "second": 46,
+          "offered": 62,
+          "ok": 62,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 11.286615530174515,
+          "p99_ms": 22.107089373086808,
+          "max_ms": 23.09772820074585
+        },
+        {
+          "second": 47,
+          "offered": 86,
+          "ok": 86,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 13.178504494653964,
+          "p99_ms": 29.177056632661902,
+          "max_ms": 31.91582201866794
+        },
+        {
+          "second": 48,
+          "offered": 98,
+          "ok": 98,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 14.089364112400915,
+          "p99_ms": 28.68804519167867,
+          "max_ms": 29.05563787763299
+        },
+        {
+          "second": 49,
+          "offered": 99,
+          "ok": 99,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 13.179325742633807,
+          "p99_ms": 30.797039061226883,
+          "max_ms": 31.646196522977732
+        },
+        {
+          "second": 50,
+          "offered": 77,
+          "ok": 77,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 16.650419710721565,
+          "p99_ms": 57.879546187436404,
+          "max_ms": 58.102804479425174
+        },
+        {
+          "second": 51,
+          "offered": 94,
+          "ok": 94,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 22.36455982887975,
+          "p99_ms": 62.46934212970956,
+          "max_ms": 64.54572809627734
+        },
+        {
+          "second": 52,
+          "offered": 89,
+          "ok": 89,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 13.072991037944348,
+          "p99_ms": 31.44238404360067,
+          "max_ms": 31.765097586898605
+        },
+        {
+          "second": 53,
+          "offered": 74,
+          "ok": 74,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 13.169475877887749,
+          "p99_ms": 26.42567126401474,
+          "max_ms": 31.43501358863432
+        },
+        {
+          "second": 54,
+          "offered": 68,
+          "ok": 68,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 12.276469949320301,
+          "p99_ms": 19.78422626622489,
+          "max_ms": 20.52692220066632
+        },
+        {
+          "second": 55,
+          "offered": 82,
+          "ok": 82,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 13.200226210777544,
+          "p99_ms": 25.715100987810047,
+          "max_ms": 27.858953769630546
+        },
+        {
+          "second": 56,
+          "offered": 83,
+          "ok": 83,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 13.017461231655147,
+          "p99_ms": 23.843159936447478,
+          "max_ms": 25.50108857298028
+        },
+        {
+          "second": 57,
+          "offered": 90,
+          "ok": 90,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 13.474677382959044,
+          "p99_ms": 31.11869417080726,
+          "max_ms": 37.88621310622631
+        },
+        {
+          "second": 58,
+          "offered": 86,
+          "ok": 86,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 12.260173852141065,
+          "p99_ms": 29.1476430063895,
+          "max_ms": 29.720738484535048
+        },
+        {
+          "second": 59,
+          "offered": 69,
+          "ok": 69,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 11.567244525004128,
+          "p99_ms": 21.33919898047054,
+          "max_ms": 21.586940849921632
+        }
+      ],
+      "killed_at_s": 20.0,
+      "restart_command_at_s": 40.0,
+      "outage": {
+        "resolution_s": 1,
+        "before": {
+          "seconds": [
+            0,
+            20
+          ],
+          "offered": 1654,
+          "ok": 1654,
+          "failed": 0,
+          "statuses": {},
+          "worst_second_p99_ms": 65.73899933652783
+        },
+        "down": {
+          "seconds": [
+            20,
+            40
+          ],
+          "offered": 1645,
+          "ok": 1645,
+          "failed": 0,
+          "statuses": {},
+          "worst_second_p99_ms": 63.89998536666752
+        },
+        "after": {
+          "seconds": [
+            40,
+            60
+          ],
+          "offered": 1646,
+          "ok": 1646,
+          "failed": 0,
+          "statuses": {},
+          "worst_second_p99_ms": 95.49658455858889
+        },
+        "first_failed_second": null,
+        "last_failed_second": null,
+        "clean_after_restart_s": null
+      },
+      "check_with_replica_down": {
+        "queries": 200,
+        "identical_top_k": 197,
+        "same_up_to_ties": 200,
+        "not_answered_200": 0
+      }
+    },
+    "unreplicated": {
+      "replicas_per_shard": 1,
+      "mode": "bm25",
+      "k": 10,
+      "arrivals": "Poisson, seed 1",
+      "offered_qps": 83.15392683761368,
+      "seconds": 60,
+      "offered": 4945,
+      "ok": 3270,
+      "failed": {
+        "503": 1675
+      },
+      "answered_in_window": 3267,
+      "achieved_qps": 54.45,
+      "sustained_share": 0.6606673407482305,
+      "latency_ms": {
+        "p50": 13.269458723575767,
+        "p90": 25.387464265605786,
+        "p99": 55.27635948348575,
+        "max": 117.79239568452482,
+        "n": 3270
+      },
+      "latency_is": "from the scheduled send time to the full response",
+      "server_took_ms": {
+        "p50": 10.708123999847885,
+        "p90": 21.82524400041075,
+        "p99": 50.81566199987719,
+        "max": 115.18990100012161,
+        "n": 3270
+      },
+      "send_lag_ms": {
+        "p50": 0.6353432133110459,
+        "p90": 1.1123525898053543,
+        "p99": 2.0915255885043393,
+        "max": 15.809322966852335,
+        "n": 4945
+      },
+      "max_in_flight": 512,
+      "client_cpu_pct": 10.584424093167257,
+      "events": [
+        {
+          "planned_s": 20.0,
+          "fired_s": 20.000438118999682
+        },
+        {
+          "planned_s": 40.0,
+          "fired_s": 40.000111831999675
+        }
+      ],
+      "timeline": [
+        {
+          "second": 0,
+          "offered": 83,
+          "ok": 83,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 14.483126554047931,
+          "p99_ms": 27.67975333628181,
+          "max_ms": 29.080533111138784
+        },
+        {
+          "second": 1,
+          "offered": 82,
+          "ok": 82,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 12.888500418854143,
+          "p99_ms": 30.166209756695928,
+          "max_ms": 32.99034858158745
+        },
+        {
+          "second": 2,
+          "offered": 78,
+          "ok": 78,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 12.98664077206002,
+          "p99_ms": 29.834067995387237,
+          "max_ms": 30.57699104532219
+        },
+        {
+          "second": 3,
+          "offered": 83,
+          "ok": 83,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 12.855054412135303,
+          "p99_ms": 23.893119213794556,
+          "max_ms": 25.437548415328415
+        },
+        {
+          "second": 4,
+          "offered": 86,
+          "ok": 86,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 13.519332484627,
+          "p99_ms": 29.26637492041273,
+          "max_ms": 31.400687866979915
+        },
+        {
+          "second": 5,
+          "offered": 86,
+          "ok": 86,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 14.971057504233443,
+          "p99_ms": 37.026645386761814,
+          "max_ms": 37.6979389653318
+        },
+        {
+          "second": 6,
+          "offered": 67,
+          "ok": 67,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 11.532470364461034,
+          "p99_ms": 29.469173949586036,
+          "max_ms": 35.05534064635185
+        },
+        {
+          "second": 7,
+          "offered": 73,
+          "ok": 73,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 11.286456379027143,
+          "p99_ms": 24.507918622878933,
+          "max_ms": 24.94917260876761
+        },
+        {
+          "second": 8,
+          "offered": 72,
+          "ok": 72,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 12.400485595687627,
+          "p99_ms": 28.468168123717774,
+          "max_ms": 30.319833766339954
+        },
+        {
+          "second": 9,
+          "offered": 86,
+          "ok": 86,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 12.155416547347642,
+          "p99_ms": 27.341628721019973,
+          "max_ms": 35.1992940367829
+        },
+        {
+          "second": 10,
+          "offered": 95,
+          "ok": 95,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 12.719955350673828,
+          "p99_ms": 31.87110449598407,
+          "max_ms": 34.14875138355278
+        },
+        {
+          "second": 11,
+          "offered": 82,
+          "ok": 82,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 14.144836143611172,
+          "p99_ms": 33.07154032468418,
+          "max_ms": 33.53369753952329
+        },
+        {
+          "second": 12,
+          "offered": 78,
+          "ok": 78,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 14.369040400977084,
+          "p99_ms": 59.90815897042623,
+          "max_ms": 67.4379413772268
+        },
+        {
+          "second": 13,
+          "offered": 89,
+          "ok": 89,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 13.530967492023649,
+          "p99_ms": 41.31875463838952,
+          "max_ms": 42.90793233001722
+        },
+        {
+          "second": 14,
+          "offered": 66,
+          "ok": 66,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 11.278876516037428,
+          "p99_ms": 19.36333866036577,
+          "max_ms": 20.02863763838647
+        },
+        {
+          "second": 15,
+          "offered": 80,
+          "ok": 80,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 15.2779357767443,
+          "p99_ms": 36.660239166895536,
+          "max_ms": 39.917183776154275
+        },
+        {
+          "second": 16,
+          "offered": 87,
+          "ok": 87,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 13.448710933747776,
+          "p99_ms": 26.618417288315044,
+          "max_ms": 30.138786927068395
+        },
+        {
+          "second": 17,
+          "offered": 102,
+          "ok": 102,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 15.893649418831757,
+          "p99_ms": 57.159834162437306,
+          "max_ms": 65.40312725777753
+        },
+        {
+          "second": 18,
+          "offered": 81,
+          "ok": 81,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 12.891581191212254,
+          "p99_ms": 39.577144438073475,
+          "max_ms": 42.55170385024343
+        },
+        {
+          "second": 19,
+          "offered": 98,
+          "ok": 98,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 14.928535720365232,
+          "p99_ms": 32.7059218811705,
+          "max_ms": 33.65991260269041
+        },
+        {
+          "second": 20,
+          "offered": 74,
+          "ok": 0,
+          "failed": 74,
+          "statuses": {
+            "503": 74
+          },
+          "p50_ms": null,
+          "p99_ms": null,
+          "max_ms": null
+        },
+        {
+          "second": 21,
+          "offered": 95,
+          "ok": 0,
+          "failed": 95,
+          "statuses": {
+            "503": 95
+          },
+          "p50_ms": null,
+          "p99_ms": null,
+          "max_ms": null
+        },
+        {
+          "second": 22,
+          "offered": 83,
+          "ok": 0,
+          "failed": 83,
+          "statuses": {
+            "503": 83
+          },
+          "p50_ms": null,
+          "p99_ms": null,
+          "max_ms": null
+        },
+        {
+          "second": 23,
+          "offered": 96,
+          "ok": 0,
+          "failed": 96,
+          "statuses": {
+            "503": 96
+          },
+          "p50_ms": null,
+          "p99_ms": null,
+          "max_ms": null
+        },
+        {
+          "second": 24,
+          "offered": 68,
+          "ok": 0,
+          "failed": 68,
+          "statuses": {
+            "503": 68
+          },
+          "p50_ms": null,
+          "p99_ms": null,
+          "max_ms": null
+        },
+        {
+          "second": 25,
+          "offered": 77,
+          "ok": 0,
+          "failed": 77,
+          "statuses": {
+            "503": 77
+          },
+          "p50_ms": null,
+          "p99_ms": null,
+          "max_ms": null
+        },
+        {
+          "second": 26,
+          "offered": 81,
+          "ok": 0,
+          "failed": 81,
+          "statuses": {
+            "503": 81
+          },
+          "p50_ms": null,
+          "p99_ms": null,
+          "max_ms": null
+        },
+        {
+          "second": 27,
+          "offered": 98,
+          "ok": 0,
+          "failed": 98,
+          "statuses": {
+            "503": 98
+          },
+          "p50_ms": null,
+          "p99_ms": null,
+          "max_ms": null
+        },
+        {
+          "second": 28,
+          "offered": 80,
+          "ok": 0,
+          "failed": 80,
+          "statuses": {
+            "503": 80
+          },
+          "p50_ms": null,
+          "p99_ms": null,
+          "max_ms": null
+        },
+        {
+          "second": 29,
+          "offered": 77,
+          "ok": 0,
+          "failed": 77,
+          "statuses": {
+            "503": 77
+          },
+          "p50_ms": null,
+          "p99_ms": null,
+          "max_ms": null
+        },
+        {
+          "second": 30,
+          "offered": 81,
+          "ok": 0,
+          "failed": 81,
+          "statuses": {
+            "503": 81
+          },
+          "p50_ms": null,
+          "p99_ms": null,
+          "max_ms": null
+        },
+        {
+          "second": 31,
+          "offered": 67,
+          "ok": 0,
+          "failed": 67,
+          "statuses": {
+            "503": 67
+          },
+          "p50_ms": null,
+          "p99_ms": null,
+          "max_ms": null
+        },
+        {
+          "second": 32,
+          "offered": 78,
+          "ok": 0,
+          "failed": 78,
+          "statuses": {
+            "503": 78
+          },
+          "p50_ms": null,
+          "p99_ms": null,
+          "max_ms": null
+        },
+        {
+          "second": 33,
+          "offered": 85,
+          "ok": 0,
+          "failed": 85,
+          "statuses": {
+            "503": 85
+          },
+          "p50_ms": null,
+          "p99_ms": null,
+          "max_ms": null
+        },
+        {
+          "second": 34,
+          "offered": 86,
+          "ok": 0,
+          "failed": 86,
+          "statuses": {
+            "503": 86
+          },
+          "p50_ms": null,
+          "p99_ms": null,
+          "max_ms": null
+        },
+        {
+          "second": 35,
+          "offered": 99,
+          "ok": 0,
+          "failed": 99,
+          "statuses": {
+            "503": 99
+          },
+          "p50_ms": null,
+          "p99_ms": null,
+          "max_ms": null
+        },
+        {
+          "second": 36,
+          "offered": 89,
+          "ok": 0,
+          "failed": 89,
+          "statuses": {
+            "503": 89
+          },
+          "p50_ms": null,
+          "p99_ms": null,
+          "max_ms": null
+        },
+        {
+          "second": 37,
+          "offered": 87,
+          "ok": 0,
+          "failed": 87,
+          "statuses": {
+            "503": 87
+          },
+          "p50_ms": null,
+          "p99_ms": null,
+          "max_ms": null
+        },
+        {
+          "second": 38,
+          "offered": 69,
+          "ok": 0,
+          "failed": 69,
+          "statuses": {
+            "503": 69
+          },
+          "p50_ms": null,
+          "p99_ms": null,
+          "max_ms": null
+        },
+        {
+          "second": 39,
+          "offered": 75,
+          "ok": 0,
+          "failed": 75,
+          "statuses": {
+            "503": 75
+          },
+          "p50_ms": null,
+          "p99_ms": null,
+          "max_ms": null
+        },
+        {
+          "second": 40,
+          "offered": 87,
+          "ok": 57,
+          "failed": 30,
+          "statuses": {
+            "503": 30
+          },
+          "p50_ms": 20.347250109921333,
+          "p99_ms": 95.29621708046676,
+          "max_ms": 117.79239568452482
+        },
+        {
+          "second": 41,
+          "offered": 74,
+          "ok": 74,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 13.567875910226235,
+          "p99_ms": 27.295431689736915,
+          "max_ms": 27.305911844841546
+        },
+        {
+          "second": 42,
+          "offered": 84,
+          "ok": 84,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 14.370087434535606,
+          "p99_ms": 55.08675080512404,
+          "max_ms": 59.06500954117888
+        },
+        {
+          "second": 43,
+          "offered": 88,
+          "ok": 88,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 16.031505652229328,
+          "p99_ms": 33.258724092057435,
+          "max_ms": 38.78175534392625
+        },
+        {
+          "second": 44,
+          "offered": 85,
+          "ok": 85,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 13.673197995949238,
+          "p99_ms": 38.22044432789795,
+          "max_ms": 38.612512821657674
+        },
+        {
+          "second": 45,
+          "offered": 71,
+          "ok": 71,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 11.998996384114946,
+          "p99_ms": 22.720380539595908,
+          "max_ms": 24.132666644312906
+        },
+        {
+          "second": 46,
+          "offered": 62,
+          "ok": 62,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 11.779960226078856,
+          "p99_ms": 24.013500894753292,
+          "max_ms": 27.752541200634084
+        },
+        {
+          "second": 47,
+          "offered": 86,
+          "ok": 86,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 12.5202174328507,
+          "p99_ms": 34.3679300181563,
+          "max_ms": 35.19158763209873
+        },
+        {
+          "second": 48,
+          "offered": 98,
+          "ok": 98,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 12.880993112098338,
+          "p99_ms": 32.72747309308244,
+          "max_ms": 37.89815687733267
+        },
+        {
+          "second": 49,
+          "offered": 99,
+          "ok": 99,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 14.517414770956805,
+          "p99_ms": 45.98465174264987,
+          "max_ms": 46.80958174145644
+        },
+        {
+          "second": 50,
+          "offered": 77,
+          "ok": 77,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 14.82994574887897,
+          "p99_ms": 62.76509647934603,
+          "max_ms": 68.24823765298049
+        },
+        {
+          "second": 51,
+          "offered": 94,
+          "ok": 94,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 24.025750094338605,
+          "p99_ms": 85.9009920960716,
+          "max_ms": 95.29299512963263
+        },
+        {
+          "second": 52,
+          "offered": 89,
+          "ok": 89,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 12.453443599930836,
+          "p99_ms": 31.05431138705228,
+          "max_ms": 43.25838463876153
+        },
+        {
+          "second": 53,
+          "offered": 74,
+          "ok": 74,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 12.64184938061419,
+          "p99_ms": 25.611625775013636,
+          "max_ms": 26.157301420802526
+        },
+        {
+          "second": 54,
+          "offered": 68,
+          "ok": 68,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 12.363327949351799,
+          "p99_ms": 21.73830985201164,
+          "max_ms": 23.688615266351576
+        },
+        {
+          "second": 55,
+          "offered": 82,
+          "ok": 82,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 12.371074524935466,
+          "p99_ms": 28.256022769603817,
+          "max_ms": 30.420214929080203
+        },
+        {
+          "second": 56,
+          "offered": 83,
+          "ok": 83,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 12.435885177346506,
+          "p99_ms": 24.911544695434884,
+          "max_ms": 25.712343572593
+        },
+        {
+          "second": 57,
+          "offered": 90,
+          "ok": 90,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 12.53803215888638,
+          "p99_ms": 43.83391596552855,
+          "max_ms": 50.13411301708004
+        },
+        {
+          "second": 58,
+          "offered": 86,
+          "ok": 86,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 14.369474480190547,
+          "p99_ms": 32.25018182962458,
+          "max_ms": 42.70645054221944
+        },
+        {
+          "second": 59,
+          "offered": 69,
+          "ok": 69,
+          "failed": 0,
+          "statuses": {},
+          "p50_ms": 11.955161380711843,
+          "p99_ms": 22.64591198031951,
+          "max_ms": 22.71708617757895
+        }
+      ],
+      "killed_at_s": 20.0,
+      "restart_command_at_s": 40.0,
+      "outage": {
+        "resolution_s": 1,
+        "before": {
+          "seconds": [
+            0,
+            20
+          ],
+          "offered": 1654,
+          "ok": 1654,
+          "failed": 0,
+          "statuses": {},
+          "worst_second_p99_ms": 59.90815897042623
+        },
+        "down": {
+          "seconds": [
+            20,
+            40
+          ],
+          "offered": 1645,
+          "ok": 0,
+          "failed": 1645,
+          "statuses": {
+            "503": 1645
+          },
+          "worst_second_p99_ms": null
+        },
+        "after": {
+          "seconds": [
+            40,
+            60
+          ],
+          "offered": 1646,
+          "ok": 1616,
+          "failed": 30,
+          "statuses": {
+            "503": 30
+          },
+          "worst_second_p99_ms": 95.29621708046676
+        },
+        "first_failed_second": 20,
+        "last_failed_second": 40,
+        "clean_after_restart_s": 1
+      },
+      "check_after_recovery": {
+        "queries": 200,
+        "identical_top_k": 197,
+        "same_up_to_ties": 200,
+        "not_answered_200": 0
+      }
+    }
+  },
+  "faults_done": true
+}

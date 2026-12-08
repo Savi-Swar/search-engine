@@ -414,7 +414,31 @@ The "updates visible within 60 s" target is met with a large margin at this scal
 
 `search_engine.coordinator` fronts any number of shard groups, each a plain `search_engine.serve` process over a slice of the corpus with one or more replicas (`SE_SHARDS="http://a;http://b1,http://b2"`). A query is two round trips: `GET /stats?q=` on one replica per group, summed into the collection statistics of the whole corpus (documents, total length, per-term document frequency), then `GET /search?q=&stats=` on one replica per group so every shard scores with the global statistics, as Lucene does per segment. The coordinator merges by score. Replicas rotate; one that fails is skipped for a cooldown and the next tried; a group with no reachable replica fails the query with HTTP `503` instead of returning a silently partial list.
 
-Verified in-process only (`tests/test_coordinator.py`): two shards over a split corpus return the same documents in the same order as one index over the whole corpus, with scores equal to `1e-5`; a dead replica listed first is failed over and then skipped while cooling down; a group with only dead replicas yields `503`. Not measured: the cross-process cost of the second round trip and the QPS of a multi-shard layout on this machine (queued for a quiet slot with the load generator). The cluster-scale target needs more than one machine and is not claimed.
+Verified in-process only (`tests/test_coordinator.py`): two shards over a split corpus return the same documents in the same order as one index over the whole corpus, with scores equal to `1e-5`; a dead replica listed first is failed over and then skipped while cooling down; a group with only dead replicas yields `503`. Measured across processes below. The cluster-scale target needs more than one machine and is not claimed.
+
+**Across processes, on one machine.** `bench/xproc_scale.py` starts real `serve` and `coordinator` processes over NQ's 2,681,468 passages (round-robin split) on a GitHub Actions `ubuntu-latest` runner with 4 cores (`results/xproc_scale_nq.json`). Every number here is single machine, multi-process: the serve processes, the coordinator and the load generator share the runner's 4 cores, so a shard adds a process and a round trip but no hardware. Closed-loop clients send the next query when the last one returns. The open-loop sweep sends Poisson arrivals at fractions of each layout's closed-loop peak, times every request from its scheduled send time, and counts a rate as sustained when at least 95% of the requests offered in its window are answered `200` inside it and none fails.
+
+<!-- BEGIN GENERATED: xproc_scale -->
+| Layout (single machine, multi-process) | Server processes | Closed-loop QPS at 1 / 8 / 32 clients | Closed-loop p99 ms at 1 / 8 / 32 | Highest sustained offered QPS (share of closed-loop peak) | p50 / p99 ms there | First offered QPS not sustained |
+|---|---:|---:|---:|---:|---:|---:|
+| single | 1 | 195 / 533 / 324 | 14.7 / 35.9 / 432.7 | 267 (0.50) | 7.8 / 26.2 | 400 |
+| coordinator x 1 | 2 | 122 / 280 / 221 | 18.1 / 51.8 / 361.7 | 210 (0.75) | 67.6 / 804.7 | 252 |
+| coordinator x 2 | 3 | 126 / 166 / 148 | 14.5 / 85.7 / 447.0 | 125 (0.75) | 23.8 / 173.5 | 150 |
+| coordinator x 4 | 5 | 100 / 96 / 96 | 15.2 / 151.3 / 386.5 | 75 (0.75) | 32.1 / 212.3 | 90 |
+<!-- END GENERATED: xproc_scale -->
+
+On one machine sharding costs throughput, as it should: the highest sustained rate is 267 QPS for one serve process, 210 for a coordinator over one shard, 125 over two and 75 over four. The coordinator over one shard is the price of the coordinator process and its second round trip; each further shard adds processes that compete for the same cores. The criterion counts answers, not latency: at its highest sustained rate the coordinator over one shard has a p99 of 805 ms. In every coordinator layout at least 197 of 200 checked queries returned one process's results in the same order, and all of them did up to the order of tied scores.
+
+The fault test kills one serve process of the first shard (SIGKILL) 20 s into a 60 s open-loop run at 83 QPS, half the two-shard layout's closed-loop peak, and gives the restart command at 40 s.
+
+<!-- BEGIN GENERATED: xproc_faults -->
+| Layout (single machine, multi-process) | Offered QPS | Requests before / while down / after the restart command | Failed before / while down / after | Worst one-second p99 ms before / down / after | Seconds from the restart command to the first second with no failure | Top-k same as one process, ties in any order |
+|---|---:|---:|---:|---:|---:|---:|
+| 2 shards, two replicas each | 83 | 1,654 / 1,645 / 1,646 | 0 / 0 / 0 | 65.7 / 63.9 / 95.5 | no failure | 200 of 200 (replica down) |
+| 2 shards, one replica each | 83 | 1,654 / 1,645 / 1,646 | 0 / 1,645 / 30 | 59.9 / none / 95.3 | 1 s | 200 of 200 (after recovery) |
+<!-- END GENERATED: xproc_faults -->
+
+With a second replica no request failed: the coordinator skipped the dead replica, and while it was down all checked queries returned one process's results up to the order of ties. With one replica, every request in the outage failed with `503`, as designed, and the run was clean again within 1 s of the restart command.
 
 ### Click logging and interleaving
 
@@ -536,7 +560,7 @@ The answer layer needs a language model. The default is a free local one through
 
 ## Limits
 
-- One machine. Sharding, replication and the live index are implemented and tested in-process; every measured number comes from this Mac, and multi-machine throughput is not claimed. The live index has no lock around writes: one writer at a time, readers are safe.
+- One machine. Sharding, replication and the live index are implemented and tested in-process; every measured number comes from one machine (this Mac, or one GitHub runner for the cross-process sharding run), and multi-machine throughput is not claimed. The live index has no lock around writes: one writer at a time, readers are safe.
 - Some measurements are narrower than their headline. The autocomplete and spelling speedups are in-process Rust latencies, without HTTP. Index-update visibility rests on the refresh time, not on a probe that searches for a newly added document. The interleaving intervals treat every impression as independent and come from one seed, so they are too narrow.
 - The demo API is one uvicorn process. At 32 concurrent clients the server's own p99 stays at 30.9 ms but the client p99 is 409.1 ms: requests queue in front of the single process. More uvicorn workers (they would share the memory-mapped index's pages, but each would build its own speller) or admission control that sheds load past a queue depth would bound it.
 - The machine is shared. Results files record the machine state at the start (load average, swap, free memory, foreign processes above 50% CPU or 1 GB), and from the second version of the shared benchmark protocol whether other sessions were allowed to build meanwhile (`bg_work`); interference that happened anyway is written into the file (`contention`).
