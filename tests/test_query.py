@@ -61,6 +61,11 @@ def test_autocomplete_block_maxima_give_the_plain_scan_answer():
     assert 0 < ac.entries_read("the", 10) < 3001
     assert ac.entries_read("th", 10) == 0  # from the short-prefix table
     assert ac.entries_read("q", 10, block_max=False) == 0
+    # complete() itself reports what it read: the call the benchmark times.
+    ac.complete("the", 10, False)
+    assert ac.last_entries_read == 3001
+    ac.complete("the", 10)
+    assert 0 < ac.last_entries_read < 3001
 
 
 def test_autocomplete_normalize_is_what_the_table_stores():
