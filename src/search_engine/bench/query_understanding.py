@@ -16,6 +16,7 @@ import argparse
 import random
 import string
 import time
+from collections.abc import Sequence
 
 from search_engine import Autocomplete, Speller, surface_words
 from search_engine.bench.answer_eval import load_corpus
@@ -38,6 +39,39 @@ def one_edit(word: str, rng: random.Random) -> str:
         if word[i] != word[i + 1]:
             return word[:i] + word[i + 1] + word[i] + word[i + 2 :]
     return word[:i] + rng.choice(letters) + word[i:]
+
+
+def time_prefixes(
+    ac: Autocomplete, titles: Sequence[str], per_length: int, rng: random.Random, k: int = 10
+) -> dict[str, dict]:
+    """Latency of ``ac.complete(prefix, k)`` for prefix lengths 1 to 8.
+
+    For each length, ``per_length`` prefixes are cut at a random position from
+    a random title of ``titles`` (lower-cased); titles shorter than the prefix
+    and prefixes that are only whitespace are skipped, so a length can have
+    slightly fewer queries than asked for."""
+    out: dict[str, dict] = {}
+    for plen in range(1, 9):
+        lat = []
+        sizes = []
+        for _ in range(per_length):
+            t = rng.choice(titles).lower()
+            if len(t) < plen:
+                continue
+            start = rng.randrange(0, max(1, len(t) - plen))
+            prefix = t[start : start + plen]
+            if not prefix.strip():
+                continue
+            t1 = time.perf_counter()
+            found = ac.complete(prefix, k)
+            lat.append((time.perf_counter() - t1) * 1e3)
+            sizes.append(len(found))
+        out[f"prefix_len_{plen}"] = {
+            "queries": len(lat),
+            "latency_ms": percentiles(lat),
+            "mean_results": sum(sizes) / len(sizes) if sizes else 0,
+        }
+    return out
 
 
 def main() -> None:
@@ -89,28 +123,7 @@ def main() -> None:
             "latency_ms": percentiles(lat),
         }
 
-    title_list = list(titles.values())
-    autocomplete: dict[str, dict] = {}
-    for plen in range(1, 9):
-        lat = []
-        sizes = []
-        for _ in range(args.prefixes):
-            t = rng.choice(title_list).lower()
-            if len(t) < plen:
-                continue
-            start = rng.randrange(0, max(1, len(t) - plen))
-            prefix = t[start : start + plen]
-            if not prefix.strip():
-                continue
-            t1 = time.perf_counter()
-            out = ac.complete(prefix, 10)
-            lat.append((time.perf_counter() - t1) * 1e3)
-            sizes.append(len(out))
-        autocomplete[f"prefix_len_{plen}"] = {
-            "queries": len(lat),
-            "latency_ms": percentiles(lat),
-            "mean_results": sum(sizes) / len(sizes) if sizes else 0,
-        }
+    autocomplete = time_prefixes(ac, list(titles.values()), args.prefixes, rng)
 
     payload = {
         "machine": machine(),
