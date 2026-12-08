@@ -1419,7 +1419,9 @@ mod tests {
         // damaged bytes are an error, not a panic
         assert!(InvertedIndex::from_bytes(b"").is_err());
         assert!(InvertedIndex::from_bytes(b"nope1234").is_err());
-        assert!(InvertedIndex::from_bytes(&bytes[..bytes.len() - 3]).is_err());
+        // (cut in the middle: the last bytes of a file can be zero padding,
+        // and a file without them still holds every section)
+        assert!(InvertedIndex::from_bytes(&bytes[..bytes.len() / 2]).is_err());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
