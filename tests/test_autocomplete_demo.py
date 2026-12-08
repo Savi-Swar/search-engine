@@ -3,7 +3,14 @@ import random
 from collections import Counter
 
 from search_engine import Autocomplete
-from search_engine.bench.autocomplete_demo import median_round, sample_titles, spread
+from search_engine.bench.autocomplete_demo import (
+    Openings,
+    largest_range,
+    over_rounds,
+    sample_titles,
+    summarise,
+    time_one,
+)
 from search_engine.bench.query_understanding import time_prefixes
 
 
@@ -56,11 +63,115 @@ def test_time_prefixes_reports_every_length_and_is_seeded():
     assert a["prefix_len_8"]["queries"] < 40
 
 
-def test_spread_and_median_round():
-    def r(p99: float) -> dict:
-        return {"prefix_len_3": {"latency_ms": {"p50": p99 / 4, "p90": p99 / 2, "p99": p99}}}
+class Recording:
+    """An autocomplete table that remembers what it was asked."""
 
-    rounds = [r(0.9), r(0.1), r(0.5), r(0.3), r(0.7)]
-    assert median_round(rounds) == 2
-    assert spread(rounds, "prefix_len_3")["p99"] == {"min": 0.1, "max": 0.9}
-    assert spread(rounds, "prefix_len_3")["p50"] == {"min": 0.025, "max": 0.225}
+    def __init__(self, ac: Autocomplete) -> None:
+        self.ac = ac
+        self.asked: list[str] = []
+
+    def complete(self, prefix: str, k: int = 10):
+        self.asked.append(prefix)
+        return self.ac.complete(prefix, k)
+
+
+def table(titles: list[str]) -> Autocomplete:
+    ac = Autocomplete(precomputed_k=10)
+    for t in titles:
+        ac.add(t, 1)
+    ac.build()
+    return ac
+
+
+TITLES = [
+    "  Attention Is All You Need",
+    "deep residual learning",
+    "Adam: a method",
+    "on the origin",
+]
+
+
+def test_at_start_every_string_is_the_start_of_a_title_and_has_a_completion():
+    rec = Recording(table(TITLES))
+    out = time_prefixes(rec, TITLES, 60, random.Random(5), at_start=True)
+    entries = [t.strip().lower() for t in TITLES]
+    assert rec.asked and all(any(e.startswith(p) for e in entries) for p in rec.asked)
+    assert {len(p) for p in rec.asked} == set(range(1, 9))
+    for n in range(1, 9):
+        assert out[f"prefix_len_{n}"]["queries"] == 60  # no title is shorter than 8
+        assert out[f"prefix_len_{n}"]["mean_results"] >= 1
+
+
+def test_by_default_the_strings_come_from_anywhere_in_a_title():
+    rec = Recording(table(TITLES))
+    out = time_prefixes(rec, TITLES, 60, random.Random(5))
+    entries = [t.strip().lower() for t in TITLES]
+    inside = [p for p in rec.asked if not any(e.startswith(p) for e in entries)]
+    assert len(inside) > len(rec.asked) / 2  # most are not the start of any title
+    assert out["prefix_len_8"]["mean_results"] < 1  # and many match nothing
+
+
+def test_openings_count_titles_as_the_table_normalises_them():
+    op = Openings((3, 4))
+    for t in ["On the origin", "  on the edge ", "ON a ring", "one", "of", "onE"]:
+        op.add(t)
+    assert op.counts[3] == {"on ": 3, "one": 2}
+    assert op.counts[4] == {"on t": 2, "on a": 1}
+
+
+def test_largest_range_reads_sizes_from_the_table_and_proves_the_winner():
+    titles = [f"on the {i}" for i in range(6)] + [f"a new {i}" for i in range(4)] + ["zeta"]
+    op = Openings((3,))
+    for t in titles:
+        op.add(t)
+    got = largest_range(table(titles), op.counts[3], candidates=2)
+    assert (got["prefix"], got["range_entries"]) == ("on ", 6)
+    assert [c["prefix"] for c in got["candidates"]] == ["on ", "a n"]
+    assert got["most_titles_of_an_opening_not_looked_up"] == 1
+    assert got["proved_largest"] is True
+
+
+def test_largest_range_does_not_claim_a_proof_it_does_not_have():
+    # "dup" opens 5 titles but they are one entry; "abc" opens 4 distinct ones.
+    # Looking up only the most common opening finds a range of 1, which does
+    # not rule out the opening with 4 titles that was not looked up.
+    titles = ["dup title"] * 5 + [f"abc {i}" for i in range(4)]
+    op = Openings((3,))
+    for t in titles:
+        op.add(t)
+    ac = table(titles)
+    one = largest_range(ac, op.counts[3], candidates=1)
+    assert (one["prefix"], one["range_entries"]) == ("dup", 1)
+    assert one["most_titles_of_an_opening_not_looked_up"] == 4
+    assert one["proved_largest"] is False
+    two = largest_range(ac, op.counts[3], candidates=2)
+    assert (two["prefix"], two["range_entries"], two["proved_largest"]) == ("abc", 4, True)
+
+
+def test_time_one_times_the_prefix_it_is_given():
+    rec = Recording(table(TITLES))
+    lat = time_one(rec, "on ", 25)
+    assert rec.asked == ["on "] * 25
+    assert lat["n"] == 25 and 0 < lat["p50"] <= lat["p99"] <= lat["max"]
+
+
+def test_over_rounds_takes_the_median_and_the_range_of_each_percentile():
+    def r(p99: float) -> dict:
+        return {"p50": p99 / 4, "p90": p99 / 2, "p99": p99, "max": p99 * 2, "n": 10}
+
+    got = over_rounds([r(0.9), r(0.1), r(0.5), r(0.3), r(0.7)])
+    assert got["latency_ms"] == {"p50": 0.125, "p90": 0.25, "p99": 0.5, "max": 1.0}
+    assert got["across_rounds"]["p99"] == {"min": 0.1, "max": 0.9}
+    assert got["across_rounds"]["p50"] == {"min": 0.025, "max": 0.225}
+
+
+def test_summarise_keeps_the_counts_and_summarises_the_latencies():
+    def round_(p99: float) -> dict:
+        lat = {"p50": p99 / 4, "p90": p99 / 2, "p99": p99, "max": p99 * 2, "n": 7}
+        return {"prefix_len_3": {"queries": 7, "mean_results": 2.5, "latency_ms": lat}}
+
+    got = summarise([round_(0.2), round_(0.6), round_(0.4)])
+    assert list(got) == ["prefix_len_3"]
+    assert (got["prefix_len_3"]["queries"], got["prefix_len_3"]["mean_results"]) == (7, 2.5)
+    assert got["prefix_len_3"]["latency_ms"]["p99"] == 0.4
+    assert got["prefix_len_3"]["across_rounds"]["max"] == {"min": 0.4, "max": 1.2}

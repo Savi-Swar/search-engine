@@ -456,7 +456,8 @@ def query_understanding() -> str:
         p = ac[f"prefix_len_{n}"]
         how = "precomputed" if n <= 2 else "range scan"
         rows.append(
-            f"| Autocomplete | k = {ac['k']}, prefix length {n} ({how}) "
+            f"| Autocomplete | k = {ac['k']}, {n} {'character' if n == 1 else 'characters'} "
+            f"cut from a title ({how}) "
             f"| {p['mean_results']:.2f} results on average | {p['queries']:,} "
             f"| {lat(p['latency_ms'])} |"
         )

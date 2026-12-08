@@ -7,7 +7,10 @@ abstract). Speller: for ``--typos`` vocabulary words with count >= 5, apply one
 random edit (delete, insert, substitute, adjacent transpose) and, separately,
 two, and report how often the top suggestion is the original word, with the
 per-lookup latency. Autocomplete over the titles, weighted 1 each: latency per
-prefix for prefix lengths 1 to 8 drawn from real titles, top-10. Single thread.
+lookup for strings of 1 to 8 characters cut at a random position of real
+titles (so most are not the start of any title; ``bench/autocomplete_demo.py``
+times title starts and the largest ranges on the demo's table), top-10. Single
+thread.
 """
 
 from __future__ import annotations
@@ -42,23 +45,37 @@ def one_edit(word: str, rng: random.Random) -> str:
 
 
 def time_prefixes(
-    ac: Autocomplete, titles: Sequence[str], per_length: int, rng: random.Random, k: int = 10
+    ac: Autocomplete,
+    titles: Sequence[str],
+    per_length: int,
+    rng: random.Random,
+    k: int = 10,
+    at_start: bool = False,
 ) -> dict[str, dict]:
-    """Latency of ``ac.complete(prefix, k)`` for prefix lengths 1 to 8.
+    """Latency of ``ac.complete(s, k)`` for strings ``s`` of 1 to 8 characters.
 
-    For each length, ``per_length`` prefixes are cut at a random position from
-    a random title of ``titles`` (lower-cased); titles shorter than the prefix
-    and prefixes that are only whitespace are skipped, so a length can have
-    slightly fewer queries than asked for."""
+    For each length, ``per_length`` strings are cut from a random title of
+    ``titles`` (lower-cased). By default the cut is at a random position, so
+    most of them are not the start of any title: the table completes from the
+    start of an entry, and such a string matches only where some title happens
+    to begin with it. With ``at_start`` the string is the title's first
+    characters (the title trimmed first, as the table trims its entries): what
+    someone typing that title sends, and it always has a completion.
+
+    Titles shorter than the length and strings that are only whitespace are
+    skipped, so a length can have fewer queries than asked for. The keys are
+    ``prefix_len_<n>`` in both modes."""
     out: dict[str, dict] = {}
     for plen in range(1, 9):
         lat = []
         sizes = []
         for _ in range(per_length):
             t = rng.choice(titles).lower()
+            if at_start:
+                t = t.strip()
             if len(t) < plen:
                 continue
-            start = rng.randrange(0, max(1, len(t) - plen))
+            start = 0 if at_start else rng.randrange(0, max(1, len(t) - plen))
             prefix = t[start : start + plen]
             if not prefix.strip():
                 continue
