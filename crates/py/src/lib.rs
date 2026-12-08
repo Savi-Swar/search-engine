@@ -532,6 +532,13 @@ impl PyHnsw {
         self.inner.memory_bytes()
     }
 
+    /// True when the vectors are read from the mapped index file (a file in
+    /// format version 2, loaded with `load`) rather than held on the heap.
+    #[getter]
+    fn vectors_mapped(&self) -> bool {
+        self.inner.vectors_mapped()
+    }
+
     /// Search one query vector. Returns `(ids, distances)`.
     #[pyo3(signature = (query, k = 10, ef = 64))]
     fn search(

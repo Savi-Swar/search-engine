@@ -10,24 +10,41 @@
 //! Search: the graph is frozen into flat adjacency arrays after build so a
 //! query is lock-free pointer chasing over two contiguous allocations.
 //!
+//! File: format version 2 puts the vectors at a fixed, 64-byte aligned offset,
+//! so `load` maps the file and points into it instead of copying the vectors
+//! onto the heap; the graph (a small fraction of the bytes) is still read into
+//! memory. Version 1 files load as before, onto the heap.
+//!
 //! Reachability: the heuristic prunes reverse links, so a few nodes can end
 //! up with no layer-0 path from the entry point; no search can return them.
 //! After freezing, a repair pass links every such node from its nearest
 //! reachable node (`Hnsw::repaired` counts them), so every node is reachable.
 
 use crate::io::*;
+use crate::storage::invalid;
+use memmap2::Mmap;
 use rand::RngExt;
 use rand::SeedableRng;
 use rayon::prelude::*;
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 use std::fs::File;
-use std::io::{BufRead, BufReader, BufWriter, Write};
+use std::io::{BufRead, BufReader, BufWriter, Read, Write};
+use std::ops::Deref;
 use std::path::Path;
-use std::sync::RwLock;
+use std::sync::{Arc, RwLock};
 
 const MAGIC: &[u8; 4] = b"SEHN";
-const VERSION: u32 = 1;
+/// Version 1: header, graph, vectors. Version 2: header, zero padding, vectors
+/// starting at byte `VECTORS_AT`, graph.
+const VERSION: u32 = 2;
+/// Magic, version and the seven header fields.
+const HEADER_BYTES: usize = 34;
+/// Where a version 2 file's vectors start: a multiple of 64, so every row of
+/// a mapped file starts on a 4-byte boundary (and on a cache line when the
+/// row size is a multiple of 64 bytes). The 8 bytes before it hold the count.
+const VECTORS_AT: usize = 64;
+const HEADER_PAD: usize = VECTORS_AT - 8 - HEADER_BYTES;
 
 impl Metric {
     fn to_u8(self) -> u8 {
@@ -194,11 +211,81 @@ struct NodeLinks {
     links: Vec<Vec<u32>>,
 }
 
+/// Row-major vectors: on the heap, or a window into a mapped index file.
+/// The pointer and length are kept beside the owner so reading a row costs the
+/// same in both cases (no branch on which one it is).
+struct Floats {
+    ptr: *const f32,
+    len: usize,
+    owner: Owner,
+}
+
+/// What keeps a `Floats`' memory alive.
+#[allow(dead_code)] // the payloads are held, never read
+enum Owner {
+    Heap(Vec<f32>),
+    Map(Arc<Mmap>),
+}
+
+// SAFETY: `ptr..ptr + len` points into `owner`, which is never changed after
+// construction and travels with the struct. A `Vec`'s buffer and a map's pages
+// stay where they are when their handle moves, both owners are themselves
+// `Send + Sync`, and nothing writes through the pointer.
+unsafe impl Send for Floats {}
+unsafe impl Sync for Floats {}
+
+impl Floats {
+    fn heap(v: Vec<f32>) -> Floats {
+        Floats {
+            ptr: v.as_ptr(),
+            len: v.len(),
+            owner: Owner::Heap(v),
+        }
+    }
+
+    /// `count` floats starting `offset` bytes into `map`.
+    fn mapped(map: Arc<Mmap>, offset: usize, count: usize) -> std::io::Result<Floats> {
+        let inside = count
+            .checked_mul(size_of::<f32>())
+            .and_then(|bytes| offset.checked_add(bytes))
+            .is_some_and(|end| end <= map.len());
+        if !inside {
+            return Err(invalid("index file truncated"));
+        }
+        // SAFETY: `offset` is inside the map (checked above).
+        let ptr = unsafe { map.as_ptr().add(offset) } as *const f32;
+        if !(ptr as usize).is_multiple_of(align_of::<f32>()) {
+            return Err(invalid("misaligned vectors"));
+        }
+        Ok(Floats {
+            ptr,
+            len: count,
+            owner: Owner::Map(map),
+        })
+    }
+
+    fn is_mapped(&self) -> bool {
+        matches!(self.owner, Owner::Map(_))
+    }
+}
+
+impl Deref for Floats {
+    type Target = [f32];
+    #[inline]
+    fn deref(&self) -> &[f32] {
+        // SAFETY: `ptr` is aligned and valid for `len` floats for as long as
+        // `owner` lives (a `Vec`'s own buffer, or a range `mapped` checked
+        // lies inside the map); every bit pattern is a valid `f32`; the
+        // memory is not written while `self` exists.
+        unsafe { std::slice::from_raw_parts(self.ptr, self.len) }
+    }
+}
+
 /// Everything shared by the builder and the frozen index.
 struct Store {
     dim: usize,
     metric: Metric,
-    data: Vec<f32>,
+    data: Floats,
 }
 
 impl Store {
@@ -364,6 +451,79 @@ impl Builder<'_> {
     }
 }
 
+/// Magic and version of an index file; the version is 1 or 2.
+fn read_version(r: &mut impl Read) -> std::io::Result<u32> {
+    let mut magic = [0u8; 4];
+    r.read_exact(&mut magic)?;
+    if &magic != MAGIC {
+        return Err(invalid("wrong file type"));
+    }
+    match read_u32(r)? {
+        v @ (1 | VERSION) => Ok(v),
+        v => Err(invalid(&format!(
+            "unsupported version {v}, expected 1 or {VERSION}"
+        ))),
+    }
+}
+
+/// The fixed fields after the magic and version, the same in both versions.
+struct Header {
+    dim: usize,
+    metric: Metric,
+    m: usize,
+    ef_construction: usize,
+    seed: u64,
+    entry: u32,
+    max_level: u8,
+}
+
+impl Header {
+    fn read(r: &mut impl Read) -> std::io::Result<Header> {
+        Ok(Header {
+            dim: read_u32(r)? as usize,
+            metric: Metric::from_u8(read_u8(r)?).ok_or_else(|| invalid("bad metric"))?,
+            m: read_u32(r)? as usize,
+            ef_construction: read_u32(r)? as usize,
+            seed: read_u64(r)?,
+            entry: read_u32(r)?,
+            max_level: read_u8(r)?,
+        })
+    }
+}
+
+/// The frozen adjacency as a file holds it.
+struct Graph {
+    levels: Vec<u8>,
+    len0: Vec<u8>,
+    adj0: Vec<u32>,
+    upper: Vec<Vec<Vec<u32>>>,
+}
+
+impl Graph {
+    fn read(r: &mut impl Read) -> std::io::Result<Graph> {
+        let levels = read_u8s(r)?;
+        let len0 = read_u8s(r)?;
+        let adj0 = read_u32s(r)?;
+        let n = read_u64(r)? as usize;
+        // A damaged count must not reserve memory the file cannot back.
+        let mut upper = Vec::with_capacity(n.min(levels.len()));
+        for _ in 0..n {
+            let k = read_u8(r)? as usize;
+            let mut lists = Vec::with_capacity(k);
+            for _ in 0..k {
+                lists.push(read_u32s(r)?);
+            }
+            upper.push(lists);
+        }
+        Ok(Graph {
+            levels,
+            len0,
+            adj0,
+            upper,
+        })
+    }
+}
+
 /// Frozen, searchable index.
 pub struct Hnsw {
     store: Store,
@@ -401,7 +561,7 @@ impl Hnsw {
         let store = Store {
             dim,
             metric: params.metric,
-            data,
+            data: Floats::heap(data),
         };
         let m0 = params.m * 2;
         let ml = 1.0 / (params.m as f64).ln();
@@ -475,22 +635,48 @@ impl Hnsw {
         hnsw
     }
 
-    /// Write the frozen index (vectors and graph) to one file.
+    /// Write the frozen index (vectors and graph) to one file. The bytes go
+    /// to a temporary file that is then renamed over `path`, so a process
+    /// that has the old file mapped keeps reading the old bytes.
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
-        self.save_to(&mut BufWriter::with_capacity(4 << 20, File::create(path)?))
+        let mut tmp_name = path.file_name().unwrap_or_default().to_os_string();
+        tmp_name.push(format!(".tmp{}", std::process::id()));
+        let tmp = path.with_file_name(tmp_name);
+        let write = || {
+            let mut f = BufWriter::with_capacity(4 << 20, File::create(&tmp)?);
+            self.save_to(&mut f)?;
+            f.get_ref().sync_all()
+        };
+        let result = write().and_then(|()| std::fs::rename(&tmp, path));
+        if result.is_err() {
+            let _ = std::fs::remove_file(&tmp);
+        }
+        result
     }
 
-    /// Write the frozen index to any writer: the bytes `save` puts in a file.
+    /// Write the frozen index (format version 2) to any writer: the bytes
+    /// `save` puts in a file.
     pub fn save_to(&self, w: &mut impl Write) -> std::io::Result<()> {
         w.write_all(MAGIC)?;
         write_u32(w, VERSION)?;
+        self.write_header(w)?;
+        w.write_all(&[0u8; HEADER_PAD])?;
+        write_f32s(w, &self.store.data)?; // the count, then the vectors at VECTORS_AT
+        self.write_graph(w)?;
+        w.flush()
+    }
+
+    fn write_header(&self, w: &mut impl Write) -> std::io::Result<()> {
         write_u32(w, self.store.dim as u32)?;
         write_u8(w, self.store.metric.to_u8())?;
         write_u32(w, self.params.m as u32)?;
         write_u32(w, self.params.ef_construction as u32)?;
         write_u64(w, self.params.seed)?;
         write_u32(w, self.entry)?;
-        write_u8(w, self.max_level)?;
+        write_u8(w, self.max_level)
+    }
+
+    fn write_graph(&self, w: &mut impl Write) -> std::io::Result<()> {
         write_u8s(w, &self.levels)?;
         write_u8s(w, &self.len0)?;
         write_u32s(w, &self.adj0)?;
@@ -501,42 +687,91 @@ impl Hnsw {
                 write_u32s(w, l)?;
             }
         }
+        Ok(())
+    }
+
+    /// The version 1 layout (graph before vectors), kept so tests can check
+    /// that files written before version 2 still load.
+    #[cfg(test)]
+    fn save_v1_to(&self, w: &mut impl Write) -> std::io::Result<()> {
+        w.write_all(MAGIC)?;
+        write_u32(w, 1)?;
+        self.write_header(w)?;
+        self.write_graph(w)?;
         write_f32s(w, &self.store.data)?;
         w.flush()
     }
 
+    /// Load an index file. A version 2 file is mapped: its vectors stay in
+    /// the file (the page cache holds what queries touch) and only the graph
+    /// is read into memory. A version 1 file is read onto the heap.
     pub fn load(path: &Path) -> std::io::Result<Hnsw> {
-        Self::load_from(&mut BufReader::with_capacity(4 << 20, File::open(path)?))
+        let mut head = [0u8; 8];
+        File::open(path)?.read_exact(&mut head)?;
+        if read_version(&mut &head[..])? == 1 {
+            let mut r = BufReader::with_capacity(4 << 20, File::open(path)?);
+            return Self::load_from(&mut r);
+        }
+        // SAFETY: the map is read-only and shared; `save` never writes an
+        // existing file in place (it renames a new one over it). Another
+        // program truncating the file under us is outside what this guards.
+        let map = Arc::new(unsafe { Mmap::map(&File::open(path)?)? });
+        let truncated = || invalid("index file truncated");
+        let mut r = map.get(8..).ok_or_else(truncated)?;
+        let header = Header::read(&mut r)?;
+        let mut count = map.get(VECTORS_AT - 8..VECTORS_AT).ok_or_else(truncated)?;
+        let count = read_u64(&mut count)? as usize;
+        let data = Floats::mapped(map.clone(), VECTORS_AT, count)?;
+        let mut tail = &map[VECTORS_AT + count * size_of::<f32>()..];
+        let graph = Graph::read(&mut tail)?;
+        Self::assemble(header, graph, data)
     }
 
-    /// Load an index from any reader of the bytes `save_to` wrote.
+    /// Load an index from any reader of the bytes `save_to` wrote (either
+    /// format version); everything lands on the heap.
     pub fn load_from(r: &mut impl BufRead) -> std::io::Result<Hnsw> {
-        let bad = |m: &str| std::io::Error::new(std::io::ErrorKind::InvalidData, m.to_string());
-        check_magic(r, MAGIC, VERSION)?;
-        let dim = read_u32(r)? as usize;
-        let metric = Metric::from_u8(read_u8(r)?).ok_or_else(|| bad("bad metric"))?;
-        let m = read_u32(r)? as usize;
-        let ef_construction = read_u32(r)? as usize;
-        let seed = read_u64(r)?;
-        let entry = read_u32(r)?;
-        let max_level = read_u8(r)?;
-        let levels = read_u8s(r)?;
-        let len0 = read_u8s(r)?;
-        let adj0 = read_u32s(r)?;
-        let n = read_u64(r)? as usize;
-        let mut upper = Vec::with_capacity(n);
-        for _ in 0..n {
-            let k = read_u8(r)? as usize;
-            let mut lists = Vec::with_capacity(k);
-            for _ in 0..k {
-                lists.push(read_u32s(r)?);
-            }
-            upper.push(lists);
+        let version = read_version(r)?;
+        let header = Header::read(r)?;
+        if version == 1 {
+            let graph = Graph::read(r)?;
+            let data = read_f32s(r)?;
+            return Self::assemble(header, graph, Floats::heap(data));
         }
+        let mut pad = [0u8; HEADER_PAD];
+        r.read_exact(&mut pad)?;
         let data = read_f32s(r)?;
+        let graph = Graph::read(r)?;
+        Self::assemble(header, graph, Floats::heap(data))
+    }
+
+    fn assemble(header: Header, graph: Graph, data: Floats) -> std::io::Result<Hnsw> {
+        let Header {
+            dim,
+            metric,
+            m,
+            ef_construction,
+            seed,
+            entry,
+            max_level,
+        } = header;
+        let Graph {
+            levels,
+            len0,
+            adj0,
+            upper,
+        } = graph;
+        let n = upper.len();
         let m0 = m * 2;
-        if n != levels.len() || n != len0.len() || adj0.len() != n * m0 || data.len() != n * dim {
-            return Err(bad("inconsistent index file"));
+        let consistent = n == levels.len()
+            && n == len0.len()
+            && n.checked_mul(m0) == Some(adj0.len())
+            && n.checked_mul(dim) == Some(data.len())
+            && (n == 0 || (entry as usize) < n)
+            && len0.iter().all(|&l| l as usize <= m0)
+            && adj0.iter().all(|&j| (j as usize) < n.max(1))
+            && upper.iter().flatten().flatten().all(|&j| (j as usize) < n);
+        if !consistent {
+            return Err(invalid("inconsistent index file"));
         }
         let mut h = Hnsw {
             store: Store { dim, metric, data },
@@ -562,6 +797,12 @@ impl Hnsw {
         h.self_links_removed = h.remove_self_links();
         (h.unreachable_before_repair, h.repaired) = h.repair_reachability();
         Ok(h)
+    }
+
+    /// True when the vectors are a window into the mapped index file, not a
+    /// copy on the heap.
+    pub fn vectors_mapped(&self) -> bool {
+        self.store.data.is_mapped()
     }
 
     /// Self-links removed when this index was built or loaded.
@@ -1095,12 +1336,87 @@ mod tests {
         let path = dir.join("g.hnsw");
         idx.save(&path).unwrap();
         let back = Hnsw::load(&path).unwrap();
+        assert!(back.vectors_mapped() && !idx.vectors_mapped());
         assert_eq!(back.len(), idx.len());
         assert_eq!(back.max_level(), idx.max_level());
         assert_eq!(back.memory_bytes(), idx.memory_bytes());
         for q in random_data(20, dim, 10).chunks(dim) {
             assert_eq!(back.search(q, 5, 32), idx.search(q, 5, 32));
         }
+        // The vectors sit at the fixed offset, bit for bit.
+        let bytes = std::fs::read(&path).unwrap();
+        let first = &bytes[VECTORS_AT..VECTORS_AT + 4 * dim];
+        let want: Vec<u8> = idx
+            .store
+            .vec(0)
+            .iter()
+            .flat_map(|x| x.to_le_bytes())
+            .collect();
+        assert_eq!(first, &want[..]);
+        // Saving again over a file that is mapped replaces it by rename: the
+        // loaded index keeps answering from the bytes it mapped.
+        let other = Hnsw::build(random_data(700, dim, 11), dim, HnswParams::default());
+        other.save(&path).unwrap();
+        for q in random_data(20, dim, 10).chunks(dim) {
+            assert_eq!(back.search(q, 5, 32), idx.search(q, 5, 32));
+        }
+        assert_eq!(Hnsw::load(&path).unwrap().len(), 700);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1); // no temporary left
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn version_1_files_still_load_and_damaged_files_are_errors() {
+        let dim = 24;
+        let idx = Hnsw::build(
+            random_data(900, dim, 9),
+            dim,
+            HnswParams {
+                m: 8,
+                ..Default::default()
+            },
+        );
+        let dir = std::env::temp_dir().join(format!("searchcore-hnsw-v1-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("g.hnsw");
+        let mut v1 = Vec::new();
+        idx.save_v1_to(&mut v1).unwrap();
+        std::fs::write(&path, &v1).unwrap();
+        let from_file = Hnsw::load(&path).unwrap();
+        let from_bytes = Hnsw::load_from(&mut &v1[..]).unwrap();
+        assert!(!from_file.vectors_mapped() && !from_bytes.vectors_mapped());
+        for q in random_data(20, dim, 10).chunks(dim) {
+            assert_eq!(from_file.search(q, 5, 32), idx.search(q, 5, 32));
+            assert_eq!(from_bytes.search(q, 5, 32), idx.search(q, 5, 32));
+        }
+
+        let mut v2 = Vec::new();
+        idx.save_to(&mut v2).unwrap();
+        let load = |bytes: &[u8]| {
+            std::fs::write(&path, bytes).unwrap();
+            Hnsw::load(&path)
+        };
+        assert!(load(&v2).is_ok());
+        // Cut short anywhere: inside the header, the vectors or the graph.
+        for cut in [3, 8, 40, VECTORS_AT, VECTORS_AT + 100, v2.len() - 5] {
+            assert!(load(&v2[..cut]).is_err(), "cut at {cut}");
+            assert!(Hnsw::load_from(&mut &v2[..cut]).is_err(), "cut at {cut}");
+        }
+        // A wrong magic, an unknown version, a vector count that runs past the
+        // end of the file, and a neighbour id that is not a node.
+        let mut bad = v2.clone();
+        bad[0] = b'X';
+        assert!(load(&bad).is_err());
+        let mut bad = v2.clone();
+        bad[4] = 9;
+        assert!(load(&bad).is_err());
+        let mut bad = v2.clone();
+        bad[VECTORS_AT - 8..VECTORS_AT].copy_from_slice(&u64::MAX.to_le_bytes());
+        assert!(load(&bad).is_err());
+        let mut bad = v2.clone();
+        let adj0_at = VECTORS_AT + 4 * dim * 900 + 2 * (8 + 900) + 8;
+        bad[adj0_at..adj0_at + 4].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert!(load(&bad).is_err());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -1120,6 +1436,7 @@ mod tests {
         let mut bytes = Vec::new();
         idx.save_to(&mut bytes).unwrap();
         let back = Hnsw::load_from(&mut &bytes[..]).unwrap();
+        assert!(!back.vectors_mapped());
         assert_eq!(back.len(), idx.len());
         assert_eq!(back.max_level(), idx.max_level());
         assert_eq!(back.memory_bytes(), idx.memory_bytes());
