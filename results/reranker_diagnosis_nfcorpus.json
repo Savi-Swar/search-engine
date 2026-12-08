@@ -1,0 +1,71 @@
+{
+  "generated_at": "2026-12-08T13:22:58+00:00",
+  "machine": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "python": "3.12.16",
+    "machine": "arm64",
+    "loadavg_at_start": [
+      9.12353515625,
+      8.80419921875,
+      7.919921875
+    ],
+    "rayon_threads": "2",
+    "extension_build": "release",
+    "cpu": "Apple M4",
+    "cores": 10,
+    "memory_gb": 16.0,
+    "swap_used_gb": 6.71984375,
+    "memory_free_pct": 38,
+    "heavy_processes": [
+      {
+        "command": "rustc",
+        "cpu_pct": 115.4,
+        "rss_gb": 0.11
+      },
+      {
+        "command": "Python",
+        "cpu_pct": 74.3,
+        "rss_gb": 0.87
+      },
+      {
+        "command": "rustc",
+        "cpu_pct": 66.6,
+        "rss_gb": 0.13
+      },
+      {
+        "command": "WindowServer",
+        "cpu_pct": 51.1,
+        "rss_gb": 0.04
+      }
+    ],
+    "power_source": "AC Power",
+    "battery_pct": 93,
+    "battery_state": "charging"
+  },
+  "dataset": "nfcorpus",
+  "seed": 0,
+  "tuned_model_sha256": "3444e7862dc0f0f0007efebf6005e1b0af18528e2a8a0b67f59d7d61ed5458db",
+  "train": {
+    "queries_sampled": 400,
+    "groups": 15047,
+    "positives_below_mean_hard_negative_bm25": 0.913205290091048,
+    "mean_share_of_positives_in_bm25_top50": 0.24966948772447015,
+    "mean_positives_per_train_query": 42.69305019305019
+  },
+  "test": {
+    "queries_sampled": 100,
+    "ndcg@10_bm25_top100": {
+      "bm25": 0.3202309536917845,
+      "zero_shot": 0.3249979610152475,
+      "fine_tuned": 0.15760317896356738
+    },
+    "spearman_with_bm25": {
+      "zero_shot": 0.36988400141856514,
+      "fine_tuned": -0.16207727402906524
+    },
+    "spearman_queries": {
+      "zero_shot": 91,
+      "fine_tuned": 91
+    }
+  }
+}

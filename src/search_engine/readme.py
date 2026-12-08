@@ -95,6 +95,28 @@ def beir_hybrid() -> str:
     return "\n".join(rows)
 
 
+def reranker_finetune() -> str:
+    rows = [
+        "| Recipe | Dataset | Train groups | Steps (epochs done) | RRF | RRF + zero-shot rerank "
+        "| RRF + fine-tuned rerank (vs RRF) |",
+        "|---|---|---:|---:|---:|---:|---:|",
+    ]
+    for name, recipe in (
+        ("reranker_finetune_allpos", "all judged positives"),
+        ("reranker_finetune_inpool", "in-pool positives only"),
+    ):
+        for r in J(name)["results"]:
+            n = r["ndcg@10"]
+            ft = n["rrf+rerank_fine_tuned"]
+            epochs = r["train_steps"] / r["steps_per_epoch"]
+            rows.append(
+                f"| {recipe} | {r['dataset']} | {r['train_groups']:,} "
+                f"| {r['train_steps']:,} ({epochs:.2f}) | {n['rrf']:.4f} "
+                f"| {n['rrf+rerank_zero_shot']:.4f} | {ft:.4f} ({(ft - n['rrf']) * 100:+.2f}) |"
+            )
+    return "\n".join(rows)
+
+
 def hybrid_phase_a() -> str:
     rows = [
         "| Dataset | BM25 (ours) | SPLADE | Dense | RRF(BM25, dense) "
@@ -587,6 +609,7 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "analyzer_agreement": analyzer_agreement,
     "beir_hybrid": beir_hybrid,
     "hybrid_phase_a": hybrid_phase_a,
+    "reranker_finetune": reranker_finetune,
     "hnsw_100000": lambda: hnsw("hnsw_100000"),
     "hnsw_1000000": lambda: hnsw("hnsw_1000000"),
     "deep_ann": deep_ann,
