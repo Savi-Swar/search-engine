@@ -10,16 +10,37 @@ given as a unified diff (`git diff` from the repository root). For one commit:
 - Each mutant: the patch must apply, and the build command must still succeed
   (a mutant that does not compile is not a caught bug). Then the test command
   runs: it fails -> KILLED, it passes -> SURVIVED. The tree is restored before
-  the next mutant.
+  the next mutant. A command that hits the time limit counts as failed, and
+  the mutant's entry carries `timed_out`.
 
 Input (the MUTANTS_B64 environment variable, base64 of a text): patches, each
 preceded by a line `=== mutant: <name> ===`. A text without such a line is one
 mutant named "mutant". TEST_CMD and BUILD_CMD are run by `bash -c`.
 
-Exit status: 0 once every mutant has a verdict, whatever the verdicts are, so
-a surviving mutant is read in the summary and is not a red run. With --strict
-(or STRICT=true), 1 unless the baseline passed and every mutant was KILLED.
-2 for unusable input or a tree with uncommitted changes.
+Exit status:
+- 0 once every mutant has a verdict, whatever the verdicts are: a surviving
+  mutant is read in the summary and is not a red run.
+- 1 if the baseline did not pass: no mutant ran, so there is no verdict to
+  read. --baseline-may-fail (or BASELINE_MAY_FAIL=true) keeps that 0, for a
+  run that asks about the baseline itself.
+- 1 with --strict (or STRICT=true) unless every mutant was KILLED.
+- 2 for unusable input, a tree with uncommitted changes or a sparse checkout.
+
+The JSON report is rewritten after the baseline and after each mutant
+(`mutants_given` says how many there were), so a job that runs out of time
+still leaves the verdicts it reached.
+
+The commands do not see the driver's own inputs (MUTANTS_B64, TEST_CMD,
+BUILD_CMD, STRICT, BASELINE_MAY_FAIL, TIMEOUT_MIN, WANT_SHA).
+
+Neither the commands nor the driver's own git calls see the variables that
+tie git to one repository (GIT_DIR, GIT_INDEX_FILE and the rest of `git
+rev-parse --local-env-vars`). git exports them to a hook, and with them a git
+command acts on the hook's repository whatever its working directory.
+
+The commands run with PYTHONDONTWRITEBYTECODE=1: Python reuses a .pyc when the
+source's size and mtime (in whole seconds) are unchanged, so bytecode written
+under one tree could be imported under the next.
 """
 
 from __future__ import annotations
@@ -27,6 +48,8 @@ from __future__ import annotations
 import argparse
 import base64
 import binascii
+import contextlib
+import functools
 import json
 import os
 import re
@@ -38,6 +61,29 @@ import time
 
 MARKER = re.compile(r"^=== mutant: (.+?) ===\s*$")
 TAIL_LINES = 40
+# The driver's inputs. They stay out of the commands' environment: a test
+# suite that runs this driver's own tests would otherwise read the outer
+# run's build command and strictness.
+OWN_VARS = (
+    "MUTANTS_B64",
+    "TEST_CMD",
+    "BUILD_CMD",
+    "STRICT",
+    "BASELINE_MAY_FAIL",
+    "TIMEOUT_MIN",
+    "WANT_SHA",
+)
+
+# What git_local_vars drops even if git cannot be asked for its list.
+GIT_LOCAL_VARS = (
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_COMMON_DIR",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_PREFIX",
+)
 
 
 class InputError(Exception):
@@ -69,14 +115,49 @@ def split_mutants(text: str) -> list[tuple[str, str]]:
     return [(n, "".join(b)) for n, b in out]
 
 
-def sh(cmd: str, cwd: str, timeout_s: float) -> tuple[bool, str, float]:
-    """Run `cmd` under bash. (passed, last lines of its output, seconds)."""
+@functools.cache
+def git_local_vars() -> frozenset[str]:
+    """The variables that tie a git command to one repository whatever its
+    working directory. git exports them to a hook (GIT_DIR from a linked
+    worktree), so a driver or a test suite started from one would act on the
+    hook's repository: `git checkout -- .` and `git clean` there, or a
+    command's `git init` rewriting its config."""
+    try:
+        out = subprocess.run(
+            ["git", "rev-parse", "--local-env-vars"],
+            capture_output=True,
+            text=True,
+            check=False,
+        ).stdout
+    except OSError:
+        out = ""
+    return frozenset(out.split()) | frozenset(GIT_LOCAL_VARS)
+
+
+def repo_env() -> dict[str, str]:
+    """The environment without them: git finds the repository from the
+    working directory alone."""
+    drop = git_local_vars()
+    return {k: v for k, v in os.environ.items() if k not in drop}
+
+
+def command_env() -> dict[str, str]:
+    env = {k: v for k, v in repo_env().items() if k not in OWN_VARS}
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    return env
+
+
+def sh(cmd: str, cwd: str, timeout_s: float) -> tuple[bool, str, float, bool]:
+    """Run `cmd` under bash. (passed, last lines of its output, seconds,
+    whether it hit the time limit)."""
     t0 = time.monotonic()
+    timed_out = False
     # Its own process group, so a timeout stops the whole tree: a test that
     # hangs under a mutant usually hangs in a child of the test runner.
     p = subprocess.Popen(
         ["bash", "-o", "pipefail", "-c", cmd],
         cwd=cwd,
+        env=command_env(),
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         start_new_session=True,
@@ -88,20 +169,31 @@ def sh(cmd: str, cwd: str, timeout_s: float) -> tuple[bool, str, float]:
     except subprocess.TimeoutExpired:
         # A timeout counts as a failure of the command, and is named: a kill
         # by timeout is worth reading before it is trusted.
-        os.killpg(p.pid, signal.SIGKILL)
+        with contextlib.suppress(ProcessLookupError):  # the group is already gone
+            os.killpg(p.pid, signal.SIGKILL)
         raw, _ = p.communicate()
         ok, note = False, f"\n[timed out after {timeout_s:.0f} s]"
+        timed_out = True
     text = raw.decode("utf-8", "replace") + note
     tail = "\n".join(text.splitlines()[-TAIL_LINES:])
-    return ok, tail, time.monotonic() - t0
+    return ok, tail, time.monotonic() - t0, timed_out
 
 
 def git(args: list[str], cwd: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=False)
+    return subprocess.run(
+        ["git", *args], cwd=cwd, env=repo_env(), capture_output=True, text=True, check=False
+    )
 
 
 def tracked_changes(cwd: str) -> str:
     return git(["status", "--porcelain", "--untracked-files=no"], cwd).stdout.strip()
+
+
+def sparse_files(cwd: str) -> list[str]:
+    """Tracked files a sparse checkout left out of the tree (`git status`
+    calls such a tree clean)."""
+    out = git(["ls-files", "-t"], cwd).stdout.splitlines()
+    return [line[2:] for line in out if line.startswith("S ")]
 
 
 def run(
@@ -111,21 +203,35 @@ def run(
     build_cmd: str = "",
     timeout_s: float = 1800,
     log=print,
+    checkpoint=None,
 ) -> dict:
-    """The baseline, then each mutant. Returns the report (see `main`)."""
+    """The baseline, then each mutant. Returns the report (see `main`).
+    `checkpoint(report)` is called after the baseline and after each mutant,
+    so a run that is cut off leaves the verdicts it reached."""
     if tracked_changes(repo):
         raise InputError("the tree has uncommitted changes; refusing to mutate it")
+    left_out = sparse_files(repo)
+    if left_out:
+        raise InputError(
+            f"{len(left_out)} tracked files are not in the tree (sparse checkout), "
+            f"{left_out[0]} among them; check the commit out in full"
+        )
     head = git(["rev-parse", "HEAD"], repo).stdout.strip()
     report: dict = {
         "commit": head,
         "test_cmd": test_cmd,
         "build_cmd": build_cmd or None,
         "baseline": "PASSED",
+        "mutants_given": len(mutants),
         "mutants": [],
     }
 
+    timeouts: list[str] = []  # the steps that hit the time limit
+
     def step(label: str, cmd: str) -> bool:
-        ok, tail, secs = sh(cmd, repo, timeout_s)
+        ok, tail, secs, timed_out = sh(cmd, repo, timeout_s)
+        if timed_out:
+            timeouts.append(label)
         log(f"--- {label}: {'passed' if ok else 'FAILED'} in {secs:.0f} s: {cmd}")
         log(tail)
         return ok
@@ -140,10 +246,13 @@ def run(
         report["baseline"] = "COMMANDS_CHANGE_TRACKED_FILES"
         git(["checkout", "--", "."], repo)
     log(f"BASELINE: {report['baseline']}")
+    if checkpoint:
+        checkpoint(report)
     if report["baseline"] != "PASSED":
         return report
 
     for name, patch in mutants:
+        timeouts_before = len(timeouts)
         with tempfile.NamedTemporaryFile(
             "w", suffix=".patch", delete=False, encoding="utf-8", newline=""
         ) as f:
@@ -171,8 +280,15 @@ def run(
             os.unlink(f.name)
         if tracked_changes(repo):
             raise InputError(f"could not restore the tree after mutant {name!r}")
-        log(f"VERDICT {name}: {verdict}")
-        report["mutants"].append({"name": name, "verdict": verdict})
+        entry: dict = {"name": name, "verdict": verdict}
+        if len(timeouts) > timeouts_before:
+            # A kill by timeout is a hang or a slow runner, not a failed
+            # assertion: the report says so, the log says which command.
+            entry["timed_out"] = True
+        log(f"VERDICT {name}: {verdict}{' (a command timed out)' if 'timed_out' in entry else ''}")
+        report["mutants"].append(entry)
+        if checkpoint:
+            checkpoint(report)
     return report
 
 
@@ -192,10 +308,17 @@ def summary(report: dict) -> str:
     ]
     if report["mutants"]:
         lines += ["| mutant | verdict |", "|---|---|"]
-        lines += [f"| {m['name']} | {m['verdict']} |" for m in report["mutants"]]
+        for m in report["mutants"]:
+            note = " (a command timed out: read the log)" if m.get("timed_out") else ""
+            lines.append(f"| {m['name']} | {m['verdict']}{note} |")
     else:
         lines.append("No mutant was run.")
     return "\n".join(lines) + "\n"
+
+
+def say(line: str) -> None:
+    # Flushed: a job that is cut off keeps the lines printed so far.
+    print(line, flush=True)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -204,10 +327,20 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", default="", help="write the report as JSON here")
     ap.add_argument("--timeout-min", type=float, default=30, help="per command")
     ap.add_argument("--strict", action="store_true", help="exit 1 unless all KILLED")
+    ap.add_argument("--baseline-may-fail", action="store_true", help="exit 0 if it fails")
     a = ap.parse_args(argv)
     test_cmd = os.environ.get("TEST_CMD", "").strip()
     build_cmd = os.environ.get("BUILD_CMD", "").strip()
     strict = a.strict or os.environ.get("STRICT", "").strip().lower() == "true"
+    may_fail = os.environ.get("BASELINE_MAY_FAIL", "").strip().lower() == "true"
+    may_fail = (a.baseline_may_fail or may_fail) and not strict
+
+    def write(report: dict) -> None:
+        if a.out:
+            with open(a.out, "w", encoding="utf-8") as f:
+                json.dump(report, f, indent=1)
+                f.write("\n")
+
     try:
         if not test_cmd:
             raise InputError("TEST_CMD is empty")
@@ -222,6 +355,8 @@ def main(argv: list[str] | None = None) -> int:
             test_cmd,
             build_cmd,
             a.timeout_min * 60,
+            say,
+            write,
         )
     except InputError as e:
         print(f"verify-mutants: {e}", file=sys.stderr)
@@ -231,10 +366,11 @@ def main(argv: list[str] | None = None) -> int:
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
             f.write(text)
-    if a.out:
-        with open(a.out, "w", encoding="utf-8") as f:
-            json.dump(report, f, indent=1)
-            f.write("\n")
+    write(report)
+    if report["baseline"] != "PASSED":
+        why = f"no verdict, the baseline is {report['baseline']}"
+        print(f"verify-mutants: {why}", file=sys.stderr)
+        return 0 if may_fail else 1
     return 1 if strict and not all_killed(report) else 0
 
 
