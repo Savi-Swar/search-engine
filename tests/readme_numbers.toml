@@ -3080,3 +3080,101 @@ near = "The 100 million point is not measured: it needs about 52 GB of RAM"
 text = "52"
 kind = "definition"
 reason = "estimate from DESIGN.md section 8: 100M x 96 float32 plus graph"
+
+# -- Fine-tuned reranker (negative result) --------------------------------------
+
+[[n]]
+near = "ties RRF on SciFact (0.7251 against 0.7247, where zero-shot loses 4.25 points)"
+text = "0.7251"
+expr = "[r for r in J('reranker_finetune_allpos')['results'] if r['dataset'] == 'scifact'][0]['ndcg@10']['rrf+rerank_fine_tuned']"
+fmt = ".4f"
+
+[[n]]
+near = "ties RRF on SciFact (0.7251 against 0.7247, where zero-shot loses 4.25 points)"
+text = "0.7247"
+expr = "[r for r in J('reranker_finetune_allpos')['results'] if r['dataset'] == 'scifact'][0]['ndcg@10']['rrf']"
+fmt = ".4f"
+
+[[n]]
+near = "ties RRF on SciFact (0.7251 against 0.7247, where zero-shot loses 4.25 points)"
+text = "4.25"
+expr = "([r for r in J('reranker_finetune_allpos')['results'] if r['dataset'] == 'scifact'][0]['ndcg@10']['rrf'] - [r for r in J('reranker_finetune_allpos')['results'] if r['dataset'] == 'scifact'][0]['ndcg@10']['rrf+rerank_zero_shot']) * 100"
+fmt = ".2f"
+
+[[n]]
+near = "0.0885 on NFCorpus and 0.0954 on FiQA, both below BM25"
+text = "0.0885"
+expr = "[r for r in J('reranker_finetune_allpos')['results'] if r['dataset'] == 'nfcorpus'][0]['ndcg@10']['rrf+rerank_fine_tuned']"
+fmt = ".4f"
+
+[[n]]
+near = "0.0885 on NFCorpus and 0.0954 on FiQA, both below BM25"
+text = "0.0954"
+expr = "[r for r in J('reranker_finetune_allpos')['results'] if r['dataset'] == 'fiqa'][0]['ndcg@10']['rrf+rerank_fine_tuned']"
+fmt = ".4f"
+
+[[n]]
+near = "on a sample of 400 train queries. A train query"
+text = "400"
+expr = "J('reranker_diagnosis_nfcorpus')['train']['queries_sampled']"
+fmt = "d"
+
+[[n]]
+near = "has 42.7 judged positives on average and BM25 returns only 25.0% of them"
+text = "42.7"
+expr = "J('reranker_diagnosis_nfcorpus')['train']['mean_positives_per_train_query']"
+fmt = ".1f"
+
+[[n]]
+near = "has 42.7 judged positives on average and BM25 returns only 25.0% of them"
+text = "25.0"
+expr = "J('reranker_diagnosis_nfcorpus')['train']['mean_share_of_positives_in_bm25_top50'] * 100"
+fmt = ".1f"
+
+[[n]]
+near = "So 91.3% of positives score below the mean BM25 score"
+text = "91.3"
+expr = "J('reranker_diagnosis_nfcorpus')['train']['positives_below_mean_hard_negative_bm25'] * 100"
+fmt = ".1f"
+
+[[n]]
+near = "(mean Spearman -0.16, against +0.37 for the zero-shot model)"
+text = "-0.16"
+expr = "J('reranker_diagnosis_nfcorpus')['test']['spearman_with_bm25']['fine_tuned']"
+fmt = "+.2f"
+
+[[n]]
+near = "(mean Spearman -0.16, against +0.37 for the zero-shot model)"
+text = "+0.37"
+expr = "J('reranker_diagnosis_nfcorpus')['test']['spearman_with_bm25']['zero_shot']"
+fmt = "+.2f"
+
+[[n]]
+near = "to 0.3358, but that is still 2.82 points under RRF and 1.64 under zero-shot"
+text = "0.3358"
+expr = "[r for r in J('reranker_finetune_inpool')['results'] if r['dataset'] == 'nfcorpus'][0]['ndcg@10']['rrf+rerank_fine_tuned']"
+fmt = ".4f"
+
+[[n]]
+near = "to 0.3358, but that is still 2.82 points under RRF and 1.64 under zero-shot"
+text = "2.82"
+expr = "([r for r in J('reranker_finetune_inpool')['results'] if r['dataset'] == 'nfcorpus'][0]['ndcg@10']['rrf'] - [r for r in J('reranker_finetune_inpool')['results'] if r['dataset'] == 'nfcorpus'][0]['ndcg@10']['rrf+rerank_fine_tuned']) * 100"
+fmt = ".2f"
+
+[[n]]
+near = "to 0.3358, but that is still 2.82 points under RRF and 1.64 under zero-shot"
+text = "1.64"
+expr = "([r for r in J('reranker_finetune_inpool')['results'] if r['dataset'] == 'nfcorpus'][0]['ndcg@10']['rrf+rerank_zero_shot'] - [r for r in J('reranker_finetune_inpool')['results'] if r['dataset'] == 'nfcorpus'][0]['ndcg@10']['rrf+rerank_fine_tuned']) * 100"
+fmt = ".2f"
+
+[[n]]
+near = "On FiQA it reaches 0.2043, which is 15.54 points under RRF after a full epoch"
+text = "0.2043"
+expr = "[r for r in J('reranker_finetune_inpool')['results'] if r['dataset'] == 'fiqa'][0]['ndcg@10']['rrf+rerank_fine_tuned']"
+fmt = ".4f"
+
+[[n]]
+near = "On FiQA it reaches 0.2043, which is 15.54 points under RRF after a full epoch"
+text = "15.54"
+expr = "([r for r in J('reranker_finetune_inpool')['results'] if r['dataset'] == 'fiqa'][0]['ndcg@10']['rrf'] - [r for r in J('reranker_finetune_inpool')['results'] if r['dataset'] == 'fiqa'][0]['ndcg@10']['rrf+rerank_fine_tuned']) * 100"
+fmt = ".2f"

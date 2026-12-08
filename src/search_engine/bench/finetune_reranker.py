@@ -3,17 +3,29 @@
     uv run python -m search_engine.bench.finetune_reranker scifact --epochs 2
 
 Starts from ``cross-encoder/ms-marco-MiniLM-L-6-v2`` (the zero-shot reranker
-in ``beir_hybrid.py``). For every train query, candidates are the union of our
-BM25 and dense top-50 (the same first stages the reranker sits behind); hard
-negatives are the highest-ranked candidates not judged relevant. Each training
+in ``beir_hybrid.py``). For every train query, candidates are our BM25 top-50
+followed by the dense top-50 hits BM25 did not return (the same first stages
+the reranker sits behind); hard negatives are the first ``3 * --negatives``
+candidates not judged relevant, which with 50 BM25 candidates are all BM25's:
+the dense retriever supplies none. Each training
 example is one query with one positive and ``--negatives`` hard negatives,
 scored together with a softmax cross-entropy over the group (a listwise loss).
+``--positives-in-pool`` keeps only positives that are themselves among the
+candidates: on NFCorpus (about 43 weak, mostly indirect positives per train
+query) 91.3% of positives score below the mean BM25 score of their hard
+negatives and BM25's top-50 holds 25.0% of a query's positives on average (a
+sample of 400 train queries, ``results/reranker_diagnosis_nfcorpus.json``), so
+training on all of them teaches the model to prefer
+documents that do not match the query; at test time the reranker only ever
+sees in-pool documents anyway.
 The train and test query sets are disjoint; documents can overlap, as they do
 in BEIR.
 
 Test: RRF of BM25 and dense top-100, reranked by the zero-shot and by the
-fine-tuned model; nDCG@10 for BM25, RRF and both reranked lists. Rows merge
-into ``results/reranker_finetune.json`` by dataset.
+fine-tuned model, both scoring pairs at 256 tokens (``beir_hybrid.py`` reranks
+at 512, so its zero-shot numbers differ from the ones here); nDCG@10 for
+BM25, RRF and both reranked lists. Rows merge into
+``results/reranker_finetune.json`` by dataset.
 """
 
 from __future__ import annotations
@@ -59,6 +71,30 @@ def rerank_run(model, tok, queries, docs, run, depth: int, dev: str, batch: int 
     return out
 
 
+def build_groups(train_q, train_rel, docs, bm25, dense, negatives: int, in_pool: bool):
+    """Training groups ``(query, positive, hard negatives)`` and the number of
+    positives dropped for lying outside the candidates (only with ``in_pool``).
+    Candidates are the BM25 list followed by the dense hits not already in it;
+    hard negatives are the first ``3 * negatives`` candidates not judged
+    relevant, so dense hits are used only when BM25's list runs out."""
+    groups = []
+    dropped = 0
+    for q in train_q:
+        rel = {doc for doc, r in train_rel.get(q, {}).items() if r > 0}
+        cands = list(dict.fromkeys([x for x, _ in bm25[q]] + [x for x, _ in dense[q]]))
+        negs = [x for x in cands if x not in rel][: negatives * 3]
+        if len(negs) < negatives:
+            continue
+        for pos in rel:
+            if pos not in docs:
+                continue
+            if in_pool and pos not in cands:
+                dropped += 1
+                continue
+            groups.append((q, pos, negs))
+    return groups, dropped
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("dataset")
@@ -69,6 +105,17 @@ def main() -> None:
     ap.add_argument("--depth", type=int, default=100)
     ap.add_argument("--seed", type=int, default=5)
     ap.add_argument("--out-model", type=Path, default=None)
+    ap.add_argument(
+        "--positives-in-pool",
+        action="store_true",
+        help="train only on positives inside the first-stage candidates",
+    )
+    ap.add_argument(
+        "--max-train-seconds",
+        type=float,
+        default=0.0,
+        help="stop training after this long (0: no limit); the row records it",
+    )
     args = ap.parse_args()
 
     import torch
@@ -108,16 +155,9 @@ def main() -> None:
 
     # training groups: (query, positive, hard negatives)
     tr_bm25, tr_dense = first_stage(train_q, 50)
-    groups = []
-    for q in train_q:
-        rel = {doc for doc, r in train_rel.get(q, {}).items() if r > 0}
-        cands = list(dict.fromkeys([x for x, _ in tr_bm25[q]] + [x for x, _ in tr_dense[q]]))
-        negs = [x for x in cands if x not in rel][: args.negatives * 3]
-        if len(negs) < args.negatives:
-            continue
-        for pos in rel:
-            if pos in docs:
-                groups.append((q, pos, negs))
+    groups, dropped = build_groups(
+        train_q, train_rel, docs, tr_bm25, tr_dense, args.negatives, args.positives_in_pool
+    )
 
     tok = AutoTokenizer.from_pretrained(BASE, revision=REV)
     base_model = AutoModelForSequenceClassification.from_pretrained(BASE, revision=REV).to(dev)
@@ -127,7 +167,10 @@ def main() -> None:
     t0 = time.perf_counter()
     log = []
     step = 0
+    stopped_early = False
     for epoch in range(args.epochs):
+        if stopped_early:
+            break
         rng.shuffle(groups)
         model.train()
         for s in range(0, len(groups), args.groups_per_step):
@@ -152,6 +195,9 @@ def main() -> None:
             if step % 50 == 0:
                 log.append({"epoch": epoch, "step": step, "loss": loss.item()})
                 print(json.dumps(log[-1]), flush=True)
+            if args.max_train_seconds and time.perf_counter() - t0 > args.max_train_seconds:
+                stopped_early = True
+                break
     train_s = time.perf_counter() - t0
     if args.out_model:
         model.save_pretrained(args.out_model)
@@ -174,11 +220,18 @@ def main() -> None:
         "device": dev,
         "train_queries": len(train_q),
         "train_groups": len(groups),
+        "positives_in_pool": args.positives_in_pool,
+        "positives_dropped_out_of_pool": dropped,
         "test_queries": len(test_q),
         "epochs": args.epochs,
         "negatives": args.negatives,
         "lr": args.lr,
         "train_seconds": train_s,
+        "train_steps": step,
+        "steps_per_epoch": -(-len(groups) // args.groups_per_step),
+        "groups_per_step": args.groups_per_step,
+        "stopped_early": stopped_early,
+        "max_train_seconds": args.max_train_seconds or None,
         "ndcg@10": ndcg,
         "delta_fine_tuned_over_bm25_points": (ndcg["rrf+rerank_fine_tuned"] - ndcg["bm25"]) * 100,
         "loss_log": log,
