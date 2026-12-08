@@ -315,7 +315,7 @@ impl Autocomplete {
     pub fn build<I: IntoIterator<Item = (String, u32)>>(items: I, precomputed_k: usize) -> Self {
         let mut merged: HashMap<String, u32> = HashMap::new();
         for (s, w) in items {
-            let s = s.trim().to_lowercase();
+            let s = Self::normalize(&s);
             if !s.is_empty() {
                 *merged.entry(s).or_insert(0) += w;
             }
@@ -380,6 +380,13 @@ impl Autocomplete {
         self.entries.is_empty()
     }
 
+    /// What the table stores for a completion: trimmed and lower-cased. A
+    /// prefix is matched against entries in this form (it is only
+    /// left-trimmed, so a trailing space still narrows the range).
+    pub fn normalize(s: &str) -> String {
+        s.trim().to_lowercase()
+    }
+
     /// Top-`k` completions of `prefix` by weight (ties by string), as
     /// `(completion, weight)`.
     pub fn complete(&self, prefix: &str, k: usize) -> Vec<(String, u32)> {
@@ -392,12 +399,26 @@ impl Autocomplete {
     /// the same either way; the plain scan is the reference the tests and the
     /// benchmark compare against.
     pub fn complete_with(&self, prefix: &str, k: usize, block_max: bool) -> Vec<(String, u32)> {
+        self.complete_counted(prefix, k, block_max).0
+    }
+
+    /// [`complete_with`](Self::complete_with), and how many entries of the
+    /// sorted table it read: the whole range for the plain scan, fewer when
+    /// block maxima skip blocks, none for an answer from the short-prefix
+    /// tables. The count is what tells the two ways apart, since their
+    /// answers are the same by design.
+    pub fn complete_counted(
+        &self,
+        prefix: &str,
+        k: usize,
+        block_max: bool,
+    ) -> (Vec<(String, u32)>, usize) {
         let prefix = prefix.trim_start().to_lowercase();
         if prefix.is_empty() || k == 0 {
-            return Vec::new();
+            return (Vec::new(), 0);
         }
         if block_max && prefix.chars().count() <= 2 && k <= self.precomputed_k {
-            return self
+            let found = self
                 .short
                 .get(&prefix)
                 .map(|ids| {
@@ -407,11 +428,12 @@ impl Autocomplete {
                         .collect()
                 })
                 .unwrap_or_default();
+            return (found, 0);
         }
         let start = self
             .entries
             .partition_point(|(s, _)| s.as_str() < prefix.as_str());
-        let (ids, _) = if block_max {
+        let (ids, read) = if block_max {
             // Entries are sorted, so those that begin with the prefix are one
             // run starting at `start`: its end is found without reading it.
             let end = start
@@ -420,7 +442,10 @@ impl Autocomplete {
         } else {
             self.top_k_scan(start, &prefix, k)
         };
-        ids.into_iter().map(|i| self.entries[i].clone()).collect()
+        (
+            ids.into_iter().map(|i| self.entries[i].clone()).collect(),
+            read,
+        )
     }
 
     /// Ids of the top `k` of entries `[start, end)` by weight, ties to the
@@ -696,6 +721,34 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_count_of_entries_read_tells_the_two_ways_apart() {
+        let ac = big_table(6000, |_, _| 1);
+        let range = ac
+            .entries
+            .iter()
+            .filter(|(s, _)| s.starts_with("a"))
+            .count();
+        assert!(range > 4 * AC_BLOCK, "the range must span blocks");
+        let (scan, scan_read) = ac.complete_counted("a", 10, false);
+        let (fast, fast_read) = ac.complete_counted("a", 10, true);
+        assert_eq!(scan, fast);
+        // one character is answered from the short-prefix table: nothing read
+        assert_eq!((scan_read, fast_read), (range, 0));
+        let longer = &ac.entries[0].0[..3];
+        let range = ac
+            .entries
+            .iter()
+            .filter(|(s, _)| s.starts_with(longer))
+            .count();
+        let (_, scan_read) = ac.complete_counted(longer, 10, false);
+        let (_, fast_read) = ac.complete_counted(longer, 10, true);
+        assert_eq!(scan_read, range);
+        assert!(fast_read <= range);
+        assert_eq!(ac.complete_counted("a", 0, false), (Vec::new(), 0));
+        assert_eq!(Autocomplete::normalize("  On The Road \n"), "on the road");
     }
 
     #[test]

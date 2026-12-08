@@ -9,6 +9,12 @@ external latency percentiles (client-measured, includes HTTP and serialisation)
 next to the server's own in-handler ``took_ms``, so the two numbers the design
 promises are side by side. Pure Python client, single process; at a few thousand
 QPS the client is the bottleneck and the report says so (``client_cpu_pct``).
+
+``run_open`` is the open-loop counterpart, for offered-load sweeps and fault
+tests: requests leave on a Poisson schedule at a fixed rate whether or not
+earlier ones have been answered, and latency is counted from the scheduled
+send time, so a server that falls behind shows it as latency and as requests
+not finished inside the window, not as a slower client.
 """
 
 from __future__ import annotations
@@ -19,6 +25,7 @@ import json
 import os
 import random
 import time
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import httpx
@@ -92,6 +99,185 @@ async def run(
         "server_took_ms": percentiles(internal) if internal else None,
         "client_cpu_pct": 100 * cpu / (wall + warmup) if wall > 0 else None,
     }
+
+
+# Statuses the generator assigns itself, next to HTTP status codes.
+TRANSPORT_ERROR, SHED, UNFINISHED = 0, -1, -2
+STATUS_NAMES = {TRANSPORT_ERROR: "transport_error", SHED: "shed", UNFINISHED: "unfinished"}
+
+
+def arrivals(rate: float, seconds: float, rng: random.Random) -> list[float]:
+    """Poisson arrival times in ``[0, seconds)``: exponential gaps of mean ``1 / rate``."""
+    out = []
+    t = rng.expovariate(rate)
+    while t < seconds:
+        out.append(t)
+        t += rng.expovariate(rate)
+    return out
+
+
+def timeline(records: Sequence[tuple[float, float | None, int]], seconds: float) -> list[dict]:
+    """Per-second buckets of ``(scheduled offset, latency ms, status)`` records,
+    by the second each request was scheduled in. ``ok`` counts status 200;
+    every other request (an error status, a transport failure, shed or
+    unfinished) is in ``failed``, and ``statuses`` says which."""
+    buckets: list[dict] = [
+        {"second": i, "offered": 0, "ok": 0, "failed": 0, "statuses": {}, "_lat": []}
+        for i in range(max(1, int(seconds + 0.999)))
+    ]
+    for off, lat, status in records:
+        b = buckets[min(int(off), len(buckets) - 1)]
+        b["offered"] += 1
+        if status == 200 and lat is not None:
+            b["ok"] += 1
+            b["_lat"].append(lat)
+        else:
+            b["failed"] += 1
+            name = STATUS_NAMES.get(status, str(status))
+            b["statuses"][name] = b["statuses"].get(name, 0) + 1
+    for b in buckets:
+        lat = sorted(b.pop("_lat"))
+        b["p50_ms"] = lat[len(lat) // 2] if lat else None
+        b["p99_ms"] = lat[min(len(lat) - 1, round(0.99 * (len(lat) - 1)))] if lat else None
+        b["max_ms"] = lat[-1] if lat else None
+    return buckets
+
+
+async def run_open(
+    url: str,
+    queries: list[str],
+    mode: str,
+    k: int,
+    rate: float,
+    seconds: float,
+    warmup: float,
+    transport: httpx.AsyncBaseTransport | None = None,
+    max_in_flight: int = 512,
+    drain: float = 5.0,
+    seed: int = 1,
+    events: Sequence[tuple[float, Callable[[], object]]] = (),
+    with_timeline: bool = False,
+) -> dict:
+    """Offer ``rate`` requests per second for ``warmup + seconds`` and report
+    the ``seconds`` after the warm-up.
+
+    Arrivals are Poisson (seeded). A request whose turn comes while
+    ``max_in_flight`` others are unanswered is not sent and counts as shed.
+    After the last arrival the generator waits ``drain`` seconds, then cancels
+    what is still open (unfinished). ``events`` are ``(offset, callable)``
+    pairs, offsets in seconds from the start of the measured window; each
+    callable runs once in the scheduling loop when its time comes (a fault
+    test kills and restarts a process this way), and must return quickly.
+
+    ``sustained_share`` is the share of the window's requests answered 200
+    before the window ended: below 1 by about latency / seconds when the
+    server keeps up, falling when it does not. Latency is measured from the
+    scheduled send time; ``send_lag_ms`` is how late the generator itself was
+    in sending (it shares the machine with what it measures)."""
+    rng = random.Random(seed)
+    total = warmup + seconds
+    offsets = arrivals(rate, total, rng)
+    picks = [rng.choice(queries) for _ in offsets]
+    records: list[tuple[float, float | None, int]] = []
+    finished_at: list[float] = []  # offset of each 200's completion, window requests only
+    lag: list[float] = []
+    internal: list[float] = []
+    in_flight = 0
+    pending = sorted(((warmup + off, off, fn) for off, fn in events), key=lambda e: e[0])
+    fired: list[dict] = []
+    cpu0 = os.times()
+
+    async def one(client: httpx.AsyncClient, off: float, q: str, t_start: float) -> None:
+        nonlocal in_flight
+        status, took = UNFINISHED, None
+        try:
+            r = await client.get("/search", params={"q": q, "mode": mode, "k": k})
+            status = r.status_code
+            if status == 200:
+                took = r.json().get("took_ms")
+        except httpx.HTTPError:
+            status = TRANSPORT_ERROR
+        finally:
+            done = time.perf_counter() - t_start
+            in_flight -= 1
+            if off >= warmup:
+                records.append((off - warmup, (done - off) * 1e3, status))
+                if status == 200:
+                    finished_at.append(done - warmup)
+                    if took is not None:
+                        internal.append(took)
+
+    limits = httpx.Limits(max_connections=max_in_flight, max_keepalive_connections=max_in_flight)
+    async with httpx.AsyncClient(
+        base_url=url, limits=limits, timeout=30, transport=transport
+    ) as client:
+        t_start = time.perf_counter()
+        tasks: list[asyncio.Task] = []
+
+        def fire(now: float, everything: bool = False) -> None:
+            while pending and (everything or pending[0][0] <= now):
+                _, planned, fn = pending.pop(0)
+                fn()
+                fired.append({"planned_s": planned, "fired_s": now - warmup})
+
+        for off, q in zip(offsets, picks, strict=True):
+            now = time.perf_counter() - t_start
+            while pending and pending[0][0] <= off:
+                # An event falls before this arrival: sleep up to it, run it.
+                await asyncio.sleep(max(0.0, pending[0][0] - now))
+                now = time.perf_counter() - t_start
+                fire(now)
+            await asyncio.sleep(max(0.0, off - now))
+            now = time.perf_counter() - t_start
+            if in_flight >= max_in_flight:
+                if off >= warmup:
+                    records.append((off - warmup, None, SHED))
+                continue
+            if off >= warmup:
+                lag.append((now - off) * 1e3)
+            in_flight += 1
+            tasks.append(asyncio.create_task(one(client, off, q, t_start)))
+        await asyncio.sleep(max(0.0, total - (time.perf_counter() - t_start)))
+        fire(time.perf_counter() - t_start, everything=True)  # events after the last arrival
+        if tasks:
+            _, open_tasks = await asyncio.wait(tasks, timeout=drain)
+            for t in open_tasks:
+                t.cancel()
+            await asyncio.gather(*open_tasks, return_exceptions=True)
+        wall = time.perf_counter() - t_start
+    cpu1 = os.times()
+    cpu = (cpu1.user - cpu0.user) + (cpu1.system - cpu0.system)
+    offered = len(records)
+    ok = [lat for _, lat, status in records if status == 200 and lat is not None]
+    failed: dict[str, int] = {}
+    for _, _, status in records:
+        if status != 200:
+            name = STATUS_NAMES.get(status, str(status))
+            failed[name] = failed.get(name, 0) + 1
+    in_window = sum(1 for t in finished_at if t <= seconds)
+    out = {
+        "mode": mode,
+        "k": k,
+        "arrivals": f"Poisson, seed {seed}",
+        "offered_qps": rate,
+        "seconds": seconds,
+        "offered": offered,
+        "ok": len(ok),
+        "failed": failed,
+        "answered_in_window": in_window,
+        "achieved_qps": in_window / seconds if seconds > 0 else 0.0,
+        "sustained_share": in_window / offered if offered else 0.0,
+        "latency_ms": percentiles(ok) if ok else None,
+        "latency_is": "from the scheduled send time to the full response",
+        "server_took_ms": percentiles(internal) if internal else None,
+        "send_lag_ms": percentiles(lag) if lag else None,
+        "max_in_flight": max_in_flight,
+        "client_cpu_pct": 100 * cpu / wall if wall > 0 else None,
+        "events": fired,
+    }
+    if with_timeline:
+        out["timeline"] = timeline(records, seconds)
+    return out
 
 
 def main() -> None:

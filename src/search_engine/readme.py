@@ -605,6 +605,79 @@ def deep_ann() -> str:
     return "\n".join(rows)
 
 
+def xproc_scale() -> str:
+    """One serve process against a coordinator over shard processes, all on
+    one runner (results/xproc_scale_nq.json): closed-loop QPS, then the
+    open-loop sweep's highest sustained rate. The generator-limited marks are
+    computed from the stored rows with ``xproc_scale.saturation``, the rule
+    the bench now applies itself."""
+    from search_engine.bench.xproc_scale import saturation
+
+    d = J("xproc_scale_nq")
+    rows = [
+        "| Layout (single machine, multi-process) | Server processes "
+        "| Closed-loop QPS at 1 / 8 / 32 clients | Closed-loop p99 ms at 1 / 8 / 32 "
+        "| Highest sustained offered QPS (share of closed-loop peak) "
+        "| p50 / p99 ms there (generator send lag p99) | First offered QPS not sustained |",
+        "|---|---:|---:|---:|---:|---:|---:|",
+    ]
+    for lay in d["layouts"]:
+        procs = 1 if lay["layout"] == "single" else lay["shards"] + 1
+        load = lay["load"]
+        qps = " / ".join(f"{r['qps']:,.0f}" for r in load)
+        p99 = " / ".join(f"{r['external_latency_ms']['p99']:.1f}" for r in load)
+        sat = saturation(lay["sweep"]["rows"])
+        peak = lay["sweep"]["closed_loop_peak_qps"]
+        best, bad = sat["highest_sustained_qps"], sat["first_unsustained_qps"]
+        lat, lag = sat["latency_ms_there"], sat["send_lag_ms_there"]
+        at_least = "at least " if sat["first_unsustained_generator_limited"] else ""
+        there = f"{lat['p50']:.1f} / {lat['p99']:.1f} ({lag['p99']:.0f})" if lat and lag else "n/a"
+        if sat["generator_limited_there"]:
+            there += ", generator-limited"
+        gen = " (generator-limited)" if sat["first_unsustained_generator_limited"] else ""
+        rows.append(
+            f"| {lay['layout']} | {procs} | {qps} | {p99} "
+            f"| {f'{at_least}{best:,.0f} ({best / peak:.2f})' if best else 'none'} "
+            f"| {there} "
+            f"| {f'{bad:,.0f}{gen}' if bad else 'not reached'} |"
+        )
+    return "\n".join(rows)
+
+
+def xproc_faults() -> str:
+    """A serve process of shard 0 killed under open-loop load, with and
+    without a second replica (results/xproc_scale_nq.json, ``faults``)."""
+    f = J("xproc_scale_nq")["faults"]
+    rows = [
+        "| Layout (single machine, multi-process) | Offered QPS "
+        "| Requests before / while down / after the restart command "
+        "| Failed before / while down / after | Worst one-second p99 ms before / down / after "
+        "| Seconds from the restart command to the first second with no failure "
+        "| Top-k same as one process, ties in any order |",
+        "|---|---:|---:|---:|---:|---:|---:|",
+    ]
+    for key, label in (("replicated", "two replicas"), ("unreplicated", "one replica")):
+        r = f[key]
+        o = r["outage"]
+        phases = [o["before"], o["down"], o["after"]]
+
+        def ms(x: float | None) -> str:
+            return "none" if x is None else f"{x:.1f}"
+
+        chk = r.get("check_with_replica_down") or r["check_after_recovery"]
+        when = "replica down" if "check_with_replica_down" in r else "after recovery"
+        clean = o["clean_after_restart_s"]
+        rows.append(
+            f"| {f['shards']} shards, {label} each | {f['offered_qps']:,.0f} "
+            f"| {' / '.join(f'{p["offered"]:,}' for p in phases)} "
+            f"| {' / '.join(f'{p["failed"]:,}' for p in phases)} "
+            f"| {' / '.join(ms(p['worst_second_p99_ms']) for p in phases)} "
+            f"| {'no failure' if clean is None else f'{clean} s'} "
+            f"| {chk['same_up_to_ties']} of {chk['queries']} ({when}) |"
+        )
+    return "\n".join(rows)
+
+
 RENDERERS: dict[str, Callable[[], str]] = {
     "beir_bm25": beir_bm25,
     "analyzer_agreement": analyzer_agreement,
@@ -625,6 +698,8 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "wand_equality": wand_equality,
     "wand_profile": wand_profile,
     "bm25_speed": bm25_speed,
+    "xproc_scale": xproc_scale,
+    "xproc_faults": xproc_faults,
 }
 
 BLOCK = re.compile(
