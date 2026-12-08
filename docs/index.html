@@ -934,11 +934,11 @@
                   fx(qu.speller["2_edit"].top1_accuracy, 3),
                 ],
                 [
-                  `Autocomplete p99 over title prefixes, slowest length (${int(ad.entries)} titles)`,
+                  `Autocomplete p99 over title prefixes, slowest length (${int(ad.entries)} entries)`,
                   `${fx(worst, 3)} ms`,
                 ],
                 [
-                  `Autocomplete, the prefix with the most titles ("${esc(big.prefix)}", ${int(big.range_entries)}), slowest of ${int(big.reps)} lookups (median of ${int(ad.rounds)} rounds)`,
+                  `Autocomplete, the three-character prefix with the most entries ("${esc(big.prefix)}", ${int(big.range_entries)}), slowest of ${int(big.reps)} lookups (median of ${int(ad.rounds)} rounds)`,
                   `${fx(big.latency_ms.max, 3)} ms`,
                 ],
                 [
