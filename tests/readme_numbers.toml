@@ -1043,7 +1043,7 @@ text = "1"
 expr = "J('xproc_scale_nq')['faults']['unreplicated']['outage']['clean_after_restart_s'] if J('xproc_scale_nq')['faults']['replicated']['outage']['clean_after_restart_s'] is None and J('xproc_scale_nq')['faults']['unreplicated']['outage']['down']['ok'] == 0 else None"
 
 [[n]]
-near = "On the demo's table of 1,989,500 titles"
+near = "On the demo's table of 1,989,500 entries"
 text = "1,989,500"
 expr = "J('autocomplete_demo')['entries']"
 fmt = ","
@@ -1055,7 +1055,7 @@ expr = "J('autocomplete_demo')['title_prefixes_scan']['prefix_len_3']['latency_m
 fmt = ".2f"
 
 [[n]]
-near = "alone begins 130,441 titles"
+near = "alone begins 130,441 entries"
 text = "130,441"
 expr = "J('autocomplete_demo')['worst_case']['prefix_len_3']['range_entries'] if J('autocomplete_demo')['worst_case']['prefix_len_3']['prefix'] == 'the' and J('autocomplete_demo')['worst_case']['prefix_len_3']['proved_largest'] else None"
 fmt = ","

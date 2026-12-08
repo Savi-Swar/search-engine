@@ -30,11 +30,23 @@ Title prefixes and the worst case are timed twice: as the server answers
 them, with the table's block maxima, and with every range read in full
 (``..._scan``, ``complete(..., block_max=False)``), which is how every lookup
 of three or more characters was answered before the block maxima existed. The
-two return the same completions; the scan is the baseline.
+two return the same completions; the scan is the baseline. Because the
+answers are the same, each worst-case prefix also records how many table
+entries each way reads (``entries_read``): the scan must read the whole range
+and the block maxima fewer, or the run stops before timing anything. Within a
+round the two ways take turns going first (``arm_order``), and the machine
+state is recorded before and after the timing (``machine``,
+``machine_after``).
 
 The whole measurement runs ``--rounds`` times over the same strings. Each
-percentile reported is the median of its values over the rounds, and
-``across_rounds`` has the lowest and highest: the noise floor. In-process Rust
+percentile reported is the median of its values over the rounds,
+``across_rounds`` has the lowest and highest, and ``per_round`` every value,
+so a median can be recomputed. The min-max spread is not the whole noise
+floor: in the run committed before the arms took turns, lengths 1 and 2 (the
+same code in both arms) had a p99 about 0.0005 ms higher in whichever arm ran
+first, more than that spread. It is small against the differences reported
+from three characters on, and alternating the order spreads it over both
+arms. In-process Rust
 latency, single thread, no HTTP. Writes ``results/autocomplete_demo.json``.
 """
 
@@ -85,13 +97,16 @@ def sample_titles(
 
 class Openings:
     """How many titles begin with each string of ``lengths`` characters, after
-    the table's own normalisation of an entry (trimmed, lower-cased)."""
+    the table's own normalisation of an entry (``Autocomplete.normalize``,
+    the function the table itself uses)."""
 
     def __init__(self, lengths: Iterable[int] = WORST_LENGTHS) -> None:
         self.counts: dict[int, Counter[str]] = {n: Counter() for n in lengths}
 
     def add(self, title: str) -> None:
-        s = title.strip().lower()
+        from search_engine import Autocomplete
+
+        s = Autocomplete.normalize(title)
         for n, counter in self.counts.items():
             if len(s) >= n:
                 counter[s[:n]] += 1
@@ -117,6 +132,16 @@ def largest_range(ac: Any, counts: Counter[str], candidates: int = 10) -> dict[s
     }
 
 
+def entries_read(ac: Any, prefix: str, range_entries: int, k: int = 10) -> dict[str, int]:
+    """How many entries each way reads for ``prefix``; ``SystemExit`` unless
+    the plain scan reads the whole range and the block maxima read less, so a
+    switch that stopped switching cannot pass for a speed-up."""
+    read = {"block_max": ac.entries_read(prefix, k), "scan": ac.entries_read(prefix, k, False)}
+    if read["scan"] != range_entries or read["block_max"] >= range_entries:
+        raise SystemExit(f"{prefix!r}: entries read {read}, range {range_entries}")
+    return read
+
+
 def time_one(
     ac: Any, prefix: str, reps: int, k: int = 10, block_max: bool = True
 ) -> dict[str, float]:
@@ -132,13 +157,15 @@ def time_one(
 
 
 def over_rounds(rounds: list[dict[str, float]]) -> dict[str, dict]:
-    """From one latency dict per round: the median of each percentile, and its
-    lowest and highest value across the rounds."""
-    out: dict[str, dict] = {"latency_ms": {}, "across_rounds": {}}
+    """From one latency dict per round: the median of each percentile, its
+    lowest and highest value across the rounds, and every value in round
+    order."""
+    out: dict[str, dict] = {"latency_ms": {}, "across_rounds": {}, "per_round": {}}
     for q in QUANTILES:
         values = [r[q] for r in rounds]
         out["latency_ms"][q] = statistics.median(values)
         out["across_rounds"][q] = {"min": min(values), "max": max(values)}
+        out["per_round"][q] = values
     return out
 
 
@@ -188,6 +215,7 @@ def main() -> None:
         p = worst[n]["prefix"]
         if ac.complete(p, 10) != ac.complete(p, 10, False):
             raise SystemExit(f"{p!r}: block maxima and the plain scan disagree")
+        worst[n]["entries_read"] = entries_read(ac, p, worst[n]["range_entries"])
 
     def draw() -> random.Random:
         # The same seed every time: the same strings in every round and in
@@ -198,18 +226,26 @@ def main() -> None:
     starts, starts_scan, cuts_scan, loads = [], [], [], []
     worst_rounds: dict[int, list[dict[str, float]]] = {n: [] for n in WORST_LENGTHS}
     worst_scan: dict[int, list[dict[str, float]]] = {n: [] for n in WORST_LENGTHS}
-    for _ in range(args.rounds):
+    orders = []
+    for r in range(args.rounds):
         loads.append(os.getloadavg()[0])
-        starts.append(time_prefixes(ac, titles, args.prefixes, draw(), at_start=True))
-        starts_scan.append(
-            time_prefixes(ac, titles, args.prefixes, draw(), at_start=True, scan=True)
-        )
+        scan_first = r % 2 == 1  # take turns, so neither way always runs warm
+        orders.append("scan first" if scan_first else "block maxima first")
+        for scan in (True, False) if scan_first else (False, True):
+            (starts_scan if scan else starts).append(
+                time_prefixes(ac, titles, args.prefixes, draw(), at_start=True, scan=scan)
+            )
+            for n in WORST_LENGTHS:
+                (worst_scan if scan else worst_rounds)[n].append(
+                    time_one(ac, worst[n]["prefix"], args.reps, block_max=not scan)
+                )
         cuts_scan.append(time_prefixes(ac, titles, args.prefixes, draw(), scan=True))
-        for n in WORST_LENGTHS:
-            worst_rounds[n].append(time_one(ac, worst[n]["prefix"], args.reps))
-            worst_scan[n].append(time_one(ac, worst[n]["prefix"], args.reps, block_max=False))
+    after = machine()
     payload = {
         "machine": info,
+        "machine_after": after,
+        "power_source_changed": info.get("power_source") != after.get("power_source"),
+        "arm_order": orders,
         "corpus": f"the demo's {docs:,} arXiv documents (data/demo, bench/build_demo.py)",
         "documents": docs,
         "entries": len(ac),
