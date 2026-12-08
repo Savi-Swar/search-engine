@@ -9,6 +9,7 @@ from search_engine.bench.xproc_scale import (
     build_indexes,
     check,
     faults,
+    generator_limited,
     outage_summary,
     same_results,
     same_up_to_ties,
@@ -75,13 +76,14 @@ def test_coordinator_processes_match_one_process(tmp_path: Path) -> None:
         assert agree["queries"] == agree["same_up_to_ties"] == 5
 
 
-def row(offered: float, share: float, failed: dict | None = None) -> dict:
+def row(offered: float, share: float, failed: dict | None = None, lag99: float = 1.0) -> dict:
     return {
         "offered_qps": offered,
         "achieved_qps": offered * share,
         "sustained_share": share,
         "failed": failed or {},
         "latency_ms": {"p50": 1.0, "p99": offered / 10},
+        "send_lag_ms": {"p50": 0.5, "p99": lag99},
     }
 
 
@@ -164,3 +166,23 @@ def test_killing_a_shard_process_fails_over_with_a_replica_and_503s_without(
     assert one["outage"]["first_failed_second"] in (1, 2)  # 1: in flight at the kill
     assert set(one["failed"]) == {"503"}
     assert one["check_after_recovery"]["same_up_to_ties"] == 5
+
+
+def test_exactly_the_threshold_is_sustained() -> None:
+    s = saturation([row(100, 0.95), row(200, 0.9499)])
+    assert (s["highest_sustained_qps"], s["first_unsustained_qps"]) == (100, 200)
+
+
+def test_a_generator_that_falls_behind_makes_the_rate_a_lower_bound() -> None:
+    # latency p99 is offered / 10: 30 ms at 300, so a 15 ms lag is half of it.
+    assert generator_limited(row(300, 0.5, lag99=15.0))
+    assert not generator_limited(row(300, 0.5, lag99=14.9))
+    assert not generator_limited(None)
+    assert not generator_limited({"send_lag_ms": None, "latency_ms": {"p99": 1.0}})
+    s = saturation([row(100, 0.999), row(200, 0.999), row(300, 0.5, lag99=29.0)])
+    assert s["first_unsustained_generator_limited"] and not s["generator_limited_there"]
+    assert s["highest_sustained_is"].startswith("a lower bound")
+    assert s["send_lag_ms_there"]["p99"] == 1.0
+    s = saturation([row(100, 0.999), row(200, 0.999, lag99=19.0), row(300, 0.5, lag99=3.0)])
+    assert s["generator_limited_there"] and not s["first_unsustained_generator_limited"]
+    assert s["highest_sustained_is"] == "the server's"

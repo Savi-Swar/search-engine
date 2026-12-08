@@ -608,13 +608,17 @@ def deep_ann() -> str:
 def xproc_scale() -> str:
     """One serve process against a coordinator over shard processes, all on
     one runner (results/xproc_scale_nq.json): closed-loop QPS, then the
-    open-loop sweep's highest sustained rate."""
+    open-loop sweep's highest sustained rate. The generator-limited marks are
+    computed from the stored rows with ``xproc_scale.saturation``, the rule
+    the bench now applies itself."""
+    from search_engine.bench.xproc_scale import saturation
+
     d = J("xproc_scale_nq")
     rows = [
         "| Layout (single machine, multi-process) | Server processes "
         "| Closed-loop QPS at 1 / 8 / 32 clients | Closed-loop p99 ms at 1 / 8 / 32 "
         "| Highest sustained offered QPS (share of closed-loop peak) "
-        "| p50 / p99 ms there | First offered QPS not sustained |",
+        "| p50 / p99 ms there (generator send lag p99) | First offered QPS not sustained |",
         "|---|---:|---:|---:|---:|---:|---:|",
     ]
     for lay in d["layouts"]:
@@ -622,15 +626,20 @@ def xproc_scale() -> str:
         load = lay["load"]
         qps = " / ".join(f"{r['qps']:,.0f}" for r in load)
         p99 = " / ".join(f"{r['external_latency_ms']['p99']:.1f}" for r in load)
-        sat = lay["sweep"]["saturation"]
+        sat = saturation(lay["sweep"]["rows"])
         peak = lay["sweep"]["closed_loop_peak_qps"]
         best, bad = sat["highest_sustained_qps"], sat["first_unsustained_qps"]
-        lat = sat["latency_ms_there"]
+        lat, lag = sat["latency_ms_there"], sat["send_lag_ms_there"]
+        at_least = "at least " if sat["first_unsustained_generator_limited"] else ""
+        there = f"{lat['p50']:.1f} / {lat['p99']:.1f} ({lag['p99']:.0f})" if lat and lag else "n/a"
+        if sat["generator_limited_there"]:
+            there += ", generator-limited"
+        gen = " (generator-limited)" if sat["first_unsustained_generator_limited"] else ""
         rows.append(
             f"| {lay['layout']} | {procs} | {qps} | {p99} "
-            f"| {f'{best:,.0f} ({best / peak:.2f})' if best else 'none'} "
-            f"| {f'{lat["p50"]:.1f} / {lat["p99"]:.1f}' if lat else 'n/a'} "
-            f"| {f'{bad:,.0f}' if bad else 'not reached'} |"
+            f"| {f'{at_least}{best:,.0f} ({best / peak:.2f})' if best else 'none'} "
+            f"| {there} "
+            f"| {f'{bad:,.0f}{gen}' if bad else 'not reached'} |"
         )
     return "\n".join(rows)
 

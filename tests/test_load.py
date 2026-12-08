@@ -117,3 +117,51 @@ def test_open_loop_sheds_when_too_many_are_unanswered(beir_tiny: Path) -> None:
     assert r["ok"] + sum(r["failed"].values()) == r["offered"]
     # Five at a time, 0.3 s each: far fewer than offered are answered in the window.
     assert r["sustained_share"] < 0.5
+
+
+class Canned(httpx.AsyncBaseTransport):
+    """Answers every request with 200 after ``delay`` seconds, or raises
+    ``error``; records the most requests it ever had open at once."""
+
+    def __init__(self, delay: float = 0.0, error: Exception | None = None) -> None:
+        self.delay, self.error = delay, error
+        self.open = self.most_open = 0
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        self.open += 1
+        self.most_open = max(self.most_open, self.open)
+        try:
+            await asyncio.sleep(self.delay)
+            if self.error is not None:
+                raise self.error
+            return httpx.Response(200, json={"took_ms": 1.0})
+        finally:
+            self.open -= 1
+
+
+def open_run(transport: httpx.AsyncBaseTransport, **kw) -> dict:
+    args = {"rate": 40, "seconds": 1.0, "warmup": 0.0, "drain": 2.0} | kw
+    return asyncio.run(run_open("http://test", ["q"], "bm25", 3, transport=transport, **args))
+
+
+def test_an_answer_after_the_window_is_not_sustained_load() -> None:
+    """Every request is answered, but those sent in the last 0.8 s of the
+    window are answered after it ends: they count as answered, not as
+    sustained."""
+    r = open_run(Canned(delay=0.8))
+    assert r["failed"] == {} and r["ok"] == r["offered"] > 20
+    assert r["answered_in_window"] < 0.5 * r["offered"]
+    assert r["sustained_share"] == r["answered_in_window"] / r["offered"] < 0.5
+
+
+def test_a_transport_error_is_a_failure_not_an_answer() -> None:
+    r = open_run(Canned(error=httpx.ConnectError("refused")))
+    assert r["ok"] == 0 and r["failed"] == {"transport_error": r["offered"]}
+    assert r["sustained_share"] == 0.0
+
+
+def test_no_more_than_max_in_flight_are_ever_open() -> None:
+    t = Canned(delay=0.5)
+    r = open_run(t, rate=100, max_in_flight=2)
+    assert t.most_open == 2
+    assert r["failed"].get("shed", 0) > 50

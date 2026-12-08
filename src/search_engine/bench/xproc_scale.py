@@ -26,6 +26,16 @@ answered 200 inside it and none fails; the sweep reports the highest
 sustained rate, the first rate that is not, and the latency at each, counted
 from the scheduled send time.
 
+The generator is one Python process on the same cores, and it can fall behind
+before the server does. A row is *generator-limited* when the generator's
+send lag p99 is at least half the latency p99: most of the latency is the
+generator sending late, not the server answering late. When the first
+unsustained rate is generator-limited, the highest sustained rate is only a
+lower bound on what the server sustains, and the sweep says so
+(``highest_sustained_is``). Rows run back to back with no pause, so a row
+above the first unsustained one starts with the previous row's backlog and is
+not an independent measurement.
+
 Shard-kill fault test, on the ``--fault-shards`` split, under open-loop load
 at ``--fault-load`` of that split's closed-loop peak, with a per-second
 timeline:
@@ -223,6 +233,17 @@ def measure(url: str, queries: list[str], args: argparse.Namespace) -> list[dict
 
 
 SUSTAINED = 0.95
+GENERATOR_LAG_SHARE = 0.5
+
+
+def generator_limited(r: dict | None) -> bool:
+    """True when the load generator, not the server, was what fell behind in
+    row ``r``: its send lag p99 is at least ``GENERATOR_LAG_SHARE`` of the
+    latency p99 (both from ``run_open``)."""
+    if r is None:
+        return False
+    lag, lat = r.get("send_lag_ms"), r.get("latency_ms")
+    return bool(lag and lat and lag["p99"] >= GENERATOR_LAG_SHARE * lat["p99"])
 
 
 def saturation(rows: list[dict]) -> dict:
@@ -230,8 +251,10 @@ def saturation(rows: list[dict]) -> dict:
 
     A row (one ``run_open`` result) is sustained when at least ``SUSTAINED`` of
     the requests offered in its window were answered 200 inside it and none
-    failed. Returns the highest sustained offered rate with its latency, the
-    lowest rate that was not sustained, and whether the sweep reached one."""
+    failed. Returns the highest sustained offered rate with its latency and
+    the generator's send lag, the lowest rate that was not sustained, whether
+    the sweep reached one, and whether either row was ``generator_limited``
+    (then the highest sustained rate is a lower bound on the server's)."""
 
     def sustained(r: dict) -> bool:
         return r["sustained_share"] >= SUSTAINED and not r["failed"]
@@ -246,7 +269,15 @@ def saturation(rows: list[dict]) -> dict:
         "highest_sustained_qps": best["offered_qps"] if best else None,
         "achieved_qps_there": best["achieved_qps"] if best else None,
         "latency_ms_there": best["latency_ms"] if best else None,
+        "send_lag_ms_there": best.get("send_lag_ms") if best else None,
+        "generator_limited_there": generator_limited(best),
         "first_unsustained_qps": first_bad["offered_qps"] if first_bad else None,
+        "first_unsustained_generator_limited": generator_limited(first_bad),
+        "highest_sustained_is": (
+            "a lower bound: the load generator fell behind at the first unsustained rate"
+            if generator_limited(first_bad)
+            else "the server's"
+        ),
         "reached_saturation": first_bad is not None,
         # A sustained rate above an unsustained one means the boundary is noisy.
         "monotone": not (best and first_bad and best["offered_qps"] > first_bad["offered_qps"]),
