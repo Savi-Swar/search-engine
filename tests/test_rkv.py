@@ -184,6 +184,41 @@ def test_timeout_answers_are_retried_with_a_new_id_and_the_same_write_number():
         assert node.rows == {b"k": b"v"}
 
 
+def test_a_timeout_retries_the_same_replica_not_the_next():
+    """Two nodes, so a client that moved on after a Timeout would be seen
+    asking the second one."""
+    rows: dict[bytes, bytes] = {}
+    with FakeRkv(rows) as a, FakeRkv(rows) as b:
+        a.timeouts = 2
+        c = client(a, b)
+        c.put(b"k", b"v")
+        assert len([r for r in a.requests if r["type"] == "put"]) == 3
+        assert b.requests == [] and rows == {b"k": b"v"}
+
+
+def test_a_request_that_cannot_be_encoded_fails_at_once_and_sends_nothing():
+    with FakeRkv() as node:
+        c = client(node, timeout=5.0)
+        t0 = time.monotonic()
+        with pytest.raises(ValueError, match="unsigned"):
+            c.scan(b"a", None, limit=-1)
+        assert time.monotonic() - t0 < 1.0 and node.requests == []
+        for page in (0, -1):
+            with pytest.raises(ValueError, match="page"):
+                c.scan_all(b"a", None, page=page)  # at the call, before any row
+        c.put(b"k", b"v")  # the client still works afterwards
+        assert c.get(b"k") == b"v"
+
+
+def test_the_fake_refuses_an_empty_key_like_the_server():
+    with FakeRkv() as node:
+        c = client(node)
+        for call in (lambda: c.put(b"", b"v"), lambda: c.get(b""), lambda: c.delete(b"")):
+            with pytest.raises(rkv.Rejected, match="invalid key"):
+                call()
+        assert node.rows == {}
+
+
 def test_a_retry_after_a_lost_reply_does_not_undo_a_newer_write():
     """The kit's ``retry`` case: the put commits, its reply is lost, another
     client overwrites the key, then the retry arrives. Applied twice, the
@@ -234,8 +269,10 @@ def test_conformance_driver_speaks_json_lines(monkeypatch: pytest.MonkeyPatch, c
             {"op": "delete", "key": "6b"},
             {"op": "scan", "start": "61", "end": "7a", "limit": 5},
         ]
+        bad = ["not json", json.dumps({"op": "put"}), json.dumps({"op": "fly"})]
         monkeypatch.setattr("sys.argv", ["rkv", "--addrs", node.addr, "--timeout-ms", "2000"])
-        monkeypatch.setattr("sys.stdin", io.StringIO("".join(json.dumps(x) + "\n" for x in lines)))
+        text = "".join(json.dumps(x) + "\n" for x in lines) + "".join(b + "\n" for b in bad)
+        monkeypatch.setattr("sys.stdin", io.StringIO(text))
         rkv.main()
     out = [json.loads(x) for x in capsys.readouterr().out.splitlines()]
     assert out[:4] == [
@@ -245,7 +282,9 @@ def test_conformance_driver_speaks_json_lines(monkeypatch: pytest.MonkeyPatch, c
         {"ok": True, "kvs": [["6b", "76"]]},
     ]
     assert out[4]["ok"] is False and out[4]["error"] == "rejected"
-    assert out[5:] == [{"ok": True}, {"ok": True, "kvs": []}]
+    assert out[5:7] == [{"ok": True}, {"ok": True, "kvs": []}]
+    # A line the driver cannot read is answered, and the driver keeps going.
+    assert [(x["ok"], x["error"]) for x in out[7:]] == [(False, "bad_request")] * 3
 
 
 def test_ci_pins_the_storage_engine_action_and_its_source_to_one_commit():
