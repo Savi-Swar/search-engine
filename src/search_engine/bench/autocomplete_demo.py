@@ -135,8 +135,13 @@ def largest_range(ac: Any, counts: Counter[str], candidates: int = 10) -> dict[s
 def entries_read(ac: Any, prefix: str, range_entries: int, k: int = 10) -> dict[str, int]:
     """How many entries each way reads for ``prefix``; ``SystemExit`` unless
     the plain scan reads the whole range and the block maxima read less, so a
-    switch that stopped switching cannot pass for a speed-up."""
-    read = {"block_max": ac.entries_read(prefix, k), "scan": ac.entries_read(prefix, k, False)}
+    switch that stopped switching cannot pass for a speed-up. The counts come
+    from ``complete`` itself (``last_entries_read``), the call ``time_one``
+    and ``time_prefixes`` time."""
+    read = {}
+    for name, block_max in (("block_max", True), ("scan", False)):
+        ac.complete(prefix, k, block_max)
+        read[name] = ac.last_entries_read
     if read["scan"] != range_entries or read["block_max"] >= range_entries:
         raise SystemExit(f"{prefix!r}: entries read {read}, range {range_entries}")
     return read

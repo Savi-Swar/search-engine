@@ -1,6 +1,7 @@
 import json
 import random
 from collections import Counter
+from pathlib import Path
 
 import pytest
 
@@ -145,8 +146,12 @@ def test_entries_read_needs_the_scan_to_read_the_range_and_block_maxima_less():
     class Broken:
         """A table whose block_max switch does nothing: both ways scan."""
 
-        def entries_read(self, prefix: str, k: int = 10, block_max: bool = True) -> int:
-            return ac.entries_read(prefix, k, False)
+        last_entries_read = 0
+
+        def complete(self, prefix: str, k: int = 10, block_max: bool = True) -> list:
+            found = ac.complete(prefix, k, False)
+            self.last_entries_read = ac.last_entries_read
+            return found
 
     with pytest.raises(SystemExit, match="entries read"):
         entries_read(Broken(), "the", 3000)
@@ -213,3 +218,47 @@ def test_summarise_keeps_the_counts_and_summarises_the_latencies():
     assert (got["prefix_len_3"]["queries"], got["prefix_len_3"]["mean_results"]) == (7, 2.5)
     assert got["prefix_len_3"]["latency_ms"]["p99"] == 0.4
     assert got["prefix_len_3"]["across_rounds"]["max"] == {"min": 0.4, "max": 1.2}
+
+
+def test_main_alternates_the_arms_and_records_the_machine_at_both_ends(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+):
+    """The whole bench on a small table: arms take turns, the machine is read
+    before and after the timing, and a change of power source is flagged."""
+    import sys
+
+    from search_engine.bench import autocomplete_demo, util
+
+    titles = [f"the {i:04d} paper" for i in range(3000)] + [f"on the {i}" for i in range(600)]
+    ac = table(titles)
+    ac.save(str(tmp_path / "autocomplete.bin"))
+    with (tmp_path / "docs.jsonl").open("w") as f:
+        for i, t in enumerate(titles):
+            f.write(json.dumps({"_id": str(i), "title": t}) + "\n")
+    states = iter(
+        [
+            {"power_source": "AC Power", "at": "before"},
+            {"power_source": "Battery Power", "at": "after"},
+        ]
+    )
+    monkeypatch.setattr(util, "machine", lambda: next(states))
+    saved = {}
+
+    def save(name: str, payload: dict) -> Path:
+        saved[name] = payload
+        return tmp_path / f"{name}.json"
+
+    monkeypatch.setattr(util, "save", save)
+    argv = ["autocomplete_demo", "--dir", str(tmp_path), "--titles", "200", "--prefixes", "5"]
+    argv += ["--reps", "2", "--rounds", "3", "--name", "t"]
+    monkeypatch.setattr(sys, "argv", argv)
+    autocomplete_demo.main()
+    got = saved["t"]
+    assert got["arm_order"] == ["block maxima first", "scan first", "block maxima first"]
+    assert (got["machine"]["at"], got["machine_after"]["at"]) == ("before", "after")
+    assert got["power_source_changed"] is True
+    worst = got["worst_case"]["prefix_len_3"]
+    assert worst["prefix"] == "the" and worst["range_entries"] == 3000
+    assert worst["entries_read"]["scan"] == 3000 > worst["entries_read"]["block_max"]
+    assert len(worst["per_round"]["p99"]) == len(worst["scan"]["per_round"]["p99"]) == 3
+    assert len(got["title_prefixes"]["prefix_len_3"]["per_round"]["p50"]) == 3

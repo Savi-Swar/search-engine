@@ -12,6 +12,7 @@ use searchcore::inverted_index::{
 };
 use searchcore::query::{Autocomplete as RsAutocomplete, Speller as RsSpeller};
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicUsize, Ordering as AtomicOrdering};
 
 // One per index object, so the size difference between variants costs nothing.
 #[allow(clippy::large_enum_variant)]
@@ -744,6 +745,8 @@ struct PyAutocomplete {
     items: Vec<(String, u32)>,
     built: Option<RsAutocomplete>,
     precomputed_k: usize,
+    /// Entries the last `complete` call read (see `last_entries_read`).
+    last_read: AtomicUsize,
 }
 
 #[pymethods]
@@ -755,6 +758,7 @@ impl PyAutocomplete {
             items: Vec::new(),
             built: None,
             precomputed_k,
+            last_read: AtomicUsize::new(0),
         }
     }
 
@@ -778,7 +782,16 @@ impl PyAutocomplete {
     /// skipped blocks): the same answer, kept as the reference.
     #[pyo3(signature = (prefix, k = 10, block_max = true))]
     fn complete(&self, prefix: &str, k: usize, block_max: bool) -> PyResult<Vec<(String, u32)>> {
-        Ok(self.ac()?.complete_with(prefix, k, block_max))
+        let (found, read) = self.ac()?.complete_counted(prefix, k, block_max);
+        self.last_read.store(read, AtomicOrdering::Relaxed);
+        Ok(found)
+    }
+
+    /// How many table entries the last `complete` call read: what shows
+    /// that the call the benchmark times honoured its `block_max` flag.
+    #[getter]
+    fn last_entries_read(&self) -> usize {
+        self.last_read.load(AtomicOrdering::Relaxed)
     }
 
     /// How many entries of the sorted table `complete` with the same
@@ -810,6 +823,7 @@ impl PyAutocomplete {
             items: Vec::new(),
             precomputed_k: 10,
             built: Some(ac),
+            last_read: AtomicUsize::new(0),
         })
     }
 }
