@@ -174,6 +174,58 @@ class VerifyMutants(unittest.TestCase):
         time.sleep(4)
         self.assertFalse(os.path.exists(os.path.join(self.repo, "late")))
 
+    @unittest.skipUnless(os.path.isdir("/proc/self"), "the memory limit reads /proc")
+    def test_a_command_past_the_memory_limit_is_stopped_named_and_the_run_goes_on(self):
+        # The memory is taken by a grandchild of the driver, as a test
+        # runner's worker would take it, and kept: only the limit stops it.
+        hog = (
+            f'test "$(cat value)" = 1 || {sys.executable} -c '
+            "\"import time; b = b'x' * (300 << 20); time.sleep(20)\""
+        )
+        t0 = time.monotonic()
+        r = vm.run(
+            self.repo,
+            [("breaks", self.breaks), ("harmless", self.harmless)],
+            hog,
+            "",
+            60,
+            self.log.append,
+            mem_limit_mb=100,
+        )
+        self.assertLess(time.monotonic() - t0, 15)
+        self.assertEqual(r["baseline"], "PASSED")
+        self.assertEqual(
+            r["mutants"],
+            [
+                {"name": "breaks", "verdict": "KILLED", "memory_limit": True},
+                {"name": "harmless", "verdict": "SURVIVED"},
+            ],
+        )
+        self.assertIn("a command passed the memory limit: read the log", vm.summary(r))
+        self.assertTrue(any("over the 100 MB limit" in line for line in self.log))
+
+    def test_group_memory_counts_only_the_group_and_reads_odd_names(self):
+        with tempfile.TemporaryDirectory() as proc:
+
+            def stat(pid, name, pgrp, rss_pages):
+                os.makedirs(os.path.join(proc, str(pid)))
+                rest = ["S", "1", str(pgrp)] + ["0"] * 18 + [str(rss_pages)] + ["0"] * 20
+                with open(os.path.join(proc, str(pid), "stat"), "w") as f:
+                    f.write(f"{pid} ({name}) {' '.join(rest)}\n")
+
+            stat(100, "bash", 100, 10)
+            stat(101, "py (worker) 2", 100, 30)  # spaces and parentheses
+            stat(102, "other", 7, 1000)  # another group
+            os.makedirs(os.path.join(proc, "self"))  # not a pid
+            with mock.patch.object(vm, "PROC", proc):
+                self.assertEqual(vm.group_rss_kb(100), 40 * vm.page_kb())
+                self.assertEqual(vm.group_rss_kb(5), 0)
+        with mock.patch.object(vm, "PROC", os.path.join(self.repo, "no-proc")):
+            self.assertIsNone(vm.group_rss_kb(100))
+            # Without /proc there is no limit, and the command runs as before.
+            ok, _, _, timed_out, too_big = vm.sh("true", self.repo, 10, mem_limit_mb=1)
+        self.assertEqual((ok, timed_out, too_big), (True, False, False))
+
     def test_a_tree_with_uncommitted_changes_is_refused(self):
         write("value", "1\n\n")(self.repo)
         with self.assertRaises(vm.InputError):
@@ -216,7 +268,7 @@ class VerifyMutants(unittest.TestCase):
 
     def test_a_timeout_whose_process_group_is_already_gone_still_gives_a_result(self):
         with mock.patch.object(vm.os, "killpg", side_effect=ProcessLookupError):
-            ok, tail, _, timed_out = vm.sh("sleep 1.5", self.repo, 1)
+            ok, tail, _, timed_out, _ = vm.sh("sleep 1.5", self.repo, 1)
         self.assertFalse(ok)
         self.assertTrue(timed_out)
         self.assertIn("timed out after 1 s", tail)
@@ -290,7 +342,7 @@ class VerifyMutants(unittest.TestCase):
         }
         unset = " && ".join(f'test -z "${{{k}+x}}"' for k in outer)
         with mock.patch.dict(os.environ, outer, clear=False):
-            ok, tail, _, _ = vm.sh(unset, self.repo, 60)
+            ok, tail, _, _, _ = vm.sh(unset, self.repo, 60)
             self.assertTrue(ok, tail)
             text = f"=== mutant: a ===\n{self.breaks}=== mutant: b ===\n{self.harmless}"
             rc, report = self.main(text)
