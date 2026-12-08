@@ -282,13 +282,30 @@ impl Speller {
     }
 }
 
+/// Entries per block of [`Autocomplete`]'s block maxima.
+const AC_BLOCK: usize = 256;
+
 /// Weighted prefix completion.
+///
+/// A prefix of three or more characters is answered from the range of entries
+/// that begin with it. The range of a common opening is large (the demo's 2M
+/// arXiv titles have 130,441 that begin with "the"), and scanning all of it
+/// for the top `k` is what a lookup costs without help. `block_max` holds the
+/// largest weight of every [`AC_BLOCK`] consecutive entries. The scan walks
+/// the range in entry order and ties go to the earlier entry, so once `k`
+/// candidates are held, a block whose largest weight does not exceed the
+/// smallest held weight cannot change the answer and is skipped unread. With
+/// equal weights that leaves the first `k` entries plus one comparison per
+/// block. The answer is the scan's exactly; the worst case (weights that rise
+/// along the range) is still a full scan.
 pub struct Autocomplete {
     /// sorted by string
     entries: Vec<(String, u32)>,
     /// precomputed top-k entry ids for prefixes of 1 and 2 characters
     short: HashMap<String, Vec<u32>>,
     precomputed_k: usize,
+    /// largest weight in entries `[b * AC_BLOCK, (b + 1) * AC_BLOCK)`
+    block_max: Vec<u32>,
 }
 
 impl Autocomplete {
@@ -305,10 +322,15 @@ impl Autocomplete {
         }
         let mut entries: Vec<(String, u32)> = merged.into_iter().collect();
         entries.sort();
+        let block_max = entries
+            .chunks(AC_BLOCK)
+            .map(|block| block.iter().map(|(_, w)| *w).max().unwrap_or(0))
+            .collect();
         let mut ac = Autocomplete {
             entries,
             short: HashMap::new(),
             precomputed_k,
+            block_max,
         };
         let mut heaps: HashMap<String, TopHeap> = HashMap::new();
         for (id, (s, w)) in ac.entries.iter().enumerate() {
@@ -361,11 +383,20 @@ impl Autocomplete {
     /// Top-`k` completions of `prefix` by weight (ties by string), as
     /// `(completion, weight)`.
     pub fn complete(&self, prefix: &str, k: usize) -> Vec<(String, u32)> {
+        self.complete_with(prefix, k, true)
+    }
+
+    /// [`complete`](Self::complete) with the shortcuts switchable. With
+    /// `block_max` false neither the short-prefix tables nor the block maxima
+    /// are used: every entry that begins with `prefix` is read. The answer is
+    /// the same either way; the plain scan is the reference the tests and the
+    /// benchmark compare against.
+    pub fn complete_with(&self, prefix: &str, k: usize, block_max: bool) -> Vec<(String, u32)> {
         let prefix = prefix.trim_start().to_lowercase();
         if prefix.is_empty() || k == 0 {
             return Vec::new();
         }
-        if prefix.chars().count() <= 2 && k <= self.precomputed_k {
+        if block_max && prefix.chars().count() <= 2 && k <= self.precomputed_k {
             return self
                 .short
                 .get(&prefix)
@@ -380,24 +411,73 @@ impl Autocomplete {
         let start = self
             .entries
             .partition_point(|(s, _)| s.as_str() < prefix.as_str());
+        let (ids, _) = if block_max {
+            // Entries are sorted, so those that begin with the prefix are one
+            // run starting at `start`: its end is found without reading it.
+            let end = start
+                + self.entries[start..].partition_point(|(s, _)| s.starts_with(prefix.as_str()));
+            self.top_k(start, end, k)
+        } else {
+            self.top_k_scan(start, &prefix, k)
+        };
+        ids.into_iter().map(|i| self.entries[i].clone()).collect()
+    }
+
+    /// Ids of the top `k` of entries `[start, end)` by weight, ties to the
+    /// lower id, best first; and how many entries were read. Blocks that
+    /// cannot change the answer are skipped (see the type's documentation).
+    fn top_k(&self, start: usize, end: usize, k: usize) -> (Vec<usize>, usize) {
         let mut heap: BinaryHeap<Reverse<(u32, Reverse<usize>)>> = BinaryHeap::new();
+        let mut read = 0;
+        let mut i = start;
+        while i < end {
+            let block = i / AC_BLOCK;
+            let stop = ((block + 1) * AC_BLOCK).min(end);
+            // The block's maximum may come from an entry outside the range;
+            // it is still an upper bound for the entries inside it.
+            let skip = heap.len() == k
+                && heap
+                    .peek()
+                    .is_some_and(|Reverse((least, _))| self.block_max[block] <= *least);
+            if !skip {
+                for (j, (_, w)) in self.entries[i..stop].iter().enumerate() {
+                    heap.push(Reverse((*w, Reverse(i + j))));
+                    if heap.len() > k {
+                        heap.pop();
+                    }
+                }
+                read += stop - i;
+            }
+            i = stop;
+        }
+        (Self::best_first(heap), read)
+    }
+
+    /// The same answer by reading every entry from `start` that begins with
+    /// `prefix`.
+    fn top_k_scan(&self, start: usize, prefix: &str, k: usize) -> (Vec<usize>, usize) {
+        let mut heap: BinaryHeap<Reverse<(u32, Reverse<usize>)>> = BinaryHeap::new();
+        let mut read = 0;
         for (i, (s, w)) in self.entries[start..].iter().enumerate() {
-            if !s.starts_with(&prefix) {
+            if !s.starts_with(prefix) {
                 break;
             }
+            read += 1;
             heap.push(Reverse((*w, Reverse(start + i))));
             if heap.len() > k {
                 heap.pop();
             }
         }
+        (Self::best_first(heap), read)
+    }
+
+    fn best_first(heap: BinaryHeap<Reverse<(u32, Reverse<usize>)>>) -> Vec<usize> {
         let mut out: Vec<(u32, usize)> = heap
             .into_iter()
             .map(|Reverse((w, Reverse(i)))| (w, i))
             .collect();
         out.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
-        out.into_iter()
-            .map(|(_, i)| self.entries[i].clone())
-            .collect()
+        out.into_iter().map(|(_, i)| i).collect()
     }
 
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
@@ -549,6 +629,130 @@ mod tests {
         assert!(a.complete("x", 5).is_empty());
         assert!(a.complete("", 5).is_empty());
         assert_eq!(a.complete("NEURAL N", 1)[0].0, "neural networks");
+    }
+
+    /// A table of `n` distinct strings over a small alphabet, so that short
+    /// prefixes have ranges of many blocks; `weight(i)` gives entry `i`'s
+    /// weight in generation order.
+    fn big_table(n: usize, weight: impl Fn(usize, u64) -> u32) -> Autocomplete {
+        let mut x: u64 = 0x9e37_79b9_7f4a_7c15;
+        let mut next = move || {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            x
+        };
+        let items: Vec<(String, u32)> = (0..n)
+            .map(|i| {
+                let r = next();
+                let len = 3 + (r % 6) as usize;
+                let mut s: String = (0..len)
+                    .map(|c| char::from(b"abc"[((r >> (8 + 2 * c)) % 3) as usize]))
+                    .collect();
+                s.push_str(&format!(" {i}")); // distinct, and a space inside
+                (s, weight(i, next()))
+            })
+            .collect();
+        Autocomplete::build(items, 10)
+    }
+
+    fn prefixes() -> Vec<String> {
+        let mut out = vec!["zzz".to_string(), "a 1".to_string()];
+        for a in "abc".chars() {
+            out.push(a.to_string());
+            for b in "abc".chars() {
+                out.push(format!("{a}{b}"));
+                for c in "abc ".chars() {
+                    out.push(format!("{a}{b}{c}"));
+                    out.push(format!("{a}{b}{c}a"));
+                    out.push(format!("{a}{b}{c}ab"));
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn block_maxima_give_the_plain_scan_answer() {
+        type Weight = fn(usize, u64) -> u32;
+        // equal weights; a few distinct ones (many ties); all different;
+        // rising along generation order
+        let weights: [Weight; 4] = [
+            |_, _| 1,
+            |_, r| (r % 4) as u32,
+            |_, r| (r % 1_000_000) as u32,
+            |i, _| i as u32,
+        ];
+        for weight in weights {
+            let ac = big_table(6000, weight);
+            assert!(ac.block_max.len() > 20);
+            for prefix in prefixes() {
+                for k in [1, 3, 10, 11, 300] {
+                    assert_eq!(
+                        ac.complete_with(&prefix, k, true),
+                        ac.complete_with(&prefix, k, false),
+                        "prefix {prefix:?}, k {k}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn equal_weights_read_the_first_block_and_skip_the_rest() {
+        let ac = big_table(6000, |_, _| 1);
+        let start = ac.entries.partition_point(|(s, _)| s.as_str() < "a");
+        let end = ac.entries.partition_point(|(s, _)| s.as_str() < "b");
+        assert!(end - start > 4 * AC_BLOCK, "the range must span blocks");
+        let (ids, read) = ac.top_k(start, end, 10);
+        assert_eq!(ids, (start..start + 10).collect::<Vec<_>>());
+        assert!(read <= AC_BLOCK, "read {read} entries");
+        // the plain scan reads the whole range for the same answer
+        let (scan_ids, scan_read) = ac.top_k_scan(start, "a", 10);
+        assert_eq!((scan_ids, scan_read), (ids, end - start));
+    }
+
+    #[test]
+    fn a_heavy_entry_late_in_the_range_is_found_and_one_past_it_is_not() {
+        // Entry order is string order; find the "a" range, then rebuild with
+        // one heavy entry inside its last block and one just after the range.
+        let plain = big_table(6000, |_, _| 1);
+        let end = plain.entries.partition_point(|(s, _)| s.as_str() < "b");
+        let inside = plain.entries[end - 2].0.clone();
+        let after = plain.entries[end].0.clone();
+        assert!(inside.starts_with('a') && after.starts_with('b'));
+        assert_eq!((end - 2) / AC_BLOCK, end / AC_BLOCK, "same block");
+        let items = plain.entries.iter().map(|(s, _)| {
+            let w = if *s == inside {
+                7
+            } else if *s == after {
+                9
+            } else {
+                1
+            };
+            (s.clone(), w)
+        });
+        let ac = Autocomplete::build(items, 10);
+        let got = ac.complete("a", 300); // 300 > precomputed_k: the range path
+        assert_eq!(got[0], (inside.clone(), 7));
+        assert!(got.iter().all(|(s, _)| s.starts_with('a')));
+        assert_eq!(got, ac.complete_with("a", 300, false));
+        let got = ac.complete("ab", 300);
+        assert_eq!(got, ac.complete_with("ab", 300, false));
+    }
+
+    #[test]
+    fn the_short_prefix_tables_agree_with_the_plain_scan() {
+        let ac = big_table(3000, |_, r| (r % 5) as u32);
+        for prefix in ["a", "b", "c", "ab", "ca", "cc", "zz"] {
+            for k in [1, 5, 10] {
+                assert_eq!(
+                    ac.complete(prefix, k),
+                    ac.complete_with(prefix, k, false),
+                    "prefix {prefix:?}, k {k}"
+                );
+            }
+        }
     }
 
     #[test]

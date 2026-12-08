@@ -909,16 +909,19 @@
           [
             "Spelling correction, autocomplete, live updates",
             async () => {
-              const [qu, li] = await Promise.all([
+              const [qu, li, ad] = await Promise.all([
                 results("query_understanding"),
                 results("live_index"),
+                results("autocomplete_demo"),
               ]);
               const s = li.search_latency_ms_k10;
-              const ac = qu.autocomplete;
-              const lens = Object.keys(ac).filter((k) =>
-                k.startsWith("prefix_len_"),
+              // The demo's own table: the first characters of real titles,
+              // and the prefix with the most titles under it.
+              const tp = ad.title_prefixes;
+              const worst = Math.max(
+                ...Object.keys(tp).map((k) => tp[k].latency_ms.p99),
               );
-              const worst = Math.max(...lens.map((k) => ac[k].latency_ms.p99));
+              const big = ad.worst_case.prefix_len_3;
               const segs = Object.keys(s).filter((k) => k.endsWith("segments"));
               const most = segs[segs.length - 1];
               const rows = [
@@ -930,7 +933,14 @@
                   "Speller top-1, two edits",
                   fx(qu.speller["2_edit"].top1_accuracy, 3),
                 ],
-                ["Autocomplete p99, worst prefix length", `${fx(worst, 3)} ms`],
+                [
+                  `Autocomplete p99 over title prefixes, slowest length (${int(ad.entries)} titles)`,
+                  `${fx(worst, 3)} ms`,
+                ],
+                [
+                  `Autocomplete, the prefix with the most titles ("${esc(big.prefix)}", ${int(big.range_entries)}), slowest of ${int(big.reps)} lookups (median of ${int(ad.rounds)} rounds)`,
+                  `${fx(big.latency_ms.max, 3)} ms`,
+                ],
                 [
                   "Live index refresh p50 (batch of new documents)",
                   `${fx(li.batch_refresh_s.p50 * 1000, 0)} ms`,
@@ -945,6 +955,7 @@
               return (
                 table(["Measurement", "Result"], rows) +
                 src("query_understanding", qu) +
+                src("autocomplete_demo", ad) +
                 src("live_index", li)
               );
             },

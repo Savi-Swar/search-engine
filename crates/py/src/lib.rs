@@ -766,9 +766,12 @@ impl PyAutocomplete {
         Ok(self.ac()?.len())
     }
 
-    #[pyo3(signature = (prefix, k = 10))]
-    fn complete(&self, prefix: &str, k: usize) -> PyResult<Vec<(String, u32)>> {
-        Ok(self.ac()?.complete(prefix, k))
+    /// Top-`k` completions by weight, ties by string. `block_max=False` reads
+    /// every entry that begins with the prefix (no short-prefix tables, no
+    /// skipped blocks): the same answer, kept as the reference.
+    #[pyo3(signature = (prefix, k = 10, block_max = true))]
+    fn complete(&self, prefix: &str, k: usize, block_max: bool) -> PyResult<Vec<(String, u32)>> {
+        Ok(self.ac()?.complete_with(prefix, k, block_max))
     }
 
     fn save(&self, path: &str) -> PyResult<()> {

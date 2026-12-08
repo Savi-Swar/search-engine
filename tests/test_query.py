@@ -41,3 +41,18 @@ def test_autocomplete_orders_by_weight(tmp_path: Path):
     ac.save(str(tmp_path / "ac.bin"))
     back = Autocomplete.load(str(tmp_path / "ac.bin"))
     assert back.complete("net", 1) == [("network pruning", 10)]
+
+
+def test_autocomplete_block_maxima_give_the_plain_scan_answer():
+    # 3,000 entries under one opening: a range of several blocks of 256.
+    ac = Autocomplete(precomputed_k=10)
+    for i in range(3000):
+        ac.add(f"the {i:04d}", 1 + (i % 7 == 3) * (i % 5))
+    ac.add("then again", 9)
+    ac.add("zebra", 2)
+    ac.build()
+    for prefix in ("t", "th", "the", "the ", "the 1", "the 29", "then", "z", "q"):
+        for k in (1, 10, 11, 400):
+            assert ac.complete(prefix, k) == ac.complete(prefix, k, False), (prefix, k)
+            assert ac.complete(prefix, k, block_max=True) == ac.complete(prefix, k)
+    assert ac.complete("the", 2) == [("then again", 9), ("the 0024", 5)]

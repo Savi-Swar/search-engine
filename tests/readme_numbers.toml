@@ -822,6 +822,82 @@ near = "The titles come from 100k abstracts"
 text = "100"
 expr = "nums(J('query_understanding')['corpus'])[0] // 1000"
 
+[[n]]
+near = "On the demo's table of 1,989,500 titles"
+text = "1,989,500"
+expr = "J('autocomplete_demo')['entries']"
+fmt = ","
+
+[[n]]
+near = "has a p99 of 1.13 ms at three characters"
+text = "1.13"
+expr = "J('autocomplete_demo')['title_prefixes_scan']['prefix_len_3']['latency_ms']['p99']"
+fmt = ".2f"
+
+[[n]]
+near = "alone begins 130,441 titles"
+text = "130,441"
+expr = "J('autocomplete_demo')['worst_case']['prefix_len_3']['range_entries'] if J('autocomplete_demo')['worst_case']['prefix_len_3']['prefix'] == 'the' and J('autocomplete_demo')['worst_case']['prefix_len_3']['proved_largest'] else None"
+fmt = ","
+
+[[n]]
+near = "and takes 1.10 ms at the median"
+text = "1.10"
+expr = "J('autocomplete_demo')['worst_case']['prefix_len_3']['scan']['latency_ms']['p50']"
+fmt = ".2f"
+
+[[n]]
+near = "the largest weight of every 256 entries"
+kind = "definition"
+reason = "AC_BLOCK in crates/searchcore/src/query.rs, a design constant"
+
+[[n]]
+near = "p99 is then 0.070 ms at the slowest length"
+text = "0.070"
+expr = "max(v['latency_ms']['p99'] for v in J('autocomplete_demo')['title_prefixes'].values())"
+fmt = ".3f"
+
+[[n]]
+near = "a margin of 143x, and"
+text = "143"
+expr = "10 / max(v['latency_ms']['p99'] for v in J('autocomplete_demo')['title_prefixes'].values())"
+fmt = ".0f"
+
+[[n]]
+near = "takes 0.067 ms at the median"
+text = "0.067"
+expr = "J('autocomplete_demo')['worst_case']['prefix_len_3']['latency_ms']['p50']"
+fmt = ".3f"
+
+[[n]]
+near = "at most 0.15 ms in 1,000 lookups"
+text = "0.15"
+expr = "J('autocomplete_demo')['worst_case']['prefix_len_3']['across_rounds']['max']['max']"
+fmt = ".2f"
+
+[[n]]
+near = "in 1,000 lookups"
+text = "1,000"
+expr = "J('autocomplete_demo')['worst_case']['prefix_len_3']['reps'] * J('autocomplete_demo')['rounds']"
+fmt = ","
+
+[[n]]
+near = "on up to 2,000 title starts"
+text = "2,000"
+expr = "max(v['queries'] for v in J('autocomplete_demo')['title_prefixes'].values())"
+fmt = ","
+
+[[n]]
+near = "from 20,000 sampled titles"
+text = "20,000"
+expr = "J('autocomplete_demo')['titles_sampled']"
+fmt = ","
+
+[[n]]
+near = "sampled titles over 5 rounds"
+text = "5"
+expr = "J('autocomplete_demo')['rounds']"
+
 # -- Live index ----------------------------------------------------------------
 
 [[n]]

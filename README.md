@@ -371,24 +371,24 @@ Reading: **if the 7B judge misses real citation errors no more often than it acc
 
 ### Query understanding: spelling correction and autocomplete
 
-Both are in the Rust core and work on surface words, not stems. The speller is SymSpell-style (symmetric deletes, Damerau-Levenshtein verification, maximum distance 2) over the vocabulary of the first 100,000 arXiv CS abstracts (110,979 words). Accuracy is measured on synthetic typos: vocabulary words with count of at least 5 and length of at least 4, each given one random edit (delete, insert, substitute or adjacent transpose) and, separately, two. Autocomplete is a sorted table over the 99,802 titles with the top 10 of every one- and two-character prefix precomputed; prefixes are cut from real titles. Single thread; one-minute load average 3.4 at start.
+Both are in the Rust core and work on surface words, not stems. The speller is SymSpell-style (symmetric deletes, Damerau-Levenshtein verification, maximum distance 2) over the vocabulary of the first 100,000 arXiv CS abstracts (110,979 words). Accuracy is measured on synthetic typos: vocabulary words with count of at least 5 and length of at least 4, each given one random edit (delete, insert, substitute or adjacent transpose) and, separately, two. Autocomplete is a sorted table over the 99,802 titles with the top 10 of every one- and two-character prefix precomputed. The strings looked up here are cut at a random position of real titles, so most of them are not the start of any title and match little or nothing; the demo measurement after the table times title starts and the largest ranges. Single thread; one-minute load average 3.4 at start.
 
 <!-- BEGIN GENERATED: query_understanding -->
 | Component | Measurement | Result | Queries | p50 / p99 latency |
 |---|---|---:|---:|---:|
 | Speller | top-1 recovers the word, 1 edit | 0.809 | 2,000 | 0.0174 / 0.4387 ms |
 | Speller | top-1 recovers the word, 2 edits | 0.600 | 1,953 | 0.0152 / 0.4035 ms |
-| Autocomplete | k = 10, prefix length 1 (precomputed) | 9.89 results on average | 1,787 | 0.0006 / 0.0042 ms |
-| Autocomplete | k = 10, prefix length 2 (precomputed) | 8.00 results on average | 2,000 | 0.0007 / 0.0031 ms |
-| Autocomplete | k = 10, prefix length 3 (range scan) | 4.66 results on average | 2,000 | 0.0007 / 0.0379 ms |
-| Autocomplete | k = 10, prefix length 4 (range scan) | 2.92 results on average | 2,000 | 0.0005 / 0.0191 ms |
-| Autocomplete | k = 10, prefix length 5 (range scan) | 2.16 results on average | 1,999 | 0.0003 / 0.0089 ms |
-| Autocomplete | k = 10, prefix length 6 (range scan) | 1.88 results on average | 2,000 | 0.0004 / 0.0077 ms |
-| Autocomplete | k = 10, prefix length 7 (range scan) | 1.59 results on average | 2,000 | 0.0004 / 0.0055 ms |
-| Autocomplete | k = 10, prefix length 8 (range scan) | 1.31 results on average | 2,000 | 0.0003 / 0.0050 ms |
+| Autocomplete | k = 10, 1 character cut from a title (precomputed) | 9.89 results on average | 1,787 | 0.0006 / 0.0042 ms |
+| Autocomplete | k = 10, 2 characters cut from a title (precomputed) | 8.00 results on average | 2,000 | 0.0007 / 0.0031 ms |
+| Autocomplete | k = 10, 3 characters cut from a title (range scan) | 4.66 results on average | 2,000 | 0.0007 / 0.0379 ms |
+| Autocomplete | k = 10, 4 characters cut from a title (range scan) | 2.92 results on average | 2,000 | 0.0005 / 0.0191 ms |
+| Autocomplete | k = 10, 5 characters cut from a title (range scan) | 2.16 results on average | 1,999 | 0.0003 / 0.0089 ms |
+| Autocomplete | k = 10, 6 characters cut from a title (range scan) | 1.88 results on average | 2,000 | 0.0004 / 0.0077 ms |
+| Autocomplete | k = 10, 7 characters cut from a title (range scan) | 1.59 results on average | 2,000 | 0.0004 / 0.0055 ms |
+| Autocomplete | k = 10, 8 characters cut from a title (range scan) | 1.31 results on average | 2,000 | 0.0003 / 0.0050 ms |
 <!-- END GENERATED: query_understanding -->
 
-The autocomplete target (p99 under 10 ms) is met with a margin of 2,376x for precomputed prefixes and 264x for the three-character range scan, the slowest case. The titles come from 100k abstracts and the scan grows with the corpus, so it will be re-measured on the demo corpus. The speller's misses are mostly typos that land on, or one edit from, a more frequent real word (`model` with one substitution becomes `models` or `modal`); this is what a frequency-ranked corrector does without a language model, and the baseline a context-aware corrector has to beat. Served as `/correct?q=` and `/suggest?q=&k=`; `/search?...&correct=true` corrects before ranking. Script: `uv run python -m search_engine.bench.query_understanding` writes `results/query_understanding.json`.
+The autocomplete target (p99 under 10 ms) is met with a margin of 2,376x for precomputed prefixes and 264x for the three-character range scan, the slowest length in that sample. The titles come from 100k abstracts, the strings are not what anyone types, and these lookups ran before the table had block maxima (below). On the demo's table of 1,989,500 titles, timed on the first characters of real titles, the old plain range scan has a p99 of 1.13 ms at three characters, where "the" alone begins 130,441 titles and takes 1.10 ms at the median. The table now keeps the largest weight of every 256 entries and skips any block that cannot change the top `10`, with the same completions as the plain scan. Over title prefixes p99 is then 0.070 ms at the slowest length, three characters, a margin of 143x, and "the", the largest three-character range in the table, takes 0.067 ms at the median and at most 0.15 ms in 1,000 lookups. Each length was timed on up to 2,000 title starts from 20,000 sampled titles over 5 rounds, with a release build, on AC power and with no other heavy process running (`results/autocomplete_demo.json`, `bench/autocomplete_demo.py`). The speller's misses are mostly typos that land on, or one edit from, a more frequent real word (`model` with one substitution becomes `models` or `modal`); this is what a frequency-ranked corrector does without a language model, and the baseline a context-aware corrector has to beat. Served as `/correct?q=` and `/suggest?q=&k=`; `/search?...&correct=true` corrects before ranking. Script: `uv run python -m search_engine.bench.query_understanding` writes `results/query_understanding.json`.
 
 ### Live index: freshness and the cost of segments
 
