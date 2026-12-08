@@ -774,6 +774,20 @@ impl PyAutocomplete {
         Ok(self.ac()?.complete_with(prefix, k, block_max))
     }
 
+    /// How many entries of the sorted table `complete` with the same
+    /// arguments reads: the whole range for `block_max=False`, fewer when
+    /// block maxima skip blocks, 0 for an answer from the short-prefix tables.
+    #[pyo3(signature = (prefix, k = 10, block_max = true))]
+    fn entries_read(&self, prefix: &str, k: usize, block_max: bool) -> PyResult<usize> {
+        Ok(self.ac()?.complete_counted(prefix, k, block_max).1)
+    }
+
+    /// The form the table stores a completion in (trimmed, lower-cased).
+    #[staticmethod]
+    fn normalize(s: &str) -> String {
+        RsAutocomplete::normalize(s)
+    }
+
     fn save(&self, path: &str) -> PyResult<()> {
         self.ac()?
             .save(std::path::Path::new(path))

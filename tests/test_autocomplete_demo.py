@@ -2,9 +2,12 @@ import json
 import random
 from collections import Counter
 
+import pytest
+
 from search_engine import Autocomplete
 from search_engine.bench.autocomplete_demo import (
     Openings,
+    entries_read,
     largest_range,
     over_rounds,
     sample_titles,
@@ -133,6 +136,24 @@ def test_openings_count_titles_as_the_table_normalises_them():
     assert op.counts[4] == {"on t": 2, "on a": 1}
 
 
+def test_entries_read_needs_the_scan_to_read_the_range_and_block_maxima_less():
+    titles = [f"the {i:04d}" for i in range(3000)]
+    ac = table(titles)
+    got = entries_read(ac, "the", 3000)
+    assert got["scan"] == 3000 and 0 < got["block_max"] < 3000
+
+    class Broken:
+        """A table whose block_max switch does nothing: both ways scan."""
+
+        def entries_read(self, prefix: str, k: int = 10, block_max: bool = True) -> int:
+            return ac.entries_read(prefix, k, False)
+
+    with pytest.raises(SystemExit, match="entries read"):
+        entries_read(Broken(), "the", 3000)
+    with pytest.raises(SystemExit, match="range 2999"):
+        entries_read(ac, "the", 2999)  # a scan that read more than the range
+
+
 def test_largest_range_reads_sizes_from_the_table_and_proves_the_winner():
     titles = [f"on the {i}" for i in range(6)] + [f"a new {i}" for i in range(4)] + ["zeta"]
     op = Openings((3,))
@@ -179,6 +200,7 @@ def test_over_rounds_takes_the_median_and_the_range_of_each_percentile():
     assert got["latency_ms"] == {"p50": 0.125, "p90": 0.25, "p99": 0.5, "max": 1.0}
     assert got["across_rounds"]["p99"] == {"min": 0.1, "max": 0.9}
     assert got["across_rounds"]["p50"] == {"min": 0.025, "max": 0.225}
+    assert got["per_round"]["p99"] == [0.9, 0.1, 0.5, 0.3, 0.7]
 
 
 def test_summarise_keeps_the_counts_and_summarises_the_latencies():

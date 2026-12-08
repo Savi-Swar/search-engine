@@ -56,3 +56,16 @@ def test_autocomplete_block_maxima_give_the_plain_scan_answer():
             assert ac.complete(prefix, k) == ac.complete(prefix, k, False), (prefix, k)
             assert ac.complete(prefix, k, block_max=True) == ac.complete(prefix, k)
     assert ac.complete("the", 2) == [("then again", 9), ("the 0024", 5)]
+    # The answers agree, so the entries read are what tell the two ways apart.
+    assert ac.entries_read("the", 10, block_max=False) == 3001
+    assert 0 < ac.entries_read("the", 10) < 3001
+    assert ac.entries_read("th", 10) == 0  # from the short-prefix table
+    assert ac.entries_read("q", 10, block_max=False) == 0
+
+
+def test_autocomplete_normalize_is_what_the_table_stores():
+    ac = Autocomplete()
+    ac.add("  On The Road \n", 3)
+    ac.build()
+    assert Autocomplete.normalize("  On The Road \n") == "on the road"
+    assert ac.complete("on t", 1) == [("on the road", 3)]
