@@ -15,7 +15,12 @@ what a fresh cluster serves:
   of it until the call's deadline;
 - every Put and Delete carries a session trailer (a random session id and a
   write number that a retry reuses), so a retried write is applied once;
-- ``Error`` is a refusal and is not retried.
+- ``Error`` is a refusal and is not retried, and neither is a request this
+  module cannot encode (a negative scan limit, say): that is a ``ValueError``
+  at once;
+- ``WrongShard`` and ``Frozen`` are refusals too (``Rejected``): this client
+  speaks to one unsharded cluster, like the reference client, so on a split
+  cluster every key outside the first shard fails.
 
 ``tests/test_rkv.py`` checks the encoder and decoder against storage-engine's
 golden frames (``tests/fixtures/rkv-protocol-vectors.json``). Run as a program it
@@ -284,7 +289,11 @@ def _split_addr(addr: str) -> tuple[str, int]:
 
 class Client:
     """A blocking client for one rkv shard. Safe to share between threads
-    (calls run one at a time, as one session allows one write in flight)."""
+    (calls run one at a time, as one session allows one write in flight).
+
+    Not safe to share across ``fork()``: both processes would send writes with
+    the same session id and write numbers, and the cluster answers the second
+    one Ok as a retry without applying it. Make a new client in the child."""
 
     def __init__(
         self,
@@ -329,7 +338,10 @@ class Client:
     def scan_all(
         self, start: bytes, end: bytes | None = None, page: int = 256
     ) -> Iterator[tuple[bytes, bytes]]:
-        """Every row in ``[start, end)``, fetched ``page`` rows at a time."""
+        """Every row in ``[start, end)``, fetched ``page`` rows at a time (each
+        page is its own read, not one snapshot of the range)."""
+        if page < 1:
+            raise ValueError(f"page must be 1 or more, got {page}")
         while True:
             rows = self.scan(start, end, page)
             yield from rows
@@ -409,8 +421,11 @@ class Client:
             id = self._next_id
             self._next_id += 1
             wait = backoff
+            # Outside the try: a request that cannot be encoded is the
+            # caller's mistake, not something a retry can fix.
+            request = encode_request(id, kind, session=session, **fields)
             try:
-                resp = self._attempt(id, encode_request(id, kind, session=session, **fields))
+                resp = self._attempt(id, request)
             except (OSError, ValueError) as e:
                 last = f"{self.addrs[self._cur]}: {e}"
                 self._rotate()
@@ -474,6 +489,10 @@ def main() -> None:
             continue
         try:
             reply = _drive(client, json.loads(line))
+        except (ValueError, KeyError, TypeError, AttributeError) as e:
+            # As the reference driver: a line it cannot read gets an answer,
+            # not an exit.
+            reply = {"ok": False, "error": "bad_request", "message": str(e)}
         except Rejected as e:
             reply = {"ok": False, "error": "rejected", "message": str(e)}
         except Unavailable as e:

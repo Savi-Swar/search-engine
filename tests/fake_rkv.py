@@ -106,6 +106,8 @@ class FakeRkv:
             )
             return rkv.encode_response(id, rkv.KVS, kvs=rows[: req["limit"]])
         key = req["key"]
+        if not key:
+            return rkv.encode_response(id, rkv.ERROR, message="invalid key")
         if b"\x00\x00" in key:
             return rkv.encode_response(id, rkv.ERROR, message="key contains 00 00")
         if t == "get":

@@ -23,7 +23,7 @@ rkv layout, under the prefix ``s/<index>/``:
 - ``manifest``: the manifest as JSON. One Put replaces it, which rkv applies
   atomically, so no transaction is needed.
 - ``seg/<name>/idx/<part>`` and ``seg/<name>/docs/<part>``: the index bytes
-  and the documents (JSON lines), cut into parts of at most 1 MiB
+  and the documents (JSON lines), cut into parts of at most 512 KiB
   (``<part>`` is 8 decimal digits, so parts scan in order).
 - ``head/<name>``: part counts, byte counts and SHA-256 of both, written
   after every part. A segment without a head was never finished.
@@ -43,7 +43,12 @@ from typing import Any, Protocol
 from search_engine import InvertedIndex
 from search_engine.rkv import Client
 
-PART_BYTES = 1 << 20
+# Why 512 KiB and not more: a storage-engine Raft append carries up to 256
+# log entries with no byte cap, and a frame over 256 MiB is refused. A
+# follower that fell 256 full parts behind would be sent a batch it drops,
+# again and again; at 512 KiB a full batch is 128 MiB. Raise it once
+# storage-engine caps appends by bytes.
+PART_BYTES = 512 << 10
 
 
 class SegmentStore(Protocol):
@@ -209,7 +214,7 @@ class RkvStore:
 
     def delete_segment(self, name: str) -> None:
         # The head goes first, so a half-deleted segment reads as unfinished.
-        # Parts are up to 1 MiB each: list them a few at a time.
+        # Parts are up to PART_BYTES each: list them a few at a time.
         self.client.delete(self._key("head", name))
         for prefix, page in ((self._key("seg", name, ""), 4), (self._key("del", name, ""), 256)):
             for k, _ in list(self._scan(prefix, page)):
