@@ -1463,6 +1463,10 @@ mod tests {
             damaged(&|h| h.len0[5] = (h.m0 + 1) as u8).is_err(),
             "list longer than m0"
         );
+        assert!(
+            damaged(&|h| h.adj0[0] = n).is_err(),
+            "layer-0 neighbour one past the nodes"
+        );
         let upper_node = (0..n as usize).find(|&i| !idx.upper[i].is_empty()).unwrap();
         assert!(
             damaged(&|h| h.upper[upper_node][0].push(n)).is_err(),
