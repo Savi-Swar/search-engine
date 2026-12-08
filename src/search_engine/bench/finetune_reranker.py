@@ -8,6 +8,12 @@ BM25 and dense top-50 (the same first stages the reranker sits behind); hard
 negatives are the highest-ranked candidates not judged relevant. Each training
 example is one query with one positive and ``--negatives`` hard negatives,
 scored together with a softmax cross-entropy over the group (a listwise loss).
+``--positives-in-pool`` keeps only positives that are themselves among the
+candidates: on NFCorpus (about 43 weak, mostly indirect positives per train
+query) 93% of positives score below their hard negatives on BM25 and only 21%
+are in the BM25 top-50, so training on all of them teaches the model to prefer
+documents that do not match the query; at test time the reranker only ever
+sees in-pool documents anyway.
 The train and test query sets are disjoint; documents can overlap, as they do
 in BEIR.
 
@@ -59,6 +65,29 @@ def rerank_run(model, tok, queries, docs, run, depth: int, dev: str, batch: int 
     return out
 
 
+def build_groups(train_q, train_rel, docs, bm25, dense, negatives: int, in_pool: bool):
+    """Training groups ``(query, positive, hard negatives)`` and the number of
+    positives dropped for lying outside the candidates (only with ``in_pool``).
+    Candidates are the union of the BM25 and dense lists; hard negatives are
+    the top ``3 * negatives`` candidates not judged relevant."""
+    groups = []
+    dropped = 0
+    for q in train_q:
+        rel = {doc for doc, r in train_rel.get(q, {}).items() if r > 0}
+        cands = list(dict.fromkeys([x for x, _ in bm25[q]] + [x for x, _ in dense[q]]))
+        negs = [x for x in cands if x not in rel][: negatives * 3]
+        if len(negs) < negatives:
+            continue
+        for pos in rel:
+            if pos not in docs:
+                continue
+            if in_pool and pos not in cands:
+                dropped += 1
+                continue
+            groups.append((q, pos, negs))
+    return groups, dropped
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("dataset")
@@ -69,6 +98,11 @@ def main() -> None:
     ap.add_argument("--depth", type=int, default=100)
     ap.add_argument("--seed", type=int, default=5)
     ap.add_argument("--out-model", type=Path, default=None)
+    ap.add_argument(
+        "--positives-in-pool",
+        action="store_true",
+        help="train only on positives inside the first-stage candidates",
+    )
     ap.add_argument(
         "--max-train-seconds",
         type=float,
@@ -114,16 +148,9 @@ def main() -> None:
 
     # training groups: (query, positive, hard negatives)
     tr_bm25, tr_dense = first_stage(train_q, 50)
-    groups = []
-    for q in train_q:
-        rel = {doc for doc, r in train_rel.get(q, {}).items() if r > 0}
-        cands = list(dict.fromkeys([x for x, _ in tr_bm25[q]] + [x for x, _ in tr_dense[q]]))
-        negs = [x for x in cands if x not in rel][: args.negatives * 3]
-        if len(negs) < args.negatives:
-            continue
-        for pos in rel:
-            if pos in docs:
-                groups.append((q, pos, negs))
+    groups, dropped = build_groups(
+        train_q, train_rel, docs, tr_bm25, tr_dense, args.negatives, args.positives_in_pool
+    )
 
     tok = AutoTokenizer.from_pretrained(BASE, revision=REV)
     base_model = AutoModelForSequenceClassification.from_pretrained(BASE, revision=REV).to(dev)
@@ -186,6 +213,8 @@ def main() -> None:
         "device": dev,
         "train_queries": len(train_q),
         "train_groups": len(groups),
+        "positives_in_pool": args.positives_in_pool,
+        "positives_dropped_out_of_pool": dropped,
         "test_queries": len(test_q),
         "epochs": args.epochs,
         "negatives": args.negatives,

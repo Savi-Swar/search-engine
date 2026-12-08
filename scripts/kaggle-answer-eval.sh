@@ -20,7 +20,8 @@
 #
 #   KIND=rerank-ft         fine-tune the cross-encoder reranker on the BEIR
 #                          train split of every dataset in EVAL
-#                          (scripts/kaggle_reranker.py); EPOCHS, MAX_TRAIN_S.
+#                          (scripts/kaggle_reranker.py); EPOCHS, MAX_TRAIN_S,
+#                          POS_IN_POOL=1 (train on in-pool positives only).
 #                          Fetch puts the models in data/models/reranker-<d>.
 #
 #                          SHARD=I/N encodes slice I of N of one dataset's
@@ -92,6 +93,7 @@ case "${1:-}" in
       -e "s/__MAX_LENS__/${MAX_LENS:-256}/" -e "s/__RESULT__/${RESULT:-beir_splade_eval}/" \
       -e "s/__TRAIN_JSON__/${TRAIN_JSON:-splade_train}/" -e "s|__SHARD__|${SHARD:-}|" \
       -e "s/__EPOCHS__/${EPOCHS:-2}/" -e "s/__MAX_TRAIN_S__/${MAX_TRAIN_S:-0}/" \
+      -e "s/__POS_IN_POOL__/${POS_IN_POOL:-0}/" \
       "$SCRIPT" >"$DIR/run.py"
     grep -q "__[A-Z_]*__\"" "$DIR/run.py" && { echo "unfilled placeholder in run.py" >&2; exit 1; }
     cat >"$DIR/kernel-metadata.json" <<EOF

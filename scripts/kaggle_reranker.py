@@ -5,8 +5,9 @@ runs it on a CPU machine, outside the weekly GPU quota). The kernel clones
 this repository at a pinned commit and runs ``bench/finetune_reranker.py`` on
 every dataset in ``EVAL`` (each needs a BEIR train split), one after another,
 each with at most ``MAX_TRAIN_S`` seconds of training so the session's 12-hour
-limit holds. Rows go to ``results/reranker_finetune.json``; each fine-tuned
-model goes to ``out/reranker-<dataset>/`` with the sha256 of its weights.
+limit holds; ``POS_IN_POOL=1`` passes ``--positives-in-pool``. Rows go to
+``results/reranker_finetune.json``; each fine-tuned model goes to
+``out/reranker-<dataset>/`` with the sha256 of its weights.
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ OUT = "/kaggle/working/out"
 EVAL = "__EVAL__".split()  # noqa: SIM905 (a placeholder the push fills)
 EPOCHS = "__EPOCHS__"
 MAX_TRAIN_S = "__MAX_TRAIN_S__"
+POS_IN_POOL = "__POS_IN_POOL__" == "1"
 HOME = os.path.expanduser("~")
 ENV = dict(os.environ, PATH=f"{HOME}/.cargo/bin:{HOME}/.local/bin:{os.environ['PATH']}")
 RUSTUP = "https://sh.rustup.rs"
@@ -57,6 +59,7 @@ def main() -> int:
         rc |= sh(
             f"uv run --no-sync python -m search_engine.bench.finetune_reranker {name} "
             f"--epochs {EPOCHS} --max-train-seconds {MAX_TRAIN_S} --out-model {model_dir} "
+            f"{'--positives-in-pool ' if POS_IN_POOL else ''}"
             f"2>&1 | tee -a {OUT}/rerank.log; exit ${{PIPESTATUS[0]}}",
             check=False,
         )
