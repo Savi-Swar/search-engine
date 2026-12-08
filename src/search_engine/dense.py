@@ -16,11 +16,17 @@ QUERY_PREFIX = {
 
 
 class Encoder:
-    def __init__(self, model: str = DEFAULT_MODEL, max_seq_length: int = 256) -> None:
+    def __init__(
+        self, model: str = DEFAULT_MODEL, max_seq_length: int = 256, device: str | None = None
+    ) -> None:
+        """``device``: a torch device name; by default the Apple GPU when there
+        is one, else the CPU."""
         import torch
         from sentence_transformers import SentenceTransformer
 
-        device = "mps" if torch.backends.mps.is_available() else "cpu"
+        if device is None:
+            device = "mps" if torch.backends.mps.is_available() else "cpu"
+        self.device = device
         self.model_name = model
         self.model = SentenceTransformer(model, device=device)
         self.model.max_seq_length = max_seq_length

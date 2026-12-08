@@ -13,6 +13,12 @@ the file one at a time to ``/search`` (BM25, ``k = 10``) three times: the first
 pass reads the index from disk as it goes (cold), the later ones find it in
 memory (warm).
 
+``--dense`` also loads the directory's dense index (``dense.hnsw`` with
+``dense_ids.npy`` or ``dense_ids.json``, and the query encoder on
+``--dense-device``), and ``--mode dense`` or ``--mode hybrid`` sends the
+queries to that mode. The dense files are dropped from the page cache and
+their cached share recorded like the others.
+
 Memory is the server's footprint (``memprobe.memory``: what Activity Monitor
 shows, dirty and compressed pages, not clean file-backed page cache), its peak,
 and its resident set, after loading and after each pass. Latency is measured
@@ -65,13 +71,20 @@ def mem_mb(pid: int) -> dict[str, float]:
     return {k: round(v / MB, 1) for k, v in memory(pid).items()}
 
 
-def run_pass(client: httpx.Client, queries: list[str], k: int) -> dict:
+def dense_files(d: Path) -> tuple[Path, Path]:
+    """The dense index in a demo directory and its id table: the mapped
+    ``.npy`` when there is one (what ``demo-tunnel.sh`` picks), else the JSON."""
+    ids = d / "dense_ids.npy"
+    return d / "dense.hnsw", ids if ids.exists() else d / "dense_ids.json"
+
+
+def run_pass(client: httpx.Client, queries: list[str], k: int, mode: str = "bm25") -> dict:
     external, internal = [], []
     errors = 0
     digest = hashlib.sha256()
     for q in queries:
         t = time.perf_counter()
-        r = client.get("/search", params={"q": q, "k": k, "mode": "bm25"})
+        r = client.get("/search", params={"q": q, "k": k, "mode": mode})
         external.append((time.perf_counter() - t) * 1000)
         if r.status_code != 200:
             errors += 1
@@ -99,6 +112,9 @@ def main() -> None:
     ap.add_argument("--n", type=int, default=1000)
     ap.add_argument("--k", type=int, default=10)
     ap.add_argument("--passes", type=int, default=3)
+    ap.add_argument("--mode", default="bm25", choices=["bm25", "dense", "hybrid"])
+    ap.add_argument("--dense", action="store_true", help="load DIR's dense index too")
+    ap.add_argument("--dense-device", default="cpu", help="torch device of the query encoder")
     ap.add_argument(
         "--server-src",
         type=Path,
@@ -107,6 +123,8 @@ def main() -> None:
     ap.add_argument("--label", required=True)
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
+    if args.mode != "bm25" and not args.dense:
+        ap.error(f"--mode {args.mode} needs --dense")
 
     index = args.index or args.dir / "bm25.idx"
     docs = args.dir / "docs.jsonl"
@@ -114,6 +132,8 @@ def main() -> None:
     sidecar = docs.with_name(docs.name + ".ids")
     if sidecar.exists():
         files.append(sidecar)
+    if args.dense:
+        files.extend(dense_files(args.dir))
     files = [f for f in files if f.exists()]
     queries = load_queries(args.queries)[: args.n]
 
@@ -131,6 +151,14 @@ def main() -> None:
         SE_SPELLER=str(args.dir / "speller.bin"),
         SE_AUTOCOMPLETE=str(args.dir / "autocomplete.bin"),
     )
+
+    if args.dense:
+        dense_index, dense_ids = dense_files(args.dir)
+        env.update(
+            SE_DENSE_INDEX=str(dense_index),
+            SE_DENSE_IDS=str(dense_ids),
+            SE_DENSE_DEVICE=args.dense_device,
+        )
 
     if args.server_src:
         env["PYTHONPATH"] = str(args.server_src.resolve())
@@ -180,7 +208,7 @@ def main() -> None:
         stages = {"after_load": mem_mb(server.pid)}
         passes = []
         for i in range(args.passes):
-            p = run_pass(client, queries, args.k)
+            p = run_pass(client, queries, args.k, args.mode)
             p["pass"] = i + 1
             passes.append(p)
             stages[f"after_pass_{i + 1}"] = mem_mb(server.pid)
@@ -206,7 +234,21 @@ def main() -> None:
         },
         "index_file": {"name": index.name, "version": index_version(index)},
         "file_bytes": {f.name: f.stat().st_size for f in files},
-        "queries": {"file": tilde(args.queries), "n": len(queries), "k": args.k, "mode": "bm25"},
+        "queries": {
+            "file": tilde(args.queries),
+            "n": len(queries),
+            "k": args.k,
+            "mode": args.mode,
+        },
+        "dense": (
+            {
+                "index_version": index_version(dense_files(args.dir)[0]),
+                "ids_file": dense_files(args.dir)[1].name,
+                "encoder_device": args.dense_device,
+            }
+            if args.dense
+            else None
+        ),
         "server_health": health,
         "startup_s": startup_s,
         "page_cache_share_before_start": cached_before,
