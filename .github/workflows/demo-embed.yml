@@ -1,0 +1,88 @@
+name: demo-embed
+
+# Dense vectors for a row range of the 2M-document arXiv demo, on free GitHub
+# runners: the range is cut into jobs of `step` rows that run side by side
+# (bench/embed_demo.py, the script the Kaggle CPU sessions run through
+# scripts/kaggle-demo-embed.sh). For ranges that would otherwise wait for a
+# Kaggle session. Each job uploads its vectors (float16 .npy) and its record
+# as an artifact; bench/build_demo_dense.py checks the records against the
+# corpus before it builds the index. Triggered by pushing a branch named
+# embed/<anything> (the default range below) or by hand.
+on:
+  workflow_dispatch:
+    inputs:
+      start:
+        description: first row
+        default: "1499614"
+      end:
+        description: one past the last row
+        default: "1999486"
+      step:
+        description: rows per job
+        default: "62484"
+  push:
+    branches: ["embed/**"]
+
+jobs:
+  ranges:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ranges: ${{ steps.cut.outputs.ranges }}
+    steps:
+      - id: cut
+        env:
+          START: ${{ inputs.start || '1499614' }}
+          END: ${{ inputs.end || '1999486' }}
+          STEP: ${{ inputs.step || '62484' }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          import os
+
+          start, end, step = (int(os.environ[k]) for k in ("START", "END", "STEP"))
+          assert 0 <= start < end and step > 0, (start, end, step)
+          cuts = [(a, min(a + step, end)) for a in range(start, end, step)]
+          print("ranges=" + json.dumps([{"rows": f"{a}:{b}", "name": f"{a}_{b}"} for a, b in cuts]))
+          PY
+
+  embed:
+    needs: ranges
+    runs-on: ubuntu-latest
+    # A job may run for 6 hours; encoding stops itself before that and says so
+    # in its record (complete: false) instead of losing the rows it finished.
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      # a free account runs ~20 jobs at once across all repos; leave room for others
+      max-parallel: 8
+      matrix:
+        range: ${{ fromJSON(needs.ranges.outputs.ranges) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - run: uv python install 3.12
+      - name: Build the extension and install the encoder
+        run: uv sync --group bench
+      - name: The pinned arXiv shards
+        run: uv run --no-sync python scripts/fetch_arxiv.py
+      - name: Encode rows ${{ matrix.range.rows }}
+        run: >-
+          uv run --no-sync python -m search_engine.bench.embed_demo
+          --rows ${{ matrix.range.rows }} --max-seconds 18000 --out out
+      - name: The record
+        if: always()
+        run: |
+          git rev-parse HEAD > out/commit_${{ matrix.range.name }}.txt
+          cat out/demo_emb_*.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: demo_emb_${{ matrix.range.name }}
+          path: out/
+          retention-days: 14
+          compression-level: 0
