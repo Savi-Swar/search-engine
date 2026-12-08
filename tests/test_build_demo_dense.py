@@ -116,6 +116,9 @@ def test_mismatched_shards_are_refused(tmp_path: Path):
     write_shard(tmp_path, 5, 10, corpus_ids_sha256="0" * 64)
     with pytest.raises(ValueError, match="corpus_ids_sha256"):
         check_cover(load_records(tmp_path))
+    write_shard(tmp_path, 5, 10, dim=8)  # vectors of another width
+    with pytest.raises(ValueError, match="dim 8 != 4"):
+        check_cover(load_records(tmp_path))
 
 
 def test_ids_must_be_the_corpus_the_shards_encoded(tmp_path: Path):
