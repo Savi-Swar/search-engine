@@ -1,14 +1,16 @@
-"""Dense vectors for the 2M-document arXiv demo, one row range at a time.
+"""Dense vectors for the arXiv demo (about 2M documents), one row range at a time.
 
     uv run python -m search_engine.bench.embed_demo --rows 0:250000 --out out/
 
-Reads the same 2,000,000 papers ``build_demo --fill-other`` indexes
+Reads the same papers ``build_demo --n 2000000 --fill-other`` indexes
 (``load_cs_abstracts(2_000_000, fill_other=True)``: cs.* first, then the rest
-of arXiv), encodes ``title + ". " + abstract`` for rows ``START:END`` with the
+of arXiv; the 2021 snapshot has 1,999,486, the ``docs`` count in
+``results/demo_build.json``, which ``--n`` defaults to and the load must
+match), encodes ``title + ". " + abstract`` for rows ``START:END`` with the
 demo's bi-encoder (``dense.DEFAULT_MODEL``, bge-small, 384 dimensions,
 normalised, no prefix on documents) and writes ``demo_emb_<START>_<END>.npy``
 as float16 plus a ``.json`` record: the model, the rows encoded, the sha256 of
-the ids of those rows and of the whole 2M id list (so shards from different
+the ids of those rows and of the whole id list (so shards from different
 machines can be checked against each other and against the local corpus), the
 encode time and the machine.
 
@@ -29,8 +31,14 @@ from pathlib import Path
 
 import numpy as np
 
-DEMO_DOCS = 2_000_000
+DEMO_LIMIT = 2_000_000  # build_demo --n
 CHUNK = 10_000
+RESULTS = Path(__file__).resolve().parents[3] / "results"
+
+
+def demo_docs() -> int:
+    """Rows the demo indexed (``results/demo_build.json``)."""
+    return int(json.loads((RESULTS / "demo_build.json").read_text())["docs"])
 
 
 def parse_rows(spec: str, n: int) -> tuple[int, int]:
@@ -80,8 +88,8 @@ def encode_rows(
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--rows", required=True, help="START:END of the 2M demo rows")
-    ap.add_argument("--n", type=int, default=DEMO_DOCS)
+    ap.add_argument("--rows", required=True, help="START:END of the demo rows")
+    ap.add_argument("--n", type=int, default=None, help="default: demo_build.json docs")
     ap.add_argument("--out", type=Path, default=Path("data/demo/dense"))
     ap.add_argument("--batch-size", type=int, default=128)
     ap.add_argument("--max-seconds", type=float, default=0.0)
@@ -91,11 +99,12 @@ def main() -> None:
     from search_engine.bench.util import machine
     from search_engine.dense import DEFAULT_MODEL, Encoder
 
-    start, end = parse_rows(args.rows, args.n)
+    n = args.n or demo_docs()
+    start, end = parse_rows(args.rows, n)
     t0 = time.perf_counter()
-    ids, texts = load_cs_abstracts(args.n, fill_other=True)
-    if len(ids) != args.n:
-        raise SystemExit(f"corpus has {len(ids)} rows, expected {args.n}")
+    ids, texts = load_cs_abstracts(DEMO_LIMIT, fill_other=True)
+    if len(ids) != n:
+        raise SystemExit(f"corpus has {len(ids)} rows, expected {n}")
     print(f"loaded {len(ids):,} abstracts in {time.perf_counter() - t0:.0f}s", flush=True)
 
     enc = Encoder(DEFAULT_MODEL)

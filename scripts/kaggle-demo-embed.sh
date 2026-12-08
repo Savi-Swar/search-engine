@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Dense vectors for the 2M arXiv demo on free Kaggle CPU sessions, one kernel
+# Dense vectors for the arXiv demo (1,999,486 papers) on free Kaggle CPU sessions, one kernel
 # per row range (scripts/kaggle_demo_embed.py -> bench/embed_demo.py).
 #
 #   scripts/kaggle-demo-embed.sh push [SHA]   # SHA must be on GitHub; default origin/main
 #   scripts/kaggle-demo-embed.sh status
 #   scripts/kaggle-demo-embed.sh fetch        # kernel outputs -> data/demo/dense/
 #
-# SHARDS (default 8) splits the 2,000,000 rows into near-equal ranges; PARTS
+# SHARDS (default 8) splits the demo's rows (results/demo_build.json docs) into near-equal ranges; PARTS
 # ("0 3 5", default all) limits any command to some of them. ROWS=A:B with a
 # single part pushes that range instead of the part's own (to finish a range a
 # session's time limit cut short). MAX_S (default 39600, 11 h) caps encoding.
@@ -23,7 +23,7 @@ USER_SLUG=${KAGGLE_USER:-saviturswarup1}
 SHARDS=${SHARDS:-8}
 PARTS=${PARTS:-$(seq -s ' ' 0 $((SHARDS - 1)))}
 SCRIPT=scripts/kaggle_demo_embed.py
-N=2000000
+N=$(python3 -c "import json; print(json.load(open('results/demo_build.json'))['docs'])")
 
 kernel() { echo "$USER_SLUG/search-engine-demo-embed-$1"; }
 rows() {

@@ -6,7 +6,13 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from search_engine.bench.embed_demo import encode_rows, ids_sha256, parse_rows, shard_rows
+from search_engine.bench.embed_demo import (
+    demo_docs,
+    encode_rows,
+    ids_sha256,
+    parse_rows,
+    shard_rows,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -69,3 +75,9 @@ def test_kernel_placeholders_are_filled_by_the_push() -> None:
     compile(text, "kaggle_demo_embed.py", "exec")
     used = set(re.findall(r'"(__[A-Z_0-9]+__)"', text))
     assert used == filled == {"__SHA__", "__ROWS__", "__MAX_S__"}
+
+
+def test_row_count_comes_from_the_demo_build() -> None:
+    # the 2021 arXiv snapshot is just short of the 2M build_demo asks for
+    assert demo_docs() == 1_999_486
+    assert "results/demo_build.json" in (ROOT / "scripts" / "kaggle-demo-embed.sh").read_text()

@@ -1,4 +1,4 @@
-"""Kaggle kernel: dense vectors for rows ROWS of the 2M arXiv demo, on CPU.
+"""Kaggle kernel: dense vectors for rows ROWS of the arXiv demo, on CPU.
 
 Pushed by ``scripts/kaggle-demo-embed.sh push``, which fills in the
 placeholders: one private CPU + internet kernel per row range (free, outside
