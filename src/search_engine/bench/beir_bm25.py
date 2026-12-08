@@ -150,7 +150,7 @@ def main() -> None:
     reference = json.loads(args.reference.read_text()) if args.reference else None
     results: list[dict] = []
     if not args.table_only:
-        wait_for_quiet()
+        wait_for_quiet()  # each dataset's machine() records the gate
         results = [
             run_dataset(n, repeats=args.repeats, runs_dir=args.runs_dir) for n in args.datasets
         ]

@@ -166,7 +166,7 @@ Every number in `README.md` follows these rules.
 - Noise floor: every benchmark is run 5 times; the table shows the median and the min-to-max spread. A difference smaller than the spread is reported as "no difference".
 - Negative results are kept. If a component misses its target, the number and the reason go in the README.
 - Every number in `README.md` comes from a committed results file. Tables are rendered from `results/*.json` by `python -m search_engine.readme`; every number in the prose is listed in `tests/readme_numbers.toml` with the expression that recomputes it (or, for targets and settings, a stated reason). `tests/test_readme_numbers.py` fails CI on a stale table, a wrong number or an unmapped one. A result with no committed file is described without a number.
-- Every results file records the machine, the load average at start, the Rayon thread count and the extension's build profile (`release`, `debug` or `unknown`); a `debug` result is never published.
+- Every results file records the machine, the busy cores and the load average at start, the Rayon thread count and the extension's build profile (`release`, `debug` or `unknown`); a `debug` result is never published. Since 2026-12-08 the quiet gate before timed work counts busy cores over one second (`util.cpu_busy`, at most `QUIET_BUSY_CORES`, waiting at most `QUIET_WAIT_S`), not the load average (BENCH-PROTOCOL), because the load average counts runnable threads, not busy CPU. Results from before that gated on the load and say so.
 
 ## 5. Targets
 

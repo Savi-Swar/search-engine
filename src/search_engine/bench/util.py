@@ -20,8 +20,13 @@ def machine() -> dict[str, Any]:
         "platform": platform.platform(),
         "python": platform.python_version(),
         "machine": platform.machine(),
-        # 1/5/15-minute load averages when the benchmark started: other work on
-        # the box shows up here and in the min-max spread of every number.
+        # Busy cores over one second when the benchmark started (``cpu_busy``):
+        # other work on the box shows up here and in the min-max spread of
+        # every number. The quiet gate uses this, not the load average.
+        "cpu_busy_at_start": cpu_busy(),
+        # 1/5/15-minute load averages, kept for comparison with older results.
+        # They count runnable threads, not busy CPU, so they do not gate
+        # (BENCH-PROTOCOL, 2026-12-08).
         "loadavg_at_start": os.getloadavg(),
         # Rayon worker threads for the Rust core ("all" = one per core).
         "rayon_threads": os.environ.get("RAYON_NUM_THREADS", "all"),
@@ -40,7 +45,76 @@ def machine() -> dict[str, Any]:
         pass
     info.update(linux_cpu())
     info.update(box())
+    # The quiet gate this process last waited on (wait_for_quiet), so every
+    # result written after the wait says whether its timing started quiet.
+    if LAST_GATE:
+        info["quiet_gate"] = dict(LAST_GATE)
     return info
+
+
+# A timed step waits until at most this many cores are busy, for at most
+# QUIET_WAIT_S seconds, then runs anyway and records whether the gate was met.
+QUIET_BUSY_CORES = 1.5
+QUIET_WAIT_S = 180.0
+# The last gate wait_for_quiet returned in this process; machine() records it.
+LAST_GATE: dict[str, Any] = {}
+
+
+def busy_from_top(text: str, cores: int) -> float | None:
+    """Busy cores from ``top -l 2 -s 1 -n 0`` output: the last ``CPU usage``
+    line (the first covers the time since boot)."""
+    idle = None
+    for line in text.splitlines():
+        if line.startswith("CPU usage:"):
+            for part in line.split(":", 1)[1].split(","):
+                if part.strip().endswith("idle"):
+                    idle = float(part.strip().split("%")[0])
+    if idle is None or cores <= 0:
+        return None
+    return round((100.0 - idle) * cores / 100.0, 1)
+
+
+def busy_from_proc_stat(before: str, after: str, cores: int) -> float | None:
+    """Busy cores between two reads of /proc/stat's aggregate ``cpu`` line
+    (idle and iowait count as not busy)."""
+
+    def ticks(text: str) -> tuple[int, int] | None:
+        for line in text.splitlines():
+            parts = line.split()
+            if parts and parts[0] == "cpu":
+                # user nice system idle iowait irq softirq steal: guest and
+                # guest_nice after them are already counted inside user/nice.
+                xs = [int(x) for x in parts[1:9]]
+                return sum(xs), xs[3] + (xs[4] if len(xs) > 4 else 0)
+        return None
+
+    a, b = ticks(before), ticks(after)
+    if a is None or b is None or b[0] <= a[0] or cores <= 0:
+        return None
+    total, idle = b[0] - a[0], b[1] - a[1]
+    return round((total - idle) / total * cores, 1)
+
+
+def cpu_busy(sample_s: float = 1.0) -> float | None:
+    """How many cores were busy over ``sample_s`` seconds (the same number as
+    ``~/Projects/bin/cpubusy``): from ``top`` on macOS, ``/proc/stat`` on
+    Linux. ``None`` where neither works."""
+    cores = os.cpu_count() or 0
+    stat = Path("/proc/stat")
+    try:
+        if stat.exists():
+            before = stat.read_text()
+            time.sleep(sample_s)
+            return busy_from_proc_stat(before, stat.read_text(), cores)
+        out = subprocess.run(
+            ["top", "-l", "2", "-s", str(max(1, round(sample_s))), "-n", "0"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        ).stdout
+        return busy_from_top(out, cores)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
 
 
 def linux_cpu(cpuinfo: str | None = None) -> dict[str, Any]:
@@ -184,23 +258,45 @@ def extension_build() -> str:
     return "unknown"
 
 
-def wait_for_quiet(max_load1: float = 6.0, timeout_s: float = 1800, poll_s: float = 15) -> float:
-    """Block until the 1-minute load average drops below ``max_load1`` (or the
-    timeout passes), so throughput and latency are not measured against other
-    work on the machine. Returns the load average when it returned."""
-    deadline = time.monotonic() + timeout_s
-    load1 = os.getloadavg()[0]
-    while load1 >= max_load1 and time.monotonic() < deadline:
-        print(f"load1 = {load1:.1f} >= {max_load1}; waiting for a quiet machine", flush=True)
+def wait_for_quiet(
+    max_busy: float = QUIET_BUSY_CORES,
+    timeout_s: float = QUIET_WAIT_S,
+    poll_s: float = 5,
+    busy: Callable[[], float | None] = cpu_busy,
+) -> dict[str, Any]:
+    """Wait until at most ``max_busy`` cores are busy (``cpu_busy``), for at
+    most ``timeout_s`` seconds, so throughput and latency are not measured
+    against other work on the machine. Then return the wait, the busy cores at
+    the start of the timed work and whether the gate was met: past the
+    timeout the work runs anyway and is flagged, not skipped."""
+    t0 = time.monotonic()
+    now = busy()
+    while now is not None and now > max_busy and time.monotonic() - t0 < timeout_s:
+        print(f"{now:.1f} cores busy > {max_busy}; waiting for a quiet machine", flush=True)
         time.sleep(poll_s)
-        load1 = os.getloadavg()[0]
-    return load1
+        now = busy()
+    gate = {
+        "waited_s": round(time.monotonic() - t0, 1),
+        "cpu_busy_at_start": now,
+        "max_busy": max_busy,
+        "quiet_gate_met": now is not None and now <= max_busy,
+    }
+    LAST_GATE.clear()
+    LAST_GATE.update(gate)
+    return gate
 
 
 def load_flag(info: dict[str, Any]) -> str:
-    """A one-line warning when the benchmark started on a loaded machine."""
-    load1 = info.get("loadavg_at_start", (0.0,))[0]
+    """A one-line warning when the benchmark started on a busy machine: more
+    than ``QUIET_BUSY_CORES`` cores busy, or for results recorded before
+    ``cpu_busy_at_start`` existed, a load average above the core count."""
+    busy = info.get("cpu_busy_at_start")
     cores = info.get("cores", 0)
+    if busy is not None:
+        if busy > QUIET_BUSY_CORES:
+            return f"WARNING: {busy:.1f} of {cores or '?'} cores were busy at start."
+        return ""
+    load1 = info.get("loadavg_at_start", (0.0,))[0]
     if cores and load1 > cores:
         return f"WARNING: 1-minute load average {load1:.1f} exceeded {cores} cores at start."
     return ""
@@ -268,7 +364,7 @@ def is_bench_process(comm: str) -> bool:
 
 
 def step_clean(step: dict) -> bool:
-    """A timed step is clean when it started under the load gate and no other
+    """A timed step is clean when it started under the quiet gate and no other
     process was above ``FOREIGN_CPU_PCT`` in its before or after capture. A
     step that recorded ``bench_pid`` is judged by pid, an older one by command."""
     caps = step.get("top_processes_before", []) + step.get("top_processes_after", [])

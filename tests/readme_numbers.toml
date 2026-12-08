@@ -1500,7 +1500,7 @@ reason = "the break-even ratio"
 [[n]]
 near = "falls to 2.5 (at most 3 minutes, then"
 kind = "definition"
-reason = "the cooldown gate of the benchmark protocol (--quiet-load, --quiet-wait in bench/bm25_speed.py)"
+reason = "the cooldown gate the committed bm25_speed run used: the one-minute load at most 2.5 (the --quiet-load flag of bench/bm25_speed.py then; since 2026-12-08 the gate is busy cores, --quiet-busy), waiting at most --quiet-wait"
 
 [[n]]
 near = "the top ten processes are recorded"

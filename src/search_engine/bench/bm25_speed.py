@@ -13,11 +13,11 @@ WAND) at every k, in ``--rounds`` interleaved rounds:
 
 A timed step is one round of one dataset: every evaluator at every k, back to
 back, so the evaluators share the machine state they are compared under. Each
-step first waits for the one-minute load average to fall to
-``--quiet-load`` and for every other process to drop under 50% CPU (at most
-``--quiet-wait`` seconds; the wait, the start load and whether the gate was met
+step first waits until at most ``--quiet-busy`` cores are busy (``util.cpu_busy``)
+and every other process is under 50% CPU (at most ``--quiet-wait`` seconds; the
+wait, the busy cores and load average at the start and whether the gate was met
 are recorded), and records the top processes by CPU before and after. A step
-counts as clean (``util.step_clean``) only if it started under the load gate
+counts as clean (``util.step_clean``) only if it started under the quiet gate
 and no other process was above 50% CPU in either capture. Top-k lists of every evaluator are
 checked against exhaustive scoring before any timing.
 """
@@ -31,10 +31,20 @@ import random
 import statistics
 import subprocess
 import time
+from collections.abc import Callable
 
 from search_engine import InvertedIndex
 from search_engine.beir import download, iter_corpus, judged_queries, split_for
-from search_engine.bench.util import RESULTS_DIR, foreign_busy, machine, percentiles, save
+from search_engine.bench.util import (
+    QUIET_BUSY_CORES,
+    QUIET_WAIT_S,
+    RESULTS_DIR,
+    cpu_busy,
+    foreign_busy,
+    machine,
+    percentiles,
+    save,
+)
 
 EVALUATORS = ("exhaustive", "maxscore", "block_max")
 
@@ -55,20 +65,27 @@ def top_processes() -> list[str]:
     return sorted(rows, key=lambda line: float(line.split()[2]), reverse=True)[:10]
 
 
-def cooldown(max_load: float, max_wait_s: float) -> dict:
-    """Wait until the one-minute load is at most ``max_load`` and no other
-    process is above 50% CPU, for at most ``max_wait_s`` seconds."""
+def cooldown(
+    max_busy: float, max_wait_s: float, busy_cores: Callable[[], float | None] = cpu_busy
+) -> dict:
+    """Wait until at most ``max_busy`` cores are busy and no other process is
+    above 50% CPU, for at most ``max_wait_s`` seconds. The load average is
+    recorded next to the busy cores but does not gate: it counts runnable
+    threads, not busy CPU (BENCH-PROTOCOL, 2026-12-08). A machine whose busy
+    cores cannot be measured is flagged at once, as in ``wait_for_quiet``,
+    rather than waited on."""
     t0 = time.monotonic()
-    load = os.getloadavg()[0]
+    cores = busy_cores()
     busy = foreign_busy(top_processes(), own_pid=os.getpid())
-    while (load > max_load or busy) and time.monotonic() - t0 < max_wait_s:
+    while ((cores is not None and cores > max_busy) or busy) and time.monotonic() - t0 < max_wait_s:
         time.sleep(5)
-        load = os.getloadavg()[0]
+        cores = busy_cores()
         busy = foreign_busy(top_processes(), own_pid=os.getpid())
     return {
         "waited_s": round(time.monotonic() - t0, 1),
-        "load1_at_start": round(load, 2),
-        "quiet_gate_met": load <= max_load,
+        "cpu_busy_at_start": cores,
+        "load1_at_start": round(os.getloadavg()[0], 2),
+        "quiet_gate_met": cores is not None and cores <= max_busy,
         "foreign_busy_at_start": busy,
         "bench_pid": os.getpid(),
     }
@@ -146,7 +163,7 @@ def run_dataset(name: str, args: argparse.Namespace) -> dict:
     steps: dict[str, list[dict]] = {}
     gates = []
     for rnd in range(args.rounds):
-        gate = cooldown(args.quiet_load, args.quiet_wait)
+        gate = cooldown(args.quiet_busy, args.quiet_wait)
         gate["top_processes_before"] = top_processes()
         for ev in EVALUATORS:
             set_evaluator(ix, ev)
@@ -165,9 +182,13 @@ def run_dataset(name: str, args: argparse.Namespace) -> dict:
                     flush=True,
                 )
         gate["top_processes_after"] = top_processes()
+        gate["cpu_busy_at_end"] = cpu_busy()
         gate["load1_at_end"] = round(os.getloadavg()[0], 2)
         gates.append(gate)
-        print(f"{name} round {rnd}: gate {gate['quiet_gate_met']} load {gate['load1_at_start']}")
+        print(
+            f"{name} round {rnd}: gate {gate['quiet_gate_met']} "
+            f"busy {gate['cpu_busy_at_start']} cores"
+        )
     set_evaluator(ix, "maxscore")
     configs = []
     for key, rounds in steps.items():
@@ -227,8 +248,8 @@ def main() -> None:
     ap.add_argument("--rounds", type=int, default=3)
     ap.add_argument("--max-queries", type=int, default=1000)
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--quiet-load", type=float, default=2.5)
-    ap.add_argument("--quiet-wait", type=float, default=180)
+    ap.add_argument("--quiet-busy", type=float, default=QUIET_BUSY_CORES)
+    ap.add_argument("--quiet-wait", type=float, default=QUIET_WAIT_S)
     ap.add_argument("--bg-work", action="store_true", help="other sessions were allowed to build")
     ap.add_argument("--out", default="bm25_speed")
     ap.add_argument(
