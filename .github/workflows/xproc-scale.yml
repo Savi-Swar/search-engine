@@ -2,9 +2,12 @@ name: xproc-scale
 
 # The coordinator across real processes on one free GitHub runner
 # (bench/xproc_scale.py): one serve process over the whole BEIR NQ index
-# against a coordinator over 1, 2 and 4 shard processes, QPS and p99 at 1, 8
-# and 32 clients. Single machine, multi-process: every process and the load
-# generator share the runner's cores. Triggered by pushing a branch named
+# against a coordinator over 1, 2 and 4 shard processes. Closed loop: QPS and
+# p99 at 1, 8 and 32 clients. Open loop: an offered-load sweep up to twice the
+# closed-loop peak, to find the highest rate each layout sustains. Fault: one
+# serve process of a shard is killed under load, with and without a second
+# replica. Single machine, multi-process: every process and the load generator
+# share the runner's cores. Triggered by pushing a branch named
 # xproc/<anything> or by hand.
 on:
   workflow_dispatch:

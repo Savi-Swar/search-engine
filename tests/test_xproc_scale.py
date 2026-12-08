@@ -1,13 +1,18 @@
 """The cross-process benchmark: real serve and coordinator processes over a tiny
 split corpus must agree with one process over the whole corpus."""
 
+import argparse
 from pathlib import Path
 
 from search_engine.bench.xproc_scale import (
     Procs,
     build_indexes,
     check,
+    faults,
+    outage_summary,
     same_results,
+    same_up_to_ties,
+    saturation,
     shard_of,
     wait_healthy,
 )
@@ -20,7 +25,9 @@ DOCS = [
 
 def test_round_robin_split_covers_every_document_once() -> None:
     for s in (2, 3, 4):
-        assert sorted(i for j in range(s) for i in range(10) if shard_of(i, s) == j) == list(range(10))
+        assert sorted(i for j in range(s) for i in range(10) if shard_of(i, s) == j) == list(
+            range(10)
+        )
 
 
 def test_same_results_needs_same_order_and_close_scores() -> None:
@@ -30,19 +37,130 @@ def test_same_results_needs_same_order_and_close_scores() -> None:
     assert not same_results(a, [{"doc_id": "x", "score": 1.1}, {"doc_id": "y", "score": 0.5}])
 
 
+def test_ties_may_come_in_any_order_but_nothing_else_may_differ() -> None:
+    a = [{"doc_id": d, "score": s} for d, s in [("x", 2.0), ("y", 1.0), ("z", 1.0), ("p", 0.5)]]
+    swapped = [a[0], a[2], a[1], a[3]]
+    assert not same_results(a, swapped) and same_up_to_ties(a, swapped)
+    # a tie group cut by k may leave another member in the other list
+    assert same_up_to_ties(a, [*a[:3], {"doc_id": "q", "score": 0.5}])
+    # a different document above the cut, a different score, a shorter list
+    assert not same_up_to_ties(a, [a[0], a[1], {"doc_id": "w", "score": 1.0}, a[3]])
+    assert not same_up_to_ties(a, [a[0], a[1], {"doc_id": "z", "score": 0.9}, a[3]])
+    assert not same_up_to_ties(a, a[:3])
+    assert same_up_to_ties([], [])
+
+
 def test_coordinator_processes_match_one_process(tmp_path: Path) -> None:
     info = build_indexes(DOCS, [2], tmp_path)
     assert info["whole"]["docs"] == len(DOCS)
     assert info["s2_0"]["docs"] + info["s2_1"]["docs"] == len(DOCS)
     queries = ["search engine", "alpha shard", "replica number", "gamma delta", "epsilon 7"]
     with Procs() as procs:
-        ref = procs.start("search_engine.serve:app", {"SE_LEXICAL_INDEX": str(tmp_path / "whole.idx")})
+        ref = procs.start(
+            "search_engine.serve:app", {"SE_LEXICAL_INDEX": str(tmp_path / "whole.idx")}
+        )
         shards = [
-            procs.start("search_engine.serve:app", {"SE_LEXICAL_INDEX": str(tmp_path / f"s2_{j}.idx")})
+            procs.start(
+                "search_engine.serve:app", {"SE_LEXICAL_INDEX": str(tmp_path / f"s2_{j}.idx")}
+            )
             for j in range(2)
         ]
         for u in [ref, *shards]:
             wait_healthy(u, timeout=120)
         coord = procs.start("search_engine.coordinator:app", {"SE_SHARDS": ";".join(shards)})
         wait_healthy(coord, timeout=120)
-        assert check(ref, coord, queries, k=5) == {"queries": 5, "identical_top_k": 5}
+        # DOCS is full of equal scores, which one index orders by row and the
+        # coordinator by document id: the lists agree up to that order.
+        agree = check(ref, coord, queries, k=5)
+        assert agree["queries"] == agree["same_up_to_ties"] == 5
+
+
+def row(offered: float, share: float, failed: dict | None = None) -> dict:
+    return {
+        "offered_qps": offered,
+        "achieved_qps": offered * share,
+        "sustained_share": share,
+        "failed": failed or {},
+        "latency_ms": {"p50": 1.0, "p99": offered / 10},
+    }
+
+
+def test_saturation_is_the_highest_rate_answered_inside_its_window() -> None:
+    s = saturation([row(100, 0.999), row(200, 0.99), row(300, 0.80), row(400, 0.5)])
+    assert s["highest_sustained_qps"] == 200 and s["latency_ms_there"]["p99"] == 20
+    assert s["first_unsustained_qps"] == 300
+    assert s["reached_saturation"] and s["monotone"]
+    # A failed request makes a rate unsustained even when almost all were answered.
+    s = saturation([row(100, 0.999), row(200, 0.999, {"503": 1})])
+    assert (s["highest_sustained_qps"], s["first_unsustained_qps"]) == (100, 200)
+    # A sweep that never falls behind says so; one that starts behind has no sustained rate.
+    s = saturation([row(100, 0.999), row(200, 0.999)])
+    assert s["highest_sustained_qps"] == 200 and not s["reached_saturation"]
+    s = saturation([row(100, 0.5)])
+    assert s["highest_sustained_qps"] is None and s["first_unsustained_qps"] == 100
+    # A sustained rate above an unsustained one: the boundary is noisy, and it is flagged.
+    assert not saturation([row(100, 0.999), row(200, 0.9), row(300, 0.97)])["monotone"]
+
+
+def bucket(second: int, ok: int, failed: int = 0, p99: float | None = 1.0) -> dict:
+    return {
+        "second": second,
+        "offered": ok + failed,
+        "ok": ok,
+        "failed": failed,
+        "statuses": {"503": failed} if failed else {},
+        "p99_ms": p99,
+    }
+
+
+def test_outage_summary_cuts_the_timeline_at_the_kill_and_the_restart() -> None:
+    buckets = [
+        bucket(0, 10),
+        bucket(1, 10, p99=3.0),
+        bucket(2, 0, 10, p99=None),  # killed at 2
+        bucket(3, 0, 10, p99=None),
+        bucket(4, 2, 8, p99=40.0),  # restart command at 4, back during this second
+        bucket(5, 10, p99=2.0),
+    ]
+    o = outage_summary(buckets, kill_s=2, restart_s=4)
+    before = o["before"]
+    assert (before["ok"], before["failed"], before["worst_second_p99_ms"]) == (20, 0, 3.0)
+    assert (o["down"]["ok"], o["down"]["failed"], o["down"]["statuses"]) == (0, 20, {"503": 20})
+    assert o["down"]["worst_second_p99_ms"] is None
+    assert (o["after"]["ok"], o["after"]["failed"]) == (12, 8)
+    assert (o["first_failed_second"], o["last_failed_second"]) == (2, 4)
+    assert o["clean_after_restart_s"] == 1
+    clean = outage_summary([bucket(i, 10) for i in range(6)], kill_s=2, restart_s=4)
+    assert clean["last_failed_second"] is None and clean["clean_after_restart_s"] is None
+
+
+def test_killing_a_shard_process_fails_over_with_a_replica_and_503s_without(
+    tmp_path: Path,
+) -> None:
+    build_indexes(DOCS, [2], tmp_path)
+    queries = ["search engine", "alpha shard", "replica number", "gamma delta", "epsilon 7"]
+    args = argparse.Namespace(
+        k=5, check=5, warmup=0.5, fault_shards=2, fault_load=0.5, fault_seconds=6.0
+    )
+    with Procs() as procs:
+        ref = procs.start(
+            "search_engine.serve:app", {"SE_LEXICAL_INDEX": str(tmp_path / "whole.idx")}
+        )
+        wait_healthy(ref, timeout=120)
+        out = faults(ref, tmp_path, queries, args, peak=40.0)
+
+    assert out["offered_qps"] == 20.0
+    rep = out["replicated"]
+    assert [e["planned_s"] for e in rep["events"]] == [2.0, 4.0]
+    # With a second replica the coordinator retries inside the request: no query fails.
+    assert rep["failed"] == {} and rep["ok"] == rep["offered"] > 0
+    assert rep["outage"]["down"]["offered"] > 0 and rep["outage"]["down"]["failed"] == 0
+    assert rep["check_with_replica_down"]["same_up_to_ties"] == 5
+
+    one = out["unreplicated"]
+    down = one["outage"]["down"]
+    # Without one, every query offered while the shard is down is refused, not half-answered.
+    assert down["offered"] > 0 and down["ok"] == 0 and set(down["statuses"]) == {"503"}
+    assert one["outage"]["first_failed_second"] in (1, 2)  # 1: in flight at the kill
+    assert set(one["failed"]) == {"503"}
+    assert one["check_after_recovery"]["same_up_to_ties"] == 5
