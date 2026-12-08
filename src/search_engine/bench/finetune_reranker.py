@@ -6,8 +6,10 @@ Starts from ``cross-encoder/ms-marco-MiniLM-L-6-v2`` (the zero-shot reranker
 in ``beir_hybrid.py``). For every train query, candidates are our BM25 top-50
 followed by the dense top-50 hits BM25 did not return (the same first stages
 the reranker sits behind); hard negatives are the first ``3 * --negatives``
-candidates not judged relevant, which with 50 BM25 candidates are all BM25's:
-the dense retriever supplies none. Each training
+candidates not judged relevant. With 50 BM25 candidates and the default 7
+negatives those 21 are all BM25's unless fewer than 21 of BM25's candidates
+are not judged relevant; only for such a query does the dense retriever
+supply a negative. Each training
 example is one query with one positive and ``--negatives`` hard negatives,
 scored together with a softmax cross-entropy over the group (a listwise loss).
 ``--positives-in-pool`` keeps only positives that are themselves among the
