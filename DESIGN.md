@@ -100,6 +100,36 @@ Pseudo-relevance feedback with RM3 (`search_engine.rewrite`), Anserini's default
 
 `search_engine.ltr` turns clicks into skip-above preference pairs (a clicked result over every unclicked result shown above it, which corrects for position bias without a click model) and fits a linear ranker with logistic loss on feature differences, over a candidate pool from BM25, BM25 without length normalisation and the bi-encoder. `bench/ltr_sim.py` is the offline stand-in for real traffic: cascade users with misclicks generate the training log on the BEIR train queries against the offline ranker, and the trained ranker is interleaved against it on the disjoint test queries. Real-user numbers need real users and are not claimed.
 
+#### The 1,000-question unsupported-claim evaluation (fixed before running)
+
+Answer layer v2's target is under 2% unsupported claims. This is the evaluation that can support or refute that claim. It is written down before any question is generated or answered, so the decision rule cannot move once numbers exist.
+
+**Questions.** 1,000 questions over the same 100k-abstract cs.* corpus, BM25 top-5, frozen with `--export-inputs` and committed before the first answer is drafted:
+
+- 600 single-hop: the existing 200 plus 400 more drawn by the same procedure (one question per sampled abstract, the source abstract must be in the top-5), with a new seed and disjoint abstracts.
+- 250 multi-hop: an abstract and its nearest BM25 neighbour, one question needing both (`answer_eval_v2 --generate`).
+- 150 out-of-corpus: questions from non-cs.* abstracts asked against the cs.* index, where refusal is the right answer.
+
+Generation uses the pinned 7B model. Any question the generator refuses or repeats is replaced from the same sampler, in order, and the replacement count is reported.
+
+**Unit and metric.** The unit is a final sentence of an answer, after v2's verifier has dropped what it rejects. A sentence is unsupported when no passage it cites supports it. The rate is unsupported sentences over all final sentences, reported:
+
+- separately for single-hop and multi-hop, and pooled over those two in-corpus sets (the number the target is about);
+- next to the abstention rate of each set, because refusing everything scores zero unsupported claims;
+- for out-of-corpus, as the refusal rate and the number of answered sentences. Any answered sentence there counts in a separate out-of-corpus rate, never in the pooled one.
+
+Citation precision over (sentence, cited passage) pairs is reported too, as in v1.
+
+**Judges.** The verifier inside v2 uses the 7B model with the judge's own support prompt, so the 7B judge grading v2 would be grading its own decisions. Both judges run: qwen2.5 7B (the stronger one against human labels, kappa 0.52) and llama3.1 8B (another family, more lenient). Both are pinned by digest. Each judge's result is reported, never an average of the two.
+
+**From a judged rate to a bound.** The judge's error rates on other people's labelled data do not transfer to our pairs (README, judge validation), so no corrected point estimate is attempted. What does transfer is an in-domain measurement in the style of `bench/judge_negatives.py`. Each final sentence is paired with passages that cannot support it: the highest-ranked uncited passage of its own top-5, the cited abstract's nearest BM25 neighbour outside the results, and a random retrieved abstract. These are frozen before judging. The judge's rejection rate on them is sp, and its flag rate on the real sentences is f. Since f ≥ sp · u for the true unsupported rate u, whatever the judge does with supported sentences, u ≤ f / sp. This upper bound needs no assumption about the judge's recall.
+
+**Decision rule.** The 2% target is met for a judge only if the upper end of the 95% interval of f / sp is below 0.02. The interval is a bootstrap with 10,000 resamples over questions: a question's sentences and their negatives move together, f and sp are resampled jointly, and the seed is fixed in the script. If the bound does not clear 0.02 for the 7B judge, the target is reported as not shown, with f, sp and the bound. That holds even if f itself is under 2%.
+
+**Size.** On the 200-question run, 185 questions had at least one cited pair, with 263 pairs in all (about 1.4 per question, and a sentence has at least one pair). 850 in-corpus questions should therefore give at most about 1,200 final sentences; the figures below assume 1,100. At f = 0.5%, the normal approximation with a design effect of 1.2 puts the 95% upper end near 1.0%, and with sp = 0.9 the bound is about 1.1%, which clears the target. At f = 1.5% the upper end is near 2.3%, and the bound does not clear. So 1,000 questions can separate a layer well under target from one near it, which 200 questions cannot. These are planning figures, not results.
+
+**Compute.** Generating the 800 new questions, drafting v1 and v2 answers, and running both judges is about 3 GPU hours on a free Kaggle T4 in the week of 12-12 (the ledger has the line). The v2 run on the existing 200 questions comes first in that session, so a broken pipeline costs minutes, not the whole budget.
+
 ## 3. Corpus plan
 
 - Evaluation: BEIR, loaded in its native format (`corpus.jsonl`, `queries.jsonl`, `qrels/test.tsv`) from the public mirror into a gitignored `data/` directory. Measured so far: SciFact, NFCorpus, FiQA-2018, ArguAna, SCIDOCS, TREC-COVID, Quora and Touché-2020. Pyserini references exist for all 13 public datasets; our runs on the five large ones (NQ, DBpedia, HotpotQA, FEVER, Climate-FEVER) need a quiet-machine slot.
