@@ -5,8 +5,8 @@
 #
 # Starts the API on localhost over the artefacts from
 # `python -m search_engine.bench.build_demo` (plus the dense index if
-# dense.hnsw / dense_ids.json exist in the same directory), opens a quick
-# tunnel (no Cloudflare account; the hostname is random and changes on every
+# dense.hnsw and dense_ids.npy or dense_ids.json exist in the same directory),
+# opens a quick tunnel (no Cloudflare account; the hostname is random and changes on every
 # start), and writes the tunnel URL into docs/api.json so the GitHub Pages
 # frontend finds it. With --publish it pushes a commit that changes only
 # docs/api.json, made on top of origin/main without touching the checkout.
@@ -43,8 +43,13 @@ if [[ "$CRAWL" != 0 ]]; then export SE_CRAWL_INTERVAL="$CRAWL"; else unset SE_CR
 export SE_DOCS="$DIR/docs.jsonl"
 [[ -f "$DIR/speller.bin" ]] && export SE_SPELLER="$DIR/speller.bin"
 [[ -f "$DIR/autocomplete.bin" ]] && export SE_AUTOCOMPLETE="$DIR/autocomplete.bin"
-if [[ -f "$DIR/dense.hnsw" && -f "$DIR/dense_ids.json" ]]; then
-  export SE_DENSE_INDEX="$DIR/dense.hnsw" SE_DENSE_IDS="$DIR/dense_ids.json"
+IDS="$DIR/dense_ids.npy" # memory-mapped; the JSON list is the older form
+[[ -f "$IDS" ]] || IDS="$DIR/dense_ids.json"
+if [[ -f "$DIR/dense.hnsw" && -f "$IDS" ]]; then
+  export SE_DENSE_INDEX="$DIR/dense.hnsw" SE_DENSE_IDS="$IDS"
+  # One short query at a time: the CPU is enough, and the GPU is shared with
+  # other work on this machine.
+  export SE_DENSE_DEVICE="${SE_DENSE_DEVICE:-cpu}"
   export SE_INTERLEAVE="${SE_INTERLEAVE:-bm25,hybrid}"
 fi
 export SE_CLICK_LOG="${SE_CLICK_LOG:-$DIR/clicks.jsonl}"
@@ -125,7 +130,9 @@ PROBE_S=${PROBE_S:-60}
 MAX_MISSES=${MAX_MISSES:-3}
 misses=0
 while true; do
-  sleep "$PROBE_S"
+  # A sleep that is killed from outside (a stray pkill once matched it) must
+  # not end the demo: under `set -e` its exit status would. Probe early instead.
+  sleep "$PROBE_S" || true
   kill -0 "$API_PID" 2>/dev/null || { echo "API exited; stopping" >&2; exit 1; }
   if ! kill -0 "$TUNNEL_PID" 2>/dev/null; then
     echo "tunnel exited ($(date -u +%FT%TZ)); opening a new one" >&2
