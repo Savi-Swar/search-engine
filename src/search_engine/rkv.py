@@ -339,9 +339,13 @@ class Client:
         self, start: bytes, end: bytes | None = None, page: int = 256
     ) -> Iterator[tuple[bytes, bytes]]:
         """Every row in ``[start, end)``, fetched ``page`` rows at a time (each
-        page is its own read, not one snapshot of the range)."""
+        page is its own read, not one snapshot of the range). A ``page``
+        below 1 is a ``ValueError`` here, not at the first row."""
         if page < 1:
             raise ValueError(f"page must be 1 or more, got {page}")
+        return self._pages(start, end, page)
+
+    def _pages(self, start: bytes, end: bytes | None, page: int) -> Iterator[tuple[bytes, bytes]]:
         while True:
             rows = self.scan(start, end, page)
             yield from rows

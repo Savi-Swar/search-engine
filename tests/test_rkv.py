@@ -205,7 +205,7 @@ def test_a_request_that_cannot_be_encoded_fails_at_once_and_sends_nothing():
         assert time.monotonic() - t0 < 1.0 and node.requests == []
         for page in (0, -1):
             with pytest.raises(ValueError, match="page"):
-                list(c.scan_all(b"a", None, page=page))
+                c.scan_all(b"a", None, page=page)  # at the call, before any row
         c.put(b"k", b"v")  # the client still works afterwards
         assert c.get(b"k") == b"v"
 
