@@ -1,4 +1,7 @@
+import json
 from pathlib import Path
+
+import pytest
 
 from search_engine import InvertedIndex
 from search_engine.live import LiveIndex
@@ -69,16 +72,28 @@ def test_reopen_and_merge_keep_documents_and_tombstones(tmp_path: Path):
 
     back.merge()
     assert len(back.segments) == 1 and back.num_docs == 4
-    assert sorted(p.name for p in tmp_path.glob("seg-*")) == [
-        "seg-000005.idx",
-        "seg-000005.jsonl",
-    ]
+    assert back.store.segment_names() == ["seg-000005"]  # the old segments are gone
     live_docs = [x for x in DOCS if x[0] != "c"]
     expect = whole_index(live_docs).search("dog sun", 10)
     got = back.search("dog sun", 10)
     assert [d for d, _ in got] == [d for d, _ in expect]
     for (_, a), (_, b) in zip(got, expect, strict=True):
         assert abs(a - b) < 1e-5
+
+
+@pytest.mark.file_backend_only
+def test_merge_leaves_only_the_merged_segments_files(tmp_path: Path):
+    li = LiveIndex.open(tmp_path)
+    for d, t in DOCS:
+        li.add(d, t)
+        li.refresh()
+    li.delete("c")
+    li.merge()
+    assert sorted(p.name for p in tmp_path.iterdir()) == [
+        "manifest.json",
+        "seg-000005.idx",
+        "seg-000005.jsonl",
+    ]
 
 
 def test_search_during_merge_sees_old_segments(tmp_path: Path):
@@ -105,15 +120,25 @@ def test_search_during_merge_sees_old_segments(tmp_path: Path):
 
 def test_reopen_ignores_segment_without_manifest_entry(tmp_path: Path):
     """A crash after a segment is saved but before the manifest names it leaves
-    an orphan file; reopening ignores it and the index stays consistent."""
+    an orphan segment; reopening ignores it and the index stays consistent."""
     li = LiveIndex.open(tmp_path)
     li.add("a", "alpha one")
     li.refresh()
     orphan = li._write_segment({"x": "alpha orphan"})  # saved, never published
-    assert (tmp_path / f"{orphan.name}.idx").exists()
+    assert orphan.name in li.store.segment_names()
     again = LiveIndex.open(tmp_path)
     assert [d for d, _ in again.search("alpha", 10)] == ["a"]
     assert not again.contains("x")
     again.add("b", "alpha two")
     again.refresh()
     assert sorted(d for d, _ in LiveIndex.open(tmp_path).search("alpha", 10)) == ["a", "b"]
+
+
+@pytest.mark.file_backend_only
+def test_an_unpublished_segment_is_a_file_the_manifest_does_not_name(tmp_path: Path):
+    li = LiveIndex.open(tmp_path)
+    li.add("a", "alpha one")
+    li.refresh()
+    orphan = li._write_segment({"x": "alpha orphan"})
+    assert (tmp_path / f"{orphan.name}.idx").exists()
+    assert orphan.name not in json.loads((tmp_path / "manifest.json").read_text())["segments"]
