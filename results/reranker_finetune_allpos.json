@@ -1,0 +1,679 @@
+{
+  "generated_at": "2026-12-08T03:51:39+00:00",
+  "base": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+  "base_revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+  "recipe": "First recipe: every judged positive, the top 21 unjudged first-stage candidates as hard negatives. Free Kaggle CPU sessions, training capped at 6 h (21,600 s).",
+  "note": "Each row comes from its own Kaggle CPU kernel (kaggle_kernel, commit). BM25, dense, RRF and the zero-shot rerank are recomputed in each kernel, so they are close to the README hybrid table (MPS) but not identical: the hardware differs, the HNSW build is not deterministic, and the rerank here scores pairs at 256 tokens where that table's uses 512 (this moves the zero-shot column only).",
+  "results": [
+    {
+      "dataset": "scifact",
+      "machine": {
+        "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
+        "python": "3.12.3",
+        "machine": "x86_64",
+        "loadavg_at_start": [
+          4.3623046875,
+          1.51611328125,
+          0.55078125
+        ],
+        "rayon_threads": "all",
+        "extension_build": "release",
+        "cpu": "AMD EPYC 7B12",
+        "cores": 4,
+        "cpu_simd_flags": [
+          "sse4_2",
+          "avx",
+          "avx2",
+          "fma"
+        ],
+        "heavy_processes": []
+      },
+      "device": "cpu",
+      "train_queries": 809,
+      "train_groups": 919,
+      "test_queries": 300,
+      "epochs": 2,
+      "negatives": 7,
+      "lr": 7e-06,
+      "train_seconds": 3111.591048201,
+      "train_steps": 460,
+      "steps_per_epoch": 230,
+      "groups_per_step": 4,
+      "stopped_early": false,
+      "max_train_seconds": 21600.0,
+      "ndcg@10": {
+        "bm25": 0.6776773829324201,
+        "dense": 0.7005040179184695,
+        "rrf": 0.7246951411965225,
+        "rrf+rerank_zero_shot": 0.6822301282121572,
+        "rrf+rerank_fine_tuned": 0.7251425348324428
+      },
+      "delta_fine_tuned_over_bm25_points": 4.746515190002276,
+      "loss_log": [
+        {
+          "epoch": 0,
+          "step": 50,
+          "loss": 1.3246352672576904
+        },
+        {
+          "epoch": 0,
+          "step": 100,
+          "loss": 3.596101760864258
+        },
+        {
+          "epoch": 0,
+          "step": 150,
+          "loss": 2.375822067260742
+        },
+        {
+          "epoch": 0,
+          "step": 200,
+          "loss": 0.6155037879943848
+        },
+        {
+          "epoch": 1,
+          "step": 250,
+          "loss": 0.4686082601547241
+        },
+        {
+          "epoch": 1,
+          "step": 300,
+          "loss": 1.3480384349822998
+        },
+        {
+          "epoch": 1,
+          "step": 350,
+          "loss": 1.489402413368225
+        },
+        {
+          "epoch": 1,
+          "step": 400,
+          "loss": 0.18948043882846832
+        },
+        {
+          "epoch": 1,
+          "step": 450,
+          "loss": 0.7753860950469971
+        }
+      ],
+      "model_sha256": "142fa0a7910fc5eba74220de4ecd6ee4aecada4c37841719bc0a97b13658e859",
+      "commit": "69b058e8aa381756d77e9d06edad7f4e7c3fe2cc",
+      "kaggle_kernel": "search-engine-reranker-scifact"
+    },
+    {
+      "dataset": "nfcorpus",
+      "machine": {
+        "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
+        "python": "3.12.3",
+        "machine": "x86_64",
+        "loadavg_at_start": [
+          2.32958984375,
+          1.259765625,
+          0.52490234375
+        ],
+        "rayon_threads": "all",
+        "extension_build": "release",
+        "cpu": "Intel(R) Xeon(R) CPU @ 2.20GHz",
+        "cores": 4,
+        "cpu_simd_flags": [
+          "sse4_2",
+          "avx",
+          "avx2",
+          "fma"
+        ],
+        "heavy_processes": []
+      },
+      "device": "cpu",
+      "train_queries": 2590,
+      "train_groups": 109907,
+      "test_queries": 323,
+      "epochs": 2,
+      "negatives": 7,
+      "lr": 7e-06,
+      "train_seconds": 21606.579325954997,
+      "train_steps": 2258,
+      "steps_per_epoch": 27477,
+      "groups_per_step": 4,
+      "stopped_early": true,
+      "max_train_seconds": 21600.0,
+      "ndcg@10": {
+        "bm25": 0.32064930019307614,
+        "dense": 0.3442011824444304,
+        "rrf": 0.36418649279089593,
+        "rrf+rerank_zero_shot": 0.3521748607751192,
+        "rrf+rerank_fine_tuned": 0.08849457747955254
+      },
+      "delta_fine_tuned_over_bm25_points": -23.21547227135236,
+      "loss_log": [
+        {
+          "epoch": 0,
+          "step": 50,
+          "loss": 2.9443631172180176
+        },
+        {
+          "epoch": 0,
+          "step": 100,
+          "loss": 2.3952412605285645
+        },
+        {
+          "epoch": 0,
+          "step": 150,
+          "loss": 2.314006805419922
+        },
+        {
+          "epoch": 0,
+          "step": 200,
+          "loss": 2.5260210037231445
+        },
+        {
+          "epoch": 0,
+          "step": 250,
+          "loss": 1.4305036067962646
+        },
+        {
+          "epoch": 0,
+          "step": 300,
+          "loss": 1.1104539632797241
+        },
+        {
+          "epoch": 0,
+          "step": 350,
+          "loss": 0.7939940094947815
+        },
+        {
+          "epoch": 0,
+          "step": 400,
+          "loss": 2.079025983810425
+        },
+        {
+          "epoch": 0,
+          "step": 450,
+          "loss": 0.4803957939147949
+        },
+        {
+          "epoch": 0,
+          "step": 500,
+          "loss": 0.05772536247968674
+        },
+        {
+          "epoch": 0,
+          "step": 550,
+          "loss": 0.5896308422088623
+        },
+        {
+          "epoch": 0,
+          "step": 600,
+          "loss": 0.7716975212097168
+        },
+        {
+          "epoch": 0,
+          "step": 650,
+          "loss": 1.3573375940322876
+        },
+        {
+          "epoch": 0,
+          "step": 700,
+          "loss": 0.5939421057701111
+        },
+        {
+          "epoch": 0,
+          "step": 750,
+          "loss": 1.7897734642028809
+        },
+        {
+          "epoch": 0,
+          "step": 800,
+          "loss": 1.8685961961746216
+        },
+        {
+          "epoch": 0,
+          "step": 850,
+          "loss": 1.7475478649139404
+        },
+        {
+          "epoch": 0,
+          "step": 900,
+          "loss": 0.5253719091415405
+        },
+        {
+          "epoch": 0,
+          "step": 950,
+          "loss": 1.8089313507080078
+        },
+        {
+          "epoch": 0,
+          "step": 1000,
+          "loss": 0.8833576440811157
+        },
+        {
+          "epoch": 0,
+          "step": 1050,
+          "loss": 1.443069577217102
+        },
+        {
+          "epoch": 0,
+          "step": 1100,
+          "loss": 0.5738515257835388
+        },
+        {
+          "epoch": 0,
+          "step": 1150,
+          "loss": 0.5484485626220703
+        },
+        {
+          "epoch": 0,
+          "step": 1200,
+          "loss": 0.369845986366272
+        },
+        {
+          "epoch": 0,
+          "step": 1250,
+          "loss": 0.7594075798988342
+        },
+        {
+          "epoch": 0,
+          "step": 1300,
+          "loss": 2.1959640979766846
+        },
+        {
+          "epoch": 0,
+          "step": 1350,
+          "loss": 0.589085578918457
+        },
+        {
+          "epoch": 0,
+          "step": 1400,
+          "loss": 1.3400917053222656
+        },
+        {
+          "epoch": 0,
+          "step": 1450,
+          "loss": 0.7724782228469849
+        },
+        {
+          "epoch": 0,
+          "step": 1500,
+          "loss": 1.4804627895355225
+        },
+        {
+          "epoch": 0,
+          "step": 1550,
+          "loss": 0.477960467338562
+        },
+        {
+          "epoch": 0,
+          "step": 1600,
+          "loss": 0.6676227450370789
+        },
+        {
+          "epoch": 0,
+          "step": 1650,
+          "loss": 1.0037389993667603
+        },
+        {
+          "epoch": 0,
+          "step": 1700,
+          "loss": 2.942483901977539
+        },
+        {
+          "epoch": 0,
+          "step": 1750,
+          "loss": 1.7046035528182983
+        },
+        {
+          "epoch": 0,
+          "step": 1800,
+          "loss": 1.3249986171722412
+        },
+        {
+          "epoch": 0,
+          "step": 1850,
+          "loss": 0.5827758312225342
+        },
+        {
+          "epoch": 0,
+          "step": 1900,
+          "loss": 0.8218185305595398
+        },
+        {
+          "epoch": 0,
+          "step": 1950,
+          "loss": 1.180387258529663
+        },
+        {
+          "epoch": 0,
+          "step": 2000,
+          "loss": 0.16935120522975922
+        },
+        {
+          "epoch": 0,
+          "step": 2050,
+          "loss": 0.42532259225845337
+        },
+        {
+          "epoch": 0,
+          "step": 2100,
+          "loss": 0.3875546157360077
+        },
+        {
+          "epoch": 0,
+          "step": 2150,
+          "loss": 1.0299125909805298
+        },
+        {
+          "epoch": 0,
+          "step": 2200,
+          "loss": 3.2587082386016846
+        },
+        {
+          "epoch": 0,
+          "step": 2250,
+          "loss": 1.7065292596817017
+        }
+      ],
+      "model_sha256": "3444e7862dc0f0f0007efebf6005e1b0af18528e2a8a0b67f59d7d61ed5458db",
+      "commit": "69b058e8aa381756d77e9d06edad7f4e7c3fe2cc",
+      "kaggle_kernel": "search-engine-reranker-nfcorpus"
+    },
+    {
+      "dataset": "fiqa",
+      "machine": {
+        "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
+        "python": "3.12.3",
+        "machine": "x86_64",
+        "loadavg_at_start": [
+          3.21728515625,
+          1.537109375,
+          0.615234375
+        ],
+        "rayon_threads": "all",
+        "extension_build": "release",
+        "cpu": "Intel(R) Xeon(R) CPU @ 2.20GHz",
+        "cores": 4,
+        "cpu_simd_flags": [
+          "sse4_2",
+          "avx",
+          "avx2",
+          "fma"
+        ],
+        "heavy_processes": []
+      },
+      "device": "cpu",
+      "train_queries": 5500,
+      "train_groups": 14166,
+      "test_queries": 648,
+      "epochs": 2,
+      "negatives": 7,
+      "lr": 7e-06,
+      "train_seconds": 21607.034802119,
+      "train_steps": 2502,
+      "steps_per_epoch": 3542,
+      "groups_per_step": 4,
+      "stopped_early": true,
+      "max_train_seconds": 21600.0,
+      "ndcg@10": {
+        "bm25": 0.2353297867473428,
+        "dense": 0.38842064340756327,
+        "rrf": 0.3581341115083562,
+        "rrf+rerank_zero_shot": 0.3665913606883754,
+        "rrf+rerank_fine_tuned": 0.09543973179251034
+      },
+      "delta_fine_tuned_over_bm25_points": -13.989005495483248,
+      "loss_log": [
+        {
+          "epoch": 0,
+          "step": 50,
+          "loss": 3.4977545738220215
+        },
+        {
+          "epoch": 0,
+          "step": 100,
+          "loss": 1.9421257972717285
+        },
+        {
+          "epoch": 0,
+          "step": 150,
+          "loss": 0.8762654066085815
+        },
+        {
+          "epoch": 0,
+          "step": 200,
+          "loss": 3.5928354263305664
+        },
+        {
+          "epoch": 0,
+          "step": 250,
+          "loss": 1.873218297958374
+        },
+        {
+          "epoch": 0,
+          "step": 300,
+          "loss": 2.7171921730041504
+        },
+        {
+          "epoch": 0,
+          "step": 350,
+          "loss": 1.3416950702667236
+        },
+        {
+          "epoch": 0,
+          "step": 400,
+          "loss": 1.3820631504058838
+        },
+        {
+          "epoch": 0,
+          "step": 450,
+          "loss": 1.482818841934204
+        },
+        {
+          "epoch": 0,
+          "step": 500,
+          "loss": 1.0906291007995605
+        },
+        {
+          "epoch": 0,
+          "step": 550,
+          "loss": 2.5794286727905273
+        },
+        {
+          "epoch": 0,
+          "step": 600,
+          "loss": 1.9512882232666016
+        },
+        {
+          "epoch": 0,
+          "step": 650,
+          "loss": 1.0094192028045654
+        },
+        {
+          "epoch": 0,
+          "step": 700,
+          "loss": 1.1653386354446411
+        },
+        {
+          "epoch": 0,
+          "step": 750,
+          "loss": 0.5689159035682678
+        },
+        {
+          "epoch": 0,
+          "step": 800,
+          "loss": 0.8164352178573608
+        },
+        {
+          "epoch": 0,
+          "step": 850,
+          "loss": 1.8758583068847656
+        },
+        {
+          "epoch": 0,
+          "step": 900,
+          "loss": 0.3603346347808838
+        },
+        {
+          "epoch": 0,
+          "step": 950,
+          "loss": 2.151979446411133
+        },
+        {
+          "epoch": 0,
+          "step": 1000,
+          "loss": 0.12852850556373596
+        },
+        {
+          "epoch": 0,
+          "step": 1050,
+          "loss": 1.2542186975479126
+        },
+        {
+          "epoch": 0,
+          "step": 1100,
+          "loss": 1.5318409204483032
+        },
+        {
+          "epoch": 0,
+          "step": 1150,
+          "loss": 0.7429704070091248
+        },
+        {
+          "epoch": 0,
+          "step": 1200,
+          "loss": 0.9939108490943909
+        },
+        {
+          "epoch": 0,
+          "step": 1250,
+          "loss": 0.46133971214294434
+        },
+        {
+          "epoch": 0,
+          "step": 1300,
+          "loss": 3.6832854747772217
+        },
+        {
+          "epoch": 0,
+          "step": 1350,
+          "loss": 2.3714051246643066
+        },
+        {
+          "epoch": 0,
+          "step": 1400,
+          "loss": 1.888200283050537
+        },
+        {
+          "epoch": 0,
+          "step": 1450,
+          "loss": 0.8644345998764038
+        },
+        {
+          "epoch": 0,
+          "step": 1500,
+          "loss": 0.6950308084487915
+        },
+        {
+          "epoch": 0,
+          "step": 1550,
+          "loss": 1.2480242252349854
+        },
+        {
+          "epoch": 0,
+          "step": 1600,
+          "loss": 0.7761935591697693
+        },
+        {
+          "epoch": 0,
+          "step": 1650,
+          "loss": 2.334543228149414
+        },
+        {
+          "epoch": 0,
+          "step": 1700,
+          "loss": 2.225820541381836
+        },
+        {
+          "epoch": 0,
+          "step": 1750,
+          "loss": 0.6507918834686279
+        },
+        {
+          "epoch": 0,
+          "step": 1800,
+          "loss": 1.041124939918518
+        },
+        {
+          "epoch": 0,
+          "step": 1850,
+          "loss": 0.464657187461853
+        },
+        {
+          "epoch": 0,
+          "step": 1900,
+          "loss": 1.8468449115753174
+        },
+        {
+          "epoch": 0,
+          "step": 1950,
+          "loss": 0.5929263830184937
+        },
+        {
+          "epoch": 0,
+          "step": 2000,
+          "loss": 0.4740341901779175
+        },
+        {
+          "epoch": 0,
+          "step": 2050,
+          "loss": 0.3795696496963501
+        },
+        {
+          "epoch": 0,
+          "step": 2100,
+          "loss": 0.27720028162002563
+        },
+        {
+          "epoch": 0,
+          "step": 2150,
+          "loss": 0.40691933035850525
+        },
+        {
+          "epoch": 0,
+          "step": 2200,
+          "loss": 0.8256069421768188
+        },
+        {
+          "epoch": 0,
+          "step": 2250,
+          "loss": 0.7741859555244446
+        },
+        {
+          "epoch": 0,
+          "step": 2300,
+          "loss": 0.06994397938251495
+        },
+        {
+          "epoch": 0,
+          "step": 2350,
+          "loss": 0.3846425414085388
+        },
+        {
+          "epoch": 0,
+          "step": 2400,
+          "loss": 0.891541600227356
+        },
+        {
+          "epoch": 0,
+          "step": 2450,
+          "loss": 1.4640986919403076
+        },
+        {
+          "epoch": 0,
+          "step": 2500,
+          "loss": 1.1782054901123047
+        }
+      ],
+      "model_sha256": "d3f40da0ef5e281e520ed589135796ec9d500e57c1b9fac706ea04d9497a87be",
+      "commit": "69b058e8aa381756d77e9d06edad7f4e7c3fe2cc",
+      "kaggle_kernel": "search-engine-reranker-fiqa"
+    }
+  ]
+}

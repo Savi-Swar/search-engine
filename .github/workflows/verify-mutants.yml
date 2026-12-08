@@ -1,0 +1,150 @@
+name: verify-mutants
+
+# The verifier's mutation checks, on a runner instead of the laptop. A PR
+# claims "this test catches that bug"; the check applies the bug to the
+# PR's exact commit and requires the test to fail. scripts/verify_mutants.py
+# does it (its docstring has the patch format and every verdict):
+#
+#   - the build and test commands must pass on the unmodified commit;
+#   - under each mutant the build must still succeed and the test must fail:
+#     KILLED. A test that still passes: SURVIVED.
+#
+# Dispatch (the patches are `git diff` output, each after a line
+# `=== mutant: <name> ===`, the whole text base64-encoded):
+#
+#   gh workflow run verify-mutants.yml -f sha=<commit> \
+#     -f mutants_b64="$(base64 < mutants.txt | tr -d '\n')" \
+#     -f build_cmd='uv sync' \
+#     -f test_cmd='uv run --no-sync pytest -q tests/test_x.py::test_name'
+#
+# `uv sync` builds the Rust extension, and rebuilds it after a mutant of
+# crates/ (pyproject.toml's cache-keys). For Rust unit tests give
+# test_cmd='cargo test -p searchcore some_test' and no build command.
+#
+# Read the verdicts in the run's summary or in its verify-mutants artifact.
+# The run is green once every mutant has a verdict: a surviving mutant is a
+# finding for the PR, not a failed run (set strict to make it one). Nothing
+# here sets `-D warnings`, since a mutant may leave a variable unused.
+#
+# On a pull request that touches these files the driver is run on itself.
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "commit to test (full SHA)"
+        required: true
+      mutants_b64:
+        description: "base64 of the patches (see scripts/verify_mutants.py)"
+        required: true
+      test_cmd:
+        description: "must pass on the commit and fail under each mutant"
+        required: true
+      build_cmd:
+        description: "must succeed on the commit and under each mutant (optional)"
+        required: false
+        default: ""
+      strict:
+        description: "fail the run unless every mutant is killed"
+        type: boolean
+        default: false
+      timeout_min:
+        description: "limit for each command, minutes"
+        required: false
+        default: "30"
+  pull_request:
+    paths:
+      - .github/workflows/verify-mutants.yml
+      - scripts/verify_mutants.py
+      - tests/test_verify_mutants.py
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  mutants:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      # The driver comes from the ref the workflow was dispatched on: the
+      # commit under test may predate it.
+      - name: The driver
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/verify_mutants.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - run: cp scripts/verify_mutants.py "$RUNNER_TEMP/verify_mutants.py"
+      - name: The commit under test
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - run: uv python install 3.12
+      # Inputs reach the shell only as environment variables.
+      - name: Baseline, then each mutant
+        env:
+          MUTANTS_B64: ${{ inputs.mutants_b64 }}
+          TEST_CMD: ${{ inputs.test_cmd }}
+          BUILD_CMD: ${{ inputs.build_cmd }}
+          STRICT: ${{ inputs.strict }}
+          TIMEOUT_MIN: ${{ inputs.timeout_min }}
+          WANT_SHA: ${{ inputs.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$WANT_SHA" || {
+            echo "checked out $(git rev-parse HEAD), not $WANT_SHA: give the full SHA" >&2
+            exit 2
+          }
+          python3 -I "$RUNNER_TEMP/verify_mutants.py" \
+            --timeout-min "$TIMEOUT_MIN" --out "$RUNNER_TEMP/verify-mutants.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verify-mutants
+          path: ${{ runner.temp }}/verify-mutants.json
+          if-no-files-found: warn
+
+  selftest:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -I -m unittest discover -s tests -p 'test_verify_mutants.py'
+      # Two mutants of the driver itself, through the same environment
+      # variables the dispatch uses: its tests catch a flipped verdict and
+      # cannot see a comment.
+      - name: The driver on itself
+        env:
+          TEST_CMD: python3 -I -m unittest discover -s tests -p 'test_verify_mutants.py'
+        run: |
+          m="$RUNNER_TEMP/mutants.txt"
+          echo "=== mutant: verdict-flipped ===" > "$m"
+          sed -i 's/verdict = "KILLED"/verdict = "SURVIVED"/' scripts/verify_mutants.py
+          git diff --exit-code > /dev/null && { echo "the sed changed nothing" >&2; exit 1; }
+          git diff >> "$m"
+          git checkout -- .
+          echo "=== mutant: comment-only ===" >> "$m"
+          echo "# a comment" >> scripts/verify_mutants.py
+          git diff >> "$m"
+          git checkout -- .
+          MUTANTS_B64="$(base64 -w0 < "$m")" python3 -I scripts/verify_mutants.py \
+            --out "$RUNNER_TEMP/selftest.json"
+          python3 -I - "$RUNNER_TEMP/selftest.json" <<'PY'
+          import json, sys
+          r = json.load(open(sys.argv[1]))
+          got = (r["baseline"], {m["name"]: m["verdict"] for m in r["mutants"]})
+          want = ("PASSED", {"verdict-flipped": "KILLED", "comment-only": "SURVIVED"})
+          assert got == want, got
+          print("selftest:", got)
+          PY
