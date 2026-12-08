@@ -51,6 +51,7 @@ def time_prefixes(
     rng: random.Random,
     k: int = 10,
     at_start: bool = False,
+    scan: bool = False,
 ) -> dict[str, dict]:
     """Latency of ``ac.complete(s, k)`` for strings ``s`` of 1 to 8 characters.
 
@@ -62,13 +63,19 @@ def time_prefixes(
     characters (the title trimmed first, as the table trims its entries): what
     someone typing that title sends, and it always has a completion.
 
+    ``scan`` answers strings of three or more characters by reading their whole
+    range (``complete(..., block_max=False)``), as every lookup of that length
+    was answered before the table had block maxima; one and two characters
+    keep their precomputed tables either way.
+
     Titles shorter than the length and strings that are only whitespace are
     skipped, so a length can have fewer queries than asked for. The keys are
-    ``prefix_len_<n>`` in both modes."""
+    ``prefix_len_<n>`` in every mode."""
     out: dict[str, dict] = {}
     for plen in range(1, 9):
         lat = []
         sizes = []
+        block_max = not (scan and plen >= 3)
         for _ in range(per_length):
             t = rng.choice(titles).lower()
             if at_start:
@@ -80,7 +87,7 @@ def time_prefixes(
             if not prefix.strip():
                 continue
             t1 = time.perf_counter()
-            found = ac.complete(prefix, k)
+            found = ac.complete(prefix, k, block_max)
             lat.append((time.perf_counter() - t1) * 1e3)
             sizes.append(len(found))
         out[f"prefix_len_{plen}"] = {

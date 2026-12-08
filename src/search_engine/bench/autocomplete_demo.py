@@ -12,7 +12,7 @@ demo serves: ``<dir>/autocomplete.bin`` as ``build_demo`` wrote it, loaded with
   reservoir sample of ``--titles`` titles of ``<dir>/docs.jsonl``. This is
   what someone typing a title sends, and a common opening ("on the ...") is
   drawn as often as titles begin with it.
-- ``substrings``: 1 to 8 characters cut at a random position of the same
+- ``substrings_scan``: 1 to 8 characters cut at a random position of the same
   titles, the way ``query_understanding`` cuts them for the 100k table. Most
   of these are not the start of any title and match little or nothing, so
   they are here for the like-for-like comparison with that table only.
@@ -25,6 +25,12 @@ demo serves: ``<dir>/autocomplete.bin`` as ``build_demo`` wrote it, loaded with
   that the largest of them is at least as large as the title count of the
   most common opening that was not looked up (a range is never larger than
   its title count: the table merges duplicate titles).
+
+Title prefixes and the worst case are timed twice: as the server answers
+them, with the table's block maxima, and with every range read in full
+(``..._scan``, ``complete(..., block_max=False)``), which is how every lookup
+of three or more characters was answered before the block maxima existed. The
+two return the same completions; the scan is the baseline.
 
 The whole measurement runs ``--rounds`` times over the same strings. Each
 percentile reported is the median of its values over the rounds, and
@@ -111,14 +117,16 @@ def largest_range(ac: Any, counts: Counter[str], candidates: int = 10) -> dict[s
     }
 
 
-def time_one(ac: Any, prefix: str, reps: int, k: int = 10) -> dict[str, float]:
-    """Latency percentiles of ``reps`` calls of ``ac.complete(prefix, k)``."""
+def time_one(
+    ac: Any, prefix: str, reps: int, k: int = 10, block_max: bool = True
+) -> dict[str, float]:
+    """Latency percentiles of ``reps`` calls of ``ac.complete(prefix, k, block_max)``."""
     from search_engine.bench.util import percentiles
 
     lat = []
     for _ in range(reps):
         t0 = time.perf_counter()
-        ac.complete(prefix, k)
+        ac.complete(prefix, k, block_max)
         lat.append((time.perf_counter() - t0) * 1e3)
     return percentiles(lat)
 
@@ -176,17 +184,30 @@ def main() -> None:
     del openings
 
     info = machine()  # load averages after the reading, right before the timing
-    starts, cuts, loads = [], [], []
+    for n in WORST_LENGTHS:  # the two ways must agree before either is timed
+        p = worst[n]["prefix"]
+        if ac.complete(p, 10) != ac.complete(p, 10, False):
+            raise SystemExit(f"{p!r}: block maxima and the plain scan disagree")
+
+    def draw() -> random.Random:
+        # The same seed every time: the same strings in every round and in
+        # both modes, so the timings differ only in how they were answered and
+        # in what else the machine was doing.
+        return random.Random(args.seed + 1)
+
+    starts, starts_scan, cuts_scan, loads = [], [], [], []
     worst_rounds: dict[int, list[dict[str, float]]] = {n: [] for n in WORST_LENGTHS}
+    worst_scan: dict[int, list[dict[str, float]]] = {n: [] for n in WORST_LENGTHS}
     for _ in range(args.rounds):
         loads.append(os.getloadavg()[0])
-        # The same seed each round: the same strings, so rounds differ only in
-        # what else the machine was doing.
-        rng = random.Random(args.seed + 1)
-        starts.append(time_prefixes(ac, titles, args.prefixes, rng, at_start=True))
-        cuts.append(time_prefixes(ac, titles, args.prefixes, random.Random(args.seed + 1)))
+        starts.append(time_prefixes(ac, titles, args.prefixes, draw(), at_start=True))
+        starts_scan.append(
+            time_prefixes(ac, titles, args.prefixes, draw(), at_start=True, scan=True)
+        )
+        cuts_scan.append(time_prefixes(ac, titles, args.prefixes, draw(), scan=True))
         for n in WORST_LENGTHS:
             worst_rounds[n].append(time_one(ac, worst[n]["prefix"], args.reps))
+            worst_scan[n].append(time_one(ac, worst[n]["prefix"], args.reps, block_max=False))
     payload = {
         "machine": info,
         "corpus": f"the demo's {docs:,} arXiv documents (data/demo, bench/build_demo.py)",
@@ -201,18 +222,26 @@ def main() -> None:
         "load1_before_each_round": loads,
         "reported": "each percentile is the median of its values over the rounds",
         "title_prefixes_are": "the first n characters of a sampled title (trimmed, lower-cased)",
+        "scan_is": "complete(..., block_max=False) for 3 or more characters: the whole range "
+        "is read, as before the table had block maxima",
         "title_prefixes": summarise(starts),
+        "title_prefixes_scan": summarise(starts_scan),
         "substrings_are": "n characters cut at a random position of a sampled title "
         "(as bench/query_understanding.py cuts them); most are not the start of any title",
-        "substrings": summarise(cuts),
+        "substrings_scan": summarise(cuts_scan),
         "worst_case_is": "the prefix of n characters with the largest range in the table",
         "worst_case": {
-            f"prefix_len_{n}": {**worst[n], "reps": args.reps, **over_rounds(worst_rounds[n])}
+            f"prefix_len_{n}": {
+                **worst[n],
+                "reps": args.reps,
+                **over_rounds(worst_rounds[n]),
+                "scan": over_rounds(worst_scan[n]),
+            }
             for n in WORST_LENGTHS
         },
     }
     path = save(args.name, payload)
-    for name in ("title_prefixes", "substrings"):
+    for name in ("title_prefixes", "title_prefixes_scan", "substrings_scan"):
         for k, v in payload[name].items():
             lo, hi = v["across_rounds"]["p99"].values()
             print(
@@ -222,10 +251,12 @@ def main() -> None:
             )
     for k, v in payload["worst_case"].items():
         lo, hi = v["across_rounds"]["max"].values()
+        scan = v["scan"]["latency_ms"]
         print(
             f"  worst case {k}: {v['prefix']!r}, {v['range_entries']:,} entries, "
-            f"proved largest: {v['proved_largest']}; p50 {v['latency_ms']['p50']:.3f} ms, "
-            f"max {v['latency_ms']['max']:.3f} ms (max across rounds {lo:.3f} to {hi:.3f})"
+            f"proved largest: {v['proved_largest']}; p50 {v['latency_ms']['p50']:.4f} ms, "
+            f"max {v['latency_ms']['max']:.4f} ms (max across rounds {lo:.4f} to {hi:.4f}); "
+            f"plain scan p50 {scan['p50']:.3f} ms, max {scan['max']:.3f} ms"
         )
     print(f"wrote {path}")
 

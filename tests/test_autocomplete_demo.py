@@ -69,10 +69,12 @@ class Recording:
     def __init__(self, ac: Autocomplete) -> None:
         self.ac = ac
         self.asked: list[str] = []
+        self.block_max: list[bool] = []
 
-    def complete(self, prefix: str, k: int = 10):
+    def complete(self, prefix: str, k: int = 10, block_max: bool = True):
         self.asked.append(prefix)
-        return self.ac.complete(prefix, k)
+        self.block_max.append(block_max)
+        return self.ac.complete(prefix, k, block_max)
 
 
 def table(titles: list[str]) -> Autocomplete:
@@ -109,6 +111,18 @@ def test_by_default_the_strings_come_from_anywhere_in_a_title():
     inside = [p for p in rec.asked if not any(e.startswith(p) for e in entries)]
     assert len(inside) > len(rec.asked) / 2  # most are not the start of any title
     assert out["prefix_len_8"]["mean_results"] < 1  # and many match nothing
+
+
+def test_scan_reads_whole_ranges_from_three_characters_on_and_changes_no_answer():
+    plain, scanned = Recording(table(TITLES)), Recording(table(TITLES))
+    a = time_prefixes(plain, TITLES, 60, random.Random(5), at_start=True)
+    b = time_prefixes(scanned, TITLES, 60, random.Random(5), at_start=True, scan=True)
+    assert plain.asked == scanned.asked  # the same strings in both modes
+    assert all(plain.block_max)
+    assert [m for p, m in zip(scanned.asked, scanned.block_max, strict=True) if len(p) < 3]
+    assert all(m == (len(p) < 3) for p, m in zip(scanned.asked, scanned.block_max, strict=True))
+    for key in a:
+        assert a[key]["mean_results"] == b[key]["mean_results"]
 
 
 def test_openings_count_titles_as_the_table_normalises_them():
@@ -151,7 +165,9 @@ def test_largest_range_does_not_claim_a_proof_it_does_not_have():
 def test_time_one_times_the_prefix_it_is_given():
     rec = Recording(table(TITLES))
     lat = time_one(rec, "on ", 25)
-    assert rec.asked == ["on "] * 25
+    assert rec.asked == ["on "] * 25 and all(rec.block_max)
+    time_one(rec, "on ", 3, block_max=False)
+    assert rec.block_max[25:] == [False] * 3
     assert lat["n"] == 25 and 0 < lat["p50"] <= lat["p99"] <= lat["max"]
 
 
