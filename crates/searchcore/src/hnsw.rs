@@ -44,6 +44,10 @@ const HEADER_BYTES: usize = 34;
 /// a mapped file starts on a 4-byte boundary (and on a cache line when the
 /// row size is a multiple of 64 bytes). The 8 bytes before it hold the count.
 const VECTORS_AT: usize = 64;
+// The vectors are written little-endian and a mapped file is read as native
+// floats, so the mapping is only right on a little-endian target.
+#[cfg(not(target_endian = "little"))]
+compile_error!("hnsw maps little-endian vectors as native f32s");
 const HEADER_PAD: usize = VECTORS_AT - 8 - HEADER_BYTES;
 
 impl Metric {
@@ -1001,7 +1005,10 @@ impl Hnsw {
         self.params
     }
 
-    /// Approximate bytes used by vectors plus graph.
+    /// Approximate bytes of vectors plus graph. The vectors are counted
+    /// whether they are on the heap or mapped from the file
+    /// ([`vectors_mapped`](Self::vectors_mapped)), so for a mapped index this
+    /// is not heap use: the page cache decides how much of them is resident.
     pub fn memory_bytes(&self) -> usize {
         let vecs = self.store.data.len() * 4;
         let g0 = self.adj0.len() * 4 + self.len0.len();
@@ -1418,6 +1425,62 @@ mod tests {
         bad[adj0_at..adj0_at + 4].copy_from_slice(&u32::MAX.to_le_bytes());
         assert!(load(&bad).is_err());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Every consistency check in `assemble`: a file whose header or graph
+    /// does not fit its own node count is refused, whichever part is off.
+    #[test]
+    fn a_graph_that_does_not_fit_its_nodes_is_refused() {
+        let dim = 8;
+        let idx = Hnsw::build(
+            random_data(600, dim, 3),
+            dim,
+            HnswParams {
+                m: 4,
+                ..Default::default()
+            },
+        );
+        let mut good = Vec::new();
+        idx.save_to(&mut good).unwrap();
+        let n = 600u32;
+        let damaged = |damage: &dyn Fn(&mut Hnsw)| {
+            let mut h = Hnsw::load_from(&mut &good[..]).unwrap();
+            damage(&mut h);
+            let mut bytes = Vec::new();
+            h.save_to(&mut bytes).unwrap();
+            Hnsw::load_from(&mut &bytes[..])
+        };
+        assert!(damaged(&|_| {}).is_ok());
+        assert!(
+            damaged(&|h| h.entry = n).is_err(),
+            "entry point one past the nodes"
+        );
+        assert!(
+            damaged(&|h| h.entry = n + 77).is_err(),
+            "entry point far out"
+        );
+        assert!(
+            damaged(&|h| h.len0[5] = (h.m0 + 1) as u8).is_err(),
+            "list longer than m0"
+        );
+        assert!(
+            damaged(&|h| h.adj0[0] = n).is_err(),
+            "layer-0 neighbour one past the nodes"
+        );
+        let upper_node = (0..n as usize).find(|&i| !idx.upper[i].is_empty()).unwrap();
+        assert!(
+            damaged(&|h| h.upper[upper_node][0].push(n)).is_err(),
+            "upper-layer neighbour that is not a node"
+        );
+        assert!(
+            damaged(&|h| {
+                let mut more = h.store.data.to_vec();
+                more.extend(std::iter::repeat_n(0.0, dim));
+                h.store.data = Floats::heap(more);
+            })
+            .is_err(),
+            "one vector more than nodes"
+        );
     }
 
     /// The bytes twin of `save_and_load_round_trip`: `save_to` / `load_from`
