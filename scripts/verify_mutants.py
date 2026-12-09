@@ -247,7 +247,9 @@ def sh(cmd: str, cwd: str, timeout_s: float, mem_limit_mb: float = 0) -> Ran:
         # set from real runs. A kill needs a reading over the limit, so
         # members of the group alive; while the group has a member, its id
         # is not reused, so the kill can only reach this command's processes.
-        while not done.wait(MEM_POLL_S):
+        # It samples first and then waits, so a command shorter than one
+        # interval still has a peak (a reading of 0 once it has exited).
+        while True:
             mem = group_mem_kb(p.pid)
             if mem is None:
                 return
@@ -256,6 +258,8 @@ def sh(cmd: str, cwd: str, timeout_s: float, mem_limit_mb: float = 0) -> Ran:
                 over.append(mem)
                 with contextlib.suppress(ProcessLookupError):
                     os.killpg(p.pid, signal.SIGKILL)
+                return
+            if done.wait(MEM_POLL_S):
                 return
 
     watcher = threading.Thread(target=watch, daemon=True)

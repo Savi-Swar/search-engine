@@ -220,6 +220,10 @@ class VerifyMutants(unittest.TestCase):
         self.assertTrue(r.ok)
         self.assertFalse(r.over_memory)
         self.assertGreaterEqual(r.peak_mb, 200)
+        # A command shorter than one sampling interval still has a peak.
+        r = vm.sh("true", self.repo, 60, mem_limit_mb=0)
+        self.assertTrue(r.ok)
+        self.assertIsNotNone(r.peak_mb)
 
     def test_group_memory_counts_only_the_group_and_reads_odd_names(self):
         with tempfile.TemporaryDirectory() as proc:
