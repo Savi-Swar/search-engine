@@ -1,0 +1,113 @@
+{
+  "generated_at": "2026-12-09T18:21:17+00:00",
+  "machine": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "python": "3.12.16",
+    "machine": "arm64",
+    "cpu_busy_at_start": 1.4,
+    "loadavg_at_start": [
+      7.0830078125,
+      8.50048828125,
+      9.19189453125
+    ],
+    "rayon_threads": "4",
+    "extension_build": "release",
+    "cpu": "Apple M4",
+    "cores": 10,
+    "memory_gb": 16.0,
+    "swap_used_gb": 11.125673828125,
+    "memory_free_pct": 46,
+    "heavy_processes": [
+      {
+        "command": "Google Chrome Helper (Aperitif Renderer)",
+        "cpu_pct": 103.3,
+        "rss_gb": 3.28
+      }
+    ],
+    "power_source": "AC Power",
+    "battery_pct": 100,
+    "battery_state": "finishing charge"
+  },
+  "index": "/Users/savi/Projects/search-engine/data/demo/dense.hnsw",
+  "docs": 1999486,
+  "queries": {
+    "count": 1000,
+    "seed": 0,
+    "are": "indexed rows drawn as build_demo_dense draws them, read from the shards"
+  },
+  "k": 10,
+  "truth": "exact search over the float32 index's own vectors (brute_force_batch)",
+  "truth_seconds": 36.72015308303526,
+  "storages": [
+    {
+      "storage": "f32",
+      "file": "dense.hnsw",
+      "file_bytes": 3341502918,
+      "memory_bytes": 3336438226,
+      "sweep": [
+        {
+          "ef": 64,
+          "recall@10": 0.995,
+          "seconds": 14.231797290965915
+        },
+        {
+          "ef": 128,
+          "recall@10": 0.998,
+          "seconds": 7.621457667031791
+        },
+        {
+          "ef": 256,
+          "recall@10": 0.9993,
+          "seconds": 0.6165002500056289
+        }
+      ]
+    },
+    {
+      "storage": "f16",
+      "file": "dense_f16.hnsw",
+      "file_bytes": 1805897670,
+      "memory_bytes": 1800832978,
+      "sweep": [
+        {
+          "ef": 64,
+          "recall@10": 0.9934,
+          "seconds": 2.774302000005264
+        },
+        {
+          "ef": 128,
+          "recall@10": 0.9962,
+          "seconds": 0.22740516695193946
+        },
+        {
+          "ef": 256,
+          "recall@10": 0.9975,
+          "seconds": 0.4089493749779649
+        }
+      ]
+    },
+    {
+      "storage": "i8",
+      "file": "dense_i8.hnsw",
+      "file_bytes": 1038095046,
+      "memory_bytes": 1033030354,
+      "sweep": [
+        {
+          "ef": 64,
+          "recall@10": 0.9501,
+          "seconds": 1.149085125012789
+        },
+        {
+          "ef": 128,
+          "recall@10": 0.9523,
+          "seconds": 0.11010941601125523
+        },
+        {
+          "ef": 256,
+          "recall@10": 0.953,
+          "seconds": 0.20037899998715147
+        }
+      ]
+    }
+  ],
+  "seconds_are": "batch wall time on a shared machine; not a latency"
+}

@@ -1,0 +1,474 @@
+{
+  "interfered": {
+    "use": "not for the README or any claim; kept as a record of the window",
+    "cause": "a Chrome renderer outside guarded and the bench lock (pid 82769, 'Google Chrome Helper (Aperitif Renderer)', up about 1 h): control measured about 3.2 cores and 2.1 GB during the window; at 18:41Z ps showed 625% CPU and 4,060,288 KB resident",
+    "swap": "swap grew by 2,066 MB during this bench (18:39Z), swap total 13.9 of 14.3 GB per control",
+    "symptom": "ef 40 passes slower than ef 80 for every storage (p99 up to 72 ms), which load alone does not explain",
+    "found_by": "control, 2026-12-09 about 18:40Z"
+  },
+  "generated_at": "2026-12-09T18:39:31+00:00",
+  "machine": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "python": "3.12.16",
+    "machine": "arm64",
+    "cpu_busy_at_start": 1.4,
+    "loadavg_at_start": [
+      5.828125,
+      7.20654296875,
+      8.361328125
+    ],
+    "rayon_threads": "all",
+    "extension_build": "release",
+    "cpu": "Apple M4",
+    "cores": 10,
+    "memory_gb": 16.0,
+    "swap_used_gb": 12.2635546875,
+    "memory_free_pct": 49,
+    "heavy_processes": [
+      {
+        "command": "Google Chrome Helper (Aperitif Renderer)",
+        "cpu_pct": 97.5,
+        "rss_gb": 3.25
+      }
+    ],
+    "power_source": "AC Power",
+    "battery_pct": 100,
+    "battery_state": "finishing charge"
+  },
+  "graph": {
+    "path": "/Users/savi/Projects/search-engine/data/graphs/hnsw_1000000_ac.hnsw",
+    "sha256": "945be460d83a01a2b366d1b359cf8fe82f16eb9d0f90e66bf749ace132b89fbb"
+  },
+  "files": {
+    "f32": {
+      "file": "hnsw_1000000_ac_f32.hnsw",
+      "file_bytes": 1671429656
+    },
+    "f16": {
+      "file": "hnsw_1000000_ac_f16.hnsw",
+      "file_bytes": 903429656
+    },
+    "i8": {
+      "file": "hnsw_1000000_ac_i8.hnsw",
+      "file_bytes": 519429656
+    }
+  },
+  "queries": 1000,
+  "truth": "/Users/savi/Projects/search-engine/data/vectors/arxiv_cs_1000000.truth10.npy",
+  "threads": 1,
+  "warm": "each storage searched every query once before timing; files are mapped",
+  "rounds": 3,
+  "order": "storages take turns within each round",
+  "summary": [
+    {
+      "storage": "f32",
+      "ef": 40,
+      "recall@10": 0.9661,
+      "qps_median": 133.27730509396707,
+      "qps_min": 110.87281131120334,
+      "qps_max": 151.76228739569362,
+      "p50_ms_median": 1.1068329913541675,
+      "p99_ms_median": 95.41420900495723,
+      "qps_vs_f32": 1.0
+    },
+    {
+      "storage": "f32",
+      "ef": 80,
+      "recall@10": 0.987,
+      "qps_median": 1306.7891534608848,
+      "qps_min": 154.37640906673366,
+      "qps_max": 1992.6695605451976,
+      "p50_ms_median": 0.39304199162870646,
+      "p99_ms_median": 6.860540946945548,
+      "qps_vs_f32": 1.0
+    },
+    {
+      "storage": "f16",
+      "ef": 40,
+      "recall@10": 0.9656,
+      "qps_median": 246.3799517266698,
+      "qps_min": 230.4139285428255,
+      "qps_max": 292.89746897537464,
+      "p50_ms_median": 0.4112910246476531,
+      "p99_ms_median": 72.342875006143,
+      "qps_vs_f32": 1.8486264525904075
+    },
+    {
+      "storage": "f16",
+      "ef": 80,
+      "recall@10": 0.9864,
+      "qps_median": 1641.140560087547,
+      "qps_min": 924.3254705065233,
+      "qps_max": 2210.328852097838,
+      "p50_ms_median": 0.4504170501604676,
+      "p99_ms_median": 3.5555409849621356,
+      "qps_vs_f32": 1.2558571945146393
+    },
+    {
+      "storage": "i8",
+      "ef": 40,
+      "recall@10": 0.9563,
+      "qps_median": 441.91979398233354,
+      "qps_min": 340.6230372407143,
+      "qps_max": 672.2011307444958,
+      "p50_ms_median": 0.1742079621180892,
+      "p99_ms_median": 49.20804098946974,
+      "qps_vs_f32": 3.3157917896881117
+    },
+    {
+      "storage": "i8",
+      "ef": 80,
+      "recall@10": 0.9753,
+      "qps_median": 3627.1318966799413,
+      "qps_min": 3142.7591516332786,
+      "qps_max": 3748.456974338201,
+      "p50_ms_median": 0.238874985370785,
+      "p99_ms_median": 0.9538339800201356,
+      "qps_vs_f32": 2.7756060624423524
+    }
+  ],
+  "passes": [
+    {
+      "round": 0,
+      "storage": "f32",
+      "ef": 40,
+      "qps": 151.76228739569362,
+      "latency_ms": {
+        "p50": 0.6728339940309525,
+        "p90": 15.257916005793959,
+        "p99": 93.3682500035502,
+        "max": 174.2427499848418,
+        "n": 1000
+      },
+      "quiet_gate": {
+        "waited_s": 22.8,
+        "cpu_busy_at_start": 1.3,
+        "max_busy": 1.5,
+        "quiet_gate_met": true
+      }
+    },
+    {
+      "round": 0,
+      "storage": "f32",
+      "ef": 80,
+      "qps": 1992.6695605451976,
+      "latency_ms": {
+        "p50": 0.34004199551418424,
+        "p90": 0.7735000108368695,
+        "p99": 3.612208995036781,
+        "max": 5.901124968659133,
+        "n": 1000
+      },
+      "quiet_gate": {
+        "waited_s": 1.8,
+        "cpu_busy_at_start": 1.5,
+        "max_busy": 1.5,
+        "quiet_gate_met": true
+      }
+    },
+    {
+      "round": 0,
+      "storage": "f16",
+      "ef": 40,
+      "qps": 292.89746897537464,
+      "latency_ms": {
+        "p50": 0.4112910246476531,
+        "p90": 5.619917006697506,
+        "p99": 67.30487500317395,
+        "max": 131.93083298392594,
+        "n": 1000
+      },
+      "quiet_gate": {
+        "waited_s": 22.7,
+        "cpu_busy_at_start": 1.5,
+        "max_busy": 1.5,
+        "quiet_gate_met": true
+      }
+    },
+    {
+      "round": 0,
+      "storage": "f16",
+      "ef": 80,
+      "qps": 2210.328852097838,
+      "latency_ms": {
+        "p50": 0.4237500252202153,
+        "p90": 0.5844580009579659,
+        "p99": 1.0261249844916165,
+        "max": 3.385000047273934,
+        "n": 1000
+      },
+      "quiet_gate": {
+        "waited_s": 1.7,
+        "cpu_busy_at_start": 1.4,
+        "max_busy": 1.5,
+        "quiet_gate_met": true
+      }
+    },
+    {
+      "round": 0,
+      "storage": "i8",
+      "ef": 40,
+      "qps": 672.2011307444958,
+      "latency_ms": {
+        "p50": 0.1508750137872994,
+        "p90": 1.0912080178968608,
+        "p99": 35.23308300646022,
+        "max": 99.69958401052281,
+        "n": 1000
+      },
+      "quiet_gate": {
+        "waited_s": 36.1,
+        "cpu_busy_at_start": 1.5,
+        "max_busy": 1.5,
+        "quiet_gate_met": true
+      }
+    },
+    {
+      "round": 0,
+      "storage": "i8",
+      "ef": 80,
+      "qps": 3627.1318966799413,
+      "latency_ms": {
+        "p50": 0.24145800853148103,
+        "p90": 0.3708750009536743,
+        "p99": 0.9538339800201356,
+        "max": 1.7108339816331863,
+        "n": 1000
+      },
+      "quiet_gate": {
+        "waited_s": 22.5,
+        "cpu_busy_at_start": 1.5,
+        "max_busy": 1.5,
+        "quiet_gate_met": true
+      }
+    },
+    {
+      "round": 1,
+      "storage": "f32",
+      "ef": 40,
+      "qps": 133.27730509396707,
+      "latency_ms": {
+        "p50": 1.1068329913541675,
+        "p90": 20.054666965734214,
+        "p99": 95.41420900495723,
+        "max": 230.37345800548792,
+        "n": 1000
+      },
+      "quiet_gate": {
+        "waited_s": 167.2,
+        "cpu_busy_at_start": 1.4,
+        "max_busy": 1.5,
+        "quiet_gate_met": true
+      }
+    },
+    {
+      "round": 1,
+      "storage": "f32",
+      "ef": 80,
+      "qps": 1306.7891534608848,
+      "latency_ms": {
+        "p50": 0.39304199162870646,
+        "p90": 1.4295830042101443,
+        "p99": 6.860540946945548,
+        "max": 11.461874993983656,
+        "n": 1000
+      },
+      "quiet_gate": {
+        "waited_s": 8.7,
+        "cpu_busy_at_start": 1.3,
+        "max_busy": 1.5,
+        "quiet_gate_met": true
+      }
+    },
+    {
+      "round": 1,
+      "storage": "f16",
+      "ef": 40,
+      "qps": 230.4139285428255,
+      "latency_ms": {
+        "p50": 0.48229098320007324,
+        "p90": 7.275541021954268,
+        "p99": 72.342875006143,
+        "max": 195.23958303034306,
+        "n": 1000
+      },
+      "quiet_gate": {
+        "waited_s": 91.6,
+        "cpu_busy_at_start": 1.5,
+        "max_busy": 1.5,
+        "quiet_gate_met": true
+      }
+    },
+    {
+      "round": 1,
+      "storage": "f16",
+      "ef": 80,
+      "qps": 924.3254705065233,
+      "latency_ms": {
+        "p50": 0.5700839683413506,
+        "p90": 2.408500004094094,
+        "p99": 7.802124950103462,
+        "max": 15.982208016794175,
+        "n": 1000
+      },
+      "quiet_gate": {
+        "waited_s": 113.8,
+        "cpu_busy_at_start": 1.4,
+        "max_busy": 1.5,
+        "quiet_gate_met": true
+      }
+    },
+    {
+      "round": 1,
+      "storage": "i8",
+      "ef": 40,
+      "qps": 441.91979398233354,
+      "latency_ms": {
+        "p50": 0.1742079621180892,
+        "p90": 2.9947080183774233,
+        "p99": 49.20804098946974,
+        "max": 120.25450001237914,
+        "n": 1000
+      },
+      "quiet_gate": {
+        "waited_s": 8.7,
+        "cpu_busy_at_start": 1.4,
+        "max_busy": 1.5,
+        "quiet_gate_met": true
+      }
+    },
+    {
+      "round": 1,
+      "storage": "i8",
+      "ef": 80,
+      "qps": 3142.7591516332786,
+      "latency_ms": {
+        "p50": 0.238874985370785,
+        "p90": 0.5265419604256749,
+        "p99": 1.8651659484021366,
+        "max": 3.283208003267646,
+        "n": 1000
+      },
+      "quiet_gate": {
+        "waited_s": 43.6,
+        "cpu_busy_at_start": 1.5,
+        "max_busy": 1.5,
+        "quiet_gate_met": true
+      }
+    },
+    {
+      "round": 2,
+      "storage": "f32",
+      "ef": 40,
+      "qps": 110.87281131120334,
+      "latency_ms": {
+        "p50": 1.2456660042516887,
+        "p90": 20.672500017099082,
+        "p99": 115.26170803699642,
+        "max": 243.74970799544826,
+        "n": 1000
+      },
+      "quiet_gate": {
+        "waited_s": 30.1,
+        "cpu_busy_at_start": 1.5,
+        "max_busy": 1.5,
+        "quiet_gate_met": true
+      }
+    },
+    {
+      "round": 2,
+      "storage": "f32",
+      "ef": 80,
+      "qps": 154.37640906673366,
+      "latency_ms": {
+        "p50": 0.9709169971756637,
+        "p90": 18.76120804809034,
+        "p99": 71.04454201180488,
+        "max": 203.5950839635916,
+        "n": 1000
+      },
+      "quiet_gate": {
+        "waited_s": 79.7,
+        "cpu_busy_at_start": 1.5,
+        "max_busy": 1.5,
+        "quiet_gate_met": true
+      }
+    },
+    {
+      "round": 2,
+      "storage": "f16",
+      "ef": 40,
+      "qps": 246.3799517266698,
+      "latency_ms": {
+        "p50": 0.3272089525125921,
+        "p90": 5.499999970197678,
+        "p99": 80.48450003843755,
+        "max": 171.91058298340067,
+        "n": 1000
+      },
+      "quiet_gate": {
+        "waited_s": 1.8,
+        "cpu_busy_at_start": 1.5,
+        "max_busy": 1.5,
+        "quiet_gate_met": true
+      }
+    },
+    {
+      "round": 2,
+      "storage": "f16",
+      "ef": 80,
+      "qps": 1641.140560087547,
+      "latency_ms": {
+        "p50": 0.4504170501604676,
+        "p90": 0.8884159615263343,
+        "p99": 3.5555409849621356,
+        "max": 7.132666010875255,
+        "n": 1000
+      },
+      "quiet_gate": {
+        "waited_s": 50.2,
+        "cpu_busy_at_start": 1.5,
+        "max_busy": 1.5,
+        "quiet_gate_met": true
+      }
+    },
+    {
+      "round": 2,
+      "storage": "i8",
+      "ef": 40,
+      "qps": 340.6230372407143,
+      "latency_ms": {
+        "p50": 0.4086669650860131,
+        "p90": 4.0383749874308705,
+        "p99": 59.45562501437962,
+        "max": 119.62866701651365,
+        "n": 1000
+      },
+      "quiet_gate": {
+        "waited_s": 1.8,
+        "cpu_busy_at_start": 1.4,
+        "max_busy": 1.5,
+        "quiet_gate_met": true
+      }
+    },
+    {
+      "round": 2,
+      "storage": "i8",
+      "ef": 80,
+      "qps": 3748.456974338201,
+      "latency_ms": {
+        "p50": 0.23737497394904494,
+        "p90": 0.3554580034688115,
+        "p99": 0.8272919803857803,
+        "max": 2.1872500074096024,
+        "n": 1000
+      },
+      "quiet_gate": {
+        "waited_s": 8.6,
+        "cpu_busy_at_start": 1.5,
+        "max_busy": 1.5,
+        "quiet_gate_met": true
+      }
+    }
+  ]
+}

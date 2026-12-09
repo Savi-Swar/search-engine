@@ -5,7 +5,8 @@
 Configuration by environment: ``SE_LEXICAL_INDEX`` (path from
 ``InvertedIndex.save``), ``SE_DENSE_INDEX`` (path from ``Hnsw.save``) with
 ``SE_DENSE_IDS`` (row -> document id: a JSON list, or a ``.npy`` from
-``rowids.save_row_ids``, which is memory-mapped), ``SE_DENSE_MODEL``
+``rowids.save_row_ids``, which is memory-mapped), ``SE_DENSE_WILLNEED=1`` (ask
+the kernel to read the mapped vectors in at startup), ``SE_DENSE_MODEL``
 (bi-encoder name) and ``SE_DENSE_DEVICE`` (torch device for it, e.g. ``cpu``;
 default: the Apple GPU when there is one), ``SE_DOCS`` (JSONL of
 ``{"_id", "title", "text"}`` for snippets), ``SE_LLM_BACKEND`` (``ollama`` default, ``anthropic``,
@@ -110,6 +111,8 @@ class Engine:
             lexical = InvertedIndex.load(p)
         if p := os.environ.get("SE_DENSE_INDEX"):
             dense = Hnsw.load(p)
+            if os.environ.get("SE_DENSE_WILLNEED") == "1":
+                dense.will_need()
             ids = load_row_ids(os.environ["SE_DENSE_IDS"])
             from search_engine.dense import Encoder
 
