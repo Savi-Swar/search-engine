@@ -707,6 +707,29 @@ def xproc_faults() -> str:
     return "\n".join(rows)
 
 
+def hnsw_storage() -> str:
+    """The demo's HNSW index with its vectors stored as float32, float16 and int8."""
+    demo, beir = J("hnsw_storage_demo"), J("beir_dense_storage")
+    efs = [p["ef"] for p in demo["storages"][0]["sweep"]]
+    rows = [
+        "| Storage | File GB | recall@10 at ef "
+        + " / ".join(str(e) for e in efs)
+        + " | "
+        + " | ".join(f"{r['dataset']} nDCG@10 (top-10 overlap)" for r in beir["results"])
+        + " |",
+        "|---|---:|---:|" + "---:|" * len(beir["results"]),
+    ]
+    for s in demo["storages"]:
+        name = s["storage"]
+        rec = " / ".join(f"{p['recall@10']:.4f}" for p in s["sweep"])
+        cells = " | ".join(
+            f"{r['ndcg@10'][name]:.4f} ({r['top10_overlap_with_f32'][name]:.3f})"
+            for r in beir["results"]
+        )
+        rows.append(f"| {name} | {s['file_bytes'] / 1e9:.2f} | {rec} | {cells} |")
+    return "\n".join(rows)
+
+
 RENDERERS: dict[str, Callable[[], str]] = {
     "beir_bm25": beir_bm25,
     "analyzer_agreement": analyzer_agreement,
@@ -716,6 +739,7 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "hnsw_100000": lambda: hnsw("hnsw_100000"),
     "hnsw_1000000": lambda: hnsw("hnsw_1000000"),
     "deep_ann": deep_ann,
+    "hnsw_storage": hnsw_storage,
     "demo_load": demo_load,
     "demo_load_hybrid": demo_load_hybrid,
     "serve_memory": serve_memory,

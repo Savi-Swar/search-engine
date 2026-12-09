@@ -1,0 +1,104 @@
+{
+  "prediction": "results/hnsw_quant_prediction.json",
+  "scored_at": "2026-12-09",
+  "outcomes": [
+    {
+      "id": "size",
+      "held": true,
+      "measured": {
+        "f16_gb": 1.80589767,
+        "i8_gb": 1.038095046,
+        "f32_gb": 3.341502918
+      }
+    },
+    {
+      "id": "f16_recall",
+      "held": true,
+      "measured": {
+        "f16": {
+          "64": 0.9934,
+          "128": 0.9962,
+          "256": 0.9975
+        },
+        "f32": {
+          "64": 0.995,
+          "128": 0.998,
+          "256": 0.9993
+        },
+        "f32_minus_f16": {
+          "64": 0.0016000000000000458,
+          "128": 0.0018000000000000238,
+          "256": 0.0017999999999999128
+        }
+      }
+    },
+    {
+      "id": "i8_recall",
+      "held": false,
+      "measured": {
+        "ef128": 0.9523,
+        "all_ef": {
+          "64": 0.9501,
+          "128": 0.9523,
+          "256": 0.953
+        }
+      },
+      "why": "below the range; flat across ef (0.950 to 0.953), so it is the int8 rounding, not the graph search, that caps it"
+    },
+    {
+      "id": "f16_ndcg",
+      "held": true,
+      "measured": {
+        "f32_minus_points": {
+          "scifact": 0.0,
+          "nfcorpus": 0.033474944496408865,
+          "fiqa": -0.007332452692160318
+        }
+      }
+    },
+    {
+      "id": "i8_ndcg",
+      "held": true,
+      "measured": {
+        "f32_minus_points": {
+          "scifact": 0.047879596460465024,
+          "nfcorpus": 0.13325157747419714,
+          "fiqa": 0.03438327796105867
+        }
+      }
+    },
+    {
+      "id": "f16_qps",
+      "held": null,
+      "measured": null,
+      "why": "not measured: the timed window that ended about 18:41Z on 2026-12-09 was interfered with by a Chrome renderer outside the bench lock (results/hnsw_storage_speed_1m_interfered.json), and the machine had not gone quiet by 21:43Z (two Chrome renderers at 100-440% CPU each). Scored when the rerun lands."
+    },
+    {
+      "id": "i8_qps",
+      "held": null,
+      "measured": null,
+      "why": "not measured: the timed window that ended about 18:41Z on 2026-12-09 was interfered with by a Chrome renderer outside the bench lock (results/hnsw_storage_speed_1m_interfered.json), and the machine had not gone quiet by 21:43Z (two Chrome renderers at 100-440% CPU each). Scored when the rerun lands."
+    },
+    {
+      "id": "demo_f16",
+      "held": null,
+      "measured": null,
+      "why": "not measured: the timed window that ended about 18:41Z on 2026-12-09 was interfered with by a Chrome renderer outside the bench lock (results/hnsw_storage_speed_1m_interfered.json), and the machine had not gone quiet by 21:43Z (two Chrome renderers at 100-440% CPU each). Scored when the rerun lands."
+    },
+    {
+      "id": "demo_i8",
+      "held": null,
+      "measured": null,
+      "why": "not measured: the timed window that ended about 18:41Z on 2026-12-09 was interfered with by a Chrome renderer outside the bench lock (results/hnsw_storage_speed_1m_interfered.json), and the machine had not gone quiet by 21:43Z (two Chrome renderers at 100-440% CPU each). Scored when the rerun lands."
+    },
+    {
+      "id": "willneed",
+      "held": null,
+      "measured": null,
+      "why": "not measured: the timed window that ended about 18:41Z on 2026-12-09 was interfered with by a Chrome renderer outside the bench lock (results/hnsw_storage_speed_1m_interfered.json), and the machine had not gone quiet by 21:43Z (two Chrome renderers at 100-440% CPU each). Scored when the rerun lands."
+    }
+  ],
+  "held": 4,
+  "of": 5,
+  "not_measured": 5
+}

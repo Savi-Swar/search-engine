@@ -3612,3 +3612,130 @@ near = "raised the ceiling to 2.5 GB for the second run"
 text = "2.5"
 expr = "J('demo_load_hybrid_outcome')['abort_rule']['run2_ceiling_gb']"
 fmt = ".1f"
+
+# -- HNSW vector storage: float16 and int8 -------------------------------------
+
+[[n]]
+near = "dense index over 1,999,486 documents"
+text = "1,999,486"
+expr = "J('hnsw_storage_demo')['docs']"
+fmt = ",.0f"
+
+[[n]]
+near = "as float32: 3.07 GB of the 3.34 GB file"
+text = "3.07"
+expr = "J('hnsw_quant_prediction')['sizes_bytes']['f32_vectors'] / 1e9"
+fmt = ".2f"
+
+[[n]]
+near = "as float32: 3.07 GB of the 3.34 GB file"
+text = "3.34"
+expr = "[s['file_bytes'] for s in J('hnsw_storage_demo')['storages'] if s['storage'] == 'f32'][0] / 1e9"
+fmt = ".2f"
+
+[[n]]
+near = "File format version 3 stores them"
+kind = "definition"
+reason = "the HNSW file format version number"
+
+[[n]]
+near = "for the 1,000 seeded indexed-row queries"
+text = "1,000"
+expr = "J('hnsw_storage_demo')['queries']['count']"
+fmt = ",.0f"
+
+[[n]]
+near = "each query's top 10 that float32 also returns"
+kind = "definition"
+reason = "the cutoff of the top-10 overlap, a setting"
+
+[[n]]
+near = "; 4 of the 5 claims measured so far held"
+text = "4"
+expr = "J('hnsw_quant_outcome')['held']"
+
+[[n]]
+near = "; 4 of the 5 claims measured so far held"
+text = "5"
+expr = "J('hnsw_quant_outcome')['of']"
+
+[[n]]
+near = "and the other 5, on speed and latency"
+text = "5"
+expr = "J('hnsw_quant_outcome')['not_measured']"
+
+[[n]]
+near = "Recall@10 drops by 0.0016 to 0.0018 at each"
+text = "0.0016"
+expr = "min(J('hnsw_quant_outcome')['outcomes'][1]['measured']['f32_minus_f16'].values())"
+fmt = ".4f"
+
+[[n]]
+near = "Recall@10 drops by 0.0016 to 0.0018 at each"
+text = "0.0018"
+expr = "max(J('hnsw_quant_outcome')['outcomes'][1]['measured']['f32_minus_f16'].values())"
+fmt = ".4f"
+
+[[n]]
+near = "(the prediction allowed 0.002)"
+kind = "definition"
+reason = "the pre-registered bound of claim f16_recall in results/hnsw_quant_prediction.json"
+
+[[n]]
+near = "and nDCG@10 by at most 0.03 points on the three"
+text = "0.03"
+expr = "max(J('hnsw_quant_outcome')['outcomes'][3]['measured']['f32_minus_points'].values())"
+fmt = ".2f"
+
+[[n]]
+near = "is 0.9523 against float32's 0.9980"
+text = "0.9523"
+expr = "J('hnsw_quant_outcome')['outcomes'][2]['measured']['ef128']"
+fmt = ".4f"
+
+[[n]]
+near = "is 0.9523 against float32's 0.9980"
+text = "0.9980"
+expr = "[p['recall@10'] for s in J('hnsw_storage_demo')['storages'] if s['storage'] == 'f32' for p in s['sweep'] if p['ef'] == 128][0]"
+fmt = ".4f"
+
+[[n]]
+near = "below the predicted range of 0.96 to 0.995"
+kind = "definition"
+reason = "the pre-registered range of claim i8_recall in results/hnsw_quant_prediction.json"
+
+[[n]]
+near = "it stays between 0.950 and 0.953 as"
+text = "0.950"
+expr = "min(J('hnsw_quant_outcome')['outcomes'][2]['measured']['all_ef'].values())"
+fmt = ".3f"
+
+[[n]]
+near = "it stays between 0.950 and 0.953 as"
+text = "0.953"
+expr = "max(J('hnsw_quant_outcome')['outcomes'][2]['measured']['all_ef'].values())"
+fmt = ".3f"
+
+[[n]]
+near = "at most 0.13 points of nDCG@10, but"
+text = "0.13"
+expr = "max(J('hnsw_quant_outcome')['outcomes'][4]['measured']['f32_minus_points'].values())"
+fmt = ".2f"
+
+[[n]]
+near = "falls to between 0.949 and 0.973, so"
+text = "0.949"
+expr = "min(r['top10_overlap_with_f32']['i8'] for r in J('beir_dense_storage')['results'])"
+fmt = ".3f"
+
+[[n]]
+near = "falls to between 0.949 and 0.973, so"
+text = "0.973"
+expr = "max(r['top10_overlap_with_f32']['i8'] for r in J('beir_dense_storage')['results'])"
+fmt = ".3f"
+
+[[n]]
+near = "queries/s on the 1,000,000 arXiv vectors in each storage"
+text = "1,000,000"
+expr = "J('hnsw_1000000')['n']"
+fmt = ",.0f"
