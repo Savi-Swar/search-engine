@@ -1,0 +1,155 @@
+{
+  "generated_at": "2026-12-09T00:02:04+00:00",
+  "machine": {
+    "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
+    "python": "3.12.3",
+    "machine": "x86_64",
+    "loadavg_at_start": [
+      4.478515625,
+      3.95703125,
+      3.65966796875
+    ],
+    "rayon_threads": "all",
+    "extension_build": "release",
+    "cpu": "Intel(R) Xeon(R) CPU @ 2.20GHz",
+    "cores": 4,
+    "cpu_simd_flags": [
+      "sse4_2",
+      "avx",
+      "avx2",
+      "fma"
+    ],
+    "heavy_processes": []
+  },
+  "model": "BAAI/bge-small-en-v1.5",
+  "dim": 384,
+  "docs": 1999486,
+  "corpus_ids_sha256": "f75488cbacc07096864684eb17dd8c780291f5520b1c7482731d295d968153db",
+  "shards": [
+    {
+      "rows": [
+        0,
+        249935
+      ],
+      "ids_sha256": "6da02465dbedbc71205567babd80ac108e6e539e4ecbe7fb02242807d4ad4c6d",
+      "encode_seconds": 37805.245610469006
+    },
+    {
+      "rows": [
+        249935,
+        499871
+      ],
+      "ids_sha256": "ed17c3cbffb2ea5832f80319ffd762bd15b7d0656e0c5793bcd523e92ca4ccd3",
+      "encode_seconds": 34838.982436769
+    },
+    {
+      "rows": [
+        499871,
+        749807
+      ],
+      "ids_sha256": "5c10a5922180d4906af0850020126ff99e7e9b4d298dbf542b4955c974395777",
+      "encode_seconds": 29180.129263631
+    },
+    {
+      "rows": [
+        749807,
+        999743
+      ],
+      "ids_sha256": "41f99b78a431d6c1be887735d7a53cfb717f1594446956425c4ef718b090a31e",
+      "encode_seconds": 37745.781232664
+    },
+    {
+      "rows": [
+        999743,
+        1249678
+      ],
+      "ids_sha256": "3579ef1a6f39218bb9063ef2334b0c8fbecf999d29ad13d4657ac07efa480070",
+      "encode_seconds": 35450.476672919
+    },
+    {
+      "rows": [
+        1249678,
+        1499614
+      ],
+      "ids_sha256": "f4ff4c225cfbcc4222586686e3498425f070206ba26bf22e31ee64cea6c7f8b0",
+      "encode_seconds": 35503.076312529
+    },
+    {
+      "rows": [
+        1499614,
+        1749550
+      ],
+      "ids_sha256": "e3df87cb6159439f767bd5970f83f62aa50669a5e5a96a9d4b941b1d4b70e83c",
+      "encode_seconds": 26016.656667057003
+    },
+    {
+      "rows": [
+        1749550,
+        1812034
+      ],
+      "ids_sha256": "c87c92f5b2819ca8c5eb7b50905bdf43b9bef3e7388eda44d5d9a62d627e34ce",
+      "encode_seconds": 5142.412645856
+    },
+    {
+      "rows": [
+        1812034,
+        1874518
+      ],
+      "ids_sha256": "f5d44c99f81bcbecf92569c125ab26d1295b6bf01d769e00f9a2ae262f6add70",
+      "encode_seconds": 4954.581990375
+    },
+    {
+      "rows": [
+        1874518,
+        1937002
+      ],
+      "ids_sha256": "64fd92abfc0f40bb7b67a6f7f0023cf7c3043f8df0a7a701e78aec377fcc9036",
+      "encode_seconds": 2425.954603419
+    },
+    {
+      "rows": [
+        1937002,
+        1999486
+      ],
+      "ids_sha256": "b4fb2c07d629bcd89f4a1bf66eab4dcecccc61cf1057b581bd93783a6a7f4128",
+      "encode_seconds": 2464.228970396
+    }
+  ],
+  "encode_cpu_hours": 69.86875733502333,
+  "vectors_stored_as": "float16 in the shards, float32 in the index",
+  "m": 16,
+  "ef_construction": 200,
+  "metric": "cosine",
+  "assemble_seconds": 31.33294558299997,
+  "build_seconds": 1742.835015616,
+  "index_bytes": 3341502918,
+  "ids_bytes": 31991904,
+  "memory_bytes": 3336438226,
+  "max_level": 5,
+  "unreachable_before_repair": 155,
+  "repaired": 154,
+  "recall_check": {
+    "queries": 1000,
+    "queries_are": "indexed rows drawn with the seed, searched against all rows",
+    "seed": 0,
+    "k": 10,
+    "truth": "exact search over the same float32 vectors (brute_force_batch)",
+    "sweep": [
+      {
+        "ef": 64,
+        "recall@10": 0.995,
+        "seconds": 0.3845383159996345
+      },
+      {
+        "ef": 128,
+        "recall@10": 0.998,
+        "seconds": 0.6898954309999681
+      },
+      {
+        "ef": 256,
+        "recall@10": 0.9993,
+        "seconds": 1.0927272479998464
+      }
+    ]
+  }
+}
