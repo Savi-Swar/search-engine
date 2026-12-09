@@ -693,6 +693,9 @@ fn sorted_hits(heap: BinaryHeap<Far>) -> Vec<(u32, f32)> {
     v
 }
 
+/// Rows per block in `Hnsw::brute_force_batch`.
+const BRUTE_BLOCK: usize = 16_384;
+
 /// The storage and int8 scale a file's header padding names: float32 for
 /// versions 1 and 2, whose padding is all zeros.
 fn storage_from_pad(version: u32, pad: &[u8]) -> std::io::Result<(Storage, f32)> {
@@ -1522,7 +1525,7 @@ impl Hnsw {
     /// query against a block before moving on, so mapped vectors are read
     /// from disk once rather than once per query.
     pub fn brute_force_batch(&self, qs: &[f32], k: usize) -> Vec<Vec<(u32, f32)>> {
-        const BLOCK: u32 = 16_384;
+        const BLOCK: u32 = BRUTE_BLOCK as u32;
         let dim = self.store.dim;
         let queries: Vec<Vec<f32>> = qs.chunks(dim).map(|q| self.prepare_query(q)).collect();
         let mut heaps: Vec<BinaryHeap<Far>> = (0..queries.len())
@@ -1907,15 +1910,26 @@ mod tests {
         assert!(idx.save_to_as(&mut Vec::new(), Storage::F16).is_err());
         let mut ok = Vec::new();
         idx.save_to_as(&mut ok, Storage::I8).unwrap();
-        // The storage byte and the int8 scale live in the header padding.
-        for (at, byte) in [(HEADER_BYTES, 9u8), (HEADER_BYTES, 0)] {
+        // The storage byte and the int8 scale live in the header padding. Each
+        // damaged pad must be refused for what it says, not because a wrong
+        // storage then reads past the end of the values: a version 3 file
+        // naming float32 (byte 0) is refused as such.
+        let refused = |bad: Vec<u8>| {
+            let err = Hnsw::load_from(&mut std::io::Cursor::new(bad))
+                .err()
+                .expect("a damaged pad must not load");
+            assert!(err.to_string().contains("bad vector storage"), "{err}");
+        };
+        for byte in [9u8, 0] {
             let mut bad = ok.clone();
-            bad[at] = byte;
-            assert!(Hnsw::load_from(&mut std::io::Cursor::new(bad)).is_err());
+            bad[HEADER_BYTES] = byte;
+            refused(bad);
         }
-        let mut bad = ok.clone();
-        bad[HEADER_BYTES + 1..HEADER_BYTES + 5].copy_from_slice(&f32::NAN.to_le_bytes());
-        assert!(Hnsw::load_from(&mut std::io::Cursor::new(bad)).is_err());
+        for scale in [f32::NAN, 0.0, -1.0, f32::INFINITY] {
+            let mut bad = ok.clone();
+            bad[HEADER_BYTES + 1..HEADER_BYTES + 5].copy_from_slice(&scale.to_le_bytes());
+            refused(bad);
+        }
         for cut in [HEADER_BYTES + 3, VECTORS_AT + 10, ok.len() - 3] {
             assert!(Hnsw::load_from(&mut std::io::Cursor::new(&ok[..cut])).is_err());
         }
@@ -1925,12 +1939,30 @@ mod tests {
     fn batched_brute_force_matches_one_query_at_a_time() {
         let dim = 16;
         // More rows than one block, and a row count that does not divide it.
-        let idx = Hnsw::build(random_data(40_000, dim, 21), dim, HnswParams::default());
-        let qs = random_data(50, dim, 22);
+        let data = random_data(40_000, dim, 21);
+        let idx = Hnsw::build(data.clone(), dim, HnswParams::default());
+        let mut qs = random_data(50, dim, 22);
+        // Rows at the edges of each block, searched for themselves: each must
+        // come back first, so a scan that skips a block's first or last row
+        // fails here (random queries rarely rank those rows in a top 7).
+        let edges = [
+            0usize,
+            BRUTE_BLOCK - 1,
+            BRUTE_BLOCK,
+            2 * BRUTE_BLOCK - 1,
+            2 * BRUTE_BLOCK,
+            39_999,
+        ];
+        for &r in &edges {
+            qs.extend_from_slice(&data[r * dim..(r + 1) * dim]);
+        }
         let batch = idx.brute_force_batch(&qs, 7);
-        assert_eq!(batch.len(), 50);
+        assert_eq!(batch.len(), 50 + edges.len());
         for (q, got) in qs.chunks(dim).zip(&batch) {
             assert_eq!(got, &idx.brute_force(q, 7));
+        }
+        for (&r, got) in edges.iter().zip(&batch[50..]) {
+            assert_eq!(got[0].0 as usize, r, "row {r} must find itself first");
         }
     }
 
