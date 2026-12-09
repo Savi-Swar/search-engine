@@ -9,7 +9,9 @@ over the index's own vectors as the truth (``brute_force_batch``, as the build
 record does), and reports recall@k at each ``--ef`` for each ``--storage``. A
 float16 or int8 copy of the index is written next to it (``dense_f16.hnsw``,
 ``dense_i8.hnsw``) unless it is already there; the graph is the float32 one,
-only the stored vectors change. The record goes to ``results/<--name>.json``.
+only the stored vectors change. Each storage is also searched exactly over its
+own stored vectors (``exact_recall@k``): the recall its values allow with the
+graph search taken out. The record goes to ``results/<--name>.json``.
 
 The ``seconds`` are batch wall times on a shared machine, not latencies: the
 demo's own latency is measured over HTTP (``bench/load.py``).
@@ -86,6 +88,13 @@ def main(argv: list[str] | None = None) -> None:
             print(f"wrote {path} in {time.perf_counter() - t0:.0f}s", flush=True)
         index = base if storage == "f32" else Hnsw.load(str(path))
         assert index.storage == storage
+        # Exact search over this storage's own vectors: the recall left once
+        # the graph search is taken out, i.e. what the stored values allow.
+        t0 = time.perf_counter()
+        own, _ = index.brute_force_batch(queries, k=args.k)
+        exact_recall = recall(exact, own, args.k)
+        print(f"{storage} exact recall@{args.k} {exact_recall:.4f}", flush=True)
+        exact_s = time.perf_counter() - t0
         sweep = []
         for ef in args.ef:
             t0 = time.perf_counter()
@@ -101,6 +110,8 @@ def main(argv: list[str] | None = None) -> None:
                 "file": path.name,
                 "file_bytes": path.stat().st_size,
                 "memory_bytes": index.memory_bytes,
+                f"exact_recall@{args.k}": exact_recall,
+                "exact_seconds": exact_s,
                 "sweep": sweep,
             }
         )

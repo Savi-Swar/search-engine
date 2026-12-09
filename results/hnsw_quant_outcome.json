@@ -1,5 +1,11 @@
 {
   "prediction": "results/hnsw_quant_prediction.json",
+  "prediction_commit": {
+    "sha": "9c4c8e0f60b83c9512c0ef180bf50ea02c407391",
+    "pushed_at": "2026-12-09T17:52:58Z",
+    "before": "the first code commit (17:58Z) and every result (18:21Z on)",
+    "reachable_at": "refs/pull/58/head of Savi-Swar/search-engine; PR 58 was squash-merged as 09d2d1b, so main's log does not hold it"
+  },
   "scored_at": "2026-12-09",
   "outcomes": [
     {
@@ -41,9 +47,10 @@
           "64": 0.9501,
           "128": 0.9523,
           "256": 0.953
-        }
+        },
+        "exact_over_i8_vectors": 0.9533
       },
-      "why": "below the range; flat across ef (0.950 to 0.953), so it is the int8 rounding, not the graph search, that caps it"
+      "why": "below the range; flat across ef, and exact search over the int8 vectors reaches only 0.9533, so the int8 rounding caps it, not the graph search"
     },
     {
       "id": "f16_ndcg",
