@@ -11,7 +11,22 @@ given as a unified diff (`git diff` from the repository root). For one commit:
   (a mutant that does not compile is not a caught bug). Then the test command
   runs: it fails -> KILLED, it passes -> SURVIVED. The tree is restored before
   the next mutant. A command that hits the time limit counts as failed, and
-  the mutant's entry carries `timed_out`.
+  the mutant's entry carries `timed_out`. So does one whose processes pass
+  the memory limit (`memory_limit` in the entry): a mutant that makes a test
+  loop can make it build an enormous result, and on a runner that takes the
+  whole job down, with every verdict after it.
+
+The memory limit (--mem-limit-mb, default 4096, about a quarter of a
+GitHub-hosted Linux runner; 0 for none) is on the memory of the command's
+process group, read from /proc once a second: the sum of its processes'
+proportional set sizes (PSS), so pages they share count once. Without /proc
+(macOS) there is no limit. A process that leaves the group leaves the limit
+too: one that calls setsid, and every job ninja runs (each in its own group),
+so a ninja build is neither capped nor counted, and a timeout's kill misses
+its jobs as well. Each command's peak seen is logged and kept in the
+report's `peak_mb`, limit or not, so the limit can be checked against real
+runs. It is a sample taken once a second, so a lower bound: leave headroom
+above it.
 
 Input (the MUTANTS_B64 environment variable, base64 of a text): patches, each
 preceded by a line `=== mutant: <name> ===`. A text without such a line is one
@@ -31,7 +46,7 @@ The JSON report is rewritten after the baseline and after each mutant
 still leaves the verdicts it reached.
 
 The commands do not see the driver's own inputs (MUTANTS_B64, TEST_CMD,
-BUILD_CMD, STRICT, BASELINE_MAY_FAIL, TIMEOUT_MIN, WANT_SHA).
+BUILD_CMD, STRICT, BASELINE_MAY_FAIL, TIMEOUT_MIN, MEM_LIMIT_MB, WANT_SHA).
 
 Neither the commands nor the driver's own git calls see the variables that
 tie git to one repository (GIT_DIR, GIT_INDEX_FILE and the rest of `git
@@ -57,10 +72,14 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
+from typing import NamedTuple
 
 MARKER = re.compile(r"^=== mutant: (.+?) ===\s*$")
 TAIL_LINES = 40
+PROC = "/proc"
+MEM_POLL_S = 1.0
 # The driver's inputs. They stay out of the commands' environment: a test
 # suite that runs this driver's own tests would otherwise read the outer
 # run's build command and strictness.
@@ -71,6 +90,7 @@ OWN_VARS = (
     "STRICT",
     "BASELINE_MAY_FAIL",
     "TIMEOUT_MIN",
+    "MEM_LIMIT_MB",
     "WANT_SHA",
 )
 
@@ -147,9 +167,65 @@ def command_env() -> dict[str, str]:
     return env
 
 
-def sh(cmd: str, cwd: str, timeout_s: float) -> tuple[bool, str, float, bool]:
-    """Run `cmd` under bash. (passed, last lines of its output, seconds,
-    whether it hit the time limit)."""
+@functools.cache
+def page_kb() -> int:
+    return os.sysconf("SC_PAGE_SIZE") // 1024
+
+
+def pss_kb(pid: str) -> int | None:
+    """The process's proportional set size, kB, from smaps_rollup: a page
+    shared by n processes counts 1/n in each, so a group's sum counts it
+    once (shared libraries, copy-on-write pages of forked workers). None if
+    the file cannot be read (kernel before 4.14, or no permission)."""
+    try:
+        with open(os.path.join(PROC, pid, "smaps_rollup"), "rb") as f:
+            for line in f:
+                if line.startswith(b"Pss:"):
+                    return int(line.split()[1])
+    except (OSError, ValueError, IndexError):
+        pass
+    return None
+
+
+def group_mem_kb(pgid: int) -> int | None:
+    """Memory of the processes in group `pgid`, in kB: each member's PSS,
+    or its resident pages where PSS cannot be read. Membership is field 5 of
+    /proc/<pid>/stat, resident pages field 24. None without /proc."""
+    try:
+        pids = [d for d in os.listdir(PROC) if d.isdigit()]
+    except OSError:
+        return None
+    total = 0
+    for pid in pids:
+        try:
+            with open(os.path.join(PROC, pid, "stat"), "rb") as f:
+                stat = f.read()
+            # The name in field 2 may hold spaces and parentheses: count
+            # from the last ")". Field 3 is then the first after it.
+            fields = stat[stat.rindex(b")") + 2 :].split()
+            if int(fields[2]) != pgid:
+                continue
+            pss = pss_kb(pid)
+            total += pss if pss is not None else int(fields[21]) * page_kb()
+        except (OSError, ValueError, IndexError):
+            continue  # the process ended while being read
+    return total
+
+
+class Ran(NamedTuple):
+    ok: bool  # the command passed
+    tail: str  # the last lines of its output
+    seconds: float
+    timed_out: bool  # it hit the time limit
+    over_memory: bool  # it passed the memory limit
+    # Its group's largest memory seen, MB (group_mem_kb, sampled once a
+    # second, so a lower bound); None without /proc.
+    peak_mb: int | None
+
+
+def sh(cmd: str, cwd: str, timeout_s: float, mem_limit_mb: float = 0) -> Ran:
+    """Run `cmd` under bash, in its own process group, under the time limit
+    and (if `mem_limit_mb` > 0) the memory limit."""
     t0 = time.monotonic()
     timed_out = False
     # Its own process group, so a timeout stops the whole tree: a test that
@@ -162,6 +238,32 @@ def sh(cmd: str, cwd: str, timeout_s: float) -> tuple[bool, str, float, bool]:
         stderr=subprocess.STDOUT,
         start_new_session=True,
     )
+    over: list[int] = []  # the group's kB when it passed the limit
+    peak: list[int] = []  # the largest reading, kB; empty without /proc
+    done = threading.Event()
+
+    def watch() -> None:
+        # Every command's peak is logged, limit or not, so the limit can be
+        # set from real runs. A kill needs a reading over the limit, so
+        # members of the group alive; while the group has a member, its id
+        # is not reused, so the kill can only reach this command's processes.
+        # It samples first and then waits, so a command shorter than one
+        # interval still has a peak (a reading of 0 once it has exited).
+        while True:
+            mem = group_mem_kb(p.pid)
+            if mem is None:
+                return
+            peak[:] = [max(peak[0], mem)] if peak else [mem]
+            if mem_limit_mb > 0 and mem > mem_limit_mb * 1024:
+                over.append(mem)
+                with contextlib.suppress(ProcessLookupError):
+                    os.killpg(p.pid, signal.SIGKILL)
+                return
+            if done.wait(MEM_POLL_S):
+                return
+
+    watcher = threading.Thread(target=watch, daemon=True)
+    watcher.start()
     try:
         raw, _ = p.communicate(timeout=timeout_s)
         ok = p.returncode == 0
@@ -174,9 +276,17 @@ def sh(cmd: str, cwd: str, timeout_s: float) -> tuple[bool, str, float, bool]:
         raw, _ = p.communicate()
         ok, note = False, f"\n[timed out after {timeout_s:.0f} s]"
         timed_out = True
+    done.set()
+    watcher.join()
+    if over:
+        # Named like a timeout: the test did not fail an assertion, it was
+        # stopped before it could take the runner down.
+        ok = False
+        note += f"\n[stopped at {over[0] // 1024} MB, over the {mem_limit_mb:.0f} MB limit]"
     text = raw.decode("utf-8", "replace") + note
     tail = "\n".join(text.splitlines()[-TAIL_LINES:])
-    return ok, tail, time.monotonic() - t0, timed_out
+    peak_mb = peak[0] // 1024 if peak else None
+    return Ran(ok, tail, time.monotonic() - t0, timed_out, bool(over), peak_mb)
 
 
 def git(args: list[str], cwd: str) -> subprocess.CompletedProcess:
@@ -204,10 +314,12 @@ def run(
     timeout_s: float = 1800,
     log=print,
     checkpoint=None,
+    mem_limit_mb: float = 0,
 ) -> dict:
     """The baseline, then each mutant. Returns the report (see `main`).
     `checkpoint(report)` is called after the baseline and after each mutant,
-    so a run that is cut off leaves the verdicts it reached."""
+    so a run that is cut off leaves the verdicts it reached. `mem_limit_mb`
+    caps each command's memory (0: no cap)."""
     if tracked_changes(repo):
         raise InputError("the tree has uncommitted changes; refusing to mutate it")
     left_out = sparse_files(repo)
@@ -224,22 +336,37 @@ def run(
         "baseline": "PASSED",
         "mutants_given": len(mutants),
         "mutants": [],
+        # Each command's peak seen, MB, by step ("baseline build",
+        # "<mutant>: test", ...); a lower bound; empty without /proc.
+        "peak_mb": {},
     }
 
     timeouts: list[str] = []  # the steps that hit the time limit
+    over_memory: list[str] = []  # the steps that passed the memory limit
 
     def step(label: str, cmd: str) -> bool:
-        ok, tail, secs, timed_out = sh(cmd, repo, timeout_s)
-        if timed_out:
+        r = sh(cmd, repo, timeout_s, mem_limit_mb)
+        if r.timed_out:
             timeouts.append(label)
-        log(f"--- {label}: {'passed' if ok else 'FAILED'} in {secs:.0f} s: {cmd}")
-        log(tail)
-        return ok
+        if r.over_memory:
+            over_memory.append(label)
+        peak = "" if r.peak_mb is None else f", peak seen {r.peak_mb} MB"
+        if r.peak_mb is not None:
+            report["peak_mb"][label] = r.peak_mb
+        log(f"--- {label}: {'passed' if r.ok else 'FAILED'} in {r.seconds:.0f} s{peak}: {cmd}")
+        log(r.tail)
+        return r.ok
 
     if build_cmd and not step("baseline build", build_cmd):
         report["baseline"] = "BUILD_FAILED"
     elif not step("baseline test", test_cmd):
         report["baseline"] = "TEST_FAILED"
+    # A baseline stopped by a limit is not a broken suite: say which limit,
+    # so the run's summary points at the limit and not at the tests.
+    if over_memory:
+        report["baseline_stopped"] = f"memory_limit ({over_memory[0]})"
+    elif timeouts:
+        report["baseline_stopped"] = f"timed_out ({timeouts[0]})"
     if tracked_changes(repo):
         # The commands themselves edit tracked files: restoring after a mutant
         # could not tell their edits from the mutant's.
@@ -253,6 +380,7 @@ def run(
 
     for name, patch in mutants:
         timeouts_before = len(timeouts)
+        over_memory_before = len(over_memory)
         with tempfile.NamedTemporaryFile(
             "w", suffix=".patch", delete=False, encoding="utf-8", newline=""
         ) as f:
@@ -285,7 +413,11 @@ def run(
             # A kill by timeout is a hang or a slow runner, not a failed
             # assertion: the report says so, the log says which command.
             entry["timed_out"] = True
-        log(f"VERDICT {name}: {verdict}{' (a command timed out)' if 'timed_out' in entry else ''}")
+        if len(over_memory) > over_memory_before:
+            # Likewise a kill by the memory limit: the test was stopped, it
+            # did not fail on its own.
+            entry["memory_limit"] = True
+        log(f"VERDICT {name}: {verdict}{stopped_note(entry)}")
         report["mutants"].append(entry)
         if checkpoint:
             checkpoint(report)
@@ -297,19 +429,32 @@ def all_killed(report: dict) -> bool:
     return report["baseline"] == "PASSED" and bool(ms) and all(m["verdict"] == "KILLED" for m in ms)
 
 
+def stopped_note(entry: dict) -> str:
+    """What stopped a command under this mutant, if anything did."""
+    why = []
+    if entry.get("timed_out"):
+        why.append("a command timed out")
+    if entry.get("memory_limit"):
+        why.append("a command passed the memory limit")
+    return f" ({', '.join(why)})" if why else ""
+
+
 def summary(report: dict) -> str:
     lines = [
         f"### verify-mutants at `{report['commit'][:12]}`",
         "",
         f"- test: `{report['test_cmd']}`",
         f"- build: `{report['build_cmd'] or '(none)'}`",
-        f"- baseline: **{report['baseline']}**",
+        f"- baseline: **{report['baseline']}**"
+        + (f", stopped: {report['baseline_stopped']}" if report.get("baseline_stopped") else ""),
         "",
     ]
     if report["mutants"]:
         lines += ["| mutant | verdict |", "|---|---|"]
         for m in report["mutants"]:
-            note = " (a command timed out: read the log)" if m.get("timed_out") else ""
+            note = stopped_note(m)
+            if note:
+                note = note[:-1] + ": read the log)"
             lines.append(f"| {m['name']} | {m['verdict']}{note} |")
     else:
         lines.append("No mutant was run.")
@@ -326,6 +471,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--repo", default=".", help="checkout to mutate (clean tree)")
     ap.add_argument("--out", default="", help="write the report as JSON here")
     ap.add_argument("--timeout-min", type=float, default=30, help="per command")
+    ap.add_argument(
+        "--mem-limit-mb",
+        type=float,
+        default=4096,
+        help="memory (PSS) per command, MB (0: none; needs /proc)",
+    )
     ap.add_argument("--strict", action="store_true", help="exit 1 unless all KILLED")
     ap.add_argument("--baseline-may-fail", action="store_true", help="exit 0 if it fails")
     a = ap.parse_args(argv)
@@ -357,6 +508,7 @@ def main(argv: list[str] | None = None) -> int:
             a.timeout_min * 60,
             say,
             write,
+            a.mem_limit_mb,
         )
     except InputError as e:
         print(f"verify-mutants: {e}", file=sys.stderr)
@@ -369,6 +521,8 @@ def main(argv: list[str] | None = None) -> int:
     write(report)
     if report["baseline"] != "PASSED":
         why = f"no verdict, the baseline is {report['baseline']}"
+        if report.get("baseline_stopped"):
+            why += f", stopped by a limit: {report['baseline_stopped']}"
         print(f"verify-mutants: {why}", file=sys.stderr)
         return 0 if may_fail else 1
     return 1 if strict and not all_killed(report) else 0
