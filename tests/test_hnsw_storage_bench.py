@@ -64,4 +64,4 @@ def test_speed_bench_runs_every_storage_in_turn(tmp_path: Path, monkeypatch) -> 
     assert all(p["quiet_gate"] == {"met": True} for p in saved["passes"])
     by = {r["storage"]: r for r in saved["summary"]}
     assert by["f32"]["qps_vs_f32"] == 1.0 and by["f16"]["recall@10"] > 0.8
-    assert (tmp_path / "g_f16.hnsw").exists() and (tmp_path / "g_i8.hnsw").exists()
+    assert all((tmp_path / f"g_{s}.hnsw").exists() for s in ("f32", "f16", "i8"))

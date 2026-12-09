@@ -7,8 +7,8 @@ float16 and int8.
         --truth data/vectors/arxiv_cs_1000000.truth10.npy
 
 Takes a saved float32 graph (checked against ``--sha256`` when given), writes
-float16 and int8 copies next to it unless they are there, and loads each
-mapped. Each storage is warmed (every query searched once) and then timed one
+float32, float16 and int8 copies of it next to it unless they are there, and
+loads each copy mapped. Each storage is warmed (every query searched once) and then timed one
 query at a time on one thread at each ``--ef``. The storages take turns
 within each of ``--rounds`` rounds, so drift on a shared machine falls on all
 of them; each timed pass first waits for the CPU quiet gate and records it.
@@ -39,7 +39,10 @@ def sha256_file(path: Path) -> str:
 
 
 def copy_path(graph: Path, storage: str) -> Path:
-    return graph if storage == "f32" else graph.with_name(f"{graph.stem}_{storage}.hnsw")
+    """Where each storage's copy goes. Float32 gets a copy too (``_f32``),
+    written by this version, so all three load mapped: a version 1 graph
+    would load its vectors onto the heap instead."""
+    return graph.with_name(f"{graph.stem}_{storage}.hnsw")
 
 
 def time_queries(index, q: np.ndarray, ef: int) -> list[float]:
@@ -81,8 +84,10 @@ def main(argv: list[str] | None = None) -> None:
         path = copy_path(args.graph, s)
         if not path.exists():
             base.save(str(path), storage=s)
-        indexes[s] = base if s == "f32" else Hnsw.load(str(path))
+        indexes[s] = Hnsw.load(str(path))
+        assert indexes[s].storage == s and indexes[s].vectors_mapped
         files[s] = {"file": path.name, "file_bytes": path.stat().st_size}
+    del base
 
     recall = {}
     for s, index in indexes.items():
