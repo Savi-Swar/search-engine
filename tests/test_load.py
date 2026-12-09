@@ -250,6 +250,8 @@ def test_main_waits_for_a_quiet_machine_before_every_run(
     monkeypatch.setattr(load.httpx, "get", lambda *a, **kw: Health())
     counters = iter([{"swapins": 5}, {"swapins": 5}, {"swapins": 5}, {"swapins": 9}])
     monkeypatch.setattr(load, "paging_counters", lambda: next(counters))
+    swaps = iter([100.0, 150.0, 150.0, 900.5])
+    monkeypatch.setattr(load, "swap_used_mb", lambda: next(swaps))
 
     load.main(
         [
@@ -283,7 +285,24 @@ def test_main_waits_for_a_quiet_machine_before_every_run(
         {"swapins": 0, "swap_affected": False},
         {"swapins": 4, "swap_affected": True},
     ]
+    # Swap in use before and after each run, so growth is a results field.
+    assert [r["swap_used_mb"] for r in saved["runs"]] == [
+        {"before": 100.0, "after": 150.0},
+        {"before": 150.0, "after": 900.5},
+    ]
     assert saved["machine"] == {"m": 1}
+
+
+def test_swap_used_mb_reads_sysctl(monkeypatch) -> None:
+    from search_engine.bench import load
+
+    class Done:
+        stdout = "total = 2048.00M  used = 512.25M  free = 1535.75M  (encrypted)\n"
+
+    monkeypatch.setattr(load.subprocess, "run", lambda *a, **kw: Done())
+    assert load.swap_used_mb() == 512.25
+    Done.stdout = "unexpected"
+    assert load.swap_used_mb() is None
 
 
 def test_vm_stat_paging_counters_parse_and_flag_swap() -> None:

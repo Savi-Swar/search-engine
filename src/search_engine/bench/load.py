@@ -77,6 +77,18 @@ def paging_counters() -> dict[str, int] | None:
     return parse_vm_stat(text) or None
 
 
+def swap_used_mb() -> float | None:
+    """Swap in use (``sysctl vm.swapusage``), in MB, or None off macOS."""
+    try:
+        text = subprocess.run(
+            ["sysctl", "-n", "vm.swapusage"], capture_output=True, text=True, timeout=10
+        ).stdout
+        # "total = 2048.00M  used = 512.25M  free = 1535.75M  (encrypted)"
+        return float(text.split("used = ")[1].split("M")[0])
+    except (OSError, subprocess.SubprocessError, IndexError, ValueError):
+        return None
+
+
 def paging_delta(before: dict[str, int] | None, after: dict[str, int] | None) -> dict | None:
     """Counter growth over a window, plus ``swap_affected``: any swap-in."""
     if not before or not after:
@@ -370,6 +382,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             # state includes our own load. machine() records the gate too.
             info = machine()
         before = paging_counters()
+        swap_before = swap_used_mb()
         r = asyncio.run(
             run(
                 args.url,
@@ -385,6 +398,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         r["quiet_gate"] = gate
         # Over the whole run, its warm-up included.
         r["paging"] = paging_delta(before, paging_counters())
+        r["swap_used_mb"] = {"before": swap_before, "after": swap_used_mb()}
         runs.append(r)
     payload = {"machine": info, "url": args.url, "server_health": health, "runs": runs}
     path = save(args.out, payload)
