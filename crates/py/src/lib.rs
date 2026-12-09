@@ -657,10 +657,7 @@ impl PyHnsw {
         }
         let inner = &self.inner;
         Ok(py.detach(|| {
-            let rows: Vec<Vec<(u32, f32)>> = q
-                .par_chunks(dim)
-                .map(|qv| inner.brute_force(qv, k))
-                .collect();
+            let rows = inner.brute_force_batch(&q, k);
             let mut ids = Vec::with_capacity(nq * k);
             let mut ds = Vec::with_capacity(nq * k);
             for r in rows {

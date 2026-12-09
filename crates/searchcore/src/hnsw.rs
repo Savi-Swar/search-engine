@@ -686,6 +686,13 @@ impl Builder<'_> {
 }
 
 /// Magic and version of an index file; the version is 1 or 2.
+/// A k-best heap's hits, nearest first (ties by row number).
+fn sorted_hits(heap: BinaryHeap<Far>) -> Vec<(u32, f32)> {
+    let mut v: Vec<(u32, f32)> = heap.into_iter().map(|Far(d, i)| (i, d)).collect();
+    v.sort_unstable_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
+    v
+}
+
 /// The storage and int8 scale a file's header padding names: float32 for
 /// versions 1 and 2, whose padding is all zeros.
 fn storage_from_pad(version: u32, pad: &[u8]) -> std::io::Result<(Storage, f32)> {
@@ -1504,20 +1511,54 @@ impl Hnsw {
 
     /// Exact k nearest neighbours by brute force (used for recall ground truth).
     pub fn brute_force(&self, q: &[f32], k: usize) -> Vec<(u32, f32)> {
-        let qn: Vec<f32>;
-        let q = if self.params.metric == Metric::Cosine {
-            let n = dot(q, q).sqrt();
-            qn = if n > 0.0 {
-                q.iter().map(|x| x / n).collect()
-            } else {
-                q.to_vec()
-            };
-            &qn[..]
-        } else {
-            q
-        };
+        let q = self.prepare_query(q);
         let mut heap: BinaryHeap<Far> = BinaryHeap::with_capacity(k + 1);
-        for i in 0..self.len() as u32 {
+        self.scan_rows(&q, k, 0..self.len() as u32, &mut heap);
+        sorted_hits(heap)
+    }
+
+    /// `brute_force` for many queries (`qs` holds them back to back), with
+    /// the same answers. It walks the rows once in blocks and scores every
+    /// query against a block before moving on, so mapped vectors are read
+    /// from disk once rather than once per query.
+    pub fn brute_force_batch(&self, qs: &[f32], k: usize) -> Vec<Vec<(u32, f32)>> {
+        const BLOCK: u32 = 16_384;
+        let dim = self.store.dim;
+        let queries: Vec<Vec<f32>> = qs.chunks(dim).map(|q| self.prepare_query(q)).collect();
+        let mut heaps: Vec<BinaryHeap<Far>> = (0..queries.len())
+            .map(|_| BinaryHeap::with_capacity(k + 1))
+            .collect();
+        let n = self.len() as u32;
+        for start in (0..n).step_by(BLOCK as usize) {
+            let rows = start..(start + BLOCK).min(n);
+            heaps
+                .par_iter_mut()
+                .zip(queries.par_iter())
+                .for_each(|(heap, q)| self.scan_rows(q, k, rows.clone(), heap));
+        }
+        heaps.into_iter().map(sorted_hits).collect()
+    }
+
+    /// The query as the index compares it: unit length under cosine.
+    fn prepare_query(&self, q: &[f32]) -> Vec<f32> {
+        if self.params.metric == Metric::Cosine {
+            let n = dot(q, q).sqrt();
+            if n > 0.0 {
+                return q.iter().map(|x| x / n).collect();
+            }
+        }
+        q.to_vec()
+    }
+
+    /// Offer every row in `rows` to a k-best heap (largest distance on top).
+    fn scan_rows(
+        &self,
+        q: &[f32],
+        k: usize,
+        rows: std::ops::Range<u32>,
+        heap: &mut BinaryHeap<Far>,
+    ) {
+        for i in rows {
             let d = self.store.dist(q, i);
             if heap.len() < k {
                 heap.push(Far(d, i));
@@ -1528,9 +1569,6 @@ impl Hnsw {
                 heap.push(Far(d, i));
             }
         }
-        let mut v: Vec<(u32, f32)> = heap.into_iter().map(|Far(d, i)| (i, d)).collect();
-        v.sort_unstable_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
-        v
     }
 }
 
@@ -1880,6 +1918,19 @@ mod tests {
         assert!(Hnsw::load_from(&mut std::io::Cursor::new(bad)).is_err());
         for cut in [HEADER_BYTES + 3, VECTORS_AT + 10, ok.len() - 3] {
             assert!(Hnsw::load_from(&mut std::io::Cursor::new(&ok[..cut])).is_err());
+        }
+    }
+
+    #[test]
+    fn batched_brute_force_matches_one_query_at_a_time() {
+        let dim = 16;
+        // More rows than one block, and a row count that does not divide it.
+        let idx = Hnsw::build(random_data(40_000, dim, 21), dim, HnswParams::default());
+        let qs = random_data(50, dim, 22);
+        let batch = idx.brute_force_batch(&qs, 7);
+        assert_eq!(batch.len(), 50);
+        for (q, got) in qs.chunks(dim).zip(&batch) {
+            assert_eq!(got, &idx.brute_force(q, 7));
         }
     }
 
