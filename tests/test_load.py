@@ -34,6 +34,36 @@ def test_load_generator_reports_external_and_server_latency(beir_tiny: Path) -> 
     assert r["external_latency_ms"]["p50"] >= r["server_took_ms"]["p50"]
 
 
+def test_the_interleaved_request_runs_the_experiment_and_logs_impressions(
+    beir_tiny: Path, tmp_path: Path
+) -> None:
+    from search_engine.clicks import ClickLog
+
+    ix = InvertedIndex()
+    for d, t in iter_corpus(beir_tiny):
+        ix.add(d, t)
+    ix.build()
+    log = tmp_path / "clicks.jsonl"
+    engine = Engine(lexical=ix, clicks=ClickLog(log), interleave=["bm25", "bm25"])
+    r = asyncio.run(
+        run(
+            "http://test",
+            load_queries(beir_tiny / "queries.jsonl"),
+            "bm25",
+            3,
+            concurrency=1,
+            seconds=0.3,
+            warmup=0.0,
+            transport=httpx.ASGITransport(app=create_app(engine)),
+            interleave="bm25,bm25",
+        )
+    )
+    assert r["errors"] == 0 and r["requests"] > 0 and r["interleave"] == "bm25,bm25"
+    # Every answered request logged one impression: the reason it must never
+    # point at the public demo's click log.
+    assert len(log.read_text().splitlines()) >= r["requests"]
+
+
 def test_arrivals_are_seeded_and_come_at_the_rate() -> None:
     a = arrivals(200, 10, random.Random(3))
     assert a == arrivals(200, 10, random.Random(3)) and a != arrivals(200, 10, random.Random(4))
@@ -170,3 +200,80 @@ def test_no_more_than_max_in_flight_are_ever_open() -> None:
     r = open_run(t, rate=100, max_in_flight=2)
     assert t.most_open == 2
     assert r["failed"].get("shed", 0) > 50
+
+
+def test_main_waits_for_a_quiet_machine_before_every_run(
+    beir_tiny: Path, monkeypatch, tmp_path: Path
+) -> None:
+    from search_engine.bench import load
+
+    events: list[object] = []
+    gates = iter(
+        [
+            {"waited_s": 0.0, "cpu_busy_at_start": 0.4, "quiet_gate_met": True},
+            {"waited_s": 180.0, "cpu_busy_at_start": 3.2, "quiet_gate_met": False},
+        ]
+    )
+
+    def wait(max_busy: float, timeout_s: float) -> dict:
+        events.append(("wait", max_busy, timeout_s))
+        return next(gates)
+
+    async def fake_run(url, queries, mode, k, c, seconds, warmup, interleave=None):
+        events.append(("run", mode, c))
+        assert interleave == "bm25,hybrid"
+        lat = {"p50": 1.0, "p99": 2.0}
+        return {
+            "concurrency": c,
+            "mode": mode,
+            "qps": 10.0,
+            "external_latency_ms": lat,
+            "server_took_ms": lat,
+            "errors": 0,
+            "client_cpu_pct": 1.0,
+        }
+
+    saved: dict = {}
+
+    def save(name: str, payload: dict) -> Path:
+        saved.update(payload)
+        return tmp_path / f"{name}.json"
+
+    class Health:
+        def json(self) -> dict:
+            return {"status": "ok"}
+
+    monkeypatch.setattr(load, "wait_for_quiet", wait)
+    monkeypatch.setattr(load, "run", fake_run)
+    monkeypatch.setattr(load, "save", save)
+    monkeypatch.setattr(load, "machine", lambda: events.append("machine") or {"m": 1})
+    monkeypatch.setattr(load.httpx, "get", lambda *a, **kw: Health())
+
+    load.main(
+        [
+            "--queries",
+            str(beir_tiny / "queries.jsonl"),
+            "--mode",
+            "hybrid",
+            "--concurrency",
+            "1",
+            "8",
+            "--quiet-busy",
+            "2",
+            "--quiet-wait",
+            "5",
+            "--interleave",
+            "bm25,hybrid",
+        ]
+    )
+    # A gate before each run, and the machine state taken once, after the
+    # first gate and before any load of ours.
+    assert events == [
+        ("wait", 2.0, 5.0),
+        "machine",
+        ("run", "hybrid", 1),
+        ("wait", 2.0, 5.0),
+        ("run", "hybrid", 8),
+    ]
+    assert [r["quiet_gate"]["quiet_gate_met"] for r in saved["runs"]] == [True, False]
+    assert saved["machine"] == {"m": 1}

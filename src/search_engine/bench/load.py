@@ -30,7 +30,14 @@ from pathlib import Path
 
 import httpx
 
-from search_engine.bench.util import machine, percentiles, save
+from search_engine.bench.util import (
+    QUIET_BUSY_CORES,
+    QUIET_WAIT_S,
+    machine,
+    percentiles,
+    save,
+    wait_for_quiet,
+)
 
 
 def load_queries(path: Path) -> list[str]:
@@ -52,8 +59,16 @@ async def run(
     seconds: float,
     warmup: float,
     transport: httpx.AsyncBaseTransport | None = None,
+    interleave: str | None = None,
 ) -> dict:
+    """Closed-loop load at ``concurrency`` for ``seconds`` after ``warmup``.
+    ``interleave`` ("a,b") sends the public page's experiment request, which
+    ranks with both modes and logs an impression: point it only at a server
+    whose click log is scratch."""
     rng = random.Random(1)
+    params: dict[str, str | int] = {"mode": mode, "k": k}
+    if interleave:
+        params["interleave"] = interleave
     external: list[float] = []
     internal: list[float] = []
     errors = 0
@@ -67,7 +82,7 @@ async def run(
             q = rng.choice(queries)
             t0 = time.perf_counter()
             try:
-                r = await client.get("/search", params={"q": q, "mode": mode, "k": k})
+                r = await client.get("/search", params={"q": q, **params})
                 took = (time.perf_counter() - t0) * 1e3
                 if r.status_code != 200:
                     errors += 1
@@ -89,6 +104,7 @@ async def run(
     cpu = (cpu1.user - cpu0.user) + (cpu1.system - cpu0.system)
     return {
         "mode": mode,
+        "interleave": interleave,
         "k": k,
         "concurrency": concurrency,
         "seconds": seconds,
@@ -280,24 +296,57 @@ async def run_open(
     return out
 
 
-def main() -> None:
+def main(argv: Sequence[str] | None = None) -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--url", default="http://127.0.0.1:8000")
     ap.add_argument("--queries", type=Path, required=True, help="BEIR queries.jsonl")
     ap.add_argument("--mode", default="bm25", choices=["bm25", "dense", "hybrid"])
     ap.add_argument("--k", type=int, default=10)
+    ap.add_argument(
+        "--interleave",
+        help="send the page's experiment request (e.g. bm25,hybrid); it logs impressions, "
+        "so only against a server with a scratch SE_CLICK_LOG",
+    )
     ap.add_argument("--concurrency", type=int, nargs="+", default=[1, 8, 32])
     ap.add_argument("--seconds", type=float, default=30)
     ap.add_argument("--warmup", type=float, default=3)
     ap.add_argument("--out", default="load")
-    args = ap.parse_args()
+    ap.add_argument(
+        "--quiet-busy",
+        type=float,
+        default=QUIET_BUSY_CORES,
+        help="wait before each run until at most this many cores are busy",
+    )
+    ap.add_argument(
+        "--quiet-wait", type=float, default=QUIET_WAIT_S, help="but at most this many seconds"
+    )
+    args = ap.parse_args(argv)
     queries = load_queries(args.queries)
     health = httpx.get(f"{args.url}/health", timeout=30).json()
-    info = machine()  # before the runs: afterwards the load average includes our own load
-    runs = [
-        asyncio.run(run(args.url, queries, args.mode, args.k, c, args.seconds, args.warmup))
-        for c in args.concurrency
-    ]
+    runs = []
+    info: dict = {}
+    for c in args.concurrency:
+        # Each run waits for a quiet machine and records its own gate: a run
+        # that starts on a busy machine is flagged, not skipped.
+        gate = wait_for_quiet(args.quiet_busy, args.quiet_wait)
+        if not info:
+            # Before the first run, after its gate: afterwards the machine's
+            # state includes our own load. machine() records the gate too.
+            info = machine()
+        r = asyncio.run(
+            run(
+                args.url,
+                queries,
+                args.mode,
+                args.k,
+                c,
+                args.seconds,
+                args.warmup,
+                interleave=args.interleave,
+            )
+        )
+        r["quiet_gate"] = gate
+        runs.append(r)
     payload = {"machine": info, "url": args.url, "server_health": health, "runs": runs}
     path = save(args.out, payload)
     print(
