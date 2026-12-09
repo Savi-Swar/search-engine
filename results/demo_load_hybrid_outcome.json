@@ -66,11 +66,20 @@
       "measured": {
         "footprint_gb": 2.1,
         "swap_growth_mb_run1": 1500,
-        "swap_growth_mb_run2_peak": 2040
+        "swap_growth_mb_run2_peak": 2040,
+        "swap_growth_mb_run2_peak_source": "read from the run-2 log (sysctl vm.swapusage at the end), not a results field",
+        "swap_growth_mb_run2_before_last_window": 2008,
+        "swap_growth_mb_run2_before_last_window_source": "demo_load_bm25_2026-12-09.json machine.swap_used_gb (8.538 GB = 8,743 MB) minus demo_load_hybrid.json box_at_start.swap_used_mb (6,735)"
       },
       "why": "footprint in range; swap grew past 1 GB in both runs"
     }
   ],
   "held": 2,
-  "of": 8
+  "of": 8,
+  "abort_rule": {
+    "prediction_abort": "stop if memory free drops under 15% or swap grows by more than 1 GB",
+    "fired": "run 1, at +1,500 MB swap growth during the cold pass (demo_load_hybrid_cold.json notes); the run was stopped",
+    "run2_ceiling_gb": 2.5,
+    "run2_ceiling_set": "by control after the prediction was committed, for run 2 only; every steady-state number (all run-2 files) ran under it"
+  }
 }

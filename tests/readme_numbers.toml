@@ -3548,13 +3548,13 @@ expr = "J('demo_load_hybrid')['server_memory_after_run2']['physical_footprint_gb
 fmt = ".1f"
 
 [[n]]
-near = "paged in 124 to 759 thousand"
+near = "paged in 124 to 759 thousand pages each"
 text = "124"
 expr = "min(r['paging']['pageins'] for n in ('demo_load_hybrid_cold_r2','demo_load_interleave','demo_load_hybrid') for r in J(n)['runs']) / 1000"
 fmt = ".0f"
 
 [[n]]
-near = "paged in 124 to 759 thousand"
+near = "paged in 124 to 759 thousand pages each"
 text = "759"
 expr = "max(r['paging']['pageins'] for n in ('demo_load_hybrid_cold_r2','demo_load_interleave','demo_load_hybrid') for r in J(n)['runs']) / 1000"
 fmt = ".0f"
@@ -3594,3 +3594,21 @@ near = "swap grew by up to 2,040 MB over that run"
 text = "2,040"
 expr = "J('demo_load_hybrid_outcome')['outcomes'][-1]['measured']['swap_growth_mb_run2_peak']"
 fmt = ",d"
+
+[[n]]
+near = "stop if swap grows by more than 1 GB, fired"
+text = "1"
+kind = "definition"
+reason = "the prediction's abort rule (demo_load_hybrid_prediction.json 'abort': swap grows by more than 1 GB)"
+
+[[n]]
+near = "when swap had grown by 1,500 MB"
+text = "1,500"
+expr = "J('demo_load_hybrid_outcome')['outcomes'][-1]['measured']['swap_growth_mb_run1']"
+fmt = ",d"
+
+[[n]]
+near = "raised the ceiling to 2.5 GB for the second run"
+text = "2.5"
+expr = "J('demo_load_hybrid_outcome')['abort_rule']['run2_ceiling_gb']"
+fmt = ".1f"
