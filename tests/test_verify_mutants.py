@@ -207,7 +207,10 @@ class VerifyMutants(unittest.TestCase):
         self.assertGreater(r["peak_mb"]["breaks: test"], 100)
         self.assertLess(r["peak_mb"]["harmless: test"], 100)
         self.assertTrue(
-            any(line.startswith("--- breaks: test: FAILED") and "peak" in line for line in self.log)
+            any(
+                line.startswith("--- breaks: test: FAILED") and "peak seen" in line
+                for line in self.log
+            )
         )
 
     @unittest.skipUnless(os.path.isdir("/proc/self"), "the peak reads /proc")

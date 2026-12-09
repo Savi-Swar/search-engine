@@ -20,9 +20,13 @@ The memory limit (--mem-limit-mb, default 4096, about a quarter of a
 GitHub-hosted Linux runner; 0 for none) is on the memory of the command's
 process group, read from /proc once a second: the sum of its processes'
 proportional set sizes (PSS), so pages they share count once. Without /proc
-(macOS) there is no limit. A process that leaves the group (setsid) leaves
-the limit too. Each command's peak is logged and kept in the report's
-`peak_mb`, limit or not, so the limit can be checked against real runs.
+(macOS) there is no limit. A process that leaves the group leaves the limit
+too: one that calls setsid, and every job ninja runs (each in its own group),
+so a ninja build is neither capped nor counted, and a timeout's kill misses
+its jobs as well. Each command's peak seen is logged and kept in the
+report's `peak_mb`, limit or not, so the limit can be checked against real
+runs. It is a sample taken once a second, so a lower bound: leave headroom
+above it.
 
 Input (the MUTANTS_B64 environment variable, base64 of a text): patches, each
 preceded by a line `=== mutant: <name> ===`. A text without such a line is one
@@ -214,7 +218,9 @@ class Ran(NamedTuple):
     seconds: float
     timed_out: bool  # it hit the time limit
     over_memory: bool  # it passed the memory limit
-    peak_mb: int | None  # its group's largest memory seen (group_mem_kb); None without /proc
+    # Its group's largest memory seen, MB (group_mem_kb, sampled once a
+    # second, so a lower bound); None without /proc.
+    peak_mb: int | None
 
 
 def sh(cmd: str, cwd: str, timeout_s: float, mem_limit_mb: float = 0) -> Ran:
@@ -326,8 +332,8 @@ def run(
         "baseline": "PASSED",
         "mutants_given": len(mutants),
         "mutants": [],
-        # Each command's largest memory, MB, by step ("baseline
-        # build", "<mutant>: test", ...); empty without /proc.
+        # Each command's peak seen, MB, by step ("baseline build",
+        # "<mutant>: test", ...); a lower bound; empty without /proc.
         "peak_mb": {},
     }
 
@@ -340,7 +346,7 @@ def run(
             timeouts.append(label)
         if r.over_memory:
             over_memory.append(label)
-        peak = "" if r.peak_mb is None else f", peak {r.peak_mb} MB"
+        peak = "" if r.peak_mb is None else f", peak seen {r.peak_mb} MB"
         if r.peak_mb is not None:
             report["peak_mb"][label] = r.peak_mb
         log(f"--- {label}: {'passed' if r.ok else 'FAILED'} in {r.seconds:.0f} s{peak}: {cmd}")
