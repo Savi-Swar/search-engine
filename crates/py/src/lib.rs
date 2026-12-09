@@ -6,7 +6,7 @@ use pyo3::prelude::*;
 use pyo3::types::PyBytes;
 use rayon::prelude::*;
 
-use searchcore::hnsw::{Hnsw as RsHnsw, HnswParams, Metric};
+use searchcore::hnsw::{Hnsw as RsHnsw, HnswParams, Metric, Storage};
 use searchcore::inverted_index::{
     Bm25Params, CollectionStats, EvalStats, IndexBuilder, InvertedIndex as RsIndex,
 };
@@ -417,6 +417,17 @@ fn analyze(text: &str) -> Vec<String> {
     searchcore::analyzer::Analyzer::new().analyze(text)
 }
 
+fn parse_storage(s: &str) -> PyResult<Storage> {
+    match s {
+        "f32" => Ok(Storage::F32),
+        "f16" => Ok(Storage::F16),
+        "i8" => Ok(Storage::I8),
+        _ => Err(PyValueError::new_err(format!(
+            "storage must be f32, f16 or i8, not {s:?}"
+        ))),
+    }
+}
+
 fn parse_metric(s: &str) -> PyResult<Metric> {
     match s {
         "cosine" => Ok(Metric::Cosine),
@@ -477,10 +488,33 @@ impl PyHnsw {
         self.inner.len()
     }
 
-    /// Write vectors and graph to `path`.
-    fn save(&self, py: Python<'_>, path: &str) -> PyResult<()> {
+    /// Write vectors and graph to `path`. `storage` ("f32", "f16" or "i8")
+    /// sets how the vectors are stored; by default, as they are now.
+    #[pyo3(signature = (path, storage = None))]
+    fn save(&self, py: Python<'_>, path: &str, storage: Option<&str>) -> PyResult<()> {
         let p = std::path::Path::new(path);
-        py.detach(|| self.inner.save(p))
+        let s = match storage {
+            Some(s) => parse_storage(s)?,
+            None => self.inner.storage(),
+        };
+        py.detach(|| self.inner.save_as(p, s))
+            .map_err(|e| PyValueError::new_err(e.to_string()))
+    }
+
+    /// How the vectors are stored: "f32", "f16" or "i8".
+    #[getter]
+    fn storage(&self) -> &'static str {
+        match self.inner.storage() {
+            Storage::F32 => "f32",
+            Storage::F16 => "f16",
+            Storage::I8 => "i8",
+        }
+    }
+
+    /// Ask the kernel to read the mapped vectors in now
+    /// (`madvise(MADV_WILLNEED)`). Pins nothing; a no-op on the heap.
+    fn will_need(&self, py: Python<'_>) -> PyResult<()> {
+        py.detach(|| self.inner.will_need())
             .map_err(|e| PyValueError::new_err(e.to_string()))
     }
 

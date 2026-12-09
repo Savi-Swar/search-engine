@@ -36,8 +36,12 @@ use std::sync::{Arc, RwLock};
 
 const MAGIC: &[u8; 4] = b"SEHN";
 /// Version 1: header, graph, vectors. Version 2: header, zero padding, vectors
-/// starting at byte `VECTORS_AT`, graph.
+/// starting at byte `VECTORS_AT`, graph. Version 3: version 2 with the
+/// padding's first byte naming the storage (`Storage`) and the next four the
+/// int8 scale; written only for float16 and int8, so a float32 index still
+/// writes the same version 2 bytes it always did.
 const VERSION: u32 = 2;
+const VERSION_QUANT: u32 = 3;
 /// Magic, version and the seven header fields.
 const HEADER_BYTES: usize = 34;
 /// Where a version 2 file's vectors start: a multiple of 64, so every row of
@@ -146,6 +150,67 @@ pub fn distance(metric: Metric, a: &[f32], b: &[f32]) -> f32 {
     }
 }
 
+/// `dot` and `l2_sq` against a stored row whose values `f` turns into
+/// float32, eight lanes at a time like the float32 kernels.
+#[inline]
+fn dot_with<T: Copy>(a: &[f32], b: &[T], f: impl Fn(T) -> f32) -> f32 {
+    debug_assert_eq!(a.len(), b.len());
+    let (ca, ra) = a.as_chunks::<8>();
+    let (cb, rb) = b.as_chunks::<8>();
+    let mut acc = [0.0f32; 8];
+    for (x, y) in ca.iter().zip(cb) {
+        for i in 0..8 {
+            acc[i] += x[i] * f(y[i]);
+        }
+    }
+    let mut s = acc.iter().sum::<f32>();
+    for (x, &y) in ra.iter().zip(rb) {
+        s += x * f(y);
+    }
+    s
+}
+
+#[inline]
+fn l2_sq_with<T: Copy>(a: &[f32], b: &[T], f: impl Fn(T) -> f32) -> f32 {
+    debug_assert_eq!(a.len(), b.len());
+    let (ca, ra) = a.as_chunks::<8>();
+    let (cb, rb) = b.as_chunks::<8>();
+    let mut acc = [0.0f32; 8];
+    for (x, y) in ca.iter().zip(cb) {
+        for i in 0..8 {
+            let d = x[i] - f(y[i]);
+            acc[i] += d * d;
+        }
+    }
+    let mut s = acc.iter().sum::<f32>();
+    for (x, &y) in ra.iter().zip(rb) {
+        let d = x - f(y);
+        s += d * d;
+    }
+    s
+}
+
+/// `distance` from a float32 query to a float16 row.
+#[inline]
+pub fn distance_f16(metric: Metric, a: &[f32], b: &[u16]) -> f32 {
+    match metric {
+        Metric::Cosine => 1.0 - dot_with(a, b, f16_to_f32),
+        Metric::L2 => l2_sq_with(a, b, f16_to_f32),
+        Metric::InnerProduct => -dot_with(a, b, f16_to_f32),
+    }
+}
+
+/// `distance` from a float32 query to an int8 row whose values are
+/// `code * scale`. The dot product is taken over the codes and scaled once.
+#[inline]
+pub fn distance_i8(metric: Metric, a: &[f32], b: &[i8], scale: f32) -> f32 {
+    match metric {
+        Metric::Cosine => 1.0 - scale * dot_with(a, b, |c| c as f32),
+        Metric::L2 => l2_sq_with(a, b, |c| c as f32 * scale),
+        Metric::InnerProduct => -scale * dot_with(a, b, |c| c as f32),
+    }
+}
+
 pub fn normalize_rows(data: &mut [f32], dim: usize) {
     data.par_chunks_mut(dim).for_each(|row| {
         let n = dot(row, row).sqrt();
@@ -215,19 +280,26 @@ struct NodeLinks {
     links: Vec<Vec<u32>>,
 }
 
-/// Row-major vectors: on the heap, or a window into a mapped index file.
+/// Values a mapped file may be read as directly: plain numbers for which
+/// every bit pattern is a valid value.
+trait Plain: Copy + Send + Sync + 'static {}
+impl Plain for f32 {}
+impl Plain for u16 {}
+impl Plain for i8 {}
+
+/// Row-major values: on the heap, or a window into a mapped index file.
 /// The pointer and length are kept beside the owner so reading a row costs the
 /// same in both cases (no branch on which one it is).
-struct Floats {
-    ptr: *const f32,
+struct Slab<T: Plain> {
+    ptr: *const T,
     len: usize,
-    owner: Owner,
+    owner: Owner<T>,
 }
 
-/// What keeps a `Floats`' memory alive.
+/// What keeps a `Slab`'s memory alive.
 #[allow(dead_code)] // the payloads are held, never read
-enum Owner {
-    Heap(Vec<f32>),
+enum Owner<T> {
+    Heap(Vec<T>),
     Map(Arc<Mmap>),
 }
 
@@ -235,33 +307,35 @@ enum Owner {
 // construction and travels with the struct. A `Vec`'s buffer and a map's pages
 // stay where they are when their handle moves, both owners are themselves
 // `Send + Sync`, and nothing writes through the pointer.
-unsafe impl Send for Floats {}
-unsafe impl Sync for Floats {}
+unsafe impl<T: Plain> Send for Slab<T> {}
+unsafe impl<T: Plain> Sync for Slab<T> {}
 
-impl Floats {
-    fn heap(v: Vec<f32>) -> Floats {
-        Floats {
+type Floats = Slab<f32>;
+
+impl<T: Plain> Slab<T> {
+    fn heap(v: Vec<T>) -> Slab<T> {
+        Slab {
             ptr: v.as_ptr(),
             len: v.len(),
             owner: Owner::Heap(v),
         }
     }
 
-    /// `count` floats starting `offset` bytes into `map`.
-    fn mapped(map: Arc<Mmap>, offset: usize, count: usize) -> std::io::Result<Floats> {
+    /// `count` values starting `offset` bytes into `map`.
+    fn mapped(map: Arc<Mmap>, offset: usize, count: usize) -> std::io::Result<Slab<T>> {
         let inside = count
-            .checked_mul(size_of::<f32>())
+            .checked_mul(size_of::<T>())
             .and_then(|bytes| offset.checked_add(bytes))
             .is_some_and(|end| end <= map.len());
         if !inside {
             return Err(invalid("index file truncated"));
         }
         // SAFETY: `offset` is inside the map (checked above).
-        let ptr = unsafe { map.as_ptr().add(offset) } as *const f32;
-        if !(ptr as usize).is_multiple_of(align_of::<f32>()) {
+        let ptr = unsafe { map.as_ptr().add(offset) } as *const T;
+        if !(ptr as usize).is_multiple_of(align_of::<T>()) {
             return Err(invalid("misaligned vectors"));
         }
-        Ok(Floats {
+        Ok(Slab {
             ptr,
             len: count,
             owner: Owner::Map(map),
@@ -271,17 +345,156 @@ impl Floats {
     fn is_mapped(&self) -> bool {
         matches!(self.owner, Owner::Map(_))
     }
+
+    /// Ask the kernel to read the mapped range in ahead of use
+    /// (`madvise(MADV_WILLNEED)`). A no-op for values on the heap.
+    fn will_need(&self) -> std::io::Result<()> {
+        if let Owner::Map(map) = &self.owner {
+            let offset = self.ptr as usize - map.as_ptr() as usize;
+            map.advise_range(memmap2::Advice::WillNeed, offset, self.len * size_of::<T>())?;
+        }
+        Ok(())
+    }
 }
 
-impl Deref for Floats {
-    type Target = [f32];
+impl<T: Plain> Deref for Slab<T> {
+    type Target = [T];
     #[inline]
-    fn deref(&self) -> &[f32] {
-        // SAFETY: `ptr` is aligned and valid for `len` floats for as long as
+    fn deref(&self) -> &[T] {
+        // SAFETY: `ptr` is aligned and valid for `len` values for as long as
         // `owner` lives (a `Vec`'s own buffer, or a range `mapped` checked
-        // lies inside the map); every bit pattern is a valid `f32`; the
-        // memory is not written while `self` exists.
+        // lies inside the map); every bit pattern is a valid `T` (`Plain`);
+        // the memory is not written while `self` exists.
         unsafe { std::slice::from_raw_parts(self.ptr, self.len) }
+    }
+}
+
+/// How a frozen index stores its vectors. The graph is the same in all three
+/// and is always built from float32; a query stays float32 and each stored
+/// row is converted inside the distance kernel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Storage {
+    /// 4 bytes a value, exact.
+    F32,
+    /// IEEE half precision, 2 bytes a value: about 3 significant digits.
+    F16,
+    /// One signed byte a value times one scale for the whole index
+    /// (`max |x| / 127`), 1 byte a value.
+    I8,
+}
+
+impl Storage {
+    fn to_u8(self) -> u8 {
+        match self {
+            Storage::F32 => 0,
+            Storage::F16 => 1,
+            Storage::I8 => 2,
+        }
+    }
+    fn from_u8(v: u8) -> Option<Storage> {
+        match v {
+            0 => Some(Storage::F32),
+            1 => Some(Storage::F16),
+            2 => Some(Storage::I8),
+            _ => None,
+        }
+    }
+    /// Bytes one stored value takes.
+    pub fn value_bytes(self) -> usize {
+        match self {
+            Storage::F32 => 4,
+            Storage::F16 => 2,
+            Storage::I8 => 1,
+        }
+    }
+}
+
+/// The largest finite half: a value above it cannot be stored as float16.
+pub const F16_MAX: f32 = 65504.0;
+
+/// The nearest half to `x` (ties to even), or `None` if `x` is not finite or
+/// its magnitude is over `F16_MAX`.
+pub fn f32_to_f16(x: f32) -> Option<u16> {
+    if !x.is_finite() || x.abs() > F16_MAX {
+        return None;
+    }
+    let b = x.to_bits();
+    let sign = ((b >> 16) & 0x8000) as u16;
+    let a = b & 0x7fff_ffff;
+    if a < 0x3880_0000 {
+        // Below 2^-14, the smallest normal half: a subnormal half counts in
+        // steps of 2^-24. Scaling by a power of two is exact, and a result of
+        // 1024 is the encoding of the smallest normal, as it should be.
+        let m = (f32::from_bits(a) * 16_777_216.0).round_ties_even() as u32;
+        return Some(sign | m as u16);
+    }
+    // Rebias the exponent (127 -> 15) and keep the top 10 mantissa bits,
+    // rounding the 13 dropped bits to nearest, ties to even; a carry out of
+    // the mantissa moves into the exponent, which is the right result.
+    let mut h = (a >> 13) - ((127 - 15) << 10);
+    let rest = a & 0x1fff;
+    if rest > 0x1000 || (rest == 0x1000 && h & 1 == 1) {
+        h += 1;
+    }
+    Some(sign | h as u16)
+}
+
+/// The value of a finite half. Moving the exponent and mantissa into place
+/// and scaling by 2^112 is exact for every finite half, subnormals included;
+/// infinities and NaNs are never stored (`f32_to_f16` refuses them).
+#[inline]
+pub fn f16_to_f32(h: u16) -> f32 {
+    let v = f32::from_bits((h as u32 & 0x7fff) << 13) * f32::from_bits(0x7780_0000);
+    f32::from_bits(v.to_bits() | ((h as u32 & 0x8000) << 16))
+}
+
+/// A frozen index's vectors in their stored form.
+enum Vectors {
+    F32(Floats),
+    F16(Slab<u16>),
+    /// The codes and the scale that turns a code back into a value.
+    I8(Slab<i8>, f32),
+}
+
+impl Vectors {
+    fn len(&self) -> usize {
+        match self {
+            Vectors::F32(d) => d.len(),
+            Vectors::F16(d) => d.len(),
+            Vectors::I8(d, _) => d.len(),
+        }
+    }
+    fn storage(&self) -> Storage {
+        match self {
+            Vectors::F32(_) => Storage::F32,
+            Vectors::F16(_) => Storage::F16,
+            Vectors::I8(..) => Storage::I8,
+        }
+    }
+    fn is_mapped(&self) -> bool {
+        match self {
+            Vectors::F32(d) => d.is_mapped(),
+            Vectors::F16(d) => d.is_mapped(),
+            Vectors::I8(d, _) => d.is_mapped(),
+        }
+    }
+    fn will_need(&self) -> std::io::Result<()> {
+        match self {
+            Vectors::F32(d) => d.will_need(),
+            Vectors::F16(d) => d.will_need(),
+            Vectors::I8(d, _) => d.will_need(),
+        }
+    }
+    /// Values `s..e` as float32.
+    fn decode(&self, s: usize, e: usize) -> std::borrow::Cow<'_, [f32]> {
+        use std::borrow::Cow;
+        match self {
+            Vectors::F32(d) => Cow::Borrowed(&d[s..e]),
+            Vectors::F16(d) => Cow::Owned(d[s..e].iter().map(|&h| f16_to_f32(h)).collect()),
+            Vectors::I8(d, scale) => {
+                Cow::Owned(d[s..e].iter().map(|&c| c as f32 * scale).collect())
+            }
+        }
     }
 }
 
@@ -289,18 +502,35 @@ impl Deref for Floats {
 struct Store {
     dim: usize,
     metric: Metric,
-    data: Floats,
+    data: Vectors,
 }
 
 impl Store {
+    /// Row `i` as stored float32. Only for float32 storage: the builder,
+    /// which always holds float32, and tests. Other code uses `row`.
     #[inline]
     fn vec(&self, i: u32) -> &[f32] {
         let s = i as usize * self.dim;
-        &self.data[s..s + self.dim]
+        match &self.data {
+            Vectors::F32(d) => &d[s..s + self.dim],
+            _ => unreachable!("vec() on quantised storage; use row()"),
+        }
     }
+    /// Row `i` as float32, converted if it is stored quantised.
+    fn row(&self, i: u32) -> std::borrow::Cow<'_, [f32]> {
+        let s = i as usize * self.dim;
+        self.data.decode(s, s + self.dim)
+    }
+    /// Distance from the float32 vector `a` to stored row `i`.
     #[inline]
     fn dist(&self, a: &[f32], i: u32) -> f32 {
-        distance(self.metric, a, self.vec(i))
+        let s = i as usize * self.dim;
+        let e = s + self.dim;
+        match &self.data {
+            Vectors::F32(d) => distance(self.metric, a, &d[s..e]),
+            Vectors::F16(d) => distance_f16(self.metric, a, &d[s..e]),
+            Vectors::I8(d, scale) => distance_i8(self.metric, a, &d[s..e], *scale),
+        }
     }
 }
 
@@ -456,6 +686,41 @@ impl Builder<'_> {
 }
 
 /// Magic and version of an index file; the version is 1 or 2.
+/// The storage and int8 scale a file's header padding names: float32 for
+/// versions 1 and 2, whose padding is all zeros.
+fn storage_from_pad(version: u32, pad: &[u8]) -> std::io::Result<(Storage, f32)> {
+    if version != VERSION_QUANT {
+        return Ok((Storage::F32, 0.0));
+    }
+    let storage = Storage::from_u8(pad[0]).ok_or_else(|| invalid("bad vector storage"))?;
+    let scale = f32::from_le_bytes([pad[1], pad[2], pad[3], pad[4]]);
+    if storage == Storage::F32 || (storage == Storage::I8 && !(scale.is_finite() && scale > 0.0)) {
+        return Err(invalid("bad vector storage"));
+    }
+    Ok((storage, scale))
+}
+
+/// A count of values, then that many values of `size` bytes, as raw bytes.
+/// Reads in chunks, so a damaged count fails at the end of the input instead
+/// of reserving memory the input cannot back.
+fn read_values(r: &mut impl Read, size: usize) -> std::io::Result<Vec<u8>> {
+    let count = read_u64(r)?;
+    let total = usize::try_from(count)
+        .ok()
+        .and_then(|c| c.checked_mul(size))
+        .ok_or_else(|| invalid("vector count too large"))?;
+    let mut out = Vec::with_capacity(total.min(4 << 20));
+    let mut buf = vec![0u8; 4 << 20];
+    let mut remaining = total;
+    while remaining > 0 {
+        let take = remaining.min(buf.len());
+        r.read_exact(&mut buf[..take])?;
+        out.extend_from_slice(&buf[..take]);
+        remaining -= take;
+    }
+    Ok(out)
+}
+
 fn read_version(r: &mut impl Read) -> std::io::Result<u32> {
     let mut magic = [0u8; 4];
     r.read_exact(&mut magic)?;
@@ -463,9 +728,9 @@ fn read_version(r: &mut impl Read) -> std::io::Result<u32> {
         return Err(invalid("wrong file type"));
     }
     match read_u32(r)? {
-        v @ (1 | VERSION) => Ok(v),
+        v @ (1 | VERSION | VERSION_QUANT) => Ok(v),
         v => Err(invalid(&format!(
-            "unsupported version {v}, expected 1 or {VERSION}"
+            "unsupported version {v}, expected 1, {VERSION} or {VERSION_QUANT}"
         ))),
     }
 }
@@ -565,7 +830,7 @@ impl Hnsw {
         let store = Store {
             dim,
             metric: params.metric,
-            data: Floats::heap(data),
+            data: Vectors::F32(Floats::heap(data)),
         };
         let m0 = params.m * 2;
         let ml = 1.0 / (params.m as f64).ln();
@@ -639,16 +904,22 @@ impl Hnsw {
         hnsw
     }
 
-    /// Write the frozen index (vectors and graph) to one file. The bytes go
-    /// to a temporary file that is then renamed over `path`, so a process
-    /// that has the old file mapped keeps reading the old bytes.
+    /// Write the frozen index (vectors and graph) to one file, in the
+    /// storage it has. The bytes go to a temporary file that is then renamed
+    /// over `path`, so a process that has the old file mapped keeps reading
+    /// the old bytes.
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
+        self.save_as(path, self.storage())
+    }
+
+    /// `save` with the vectors stored as `storage` (the graph is unchanged).
+    pub fn save_as(&self, path: &Path, storage: Storage) -> std::io::Result<()> {
         let mut tmp_name = path.file_name().unwrap_or_default().to_os_string();
         tmp_name.push(format!(".tmp{}", std::process::id()));
         let tmp = path.with_file_name(tmp_name);
         let write = || {
             let mut f = BufWriter::with_capacity(4 << 20, File::create(&tmp)?);
-            self.save_to(&mut f)?;
+            self.save_to_as(&mut f, storage)?;
             f.get_ref().sync_all()
         };
         let result = write().and_then(|()| std::fs::rename(&tmp, path));
@@ -658,16 +929,98 @@ impl Hnsw {
         result
     }
 
-    /// Write the frozen index (format version 2) to any writer: the bytes
-    /// `save` puts in a file.
+    /// Write the frozen index to any writer, in the storage it has: the
+    /// bytes `save` puts in a file.
     pub fn save_to(&self, w: &mut impl Write) -> std::io::Result<()> {
+        self.save_to_as(w, self.storage())
+    }
+
+    /// `save_to` with the vectors stored as `storage`: format version 2 for
+    /// float32, version 3 otherwise. Fails, writing nothing past the header,
+    /// if a value cannot be stored as `storage` (float16 past `F16_MAX`).
+    pub fn save_to_as(&self, w: &mut impl Write, storage: Storage) -> std::io::Result<()> {
+        let scale = match storage {
+            Storage::I8 => self.i8_scale(),
+            _ => 0.0,
+        };
         w.write_all(MAGIC)?;
-        write_u32(w, VERSION)?;
+        let version = if storage == Storage::F32 {
+            VERSION
+        } else {
+            VERSION_QUANT
+        };
+        write_u32(w, version)?;
         self.write_header(w)?;
-        w.write_all(&[0u8; HEADER_PAD])?;
-        write_f32s(w, &self.store.data)?; // the count, then the vectors at VECTORS_AT
+        let mut pad = [0u8; HEADER_PAD];
+        if storage != Storage::F32 {
+            pad[0] = storage.to_u8();
+            pad[1..5].copy_from_slice(&scale.to_le_bytes());
+        }
+        w.write_all(&pad)?;
+        // The count of values, then the values at VECTORS_AT.
+        write_u64(w, self.store.data.len() as u64)?;
+        self.write_values(w, storage, scale)?;
         self.write_graph(w)?;
         w.flush()
+    }
+
+    /// The storage the vectors are held in.
+    pub fn storage(&self) -> Storage {
+        self.store.data.storage()
+    }
+
+    /// The int8 scale for these vectors: the largest magnitude over 127, so
+    /// every value maps into -127..=127 (1.0 for all-zero vectors).
+    fn i8_scale(&self) -> f32 {
+        let max = (0..self.len() as u32)
+            .into_par_iter()
+            .map(|i| self.store.row(i).iter().fold(0.0f32, |m, x| m.max(x.abs())))
+            .reduce(|| 0.0, f32::max);
+        if max > 0.0 { max / 127.0 } else { 1.0 }
+    }
+
+    /// Every value, row by row, converted to `storage`, little-endian.
+    fn write_values(
+        &self,
+        w: &mut impl Write,
+        storage: Storage,
+        scale: f32,
+    ) -> std::io::Result<()> {
+        if let (Storage::F32, Vectors::F32(d)) = (storage, &self.store.data) {
+            // Chunked so a 1.5 GB vector table does not need a second copy.
+            for chunk in d.chunks(1 << 20) {
+                let mut buf = Vec::with_capacity(chunk.len() * 4);
+                for x in chunk {
+                    buf.extend_from_slice(&x.to_le_bytes());
+                }
+                w.write_all(&buf)?;
+            }
+            return Ok(());
+        }
+        // Enough rows at a time for about 4 MB of output.
+        let rows = ((4 << 20) / (self.store.dim * storage.value_bytes()).max(1)).max(1);
+        let mut buf = Vec::with_capacity(rows * self.store.dim * storage.value_bytes());
+        for start in (0..self.len()).step_by(rows) {
+            buf.clear();
+            for i in start..(start + rows).min(self.len()) {
+                for &x in self.store.row(i as u32).iter() {
+                    match storage {
+                        Storage::F32 => buf.extend_from_slice(&x.to_le_bytes()),
+                        Storage::F16 => {
+                            let h = f32_to_f16(x).ok_or_else(|| {
+                                invalid(&format!("value {x} cannot be stored as float16"))
+                            })?;
+                            buf.extend_from_slice(&h.to_le_bytes());
+                        }
+                        Storage::I8 => {
+                            buf.push((x / scale).round().clamp(-127.0, 127.0) as i8 as u8);
+                        }
+                    }
+                }
+            }
+            w.write_all(&buf)?;
+        }
+        Ok(())
     }
 
     fn write_header(&self, w: &mut impl Write) -> std::io::Result<()> {
@@ -702,7 +1055,7 @@ impl Hnsw {
         write_u32(w, 1)?;
         self.write_header(w)?;
         self.write_graph(w)?;
-        write_f32s(w, &self.store.data)?;
+        write_f32s(w, &self.store.data.decode(0, self.store.data.len()))?;
         w.flush()
     }
 
@@ -723,10 +1076,20 @@ impl Hnsw {
         let truncated = || invalid("index file truncated");
         let mut r = map.get(8..).ok_or_else(truncated)?;
         let header = Header::read(&mut r)?;
+        let version = read_version(&mut &map[..])?;
+        let pad = map
+            .get(HEADER_BYTES..HEADER_BYTES + HEADER_PAD)
+            .ok_or_else(truncated)?;
+        let (storage, scale) = storage_from_pad(version, pad)?;
         let mut count = map.get(VECTORS_AT - 8..VECTORS_AT).ok_or_else(truncated)?;
         let count = read_u64(&mut count)? as usize;
-        let data = Floats::mapped(map.clone(), VECTORS_AT, count)?;
-        let mut tail = &map[VECTORS_AT + count * size_of::<f32>()..];
+        let data = match storage {
+            Storage::F32 => Vectors::F32(Slab::mapped(map.clone(), VECTORS_AT, count)?),
+            Storage::F16 => Vectors::F16(Slab::mapped(map.clone(), VECTORS_AT, count)?),
+            Storage::I8 => Vectors::I8(Slab::mapped(map.clone(), VECTORS_AT, count)?, scale),
+        };
+        // `mapped` checked that the values fit inside the map.
+        let mut tail = &map[VECTORS_AT + count * storage.value_bytes()..];
         let graph = Graph::read(&mut tail)?;
         Self::assemble(header, graph, data)
     }
@@ -739,16 +1102,35 @@ impl Hnsw {
         if version == 1 {
             let graph = Graph::read(r)?;
             let data = read_f32s(r)?;
-            return Self::assemble(header, graph, Floats::heap(data));
+            return Self::assemble(header, graph, Vectors::F32(Floats::heap(data)));
         }
         let mut pad = [0u8; HEADER_PAD];
         r.read_exact(&mut pad)?;
-        let data = read_f32s(r)?;
+        let (storage, scale) = storage_from_pad(version, &pad)?;
+        let data = match storage {
+            Storage::F32 => Vectors::F32(Floats::heap(read_f32s(r)?)),
+            Storage::F16 => {
+                let bytes = read_values(r, 2)?;
+                let v = bytes
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|c| u16::from_le_bytes(*c));
+                Vectors::F16(Slab::heap(v.collect()))
+            }
+            Storage::I8 => {
+                let bytes = read_values(r, 1)?;
+                Vectors::I8(
+                    Slab::heap(bytes.into_iter().map(|b| b as i8).collect()),
+                    scale,
+                )
+            }
+        };
         let graph = Graph::read(r)?;
-        Self::assemble(header, graph, Floats::heap(data))
+        Self::assemble(header, graph, data)
     }
 
-    fn assemble(header: Header, graph: Graph, data: Floats) -> std::io::Result<Hnsw> {
+    fn assemble(header: Header, graph: Graph, data: Vectors) -> std::io::Result<Hnsw> {
         let Header {
             dim,
             metric,
@@ -809,6 +1191,14 @@ impl Hnsw {
         self.store.data.is_mapped()
     }
 
+    /// Ask the kernel to read the mapped vectors in now
+    /// (`madvise(MADV_WILLNEED)`), so the first queries do not fault them in
+    /// one page at a time. It pins nothing: the pages can still be evicted
+    /// under memory pressure. A no-op when the vectors are on the heap.
+    pub fn will_need(&self) -> std::io::Result<()> {
+        self.store.data.will_need()
+    }
+
     /// Self-links removed when this index was built or loaded.
     pub fn self_links_removed(&self) -> usize {
         self.self_links_removed
@@ -848,7 +1238,7 @@ impl Hnsw {
         // reachability repair that runs next may fill one if it links an
         // orphan from this node.
         for u in dead {
-            let q = self.store.vec(u).to_vec();
+            let q = self.store.row(u).into_owned();
             let near: Vec<u32> = self
                 .search(&q, self.m0 + 1, (self.m0 * 4).max(64))
                 .into_iter()
@@ -926,7 +1316,7 @@ impl Hnsw {
                 if reach[u as usize] {
                     continue;
                 }
-                let q = self.store.vec(u).to_vec();
+                let q = self.store.row(u).into_owned();
                 let ef = (self.m0 * 4).max(64);
                 let mut cands: Vec<u32> = self
                     .search(&q, ef, ef)
@@ -974,12 +1364,12 @@ impl Hnsw {
             indeg[u as usize] += 1;
             return true;
         }
-        let vr = self.store.vec(r);
+        let vr = self.store.row(r);
         let victim = (0..len)
             .filter(|&j| indeg[self.adj0[s + j] as usize] >= 2)
             .max_by(|&a, &b| {
-                let da = self.store.dist(vr, self.adj0[s + a]);
-                let db = self.store.dist(vr, self.adj0[s + b]);
+                let da = self.store.dist(&vr, self.adj0[s + a]);
+                let db = self.store.dist(&vr, self.adj0[s + b]);
                 da.total_cmp(&db)
             });
         let Some(j) = victim else { return false };
@@ -1010,7 +1400,7 @@ impl Hnsw {
     /// ([`vectors_mapped`](Self::vectors_mapped)), so for a mapped index this
     /// is not heap use: the page cache decides how much of them is resident.
     pub fn memory_bytes(&self) -> usize {
-        let vecs = self.store.data.len() * 4;
+        let vecs = self.store.data.len() * self.store.data.storage().value_bytes();
         let g0 = self.adj0.len() * 4 + self.len0.len();
         let gu: usize = self
             .upper
@@ -1327,6 +1717,173 @@ mod tests {
     }
 
     #[test]
+    fn every_finite_half_decodes_and_encodes_back_to_itself() {
+        for h in 0..=u16::MAX {
+            if h & 0x7c00 == 0x7c00 {
+                continue; // infinities and NaNs are never stored
+            }
+            let x = f16_to_f32(h);
+            assert_eq!(f32_to_f16(x), Some(h), "half {h:#06x} decoded to {x}");
+        }
+        // Known values: 1, -2, the largest finite, the smallest subnormal.
+        assert_eq!(f16_to_f32(0x3c00), 1.0);
+        assert_eq!(f16_to_f32(0xc000), -2.0);
+        assert_eq!(f16_to_f32(0x7bff), F16_MAX);
+        assert_eq!(f16_to_f32(0x0001), 2f32.powi(-24));
+        assert_eq!(f32_to_f16(F16_MAX * 1.0001), None);
+        assert_eq!(f32_to_f16(f32::NAN), None);
+        assert_eq!(f32_to_f16(f32::INFINITY), None);
+    }
+
+    #[test]
+    fn encoding_a_float_picks_the_nearest_half_with_ties_to_even() {
+        let mut rng = rand::rngs::StdRng::seed_from_u64(5);
+        for _ in 0..200_000 {
+            // Magnitudes from subnormal halves to near the largest.
+            let x = (rng.random::<f32>() - 0.5) * 2f32.powi(rng.random_range(-26..16));
+            let h = f32_to_f16(x).unwrap();
+            let err = (f16_to_f32(h) - x).abs();
+            // Neither neighbour of h (in the same sign) is strictly closer.
+            for nb in [h.wrapping_sub(1), h.wrapping_add(1)] {
+                if nb & 0x7c00 == 0x7c00 || (nb ^ h) & 0x8000 != 0 {
+                    continue;
+                }
+                let e = (f16_to_f32(nb) - x).abs();
+                assert!(
+                    err < e || (err == e && h & 1 == 0),
+                    "{x}: {h:#06x} vs {nb:#06x}"
+                );
+            }
+        }
+        // An exact tie between two halves goes to the even one: 1 + 2^-11
+        // lies halfway between 1 (0x3c00) and the next half (0x3c01).
+        assert_eq!(f32_to_f16(1.0 + 2f32.powi(-11)), Some(0x3c00));
+        assert_eq!(f32_to_f16(1.0 + 3.0 * 2f32.powi(-11)), Some(0x3c02));
+    }
+
+    #[test]
+    fn quantised_kernels_match_the_float32_kernel_on_decoded_rows() {
+        let dim = 37; // not a multiple of 8, so the tail loop runs too
+        let mut rng = rand::rngs::StdRng::seed_from_u64(6);
+        for _ in 0..200 {
+            let a: Vec<f32> = (0..dim).map(|_| rng.random::<f32>() - 0.5).collect();
+            let b: Vec<f32> = (0..dim).map(|_| rng.random::<f32>() - 0.5).collect();
+            let h: Vec<u16> = b.iter().map(|&x| f32_to_f16(x).unwrap()).collect();
+            let hb: Vec<f32> = h.iter().map(|&x| f16_to_f32(x)).collect();
+            let scale = 0.5 / 127.0;
+            let c: Vec<i8> = b.iter().map(|&x| (x / scale).round() as i8).collect();
+            let cb: Vec<f32> = c.iter().map(|&x| x as f32 * scale).collect();
+            for metric in [Metric::Cosine, Metric::L2, Metric::InnerProduct] {
+                let close = |x: f32, y: f32| (x - y).abs() <= 1e-5 * (1.0 + y.abs());
+                assert!(close(
+                    distance_f16(metric, &a, &h),
+                    distance(metric, &a, &hb)
+                ));
+                assert!(close(
+                    distance_i8(metric, &a, &c, scale),
+                    distance(metric, &a, &cb)
+                ));
+            }
+        }
+    }
+
+    #[test]
+    fn quantised_storage_round_trips_and_keeps_recall() {
+        let (n, dim) = (2000, 32);
+        let data = gaussian_data(n, dim, 12);
+        let params = HnswParams {
+            m: 12,
+            ..Default::default()
+        };
+        let idx = Hnsw::build(data, dim, params);
+        let dir = std::env::temp_dir().join(format!("searchcore-hnsw-q-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f32_path = dir.join("f32.hnsw");
+        idx.save(&f32_path).unwrap();
+        let f32_len = std::fs::metadata(&f32_path).unwrap().len() as usize;
+        let queries = gaussian_data(100, dim, 13);
+        let truth: Vec<Vec<u32>> = queries
+            .chunks(dim)
+            .map(|q| idx.brute_force(q, 10).into_iter().map(|x| x.0).collect())
+            .collect();
+        let recall = |h: &Hnsw| {
+            let mut hit = 0;
+            for (q, t) in queries.chunks(dim).zip(&truth) {
+                let got: Vec<u32> = h.search(q, 10, 64).into_iter().map(|x| x.0).collect();
+                hit += got.iter().filter(|g| t.contains(g)).count();
+            }
+            hit as f64 / (10 * truth.len()) as f64
+        };
+        let base = recall(&idx);
+        for (storage, min_recall) in [(Storage::F16, base - 0.005), (Storage::I8, base - 0.05)] {
+            let path = dir.join(format!("{storage:?}.hnsw"));
+            idx.save_as(&path, storage).unwrap();
+            // Only the vectors shrink: values are 2 or 1 bytes instead of 4.
+            let len = std::fs::metadata(&path).unwrap().len() as usize;
+            assert_eq!(f32_len - len, n * dim * (4 - storage.value_bytes()));
+            let mapped = Hnsw::load(&path).unwrap();
+            let mut bytes = std::io::Cursor::new(std::fs::read(&path).unwrap());
+            let heap = Hnsw::load_from(&mut bytes).unwrap();
+            assert!(mapped.vectors_mapped() && !heap.vectors_mapped());
+            assert_eq!((mapped.storage(), heap.storage()), (storage, storage));
+            assert_eq!(mapped.memory_bytes(), heap.memory_bytes());
+            for q in queries.chunks(dim) {
+                assert_eq!(mapped.search(q, 10, 64), heap.search(q, 10, 64));
+            }
+            let r = recall(&mapped);
+            assert!(
+                r >= min_recall,
+                "{storage:?}: recall {r} against float32 {base}"
+            );
+            // A quantised index saves in its own storage by default, to the
+            // same bytes, and back to float32 as its decoded values.
+            let mut again = Vec::new();
+            mapped.save_to(&mut again).unwrap();
+            assert_eq!(again, std::fs::read(&path).unwrap());
+            let mut wide = Vec::new();
+            mapped.save_to_as(&mut wide, Storage::F32).unwrap();
+            let wide = Hnsw::load_from(&mut std::io::Cursor::new(wide)).unwrap();
+            assert_eq!(wide.storage(), Storage::F32);
+            for i in [0u32, 7, n as u32 - 1] {
+                assert_eq!(wide.store.vec(i), &mapped.store.row(i)[..]);
+            }
+            mapped.will_need().unwrap();
+        }
+        // Float32 keeps writing format version 2, as before this change.
+        assert_eq!(std::fs::read(&f32_path).unwrap()[4..8], 2u32.to_le_bytes());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn values_a_half_cannot_hold_are_refused_and_damaged_storage_is_an_error() {
+        let dim = 4;
+        let data: Vec<f32> = (0..400).map(|i| i as f32 * 1000.0).collect();
+        let idx = Hnsw::build(
+            data,
+            dim,
+            HnswParams {
+                metric: Metric::L2,
+                ..Default::default()
+            },
+        );
+        assert!(idx.save_to_as(&mut Vec::new(), Storage::F16).is_err());
+        let mut ok = Vec::new();
+        idx.save_to_as(&mut ok, Storage::I8).unwrap();
+        // The storage byte and the int8 scale live in the header padding.
+        for (at, byte) in [(HEADER_BYTES, 9u8), (HEADER_BYTES, 0)] {
+            let mut bad = ok.clone();
+            bad[at] = byte;
+            assert!(Hnsw::load_from(&mut std::io::Cursor::new(bad)).is_err());
+        }
+        let mut bad = ok.clone();
+        bad[HEADER_BYTES + 1..HEADER_BYTES + 5].copy_from_slice(&f32::NAN.to_le_bytes());
+        assert!(Hnsw::load_from(&mut std::io::Cursor::new(bad)).is_err());
+        for cut in [HEADER_BYTES + 3, VECTORS_AT + 10, ok.len() - 3] {
+            assert!(Hnsw::load_from(&mut std::io::Cursor::new(&ok[..cut])).is_err());
+        }
+    }
+
+    #[test]
     fn save_and_load_round_trip() {
         let dim = 24;
         let data = random_data(1500, dim, 9);
@@ -1474,9 +2031,9 @@ mod tests {
         );
         assert!(
             damaged(&|h| {
-                let mut more = h.store.data.to_vec();
+                let mut more = h.store.data.decode(0, h.store.data.len()).into_owned();
                 more.extend(std::iter::repeat_n(0.0, dim));
-                h.store.data = Floats::heap(more);
+                h.store.data = Vectors::F32(Floats::heap(more));
             })
             .is_err(),
             "one vector more than nodes"
