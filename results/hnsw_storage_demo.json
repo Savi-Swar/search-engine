@@ -1,32 +1,42 @@
 {
-  "generated_at": "2026-12-09T18:21:17+00:00",
+  "generated_at": "2026-12-09T22:16:09+00:00",
   "machine": {
     "platform": "macOS-27.2.1-arm64-arm-64bit",
     "python": "3.12.16",
     "machine": "arm64",
-    "cpu_busy_at_start": 1.4,
+    "cpu_busy_at_start": 4.2,
     "loadavg_at_start": [
-      7.0830078125,
-      8.50048828125,
-      9.19189453125
+      13.21533203125,
+      13.45361328125,
+      11.05615234375
     ],
     "rayon_threads": "4",
     "extension_build": "release",
     "cpu": "Apple M4",
     "cores": 10,
     "memory_gb": 16.0,
-    "swap_used_gb": 11.125673828125,
-    "memory_free_pct": 46,
+    "swap_used_gb": 17.65478515625,
+    "memory_free_pct": 58,
     "heavy_processes": [
       {
         "command": "Google Chrome Helper (Aperitif Renderer)",
-        "cpu_pct": 103.3,
-        "rss_gb": 3.28
+        "cpu_pct": 170.8,
+        "rss_gb": 0.48
+      },
+      {
+        "command": "Google Chrome Helper (Aperitif Renderer)",
+        "cpu_pct": 159.3,
+        "rss_gb": 0.98
+      },
+      {
+        "command": "Google Chrome Helper (Aperitif Renderer)",
+        "cpu_pct": 97.3,
+        "rss_gb": 2.4
       }
     ],
-    "power_source": "AC Power",
-    "battery_pct": 100,
-    "battery_state": "finishing charge"
+    "power_source": "Battery Power",
+    "battery_pct": 90,
+    "battery_state": "discharging"
   },
   "index": "/Users/savi/Projects/search-engine/data/demo/dense.hnsw",
   "docs": 1999486,
@@ -37,28 +47,30 @@
   },
   "k": 10,
   "truth": "exact search over the float32 index's own vectors (brute_force_batch)",
-  "truth_seconds": 36.72015308303526,
+  "truth_seconds": 55.246035459043924,
   "storages": [
     {
       "storage": "f32",
       "file": "dense.hnsw",
       "file_bytes": 3341502918,
       "memory_bytes": 3336438226,
+      "exact_recall@10": 1.0,
+      "exact_seconds": 48.58499120804481,
       "sweep": [
         {
           "ef": 64,
           "recall@10": 0.995,
-          "seconds": 14.231797290965915
+          "seconds": 15.673316167027224
         },
         {
           "ef": 128,
           "recall@10": 0.998,
-          "seconds": 7.621457667031791
+          "seconds": 55.30938387499191
         },
         {
           "ef": 256,
           "recall@10": 0.9993,
-          "seconds": 0.6165002500056289
+          "seconds": 121.51698600000236
         }
       ]
     },
@@ -67,21 +79,23 @@
       "file": "dense_f16.hnsw",
       "file_bytes": 1805897670,
       "memory_bytes": 1800832978,
+      "exact_recall@10": 0.9982,
+      "exact_seconds": 151.94803862500703,
       "sweep": [
         {
           "ef": 64,
           "recall@10": 0.9934,
-          "seconds": 2.774302000005264
+          "seconds": 0.5844764170469716
         },
         {
           "ef": 128,
           "recall@10": 0.9962,
-          "seconds": 0.22740516695193946
+          "seconds": 0.2994380409945734
         },
         {
           "ef": 256,
           "recall@10": 0.9975,
-          "seconds": 0.4089493749779649
+          "seconds": 0.7679777920129709
         }
       ]
     },
@@ -90,21 +104,23 @@
       "file": "dense_i8.hnsw",
       "file_bytes": 1038095046,
       "memory_bytes": 1033030354,
+      "exact_recall@10": 0.9533,
+      "exact_seconds": 26.437220874999184,
       "sweep": [
         {
           "ef": 64,
           "recall@10": 0.9501,
-          "seconds": 1.149085125012789
+          "seconds": 0.14386045798892155
         },
         {
           "ef": 128,
           "recall@10": 0.9523,
-          "seconds": 0.11010941601125523
+          "seconds": 0.19871716696070507
         },
         {
           "ef": 256,
           "recall@10": 0.953,
-          "seconds": 0.20037899998715147
+          "seconds": 0.3420854999567382
         }
       ]
     }

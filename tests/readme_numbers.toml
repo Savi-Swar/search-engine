@@ -3739,3 +3739,9 @@ near = "queries/s on the 1,000,000 arXiv vectors in each storage"
 text = "1,000,000"
 expr = "J('hnsw_1000000')['n']"
 fmt = ",.0f"
+
+[[n]]
+near = "exact search over the int8 vectors reaches only 0.9533"
+text = "0.9533"
+expr = "[s['exact_recall@10'] for s in J('hnsw_storage_demo')['storages'] if s['storage'] == 'i8'][0]"
+fmt = ".4f"

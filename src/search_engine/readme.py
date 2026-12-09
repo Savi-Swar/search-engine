@@ -714,10 +714,10 @@ def hnsw_storage() -> str:
     rows = [
         "| Storage | File GB | recall@10 at ef "
         + " / ".join(str(e) for e in efs)
-        + " | "
+        + " | recall@10, exact search | "
         + " | ".join(f"{r['dataset']} nDCG@10 (top-10 overlap)" for r in beir["results"])
         + " |",
-        "|---|---:|---:|" + "---:|" * len(beir["results"]),
+        "|---|---:|---:|---:|" + "---:|" * len(beir["results"]),
     ]
     for s in demo["storages"]:
         name = s["storage"]
@@ -726,7 +726,8 @@ def hnsw_storage() -> str:
             f"{r['ndcg@10'][name]:.4f} ({r['top10_overlap_with_f32'][name]:.3f})"
             for r in beir["results"]
         )
-        rows.append(f"| {name} | {s['file_bytes'] / 1e9:.2f} | {rec} | {cells} |")
+        exact = f"{s['exact_recall@10']:.4f}"
+        rows.append(f"| {name} | {s['file_bytes'] / 1e9:.2f} | {rec} | {exact} | {cells} |")
     return "\n".join(rows)
 
 
