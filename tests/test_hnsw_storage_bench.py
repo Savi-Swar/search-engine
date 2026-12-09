@@ -94,6 +94,12 @@ def test_recall_bench_scores_exact_search_per_storage(tmp_path: Path, monkeypatc
     assert list(by) == ["f32", "f16", "i8"]
     # Exact search over float32's own vectors is the truth itself.
     assert by["f32"]["exact_recall@10"] == 1.0
+    # Each storage is searched over its own stored values: int8's rounding
+    # loses some of the float32 top 10 on this index, float16's loses less.
+    # (Searching the float32 index, or scoring the truth against itself,
+    # would give 1.0 for every storage.)
+    assert 0.0 < by["i8"]["exact_recall@10"] < 1.0
+    assert by["i8"]["exact_recall@10"] < by["f16"]["exact_recall@10"]
     for s in by.values():
         assert 0.0 < s["exact_recall@10"] <= 1.0
         assert [p["ef"] for p in s["sweep"]] == [16, 64]
