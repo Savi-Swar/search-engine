@@ -1,0 +1,72 @@
+{
+  "written_at": "2026-12-09T17:48:31+00:00",
+  "written_before": "any code for quantised storage and any measurement of it",
+  "context": "results/demo_load_hybrid*.json (PR 57): the demo's hybrid p99 at one client was 196.3 ms with heavy page-ins; the 3.34 GB HNSW file is 3.07 GB of mapped float32 vectors plus about 0.27 GB of graph read onto the heap. The vectors came from float16 shards and were re-normalised in float32 at build.",
+  "change": "HNSW file format version 3: vectors stored as float32, float16 or int8 (one symmetric scale for the whole index, since rows are unit-normalised), chosen at save time; the graph is built in float32 and unchanged; search keeps the query in float32 and converts each stored row inside the distance kernel (asymmetric distance). Plus madvise(WILLNEED) on the mapped vectors at load as an option.",
+  "measurements": [
+    "file size of the demo index in each storage",
+    "recall@10 against exact float32 search on the 1,000 seeded indexed-row queries of the build record, ef 64 / 128 / 256",
+    "BEIR nDCG@10 of the dense retriever (bge-small, our HNSW) on SciFact, NFCorpus and FiQA, float32 against float16 and int8, same build",
+    "warm one-thread QPS and recall on the 1M arXiv vectors at ef 40 (hnsw bench), each storage",
+    "demo latency (bench/load.py, hybrid and interleaved, c = 1 / 8 / 32) with a single server holding the index: the public :8000 server is stopped for the window, with notice to control"
+  ],
+  "sizes_bytes": {
+    "f32_vectors": 3071210496,
+    "f16_vectors": 1535605248,
+    "i8_vectors": 767802624,
+    "graph_and_header_about": 270292422
+  },
+  "predictions": [
+    {
+      "id": "size",
+      "claim": "the float16 file is 1.81 GB and the int8 file 1.04 GB, each within 1%",
+      "p": 0.95
+    },
+    {
+      "id": "f16_recall",
+      "claim": "float16 recall@10 is within 0.002 of the float32 index's (0.995 / 0.998 / 0.9993) at each of ef 64, 128, 256",
+      "p": 0.9
+    },
+    {
+      "id": "i8_recall",
+      "claim": "int8 recall@10 at ef 128 is between 0.96 and 0.995",
+      "p": 0.7
+    },
+    {
+      "id": "f16_ndcg",
+      "claim": "float16 dense nDCG@10 is within 0.1 point of float32 on each of SciFact, NFCorpus, FiQA",
+      "p": 0.85
+    },
+    {
+      "id": "i8_ndcg",
+      "claim": "int8 dense nDCG@10 is within 1.0 point of float32 on each of the three",
+      "p": 0.7
+    },
+    {
+      "id": "f16_qps",
+      "claim": "warm one-thread QPS at ef 40 on 1M vectors: float16 is 0.6x to 1.0x float32",
+      "p": 0.6
+    },
+    {
+      "id": "i8_qps",
+      "claim": "warm one-thread QPS at ef 40 on 1M vectors: int8 is 0.7x to 1.2x float32",
+      "p": 0.6
+    },
+    {
+      "id": "demo_f16",
+      "claim": "single-server demo, float16 index: hybrid c = 1 p99 under 100 ms",
+      "p": 0.5
+    },
+    {
+      "id": "demo_i8",
+      "claim": "single-server demo, int8 index: hybrid c = 1 p99 under 100 ms",
+      "p": 0.6
+    },
+    {
+      "id": "willneed",
+      "claim": "madvise(WILLNEED) cuts the fresh-server 60 s hybrid c = 1 p99 by at least 30% against no advice, same storage",
+      "p": 0.5
+    }
+  ],
+  "not_planned": "mlock of the vectors: pinning about 1.5 to 3 GB on this shared 16 GB Mac would push other sessions into swap; only with control's OK"
+}
