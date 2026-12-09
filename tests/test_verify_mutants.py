@@ -203,6 +203,20 @@ class VerifyMutants(unittest.TestCase):
         )
         self.assertIn("a command passed the memory limit: read the log", vm.summary(r))
         self.assertTrue(any("over the 100 MB limit" in line for line in self.log))
+        # The peak is in the report and the log, for the kill and the rest.
+        self.assertGreater(r["peak_mb"]["breaks: test"], 100)
+        self.assertLess(r["peak_mb"]["harmless: test"], 100)
+        self.assertTrue(
+            any(line.startswith("--- breaks: test: FAILED") and "peak" in line for line in self.log)
+        )
+
+    @unittest.skipUnless(os.path.isdir("/proc/self"), "the peak reads /proc")
+    def test_without_a_limit_the_peak_is_still_measured_and_nothing_is_stopped(self):
+        big = f"{sys.executable} -c \"import time; b = b'x' * (200 << 20); time.sleep(2.5)\""
+        r = vm.sh(big, self.repo, 60, mem_limit_mb=0)
+        self.assertTrue(r.ok)
+        self.assertFalse(r.over_memory)
+        self.assertGreaterEqual(r.peak_mb, 200)
 
     def test_group_memory_counts_only_the_group_and_reads_odd_names(self):
         with tempfile.TemporaryDirectory() as proc:
@@ -217,14 +231,39 @@ class VerifyMutants(unittest.TestCase):
             stat(101, "py (worker) 2", 100, 30)  # spaces and parentheses
             stat(102, "other", 7, 1000)  # another group
             os.makedirs(os.path.join(proc, "self"))  # not a pid
+            # A member whose PSS can be read counts its PSS, not its pages:
+            # its shared pages are split with the processes sharing them.
+            with open(os.path.join(proc, "101", "smaps_rollup"), "w") as f:
+                f.write("00400000-7fff [rollup]\nRss:  999 kB\nPss:  7 kB\n")
             with mock.patch.object(vm, "PROC", proc):
-                self.assertEqual(vm.group_rss_kb(100), 40 * vm.page_kb())
-                self.assertEqual(vm.group_rss_kb(5), 0)
+                self.assertEqual(vm.group_mem_kb(100), 10 * vm.page_kb() + 7)
+                self.assertEqual(vm.group_mem_kb(5), 0)
         with mock.patch.object(vm, "PROC", os.path.join(self.repo, "no-proc")):
-            self.assertIsNone(vm.group_rss_kb(100))
+            self.assertIsNone(vm.group_mem_kb(100))
             # Without /proc there is no limit, and the command runs as before.
-            ok, _, _, timed_out, too_big = vm.sh("true", self.repo, 10, mem_limit_mb=1)
-        self.assertEqual((ok, timed_out, too_big), (True, False, False))
+            r = vm.sh("true", self.repo, 10, mem_limit_mb=1)
+        self.assertEqual((r.ok, r.timed_out, r.over_memory, r.peak_mb), (True, False, False, None))
+
+    def test_a_baseline_stopped_by_the_time_limit_says_so(self):
+        r = vm.run(self.repo, [("breaks", self.breaks)], "sleep 5", "", 1, self.log.append)
+        self.assertEqual(r["baseline"], "TEST_FAILED")
+        self.assertEqual(r["baseline_stopped"], "timed_out (baseline test)")
+        self.assertIn("stopped: timed_out (baseline test)", vm.summary(r))
+        # A baseline that fails on its own carries no such field.
+        r = self.run_vm([("breaks", self.breaks)], test="false")
+        self.assertEqual(r["baseline"], "TEST_FAILED")
+        self.assertNotIn("baseline_stopped", r)
+
+    @unittest.skipUnless(os.path.isdir("/proc/self"), "the memory limit reads /proc")
+    def test_a_baseline_stopped_by_the_memory_limit_says_so(self):
+        hog = f"{sys.executable} -c \"import time; b = b'x' * (300 << 20); time.sleep(20)\""
+        r = vm.run(
+            self.repo, [("breaks", self.breaks)], "true", hog, 60, self.log.append, mem_limit_mb=100
+        )
+        self.assertEqual(r["baseline"], "BUILD_FAILED")
+        self.assertEqual(r["baseline_stopped"], "memory_limit (baseline build)")
+        self.assertIn("stopped: memory_limit (baseline build)", vm.summary(r))
+        self.assertGreater(r["peak_mb"]["baseline build"], 100)
 
     def test_a_tree_with_uncommitted_changes_is_refused(self):
         write("value", "1\n\n")(self.repo)
@@ -268,7 +307,7 @@ class VerifyMutants(unittest.TestCase):
 
     def test_a_timeout_whose_process_group_is_already_gone_still_gives_a_result(self):
         with mock.patch.object(vm.os, "killpg", side_effect=ProcessLookupError):
-            ok, tail, _, timed_out, _ = vm.sh("sleep 1.5", self.repo, 1)
+            ok, tail, _, timed_out, _, _ = vm.sh("sleep 1.5", self.repo, 1)
         self.assertFalse(ok)
         self.assertTrue(timed_out)
         self.assertIn("timed out after 1 s", tail)
@@ -342,7 +381,7 @@ class VerifyMutants(unittest.TestCase):
         }
         unset = " && ".join(f'test -z "${{{k}+x}}"' for k in outer)
         with mock.patch.dict(os.environ, outer, clear=False):
-            ok, tail, _, _, _ = vm.sh(unset, self.repo, 60)
+            ok, tail, _, _, _, _ = vm.sh(unset, self.repo, 60)
             self.assertTrue(ok, tail)
             text = f"=== mutant: a ===\n{self.breaks}=== mutant: b ===\n{self.harmless}"
             rc, report = self.main(text)

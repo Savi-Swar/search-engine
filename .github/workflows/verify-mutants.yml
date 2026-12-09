@@ -26,7 +26,7 @@ name: verify-mutants
 # finding for the PR, not a failed run (set strict to make it one). Nothing
 # here sets `-D warnings`, since a mutant may leave a variable unused.
 #
-# Each command has a time limit (timeout_min) and a resident-memory limit
+# Each command has a time limit (timeout_min) and a memory (PSS) limit
 # (mem_limit_mb). A command stopped by either counts as failed: under a
 # mutant that is KILLED, marked timed_out or memory_limit, and the run goes
 # on. A mutant that makes a test loop can otherwise exhaust the runner and
@@ -62,7 +62,7 @@ on:
         required: false
         default: "30"
       mem_limit_mb:
-        description: "resident memory limit for each command, MB (0: none)"
+        description: "memory (PSS) limit for each command, MB (0: none)"
         required: false
         default: "4096"
   pull_request:
