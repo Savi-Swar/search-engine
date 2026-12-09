@@ -493,7 +493,33 @@ A dense index (`dense.hnsw` + `dense_ids.json` in the same directory) adds the d
 | GIL released | 32 | 374 | 52.1 / 409.1 | 30.9 | 0 |
 <!-- END GENERATED: demo_load -->
 
-With one client, p99 is 28.8 ms end to end, so **the quarter's target (demo p99 under 100 ms) is met** on this setup. With 8 concurrent clients the fixed server does 578 QPS at a p99 of 39.5 ms, against 109 QPS and 115.9 ms before; the GIL-held baseline ran while another session's compaction kept most of a core busy, so that comparison is not like for like. At 32 clients the server's own p99 stays at 30.9 ms while the client p99 climbs to 409.1 ms, which is consistent with queueing in the single uvicorn process rather than slow search.
+With one client, p99 is 28.8 ms end to end, so **the quarter's target (demo p99 under 100 ms) was met for BM25**, which is all the demo served until hybrid went live; the next section has the demo as it is served now, which misses it. With 8 concurrent clients the fixed server does 578 QPS at a p99 of 39.5 ms, against 109 QPS and 115.9 ms before; the GIL-held baseline ran while another session's compaction kept most of a core busy, so that comparison is not like for like. At 32 clients the server's own p99 stays at 30.9 ms while the client p99 climbs to 409.1 ms, which is consistent with queueing in the single uvicorn process rather than slow search.
+
+### Demo latency as served now: hybrid
+
+Since hybrid went live the public demo answers in hybrid mode, and its page sends the interleaved experiment by default: one request ranks with BM25 and with hybrid (BM25's top 100, one `bge-small-en-v1.5` query encoding on the CPU, HNSW at `ef = 128`, reciprocal rank fusion), mixes the two lists and logs an impression. The same harness ran against a second API on this Mac over the demo's files with a scratch click log, because the public server rate-limits each client and the bench's impressions would land in the live click log. Each level waited for the CPU quiet gate (`quiet_gate` in each run), the timed runs held the HARD lock, and the public server's access log shows no outside search during the second run (`access_log` in the files). The prediction was committed before the runs (`results/demo_load_hybrid_prediction.json`); 2 of its 8 claims held (`results/demo_load_hybrid_outcome.json`). Its abort rule, stop if swap grows by more than 1 GB, fired in the first run, when swap had grown by 1,500 MB; control then raised the ceiling to 2.5 GB for the second run only, after the prediction was committed, and every steady-state number below comes from that second run.
+
+<!-- BEGIN GENERATED: demo_load_hybrid -->
+| Run | Clients | QPS | p50 / p90 / p99 ms, client | p99 ms, server | Swap-ins | Page-ins (thousands) | Errors |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| hybrid, cold start (run 1) | 1 | 58 | 11.3 / 28.2 / 110.8 | 107.6 | not recorded | not recorded | 0 |
+| hybrid, cold start (run 2) | 1 | 28 | 23.0 / 67.5 / 184.4 | 180.1 | 6,789 | 626 | 0 |
+| interleaved bm25 + hybrid | 1 | 23 | 28.3 / 86.4 / 199.3 | 196.1 | 6,618 | 376 | 0 |
+| interleaved bm25 + hybrid | 8 | 91 | 71.1 / 137.5 / 357.5 | 338.5 | 12,345 | 759 | 0 |
+| interleaved bm25 + hybrid | 32 | 111 | 259.6 / 377.0 / 676.7 | 635.8 | 41,936 | 451 | 0 |
+| hybrid | 1 | 29 | 21.3 / 70.7 / 196.3 | 185.5 | 14,993 | 368 | 0 |
+| hybrid | 8 | 144 | 50.1 / 73.1 / 153.8 | 145.6 | 17,113 | 331 | 0 |
+| hybrid | 32 | 143 | 215.5 / 251.1 / 366.2 | 347.9 | 3,708 | 124 | 0 |
+| bm25 | 1 | 451 | 1.8 / 3.9 / 7.8 | 6.7 | 1,417 | 40 | 0 |
+| bm25 | 8 | 1,517 | 4.3 / 8.6 / 17.0 | 7.2 | 5,406 | 17 | 0 |
+| bm25 | 32 | 632 | 32.7 / 113.6 / 258.9 | 7.4 | 25,150 | 15 | 0 |
+<!-- END GENERATED: demo_load_hybrid -->
+
+**The quarter's target is missed as measured here.** With one client the hybrid p99 is 196.3 ms and the interleaved request's is 199.3 ms, against 100 ms. From a fresh server it was 110.8 ms in the first run and 184.4 ms in the second. The medians are low, 21.3 ms for hybrid and 28.3 ms interleaved; the tail is what misses. BM25 alone on the same server in the same window has a p99 of 7.8 ms.
+
+**Every window of the second run may be swap-affected.** Other sessions' work held memory, and swap grew by up to 2,040 MB over that run, part of it the second server's own footprint of 2.1 GB. Every window recorded swap-ins, so there is no clean window to set against them. The hybrid runs also paged in 124 to 759 thousand pages each (machine-wide page-ins over each run, warm-up included), against 15 to 40 thousand for BM25: the 3.34 GB HNSW file is memory-mapped and did not stay in the page cache, so the tail is consistent with queries waiting on page faults. That is read off the counters, not a measured breakdown of a request, and a machine with the index resident is not measured. It is also as measured with a second server resident: the public server kept running alongside the bench's, both mapping the same `bm25.idx` and `dense.hnsw` (the public server also maps the crawler's live segments over that base). A read-only mapping of one file shares its cached pages between the two processes, so the index is not cached twice, but the bench server's own footprint added to the memory pressure that evicts those pages. How much of the paging a lone demo server would see is not measured either way.
+
+**BM25 moved since the earlier run.** At one client its p99 is 7.8 ms now against 28.8 ms then; the cause is not investigated.
 
 ### Demo memory
 

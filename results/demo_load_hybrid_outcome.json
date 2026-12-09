@@ -1,0 +1,85 @@
+{
+  "prediction": "results/demo_load_hybrid_prediction.json",
+  "scored_at": "2026-12-09",
+  "outcomes": [
+    {
+      "id": "cold",
+      "held": true,
+      "measured": {
+        "run1_p99": 110.75533402618021,
+        "run2_p99": 184.43241697968915
+      }
+    },
+    {
+      "id": "interleave_c1",
+      "held": false,
+      "measured": {
+        "p50": 28.327915992122144,
+        "p99": 199.27695801015943
+      },
+      "why": "p50 in range, p99 far above it"
+    },
+    {
+      "id": "interleave_target",
+      "held": false,
+      "measured": {
+        "p99": 199.27695801015943
+      }
+    },
+    {
+      "id": "hybrid_c1",
+      "held": false,
+      "measured": {
+        "p50": 21.279499982483685,
+        "p99": 196.30520802456886
+      },
+      "why": "p50 in range, p99 far above it"
+    },
+    {
+      "id": "hybrid_target",
+      "held": false,
+      "measured": {
+        "p99": 196.30520802456886
+      }
+    },
+    {
+      "id": "bm25_repro",
+      "held": false,
+      "measured": {
+        "p99": 7.825625012628734,
+        "12-04_p99": 28.8
+      },
+      "why": "missed on the fast side; the cause of the change since 12-04 is not investigated"
+    },
+    {
+      "id": "hybrid_c8_qps",
+      "held": true,
+      "measured": {
+        "hybrid_c8_qps": 143.67789439170477,
+        "bm25_c8_qps": 1517.086683768253,
+        "ratio": 0.09470645015143558
+      }
+    },
+    {
+      "id": "memory",
+      "held": false,
+      "measured": {
+        "footprint_gb": 2.1,
+        "swap_growth_mb_run1": 1500,
+        "swap_growth_mb_run2_peak": 2040,
+        "swap_growth_mb_run2_peak_source": "read from the run-2 log (sysctl vm.swapusage at the end), not a results field",
+        "swap_growth_mb_run2_before_last_window": 2008,
+        "swap_growth_mb_run2_before_last_window_source": "demo_load_bm25_2026-12-09.json machine.swap_used_gb (8.538 GB = 8,743 MB) minus demo_load_hybrid.json box_at_start.swap_used_mb (6,735)"
+      },
+      "why": "footprint in range; swap grew past 1 GB in both runs"
+    }
+  ],
+  "held": 2,
+  "of": 8,
+  "abort_rule": {
+    "prediction_abort": "stop if memory free drops under 15% or swap grows by more than 1 GB",
+    "fired": "run 1, at +1,500 MB swap growth during the cold pass (demo_load_hybrid_cold.json notes); the run was stopped",
+    "run2_ceiling_gb": 2.5,
+    "run2_ceiling_set": "by control after the prediction was committed, for run 2 only; every steady-state number (all run-2 files) ran under it"
+  }
+}
