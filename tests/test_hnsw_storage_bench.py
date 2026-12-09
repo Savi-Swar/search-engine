@@ -34,3 +34,34 @@ def test_top10_overlap_counts_shared_documents_per_query() -> None:
     assert top10_overlap(a, b) == (0.5 + 0.5) / 2
     assert top10_overlap(a, a) == 1.0
     assert top10_overlap(a, {}) == 0.0
+
+
+def test_speed_bench_runs_every_storage_in_turn(tmp_path: Path, monkeypatch) -> None:
+    import search_engine.bench.util as util
+    from search_engine import Hnsw
+    from search_engine.bench import hnsw_storage_speed as sp
+
+    rng = np.random.default_rng(1)
+    x = rng.standard_normal((500, 8)).astype(np.float32)
+    q = rng.standard_normal((20, 8)).astype(np.float32)
+    xn = x / np.linalg.norm(x, axis=1, keepdims=True)
+    truth = np.argsort(-(q @ xn.T), axis=1)[:, :10]
+    graph = tmp_path / "g.hnsw"
+    Hnsw(x, m=8, ef_construction=64).save(str(graph))
+    np.save(tmp_path / "q.npy", q)
+    np.save(tmp_path / "t.npy", truth)
+    saved = {}
+    monkeypatch.setattr(util, "wait_for_quiet", lambda: {"met": True})
+    monkeypatch.setattr(util, "save", lambda name, payload: saved.update(payload) or tmp_path)
+    sp.main(
+        [
+            "--graph", str(graph), "--sha256", sp.sha256_file(graph),
+            "--queries", str(tmp_path / "q.npy"), "--truth", str(tmp_path / "t.npy"),
+            "--ef", "32", "--rounds", "2",
+        ]
+    )  # fmt: skip
+    assert [p["storage"] for p in saved["passes"]] == ["f32", "f16", "i8"] * 2
+    assert all(p["quiet_gate"] == {"met": True} for p in saved["passes"])
+    by = {r["storage"]: r for r in saved["summary"]}
+    assert by["f32"]["qps_vs_f32"] == 1.0 and by["f16"]["recall@10"] > 0.8
+    assert (tmp_path / "g_f16.hnsw").exists() and (tmp_path / "g_i8.hnsw").exists()
