@@ -1,0 +1,196 @@
+{
+  "generated_at": "2026-12-09T17:34:18+00:00",
+  "machine": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "python": "3.12.16",
+    "machine": "arm64",
+    "cpu_busy_at_start": 0.6,
+    "loadavg_at_start": [
+      4.82763671875,
+      5.44189453125,
+      4.42041015625
+    ],
+    "rayon_threads": "all",
+    "extension_build": "debug",
+    "cpu": "Apple M4",
+    "cores": 10,
+    "memory_gb": 16.0,
+    "swap_used_gb": 8.538203125,
+    "memory_free_pct": 45,
+    "heavy_processes": [
+      {
+        "command": "python",
+        "cpu_pct": 0.1,
+        "rss_gb": 2.44
+      }
+    ],
+    "power_source": "AC Power",
+    "battery_pct": 73,
+    "battery_state": "charging",
+    "quiet_gate": {
+      "waited_s": 15.1,
+      "cpu_busy_at_start": 0.7,
+      "max_busy": 1.5,
+      "quiet_gate_met": true
+    }
+  },
+  "url": "http://127.0.0.1:8011",
+  "server_health": {
+    "status": "ok",
+    "modes": [
+      "bm25",
+      "dense",
+      "hybrid"
+    ],
+    "answers": true,
+    "lexical_docs": 1999486,
+    "dense_vectors": 1999486,
+    "crawler": null,
+    "interleave": [
+      "bm25",
+      "hybrid"
+    ]
+  },
+  "runs": [
+    {
+      "mode": "bm25",
+      "interleave": null,
+      "k": 10,
+      "concurrency": 1,
+      "seconds": 30.0,
+      "requests": 13519,
+      "errors": 0,
+      "qps": 450.75843633403804,
+      "external_latency_ms": {
+        "p50": 1.7971250344999135,
+        "p90": 3.8618340040557086,
+        "p99": 7.825625012628734,
+        "max": 18.794666975736618,
+        "n": 13519
+      },
+      "server_took_ms": {
+        "p50": 0.9933750261552632,
+        "p90": 2.9600419802591205,
+        "p99": 6.699624995235354,
+        "max": 17.133207991719246,
+        "n": 13519
+      },
+      "client_cpu_pct": 15.73124184687451,
+      "quiet_gate": {
+        "waited_s": 15.1,
+        "cpu_busy_at_start": 0.7,
+        "max_busy": 1.5,
+        "quiet_gate_met": true
+      },
+      "paging": {
+        "pageins": 39713,
+        "pageouts": 26,
+        "swapins": 1417,
+        "swapouts": 0,
+        "swap_affected": true
+      }
+    },
+    {
+      "mode": "bm25",
+      "interleave": null,
+      "k": 10,
+      "concurrency": 8,
+      "seconds": 30.0,
+      "requests": 45512,
+      "errors": 0,
+      "qps": 1517.086683768253,
+      "external_latency_ms": {
+        "p50": 4.338957951404154,
+        "p90": 8.571959042456001,
+        "p99": 17.035833036061376,
+        "max": 129.9964579520747,
+        "n": 45512
+      },
+      "server_took_ms": {
+        "p50": 1.0965419933199883,
+        "p90": 3.199625003617257,
+        "p99": 7.173165970016271,
+        "max": 126.84074998833239,
+        "n": 45512
+      },
+      "client_cpu_pct": 78.57670009862963,
+      "quiet_gate": {
+        "waited_s": 14.9,
+        "cpu_busy_at_start": 1.5,
+        "max_busy": 1.5,
+        "quiet_gate_met": true
+      },
+      "paging": {
+        "pageins": 16898,
+        "pageouts": 13,
+        "swapins": 5406,
+        "swapouts": 0,
+        "swap_affected": true
+      }
+    },
+    {
+      "mode": "bm25",
+      "interleave": null,
+      "k": 10,
+      "concurrency": 32,
+      "seconds": 30.0,
+      "requests": 18978,
+      "errors": 0,
+      "qps": 632.2639552275228,
+      "external_latency_ms": {
+        "p50": 32.72483398905024,
+        "p90": 113.55204199207947,
+        "p99": 258.9126250240952,
+        "max": 585.0049169966951,
+        "n": 18978
+      },
+      "server_took_ms": {
+        "p50": 1.0657910024747252,
+        "p90": 3.165583999361843,
+        "p99": 7.3683750233612955,
+        "max": 39.24375004135072,
+        "n": 18978
+      },
+      "client_cpu_pct": 60.243618956266054,
+      "quiet_gate": {
+        "waited_s": 8.4,
+        "cpu_busy_at_start": 1.2,
+        "max_busy": 1.5,
+        "quiet_gate_met": true
+      },
+      "paging": {
+        "pageins": 15450,
+        "pageouts": 29,
+        "swapins": 25150,
+        "swapouts": 17598,
+        "swap_affected": true
+      }
+    }
+  ],
+  "notes": "Run 2, 17:24Z to 17:34Z, one HARD lock, one fresh server, in this order: hybrid_cold_r2 (60 s, no warm-up), interleave, hybrid, bm25, each at the concurrencies listed with a 3 s warm-up. Swap-growth ceiling 2.5 GB for this run only (control); growth peaked at +2,040 MB. Every window had swap-ins (`paging.swap_affected`), so no window is clean and every p99 here is possibly swap-affected. Public traffic: the :8000 access log's search count stayed at 6 through all of run 2.",
+  "box_at_start": {
+    "loadavg": [
+      6.66,
+      4.4,
+      3.35
+    ],
+    "free_pct": 34.0,
+    "swap_used_mb": 6735.0,
+    "cpubusy": 1.9,
+    "source": "the run script's uptime / memory_pressure / vm.swapusage / cpubusy, after the server was up and before the first timed run"
+  },
+  "server": {
+    "port": 8011,
+    "build": "release, main 5af6002 (src/ and crates/ unchanged to 06008bb)",
+    "env": "SE_LEXICAL_INDEX (bm25.idx v2, mapped; not the live index, so no crawler), SE_DOCS, SE_SPELLER, SE_AUTOCOMPLETE, SE_DENSE_INDEX dense.hnsw (3.34 GB, mapped), SE_DENSE_IDS dense_ids.npy, SE_DENSE_DEVICE cpu, SE_CLICK_LOG scratch, SE_INTERLEAVE bm25,hybrid; not SE_PUBLIC (its per-client rate limit would throttle the load generator)",
+    "why_not_8000": "the public server rate-limits each client, and interleaved requests would log the bench's impressions into the live click log",
+    "alongside": "the public demo's own server on :8000 kept running, mapping the same index files"
+  },
+  "access_log": {
+    "public_8000_searches_during": 0,
+    "bench_8011_search_lines": 85083,
+    "bench_requests_measured": 78009,
+    "note": "the access log also counts warm-up requests and those still in flight at the end, so its lines exceed the measured requests"
+  },
+  "bg_work": false
+}

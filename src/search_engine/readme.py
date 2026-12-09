@@ -172,6 +172,35 @@ def demo_load() -> str:
     return "\n".join(rows)
 
 
+def demo_load_hybrid() -> str:
+    """The demo as served since 2026-12-09 (hybrid, and the page's interleaved
+    request), with BM25 rerun in the same window; cold passes first."""
+    rows = [
+        "| Run | Clients | QPS | p50 / p90 / p99 ms, client | p99 ms, server "
+        "| Swap-ins | Page-ins (thousands) | Errors |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    runs = (
+        ("hybrid, cold start (run 1)", "demo_load_hybrid_cold"),
+        ("hybrid, cold start (run 2)", "demo_load_hybrid_cold_r2"),
+        ("interleaved bm25 + hybrid", "demo_load_interleave"),
+        ("hybrid", "demo_load_hybrid"),
+        ("bm25", "demo_load_bm25_2026-12-09"),
+    )
+    for label, name in runs:
+        for r in J(name)["runs"]:
+            lat, srv = r["external_latency_ms"], r["server_took_ms"]
+            pg = r.get("paging")
+            swap = f"{pg['swapins']:,}" if pg else "not recorded"
+            pin = f"{pg['pageins'] / 1000:,.0f}" if pg else "not recorded"
+            rows.append(
+                f"| {label} | {r['concurrency']} | {r['qps']:,.0f} "
+                f"| {lat['p50']:.1f} / {lat['p90']:.1f} / {lat['p99']:.1f} "
+                f"| {srv['p99']:.1f} | {swap} | {pin} | {r['errors']} |"
+            )
+    return "\n".join(rows)
+
+
 def serve_memory() -> str:
     """The demo API from a cold page cache: heap-loaded index (main) against the
     memory-mapped one, two alternating rounds each."""
@@ -688,6 +717,7 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "hnsw_1000000": lambda: hnsw("hnsw_1000000"),
     "deep_ann": deep_ann,
     "demo_load": demo_load,
+    "demo_load_hybrid": demo_load_hybrid,
     "serve_memory": serve_memory,
     "answer_eval": answer_eval,
     "judge_validation": judge_validation,

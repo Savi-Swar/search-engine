@@ -1,0 +1,107 @@
+{
+  "generated_at": "2026-12-09T17:21:11+00:00",
+  "machine": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "python": "3.12.16",
+    "machine": "arm64",
+    "cpu_busy_at_start": 0.9,
+    "loadavg_at_start": [
+      3.64013671875,
+      3.376953125,
+      2.85205078125
+    ],
+    "rayon_threads": "all",
+    "extension_build": "debug",
+    "cpu": "Apple M4",
+    "cores": 10,
+    "memory_gb": 16.0,
+    "swap_used_gb": 5.1435546875,
+    "memory_free_pct": 42,
+    "heavy_processes": [
+      {
+        "command": "python",
+        "cpu_pct": 0.0,
+        "rss_gb": 1.67
+      }
+    ],
+    "power_source": "AC Power",
+    "battery_pct": 61,
+    "battery_state": "charging",
+    "quiet_gate": {
+      "waited_s": 8.2,
+      "cpu_busy_at_start": 1.5,
+      "max_busy": 1.5,
+      "quiet_gate_met": true
+    }
+  },
+  "url": "http://127.0.0.1:8011",
+  "server_health": {
+    "status": "ok",
+    "modes": [
+      "bm25",
+      "dense",
+      "hybrid"
+    ],
+    "answers": true,
+    "lexical_docs": 1999486,
+    "dense_vectors": 1999486,
+    "crawler": null,
+    "interleave": [
+      "bm25",
+      "hybrid"
+    ]
+  },
+  "runs": [
+    {
+      "mode": "hybrid",
+      "interleave": null,
+      "k": 10,
+      "concurrency": 1,
+      "seconds": 60.0,
+      "requests": 3463,
+      "errors": 0,
+      "qps": 57.71598096809976,
+      "external_latency_ms": {
+        "p50": 11.336916999425739,
+        "p90": 28.18345802370459,
+        "p99": 110.75533402618021,
+        "max": 597.1410000347532,
+        "n": 3463
+      },
+      "server_took_ms": {
+        "p50": 9.756207989994437,
+        "p90": 25.889625016134232,
+        "p99": 107.56541701266542,
+        "max": 539.652917010244,
+        "n": 3463
+      },
+      "client_cpu_pct": 3.0832967020209225,
+      "quiet_gate": {
+        "waited_s": 8.2,
+        "cpu_busy_at_start": 1.5,
+        "max_busy": 1.5,
+        "quiet_gate_met": true
+      }
+    }
+  ],
+  "notes": "Run 1 at 17:20Z, HARD lock: 60 s of hybrid at c = 1 from a freshly started server, no warm-up, so the first queries pay page faults on the mapped index. The run was then aborted by the session's 1 GB swap-growth limit (+1,500 MB during this pass), so the steady-state runs are in the run-2 files. Written before paging counters existed (no `paging`). Public traffic: the :8000 access log counted 6 searches in all from its start at 00:11Z to 17:24Z, so at most 6 in this window.",
+  "box_at_start": {
+    "loadavg": [
+      3.23,
+      3.29,
+      2.81
+    ],
+    "free_pct": 37.0,
+    "swap_used_mb": 4165.0,
+    "cpubusy": 2.1,
+    "source": "the run script's uptime / memory_pressure / vm.swapusage / cpubusy, after the server was up and before the first timed run"
+  },
+  "server": {
+    "port": 8011,
+    "build": "release, main 5af6002 (src/ and crates/ unchanged to 06008bb)",
+    "env": "SE_LEXICAL_INDEX (bm25.idx v2, mapped; not the live index, so no crawler), SE_DOCS, SE_SPELLER, SE_AUTOCOMPLETE, SE_DENSE_INDEX dense.hnsw (3.34 GB, mapped), SE_DENSE_IDS dense_ids.npy, SE_DENSE_DEVICE cpu, SE_CLICK_LOG scratch, SE_INTERLEAVE bm25,hybrid; not SE_PUBLIC (its per-client rate limit would throttle the load generator)",
+    "why_not_8000": "the public server rate-limits each client, and interleaved requests would log the bench's impressions into the live click log",
+    "alongside": "the public demo's own server on :8000 kept running, mapping the same index files"
+  },
+  "bg_work": false
+}

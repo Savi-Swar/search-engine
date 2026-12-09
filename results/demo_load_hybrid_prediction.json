@@ -1,0 +1,63 @@
+{
+  "written_at": "2026-12-09T17:15:34+00:00",
+  "written_before": "any timed run of the hybrid demo; the only hybrid timings seen are single cold queries on 2026-12-09 00:1xZ (457 ms in-process, 589 ms through the tunnel, both first hybrid queries after start)",
+  "setup": {
+    "server": "a second API on 127.0.0.1:8011 over the demo's data dir (2,000,614 lexical docs, 1,999,486 dense vectors, HNSW m 16, ef 128 at query time, bge-small-en-v1.5 on CPU), release build at main, its own scratch SE_CLICK_LOG; the public :8000 server is not load-tested so its click log stays clean",
+    "client": "bench/load.py, closed loop, BEIR SciDocs queries (1,000), k = 10, 30 s after a 3 s warm-up per run, cpubusy quiet gate (1.5 cores, 180 s) before each run",
+    "order": [
+      "hybrid c=1 for 60 s from a cold page cache (warm-up, recorded)",
+      "interleave bm25,hybrid c=1,8,32",
+      "hybrid c=1,8,32",
+      "bm25 c=1,8,32"
+    ],
+    "lock": "HARD, on AC power"
+  },
+  "why": [
+    "hybrid = BM25 top-100 (MaxScore at k = 100, slower than k = 10) + one bge-small CPU encode + HNSW search at ef 128 + RRF; the interleaved request the page sends by default adds a BM25 top-10 on top",
+    "the 3.34 GB index is memory-mapped; the idle public server's RSS fell to 27 MB, so a fresh process starts with layer-0 pages on disk and pays page faults until the hot part of the file is cached",
+    "the 12-04 BM25 run measured c=1 p99 28.8 ms on the same machine and data"
+  ],
+  "predictions": [
+    {
+      "id": "cold",
+      "claim": "the 60 s cold hybrid c=1 pass has external p99 over 100 ms",
+      "p": 0.8
+    },
+    {
+      "id": "interleave_c1",
+      "claim": "interleaved bm25,hybrid at c=1, warm: external p50 in [25, 45] ms and p99 in [60, 130] ms",
+      "p": 0.6
+    },
+    {
+      "id": "interleave_target",
+      "claim": "interleaved c=1 external p99 is under 100 ms (the quarter's target, for the request users send)",
+      "p": 0.5
+    },
+    {
+      "id": "hybrid_c1",
+      "claim": "hybrid at c=1, warm: external p50 in [20, 40] ms and p99 in [50, 110] ms",
+      "p": 0.6
+    },
+    {
+      "id": "hybrid_target",
+      "claim": "hybrid c=1 external p99 is under 100 ms",
+      "p": 0.65
+    },
+    {
+      "id": "bm25_repro",
+      "claim": "bm25 c=1 external p99 within 15 ms of the 12-04 run's 28.8 ms, i.e. in [13.8, 43.8]",
+      "p": 0.75
+    },
+    {
+      "id": "hybrid_c8_qps",
+      "claim": "hybrid c=8 QPS is at most 0.4x bm25 c=8 QPS in this run",
+      "p": 0.7
+    },
+    {
+      "id": "memory",
+      "claim": "the second server adds 1.5 to 2.5 GB physical footprint and swap grows by under 1 GB over the session",
+      "p": 0.6
+    }
+  ],
+  "abort": "stop and roll back (kill only the :8011 server) if memory free drops under 15% or swap grows by more than 1 GB; the public demo is not touched"
+}
