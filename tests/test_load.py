@@ -248,6 +248,8 @@ def test_main_waits_for_a_quiet_machine_before_every_run(
     monkeypatch.setattr(load, "save", save)
     monkeypatch.setattr(load, "machine", lambda: events.append("machine") or {"m": 1})
     monkeypatch.setattr(load.httpx, "get", lambda *a, **kw: Health())
+    counters = iter([{"swapins": 5}, {"swapins": 5}, {"swapins": 5}, {"swapins": 9}])
+    monkeypatch.setattr(load, "paging_counters", lambda: next(counters))
 
     load.main(
         [
@@ -276,4 +278,38 @@ def test_main_waits_for_a_quiet_machine_before_every_run(
         ("run", "hybrid", 8),
     ]
     assert [r["quiet_gate"]["quiet_gate_met"] for r in saved["runs"]] == [True, False]
+    # Paging is sampled around each run: the second window saw swap-ins.
+    assert [r["paging"] for r in saved["runs"]] == [
+        {"swapins": 0, "swap_affected": False},
+        {"swapins": 4, "swap_affected": True},
+    ]
     assert saved["machine"] == {"m": 1}
+
+
+def test_vm_stat_paging_counters_parse_and_flag_swap() -> None:
+    from search_engine.bench.load import paging_delta, parse_vm_stat
+
+    text = (
+        "Mach Virtual Memory Statistics: (page size of 16384 bytes)\n"
+        "Pageins:                                   251316912.\n"
+        "Pageouts:                                     606075.\n"
+        "Swapins:                                    86913184.\n"
+        "Swapouts:                                   96610574.\n"
+    )
+    c = parse_vm_stat(text)
+    assert c == {
+        "pageins": 251316912,
+        "pageouts": 606075,
+        "swapins": 86913184,
+        "swapouts": 96610574,
+    }
+    later = dict(c, pageins=c["pageins"] + 7)
+    assert paging_delta(c, later) == {
+        "pageins": 7,
+        "pageouts": 0,
+        "swapins": 0,
+        "swapouts": 0,
+        "swap_affected": False,
+    }
+    assert paging_delta(c, dict(later, swapins=c["swapins"] + 1))["swap_affected"] is True
+    assert paging_delta(None, c) is None and parse_vm_stat("no counters here") == {}

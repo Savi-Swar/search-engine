@@ -24,6 +24,8 @@ import asyncio
 import json
 import os
 import random
+import re
+import subprocess
 import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -48,6 +50,40 @@ def load_queries(path: Path) -> list[str]:
                 q = json.loads(line)
                 out.append(q["text"] if isinstance(q, dict) else str(q))
     return out
+
+
+PAGING_KEYS = ("Pageins", "Pageouts", "Swapins", "Swapouts")
+
+
+def parse_vm_stat(text: str) -> dict[str, int]:
+    """The paging counters from macOS ``vm_stat`` output (pages since boot)."""
+    out = {}
+    for key in PAGING_KEYS:
+        m = re.search(rf"^{key}:\s+(\d+)\.", text, re.MULTILINE)
+        if m:
+            out[key.lower()] = int(m.group(1))
+    return out
+
+
+def paging_counters() -> dict[str, int] | None:
+    """Swap-ins, swap-outs, page-ins and page-outs since boot, in pages, or
+    None where ``vm_stat`` is missing (Linux CI). Sampled around each timed
+    window: swap-ins inside a window mean some requests may have waited on
+    swap, so that window's tail latency is flagged, not trusted."""
+    try:
+        text = subprocess.run(["vm_stat"], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return parse_vm_stat(text) or None
+
+
+def paging_delta(before: dict[str, int] | None, after: dict[str, int] | None) -> dict | None:
+    """Counter growth over a window, plus ``swap_affected``: any swap-in."""
+    if not before or not after:
+        return None
+    d = {k: after[k] - before[k] for k in before if k in after}
+    d["swap_affected"] = d.get("swapins", 0) > 0
+    return d
 
 
 async def run(
@@ -333,6 +369,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             # Before the first run, after its gate: afterwards the machine's
             # state includes our own load. machine() records the gate too.
             info = machine()
+        before = paging_counters()
         r = asyncio.run(
             run(
                 args.url,
@@ -346,6 +383,8 @@ def main(argv: Sequence[str] | None = None) -> None:
             )
         )
         r["quiet_gate"] = gate
+        # Over the whole run, its warm-up included.
+        r["paging"] = paging_delta(before, paging_counters())
         runs.append(r)
     payload = {"machine": info, "url": args.url, "server_health": health, "runs": runs}
     path = save(args.out, payload)
