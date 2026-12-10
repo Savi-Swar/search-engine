@@ -1,0 +1,54 @@
+{
+  "written_at": "2026-12-10T20:26:13+00:00",
+  "written_before": "any timed run of r3; the latest hybrid timings seen are the 12-09 run (results/demo_load_hybrid*.json: hybrid c=1 p99 196.3 ms, interleaved 199.3 ms, two servers, swap-ins in every window) and PR 64's one-server runs (results/demo_quant_f32_{cold,hybrid}.json: fresh p99 85.7 ms, warm 18.4 ms, a different harness, page cache evicted first)",
+  "question": "does the demo as served now (one server, one engine since PR 65, the public configuration) meet the quarter's target of p99 under 100 ms for the request the page sends (interleaved bm25 + hybrid) and for hybrid alone?",
+  "setup": {
+    "server": "one API on 127.0.0.1:8011 with the public demo's own configuration from scripts/demo-tunnel.sh (live index over data/demo/bm25.idx with its crawler every 300 s, docs, speller, autocomplete, dense.hnsw f32 + dense_ids.npy on CPU, SE_INTERLEAVE bm25,hybrid), except SE_PUBLIC (its per-client rate limit would throttle the load generator) and a scratch SE_CLICK_LOG; release build at main 202a1a5",
+    "public_demo": "stopped for the run (it holds the live index's lock, and a second server would share memory with it, which is what the 12-09 run could not separate); restarted after",
+    "page_cache": "not evicted: the files are as the stopped public server left them, the state a restart of the demo meets; resident share of dense.hnsw and bm25.idx recorded before the server starts",
+    "client": "bench/load.py, closed loop, BEIR SciDocs queries (1,000), k = 10, the same steps as 12-09: hybrid c=1 for 60 s without warm-up first, then interleave bm25,hybrid c=1,8,32, hybrid c=1,8,32, bm25 c=1,8,32, each 30 s after a 3 s warm-up",
+    "lock": "HARD, on AC power; swap growth abort at 2.5 GB; machine state, swap and paging counters recorded per window"
+  },
+  "why": [
+    "the 12-09 miss came with swap-ins in every window, 6.7 GB of swap in use at start and a second 2.1 GB server; PR 64 measured 18.4 ms warm with one server, so the tail looks environmental, but that run used another harness and an evicted cache",
+    "the served configuration adds the live index (a few small crawled segments on top of the base) and the crawler, which 12-09's server did not have; the segments are small, so the cost should be small"
+  ],
+  "predictions": [
+    {
+      "id": "hybrid_target",
+      "claim": "hybrid c=1 external p99 is under 100 ms",
+      "p": 0.85
+    },
+    {
+      "id": "hybrid_c1",
+      "claim": "hybrid c=1 external p50 in [8, 30] ms and p99 in [12, 60] ms",
+      "p": 0.6
+    },
+    {
+      "id": "interleave_target",
+      "claim": "interleaved bm25,hybrid c=1 external p99 is under 100 ms (the request the page sends)",
+      "p": 0.8
+    },
+    {
+      "id": "cold",
+      "claim": "the 60 s cold hybrid c=1 pass has external p99 over 100 ms",
+      "p": 0.4
+    },
+    {
+      "id": "bm25_c1",
+      "claim": "bm25 c=1 external p99 under 15 ms",
+      "p": 0.75
+    },
+    {
+      "id": "hybrid_c8_qps",
+      "claim": "hybrid c=8 QPS is at most 0.4x bm25 c=8 QPS in this run",
+      "p": 0.7
+    },
+    {
+      "id": "swap",
+      "claim": "swap grows by under 500 MB over the timed runs",
+      "p": 0.7
+    }
+  ],
+  "machine_when_written": "on battery (the HARD lock waits for AC), swap used 3,660 MB of 5,120, memory free 40%, cpubusy 1.8, load 3.0"
+}
