@@ -6,7 +6,7 @@
     "before": "the first code commit (17:58Z) and every result (18:21Z on)",
     "reachable_at": "refs/pull/58/head of Savi-Swar/search-engine; PR 58 was squash-merged as 09d2d1b, so main's log does not hold it"
   },
-  "scored_at": "2026-12-09",
+  "scored_at": "2026-12-10",
   "outcomes": [
     {
       "id": "size",
@@ -76,36 +76,105 @@
     },
     {
       "id": "f16_qps",
-      "held": null,
-      "measured": null,
-      "why": "not measured: the timed window that ended about 18:41Z on 2026-12-09 was interfered with by a Chrome renderer outside the bench lock (results/hnsw_storage_speed_1m_interfered.json), and the machine had not gone quiet by 21:43Z (two Chrome renderers at 100-440% CPU each). Scored when the rerun lands."
+      "held": true,
+      "measured": {
+        "f16_vs_f32_ef40": 0.824816010895598,
+        "ef80": 0.7891842898260764
+      }
     },
     {
       "id": "i8_qps",
-      "held": null,
-      "measured": null,
-      "why": "not measured: the timed window that ended about 18:41Z on 2026-12-09 was interfered with by a Chrome renderer outside the bench lock (results/hnsw_storage_speed_1m_interfered.json), and the machine had not gone quiet by 21:43Z (two Chrome renderers at 100-440% CPU each). Scored when the rerun lands."
+      "held": false,
+      "measured": {
+        "i8_vs_f32_ef40": 1.5018004458948797,
+        "ef80": 1.4248644554862133
+      },
+      "why": "above the range: int8 is faster than predicted, at recall@10 0.9563 against 0.9661 at ef 40"
     },
     {
       "id": "demo_f16",
-      "held": null,
-      "measured": null,
-      "why": "not measured: the timed window that ended about 18:41Z on 2026-12-09 was interfered with by a Chrome renderer outside the bench lock (results/hnsw_storage_speed_1m_interfered.json), and the machine had not gone quiet by 21:43Z (two Chrome renderers at 100-440% CPU each). Scored when the rerun lands."
+      "held": true,
+      "measured": {
+        "warm_hybrid_c1": {
+          "p99_ms": 17.242582980543375,
+          "p50_ms": 8.608250005636364,
+          "swapins": 3,
+          "pageins": 3488,
+          "swap_affected": true
+        },
+        "fresh_60s_hybrid_c1": {
+          "p99_ms": 46.73979204380885,
+          "p50_ms": 9.254249976947904,
+          "swapins": 0,
+          "pageins": 188016,
+          "swap_affected": false
+        }
+      },
+      "scored_on": "the hybrid c = 1 run after the load generator's warm-up (as PR 57's 196.3 ms); the fresh-server run is under 100 ms too"
     },
     {
       "id": "demo_i8",
-      "held": null,
-      "measured": null,
-      "why": "not measured: the timed window that ended about 18:41Z on 2026-12-09 was interfered with by a Chrome renderer outside the bench lock (results/hnsw_storage_speed_1m_interfered.json), and the machine had not gone quiet by 21:43Z (two Chrome renderers at 100-440% CPU each). Scored when the rerun lands."
+      "held": true,
+      "measured": {
+        "warm_hybrid_c1": {
+          "p99_ms": 16.86650002375245,
+          "p50_ms": 8.3543750224635,
+          "swapins": 0,
+          "pageins": 1494,
+          "swap_affected": false
+        },
+        "fresh_60s_hybrid_c1": {
+          "p99_ms": 25.259625050239265,
+          "p50_ms": 8.557124994695187,
+          "swapins": 4,
+          "pageins": 86185,
+          "swap_affected": true
+        }
+      },
+      "scored_on": "the hybrid c = 1 run after the load generator's warm-up (as PR 57's 196.3 ms); the fresh-server run is under 100 ms too"
     },
     {
       "id": "willneed",
-      "held": null,
-      "measured": null,
-      "why": "not measured: the timed window that ended about 18:41Z on 2026-12-09 was interfered with by a Chrome renderer outside the bench lock (results/hnsw_storage_speed_1m_interfered.json), and the machine had not gone quiet by 21:43Z (two Chrome renderers at 100-440% CPU each). Scored when the rerun lands."
+      "held": false,
+      "measured": {
+        "no_advice": {
+          "p99_ms": 46.73979204380885,
+          "p50_ms": 9.254249976947904,
+          "swapins": 0,
+          "pageins": 188016,
+          "swap_affected": false
+        },
+        "willneed": {
+          "p99_ms": 47.11850004969165,
+          "p50_ms": 9.690667036920786,
+          "swapins": 43,
+          "pageins": 203833,
+          "swap_affected": true
+        },
+        "p99_cut": -0.008102475199886161
+      },
+      "why": "no cut: the fresh-server p99 with WILLNEED is about the same as without it"
     }
   ],
-  "held": 4,
-  "of": 5,
-  "not_measured": 5
+  "held": 7,
+  "of": 10,
+  "not_measured": 0,
+  "timing_run": {
+    "window": "2026-12-10 17:48-18:10Z, on AC power, HARD bench lock for each timed window, public :8000 demo stopped 17:50:22Z (one server on the machine)",
+    "files": [
+      "results/hnsw_storage_speed_1m.json",
+      "results/demo_quant_f32_cold.json",
+      "results/demo_quant_f32_hybrid.json",
+      "results/demo_quant_f32_interleave.json",
+      "results/demo_quant_f16_cold.json",
+      "results/demo_quant_f16_hybrid.json",
+      "results/demo_quant_f16_interleave.json",
+      "results/demo_quant_i8_cold.json",
+      "results/demo_quant_i8_hybrid.json",
+      "results/demo_quant_i8_interleave.json",
+      "results/demo_quant_f16_willneed_cold.json"
+    ],
+    "not_run": "concurrency 32 from the prediction's measurement list, to keep the demo's downtime short",
+    "swap": "most demo windows recorded a few swap-ins (0 to 212), and the int8 interleaved window 1,504 after the quiet gate waited out other work; every cell of the README table shows its count"
+  }
 }

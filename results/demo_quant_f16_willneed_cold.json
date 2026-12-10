@@ -1,0 +1,98 @@
+{
+  "generated_at": "2026-12-10T18:10:29+00:00",
+  "machine": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "python": "3.12.16",
+    "machine": "arm64",
+    "cpu_busy_at_start": 0.6,
+    "loadavg_at_start": [
+      3.02490234375,
+      2.80908203125,
+      2.55419921875
+    ],
+    "rayon_threads": "4",
+    "extension_build": "release",
+    "cpu": "Apple M4",
+    "cores": 10,
+    "memory_gb": 16.0,
+    "swap_used_gb": 3.2030078125,
+    "memory_free_pct": 51,
+    "heavy_processes": [
+      {
+        "command": "python",
+        "cpu_pct": 0.1,
+        "rss_gb": 3.18
+      }
+    ],
+    "power_source": "Battery Power",
+    "battery_pct": 93,
+    "battery_state": "discharging",
+    "quiet_gate": {
+      "waited_s": 1.6,
+      "cpu_busy_at_start": 0.7,
+      "max_busy": 1.5,
+      "quiet_gate_met": true
+    }
+  },
+  "url": "http://127.0.0.1:8011",
+  "server_health": {
+    "status": "ok",
+    "modes": [
+      "bm25",
+      "dense",
+      "hybrid"
+    ],
+    "answers": true,
+    "lexical_docs": 1999486,
+    "dense_vectors": 1999486,
+    "crawler": null,
+    "interleave": [
+      "bm25",
+      "hybrid"
+    ]
+  },
+  "runs": [
+    {
+      "mode": "hybrid",
+      "interleave": null,
+      "k": 10,
+      "concurrency": 1,
+      "seconds": 60.0,
+      "requests": 5070,
+      "errors": 0,
+      "qps": 84.49599119332733,
+      "external_latency_ms": {
+        "p50": 9.690667036920786,
+        "p90": 16.44466700963676,
+        "p99": 47.11850004969165,
+        "max": 321.933250001166,
+        "n": 5070
+      },
+      "server_took_ms": {
+        "p50": 8.4449999849312,
+        "p90": 14.559959003236145,
+        "p99": 44.009541044943035,
+        "max": 269.3262919783592,
+        "n": 5070
+      },
+      "client_cpu_pct": 4.0664737379037215,
+      "quiet_gate": {
+        "waited_s": 1.6,
+        "cpu_busy_at_start": 0.7,
+        "max_busy": 1.5,
+        "quiet_gate_met": true
+      },
+      "paging": {
+        "pageins": 203833,
+        "pageouts": 176,
+        "swapins": 43,
+        "swapouts": 0,
+        "swap_affected": true
+      },
+      "swap_used_mb": {
+        "before": 3279.88,
+        "after": 3279.88
+      }
+    }
+  ]
+}
