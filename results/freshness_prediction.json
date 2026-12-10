@@ -1,0 +1,45 @@
+{
+  "written_at": "2026-12-10T15:55:00+00:00",
+  "written_before": "any run of bench/freshness.py (it has never been run to a committed result)",
+  "context": "README Limits: 'Index-update visibility rests on the refresh time, not on a probe that searches for a newly added document.' The 60 s visibility target is argued from results/live_index.json (a 1,000-document refresh takes 37 ms at the median), not from a search for a newly added document.",
+  "change": "No code change. Run the existing probe, bench/freshness.py, unchanged: a live index over the 2M-document demo base (data/demo/bm25.idx), fed by the real arXiv API (cat:cs.*, newest by lastUpdatedDate, 200 per page), 10 polls 30 s apart; after each poll every added paper is searched for by its title and counts as found only if it is in the top 10. The first page is then replayed in batches of 20 into a second live index on the same base.",
+  "run_conditions": "Mac on battery and shared with other sessions; this is not a timing window. Only coarse bounds (seconds, against a 60 s target) are predicted; the search latency the script records is not claimed.",
+  "measurements": [
+    "fetch-to-visible wall time per poll that added papers (arXiv request + add + refresh)",
+    "refresh time per replayed 20-paper batch",
+    "fraction of added papers found by their title in the top 10, per poll and over the replayed batches",
+    "how many of polls 2 to 10 add papers"
+  ],
+  "predictions": [
+    {
+      "id": "visible_60s",
+      "claim": "every poll that adds papers makes them searchable within 60 s of the start of its arXiv request",
+      "p": 0.97
+    },
+    {
+      "id": "visible_10s",
+      "claim": "the largest fetch-to-visible time of a poll that adds papers is under 10 s",
+      "p": 0.8
+    },
+    {
+      "id": "refresh_1s",
+      "claim": "every replayed 20-paper batch refreshes in under 1 s",
+      "p": 0.9
+    },
+    {
+      "id": "found_95",
+      "claim": "at least 95% of the papers added in the replayed batches are in the top 10 for their own title",
+      "p": 0.75
+    },
+    {
+      "id": "found_all",
+      "claim": "every paper added in the replayed batches is in the top 10 for its own title",
+      "p": 0.4
+    },
+    {
+      "id": "later_polls_empty",
+      "claim": "polls 2 to 10 add no papers (arXiv announces once a day, around 01:00Z, and the run is in the afternoon UTC)",
+      "p": 0.7
+    }
+  ]
+}
