@@ -242,6 +242,9 @@ def while_held(li: LiveIndex, first, second) -> None:
     t2 = threading.Thread(target=run, args=(second,))
     t2.start()
     t2.join(0.3)  # without a write lock it is done by now
+    # Every caller's second writer starts with an add or a delete, which the
+    # lock must hold until the first write is published.
+    assert t2.is_alive(), "the second writer was not held by the write lock"
     gate.release.set()
     t1.join(10)
     t2.join(10)
@@ -291,4 +294,110 @@ def test_a_delete_during_a_refresh_is_not_undone(tmp_path: Path):
     while_held(li, li.refresh, lambda: li.delete("a"))
     assert [d for d, _ in li.search("alpha")] == ["b"]
     assert li.num_docs == 1
+    assert [d for d, _ in LiveIndex.open(tmp_path).search("alpha")] == ["b"]
+
+
+def searching_meanwhile(search, stop: threading.Event, errors: list[BaseException]):
+    """A thread that runs ``search`` until ``stop`` is set."""
+
+    def loop() -> None:
+        try:
+            while not stop.is_set():
+                search()
+        except BaseException as e:  # reported by the caller
+            errors.append(e)
+
+    t = threading.Thread(target=loop)
+    t.start()
+    return t
+
+
+def corpus(n: int) -> list[tuple[str, str]]:
+    words = ["alpha", "beta", "gamma", "delta", "omega", "sigma", "kappa", "theta"]
+    return [
+        (f"d{i}", " ".join(words[(i * j) % len(words)] for j in range(1, 30))) for i in range(n)
+    ]
+
+
+def test_deletes_while_another_thread_searches_the_same_index():
+    """A search releases the GIL while it runs, so a delete (a DELETE request
+    on the server's thread pool) can arrive in the middle of one on the same
+    index. The delete must apply, not fail because a search is reading."""
+    ix = InvertedIndex()
+    for d, t in corpus(20_000):
+        ix.add(d, t)
+    ix.build()
+    stop, errors = threading.Event(), []
+    t = searching_meanwhile(lambda: ix.search("alpha beta gamma delta omega", 10), stop, errors)
+    try:
+        victims = [f"d{i}" for i in range(0, 20_000, 50)]
+        for d in victims:
+            assert ix.delete(d)
+    finally:
+        stop.set()
+        t.join(10)
+    assert errors == []
+    assert ix.num_deleted == len(victims)
+    assert all(ix.is_deleted(d) for d in victims)
+    assert not {d for d, _ in ix.search("alpha", 20_000)} & set(victims)
+
+
+def test_a_delete_during_a_search_stays_deleted_through_merge_and_reopen(tmp_path: Path):
+    li = LiveIndex.open(tmp_path)
+    for d, t in corpus(20_000):
+        li.add(d, t)
+    li.add("victim", "zebra stripes")
+    li.refresh()
+    stop, errors = threading.Event(), []
+    t = searching_meanwhile(lambda: li.search("alpha beta gamma delta omega"), stop, errors)
+    try:
+        for _ in range(50):  # many tries, so one lands inside a search
+            li.add("victim", "zebra stripes")
+            li.refresh()
+            assert li.delete("victim")
+    finally:
+        stop.set()
+        t.join(10)
+    assert errors == []
+    assert li.search("zebra") == []
+    li.merge()
+    assert li.search("zebra") == []
+    assert LiveIndex.open(tmp_path).search("zebra") == []
+
+
+class DeleteFailsOnce:
+    """An index that passes everything through, except that its first
+    ``delete`` fails, after the store has already written the tombstone."""
+
+    def __init__(self, inner) -> None:
+        self.inner = inner
+        self.failed = False
+
+    def __getattr__(self, name: str):
+        return getattr(self.inner, name)
+
+    def delete(self, doc_id: str) -> bool:
+        if not self.failed:
+            self.failed = True
+            raise RuntimeError("in-memory delete failed")
+        return self.inner.delete(doc_id)
+
+
+def test_a_delete_that_fails_in_memory_can_be_retried(tmp_path: Path):
+    """The tombstone is stored first; if the segment's own delete then fails,
+    the index must still know the document, so a retry deletes it and a merge
+    cannot carry it forward."""
+    li = LiveIndex.open(tmp_path)
+    li.add("a", "alpha one")
+    li.add("b", "alpha two")
+    li.refresh()
+    seg = li.segments[0]
+    seg.index = DeleteFailsOnce(seg.index)
+    with pytest.raises(RuntimeError, match="in-memory delete failed"):
+        li.delete("a")
+    assert li.contains("a")
+    assert li.delete("a")  # the retry does the whole delete
+    assert [d for d, _ in li.search("alpha")] == ["b"] and li.num_docs == 1
+    li.merge()
+    assert [d for d, _ in li.search("alpha")] == ["b"]
     assert [d for d, _ in LiveIndex.open(tmp_path).search("alpha")] == ["b"]

@@ -27,8 +27,10 @@ crawler (``search_engine.crawl``) without rebuilding the whole corpus.
 Writes (add, delete, refresh, merge) take one lock, so writers on different
 threads (the server's thread pool and the crawler) run one at a time: an add
 or delete waits for a refresh or merge in progress instead of changing the
-buffer it is writing out. Searches take no lock; they read the segment list,
-which a write replaces in one assignment.
+buffer it is writing out. Searches do not wait for writes: a search reads the
+segment list, which a write replaces in one assignment, and each segment's
+deletes as they stood when the search started (a delete never waits for a
+search either; see ``InvertedIndex.delete``).
 """
 
 from __future__ import annotations
@@ -156,9 +158,12 @@ class LiveIndex:
         # order would hide the document now and bring it back at the next
         # open.
         self.store.add_tombstone(name, doc_id)
-        self._where.pop(doc_id, None)
+        # Memory last, and the id is forgotten only after the segment has
+        # marked it: if anything fails before then, a retry still finds the
+        # document and does the whole delete again.
         if seg.index.delete(doc_id):
             seg.live_docs -= 1
+        self._where.pop(doc_id, None)
         return True
 
     def _write_segment(self, docs: dict[str, str]) -> Segment:

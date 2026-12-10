@@ -13,6 +13,22 @@ use searchcore::inverted_index::{
 use searchcore::query::{Autocomplete as RsAutocomplete, Speller as RsSpeller};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering as AtomicOrdering};
+use std::sync::{Arc, RwLock};
+
+/// Tombstones, one per internal doc id; empty until the first delete.
+///
+/// A search releases the GIL while it runs, holding a shared borrow of the
+/// index object, so a delete from another thread must not need `&mut self`
+/// (pyo3 would refuse it with "Already borrowed"). A search takes a snapshot
+/// of the bitmap (an `Arc` clone) before it releases the GIL; a delete writes
+/// through `Arc::make_mut`, which copies the bitmap only while a running
+/// search still holds the old one. Each search sees the deletes made before
+/// it started.
+#[derive(Default)]
+struct Tombstones {
+    deleted: Arc<Vec<bool>>,
+    count: usize,
+}
 
 // One per index object, so the size difference between variants costs nothing.
 #[allow(clippy::large_enum_variant)]
@@ -33,9 +49,7 @@ struct PyInvertedIndex {
     /// MaxScore (the default; same results); wins over block_max. With both
     /// off every posting is scored.
     maxscore: bool,
-    /// tombstones, one per internal doc id; empty until the first delete
-    deleted: Vec<bool>,
-    num_deleted: usize,
+    tombstones: RwLock<Tombstones>,
 }
 
 /// `(num_docs, total_len, {term: df})` as passed from Python.
@@ -67,8 +81,16 @@ impl PyInvertedIndex {
         }
     }
 
-    fn tombstones(&self) -> Option<&[bool]> {
-        (self.num_deleted > 0).then_some(self.deleted.as_slice())
+    fn tomb(&self) -> std::sync::RwLockReadGuard<'_, Tombstones> {
+        // A panic while holding the lock cannot leave a half-written bitmap
+        // (one bool and one counter), so a poisoned lock is still usable.
+        self.tombstones.read().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The deletes so far, for one search: None while nothing is deleted.
+    fn snapshot(&self) -> Option<Arc<Vec<bool>>> {
+        let t = self.tomb();
+        (t.count > 0).then(|| Arc::clone(&t.deleted))
     }
 }
 
@@ -84,8 +106,7 @@ impl PyInvertedIndex {
             lucene_norms,
             block_max: false,
             maxscore: true,
-            deleted: Vec::new(),
-            num_deleted: 0,
+            tombstones: RwLock::default(),
         }
     }
 
@@ -184,8 +205,7 @@ impl PyInvertedIndex {
             lucene_norms,
             block_max: false,
             maxscore: true,
-            deleted: Vec::new(),
-            num_deleted: 0,
+            tombstones: RwLock::default(),
         })
     }
 
@@ -202,8 +222,7 @@ impl PyInvertedIndex {
             lucene_norms,
             block_max: false,
             maxscore: true,
-            deleted: Vec::new(),
-            num_deleted: 0,
+            tombstones: RwLock::default(),
         })
     }
 
@@ -229,7 +248,7 @@ impl PyInvertedIndex {
     /// Number of documents marked deleted (they stay in the file until a rebuild).
     #[getter]
     fn num_deleted(&self) -> usize {
-        self.num_deleted
+        self.tomb().count
     }
 
     /// Analyzed query terms with their document frequency in this index.
@@ -243,28 +262,31 @@ impl PyInvertedIndex {
     }
 
     /// Mark a document deleted so searches skip it. Returns False if absent or
-    /// already deleted.
-    fn delete(&mut self, doc_id: &str) -> PyResult<bool> {
-        let n = self.built()?.num_docs();
-        let Some(i) = self.built()?.find(doc_id) else {
+    /// already deleted. Safe while other threads search this index: those
+    /// searches finish with the deletes they started with.
+    fn delete(&self, doc_id: &str) -> PyResult<bool> {
+        let idx = self.built()?;
+        let Some(i) = idx.find(doc_id) else {
             return Ok(false);
         };
-        if self.deleted.is_empty() {
-            self.deleted = vec![false; n];
+        let mut t = self.tombstones.write().unwrap_or_else(|e| e.into_inner());
+        if t.deleted.is_empty() {
+            t.deleted = Arc::new(vec![false; idx.num_docs()]);
         }
-        if self.deleted[i as usize] {
+        if t.deleted[i as usize] {
             return Ok(false);
         }
-        self.deleted[i as usize] = true;
-        self.num_deleted += 1;
+        Arc::make_mut(&mut t.deleted)[i as usize] = true;
+        t.count += 1;
         Ok(true)
     }
 
     fn is_deleted(&self, doc_id: &str) -> PyResult<bool> {
         let idx = self.built()?;
+        let t = self.tomb();
         Ok(idx
             .find(doc_id)
-            .is_some_and(|i| self.deleted.get(i as usize).copied().unwrap_or(false)))
+            .is_some_and(|i| t.deleted.get(i as usize).copied().unwrap_or(false)))
     }
 
     /// Top-k `(doc_id, score)` for one query. `stats` is optional global
@@ -283,8 +305,9 @@ impl PyInvertedIndex {
     ) -> PyResult<Vec<(String, f32)>> {
         let idx = self.built()?;
         let st = to_stats(stats);
-        let (p, del) = (self.params(), self.tombstones());
+        let (p, snap) = (self.params(), self.snapshot());
         Ok(py.detach(|| {
+            let del = snap.as_deref().map(Vec::as_slice);
             idx.search_with(query, k, p, st.as_ref(), del)
                 .into_iter()
                 .map(|h| (idx.ext_id(h.doc).to_string(), h.score))
@@ -304,9 +327,10 @@ impl PyInvertedIndex {
     ) -> PyResult<Vec<(String, f32)>> {
         let idx = self.built()?;
         let st = to_stats(stats);
-        let (p, del) = (self.params(), self.tombstones());
+        let (p, snap) = (self.params(), self.snapshot());
         let borrowed: Vec<(&str, f32)> = terms.iter().map(|(t, w)| (t.as_str(), *w)).collect();
         Ok(py.detach(|| {
+            let del = snap.as_deref().map(Vec::as_slice);
             idx.search_weighted(&borrowed, k, p, st.as_ref(), del)
                 .into_iter()
                 .map(|h| (idx.ext_id(h.doc).to_string(), h.score))
@@ -347,8 +371,9 @@ impl PyInvertedIndex {
         k: usize,
     ) -> PyResult<Vec<(Vec<(u32, u32)>, u64, HashMap<&'static str, u64>)>> {
         let idx = self.built()?;
-        let (p, del) = (self.params(), self.tombstones());
+        let (p, snap) = (self.params(), self.snapshot());
         let rows = py.detach(|| {
+            let del = snap.as_deref().map(Vec::as_slice);
             queries
                 .iter()
                 .map(|q| {
@@ -396,8 +421,9 @@ impl PyInvertedIndex {
         let idx = self.built()?;
         let p = self.params();
         let st = to_stats(stats);
-        let del = self.tombstones();
+        let snap = self.snapshot();
         Ok(py.detach(|| {
+            let del = snap.as_deref().map(Vec::as_slice);
             queries
                 .par_iter()
                 .map(|q| {
