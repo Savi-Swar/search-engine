@@ -67,6 +67,7 @@ def test_reopen_and_merge_keep_documents_and_tombstones(tmp_path: Path):
     li.delete("c")
     assert len(li.segments) == 5
 
+    li.close()
     back = LiveIndex.open(tmp_path)
     assert back.num_docs == 4 and not back.contains("c") and back.contains("d")
     assert "c" not in [d for d, _ in back.search("dog", 10)]
@@ -91,6 +92,7 @@ def test_merge_leaves_only_the_merged_segments_files(tmp_path: Path):
     li.delete("c")
     li.merge()
     assert sorted(p.name for p in tmp_path.iterdir()) == [
+        "LOCK",
         "manifest.json",
         "seg-000005.idx",
         "seg-000005.jsonl",
@@ -127,11 +129,13 @@ def test_reopen_ignores_segment_without_manifest_entry(tmp_path: Path):
     li.refresh()
     orphan = li._write_segment({"x": "alpha orphan"})  # saved, never published
     assert orphan.name in li.store.segment_names()
+    li.close()
     again = LiveIndex.open(tmp_path)
     assert [d for d, _ in again.search("alpha", 10)] == ["a"]
     assert not again.contains("x")
     again.add("b", "alpha two")
     again.refresh()
+    again.close()
     assert sorted(d for d, _ in LiveIndex.open(tmp_path).search("alpha", 10)) == ["a", "b"]
 
 
@@ -173,14 +177,15 @@ def test_a_delete_the_store_refused_changes_nothing_and_can_be_retried(tmp_path:
     with pytest.raises(OSError, match="unreachable"):
         li.delete("a")
     # Memory is not ahead of the store: the document is still found, counted
-    # and known, and a reopened index agrees.
+    # and known, and the store has no tombstone for it.
     assert {d for d, _ in li.search("fox")} == {"a", "z"}
     assert li.num_docs == 2
-    assert {d for d, _ in LiveIndex.open(tmp_path, store=real).search("fox")} == {"a", "z"}
+    assert "a" not in real.tombstones(li._where["a"])
     assert li.delete("a")  # the retry does the whole delete
     assert [d for d, _ in li.search("fox")] == ["z"] and li.num_docs == 1
-    assert [d for d, _ in LiveIndex.open(tmp_path, store=real).search("fox")] == ["z"]
     assert not li.delete("a")
+    li.close()
+    assert [d for d, _ in LiveIndex.open(tmp_path, store=real).search("fox")] == ["z"]
 
 
 def test_a_store_that_is_passed_in_is_used_without_reading_the_environment(
@@ -196,6 +201,7 @@ def test_a_store_that_is_passed_in_is_used_without_reading_the_environment(
     assert li.store is store
     li.add("a", "the quick brown fox")
     li.refresh()
+    li.close()
     assert [d for d, _ in LiveIndex.open(tmp_path / "given", store=store).search("fox")] == ["a"]
 
 
@@ -264,6 +270,7 @@ def test_an_add_during_a_refresh_is_not_lost(tmp_path: Path):
     li.refresh()
     assert sorted(d for d, _ in li.search("alpha")) == ["a", "b"]
     assert li.num_docs == 2
+    li.close()
     assert sorted(d for d, _ in LiveIndex.open(tmp_path).search("alpha")) == ["a", "b"]
 
 
@@ -282,6 +289,7 @@ def test_a_refresh_during_a_merge_is_not_dropped(tmp_path: Path):
     while_held(li, li.merge, add_and_refresh)
     assert sorted(d for d, _ in li.search("alpha")) == ["a", "b", "c"]
     assert li.num_docs == 3
+    li.close()
     assert sorted(d for d, _ in LiveIndex.open(tmp_path).search("alpha")) == ["a", "b", "c"]
 
 
@@ -294,6 +302,7 @@ def test_a_delete_during_a_refresh_is_not_undone(tmp_path: Path):
     while_held(li, li.refresh, lambda: li.delete("a"))
     assert [d for d, _ in li.search("alpha")] == ["b"]
     assert li.num_docs == 1
+    li.close()
     assert [d for d, _ in LiveIndex.open(tmp_path).search("alpha")] == ["b"]
 
 
@@ -362,6 +371,7 @@ def test_a_delete_during_a_search_stays_deleted_through_merge_and_reopen(tmp_pat
     assert li.search("zebra") == []
     li.merge()
     assert li.search("zebra") == []
+    li.close()
     assert LiveIndex.open(tmp_path).search("zebra") == []
 
 
@@ -400,6 +410,7 @@ def test_a_delete_that_fails_in_memory_can_be_retried(tmp_path: Path):
     assert [d for d, _ in li.search("alpha")] == ["b"] and li.num_docs == 1
     li.merge()
     assert [d for d, _ in li.search("alpha")] == ["b"]
+    li.close()
     assert [d for d, _ in LiveIndex.open(tmp_path).search("alpha")] == ["b"]
 
 
