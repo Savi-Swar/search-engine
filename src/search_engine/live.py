@@ -51,6 +51,8 @@ import os
 import threading
 import time
 import weakref
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import IO, Any
@@ -63,6 +65,10 @@ LOCK_NAME = "LOCK"
 
 class LiveIndexLocked(RuntimeError):
     """Another ``LiveIndex`` (in this process or another) has the directory open."""
+
+
+class LiveIndexClosed(RuntimeError):
+    """A write to a ``LiveIndex`` after :meth:`LiveIndex.close`."""
 
 
 class LiveIndexDamaged(RuntimeError):
@@ -151,12 +157,24 @@ class LiveIndex:
             self.store = store_for(self.directory)
         if isinstance(self.store, DirectoryStore):
             self._lock_file = _take_writer_lock(self.directory)
+            # Dropping the index drops the open file, and closing it releases
+            # the flock; the finalizer only makes that explicit.
             weakref.finalize(self, _release, self._lock_file)
 
     def close(self) -> None:
-        """Release the directory for another writer. The index must not be
-        written after this."""
+        """Release the directory for another writer. Writes after this raise
+        :class:`LiveIndexClosed`; searches still work."""
         _release(self._lock_file)
+
+    @contextmanager
+    def _writing(self) -> Iterator[None]:
+        with self._write_lock:
+            if self._lock_file is not None and self._lock_file.closed:
+                raise LiveIndexClosed(
+                    f"{self.directory}: this LiveIndex was closed; another writer may hold "
+                    "the directory now, so open it again to write"
+                )
+            yield
 
     def __enter__(self) -> LiveIndex:
         return self
@@ -219,7 +237,7 @@ class LiveIndex:
     def add(self, doc_id: str, text: str) -> None:
         """Buffer a document; visible after the next refresh. Replaces an
         existing document with the same id."""
-        with self._write_lock:
+        with self._writing():
             if doc_id in self._where or self._in_base(doc_id):
                 self.delete(doc_id)
             self.pending[doc_id] = text
@@ -232,7 +250,7 @@ class LiveIndex:
         )
 
     def delete(self, doc_id: str) -> bool:
-        with self._write_lock:
+        with self._writing():
             return self._delete(doc_id)
 
     def _delete(self, doc_id: str) -> bool:
@@ -276,7 +294,7 @@ class LiveIndex:
         """Turn the pending buffer into a segment. Returns seconds taken (0 if
         nothing was pending). A crash between saving the segment and writing
         the manifest leaves an unreferenced segment that ``open`` ignores."""
-        with self._write_lock:
+        with self._writing():
             return self._refresh()
 
     def _refresh(self) -> float:
@@ -299,7 +317,7 @@ class LiveIndex:
         without tombstoned documents. Returns seconds taken. The merged segment
         is built first and published with one assignment, so searches during a
         merge keep seeing the old segments rather than an empty index."""
-        with self._write_lock:
+        with self._writing():
             return self._merge()
 
     def _merge(self) -> float:

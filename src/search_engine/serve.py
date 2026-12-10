@@ -333,10 +333,13 @@ def create_app(engine: Engine | None = None, public: PublicLimits | None = None)
 
     @contextlib.asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        # Refuse to start on a damaged live index, so damage shows at once on a
-        # restart instead of as every request failing after the engine loads.
+        # With a live index, build the engine before serving: a damaged
+        # manifest (LiveIndexDamaged) or a directory another writer holds
+        # (LiveIndexLocked) stops the server at start instead of failing
+        # every request after it.
         if engine is None and (p := os.environ.get("SE_LIVE_INDEX")):
             check_manifest(p)
+            get_engine()
         yield
 
     app = FastAPI(
@@ -397,7 +400,11 @@ def create_app(engine: Engine | None = None, public: PublicLimits | None = None)
                     e = engine or Engine.from_env()
                     interval = os.environ.get("SE_CRAWL_INTERVAL")
                     if engine is None and interval and e.live is not None:
-                        start_crawler(e, float(interval))
+                        try:
+                            start_crawler(e, float(interval))
+                        except BaseException:
+                            e.live.close()  # let a retry open the directory
+                            raise
                     state["engine"] = e
         return state["engine"]
 

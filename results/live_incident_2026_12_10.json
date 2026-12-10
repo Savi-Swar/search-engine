@@ -1,0 +1,68 @@
+{
+  "what": "crawled arXiv papers lost from the public demo's live index on 2026-12-10, and their recovery",
+  "bug": "serve.get_engine() built the Engine lazily on the first request without a lock; /health is a sync endpoint on uvicorn's thread pool, so requests arriving while the 2M-document index loaded each built an Engine, each with its own LiveIndex and crawler on one directory. Fixed in PR 65 (bf7ca59).",
+  "evidence": {
+    "engine_builds_per_server_start": {
+      "server started 2026-12-09T18:40Z (the one that lost the segments)": 2,
+      "server started 2026-12-10T18:14Z (restart after the repair)": 2,
+      "server started 2026-12-10T18:52Z (on the fix)": 1,
+      "how counted": "times the query encoder's 'Loading weights' line appears in the server's log; one per Engine",
+      "server started 2026-12-09T00:12Z (an earlier run, for comparison)": 1
+    },
+    "duplicate_segments": {
+      "files": [
+        "seg-000019",
+        "seg-000020"
+      ],
+      "byte_identical": true,
+      "written_at": "2026-12-10T05:18:34Z"
+    },
+    "segments_named_by_the_manifest_but_missing": [
+      "seg-000009",
+      "seg-000010",
+      "seg-000011",
+      "seg-000012",
+      "seg-000013",
+      "seg-000014",
+      "seg-000015",
+      "seg-000016",
+      "seg-000017"
+    ],
+    "other_writers_ruled_out": "no session transcript or shell history entry touched data/demo between 02:00Z and 05:20Z; the serving benches copy the live directory; one demo server was running",
+    "reproduced": "six concurrent first requests built six Engines without the lock and one with it (tests/test_live_lock.py)"
+  },
+  "papers": {
+    "seen_by_the_crawler": 1788,
+    "in_the_surviving_segments": 198,
+    "lost": 1590,
+    "refetched_from_the_arxiv_api_by_id": 1590,
+    "restored": 1590,
+    "live_in_two_segments_after_restore": 0,
+    "title_search_top10_sample": {
+      "sampled": 52,
+      "found": 52
+    },
+    "lexical_docs_before_restore": 1999676,
+    "lexical_docs_after_restore": 2001266,
+    "refetch": "16 requests of 100 ids, 3.5 s apart, one retry"
+  },
+  "downtime": [
+    {
+      "from": "2026-12-10T17:50:22Z",
+      "to": "2026-12-10T18:15:02Z",
+      "minutes": 24.7,
+      "why": "stopped for a planned timing run until 18:10:33Z; the restart then failed every request (the manifest named deleted segments) until the manifest was repaired to the two surviving segments"
+    },
+    {
+      "from": "2026-12-10T18:52:36Z",
+      "to": "2026-12-10T18:53:04Z",
+      "minutes": 0.5,
+      "why": "restart on the fix, with the lost papers re-added offline"
+    }
+  ],
+  "papers_unsearchable": "from the repair at 18:15:02Z until the restore at 18:52:38Z at least; which crawled papers the serving engine held before 18:15Z is not recorded",
+  "backups": [
+    "data/demo/live.broken-20261210T1815Z (before the repair)",
+    "data/demo/live.backup-20261210T1839Z (before the restore)"
+  ]
+}

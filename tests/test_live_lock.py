@@ -18,7 +18,13 @@ import pytest
 from fastapi.testclient import TestClient
 
 from search_engine import serve
-from search_engine.live import LiveIndex, LiveIndexDamaged, LiveIndexLocked, check_manifest
+from search_engine.live import (
+    LiveIndex,
+    LiveIndexClosed,
+    LiveIndexDamaged,
+    LiveIndexLocked,
+    check_manifest,
+)
 
 pytestmark = pytest.mark.file_backend_only
 
@@ -100,9 +106,11 @@ def test_a_manifest_naming_missing_segments_is_refused(tmp_path: Path):
     damaged(tmp_path)
     with pytest.raises(LiveIndexDamaged, match=r"1 segment\(s\).*seg-000001"):
         check_manifest(tmp_path)
-    with pytest.raises(LiveIndexDamaged, match="seg-000001"):
+    with pytest.raises(LiveIndexDamaged, match="seg-000001") as refused:
         LiveIndex.open(tmp_path)
-    # The refusal released the lock: a repair tool can open the directory.
+    # The refusal released the lock, even while the traceback (and with it the
+    # half-opened index) is still alive: a repair tool can open the directory.
+    assert refused.tb is not None
     (tmp_path / "manifest.json").write_text('{"next": 3, "segments": ["seg-000000", "seg-000002"]}')
     with LiveIndex.open(tmp_path) as li:
         assert sorted(d for d, _ in li.search("alpha")) == ["a", "c"]
@@ -138,3 +146,48 @@ def test_concurrent_first_requests_build_one_engine(monkeypatch: pytest.MonkeyPa
         t.join(30)
     assert codes == [200] * 6
     assert len(built) == 1
+
+
+def test_writes_after_close_are_refused_and_searches_still_work(tmp_path: Path):
+    li = LiveIndex.open(tmp_path)
+    li.add("a", "alpha")
+    li.refresh()
+    li.close()
+    for write in (
+        lambda: li.add("b", "beta"),
+        lambda: li.delete("a"),
+        li.refresh,
+        li.merge,
+    ):
+        with pytest.raises(LiveIndexClosed, match="was closed"):
+            write()
+    assert [d for d, _ in li.search("alpha")] == ["a"]
+    with LiveIndex.open(tmp_path) as again:  # the next writer is not raced
+        assert again.num_docs == 1
+
+
+def test_a_second_server_on_a_held_directory_fails_at_start(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    held = LiveIndex.open(tmp_path)
+    monkeypatch.setenv("SE_LIVE_INDEX", str(tmp_path))
+    with pytest.raises(LiveIndexLocked), TestClient(serve.create_app()):
+        pass
+    held.close()
+    with TestClient(serve.create_app()) as client:  # free again: it starts
+        assert client.get("/health").status_code == 200
+
+
+def test_a_crawler_that_fails_to_start_releases_the_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    def broken(*args: object, **kwargs: object) -> None:
+        raise OSError("no network")
+
+    monkeypatch.setattr(serve, "start_crawler", broken)
+    monkeypatch.setenv("SE_LIVE_INDEX", str(tmp_path))
+    monkeypatch.setenv("SE_CRAWL_INTERVAL", "300")
+    with pytest.raises(OSError, match="no network") as failed, TestClient(serve.create_app()):
+        pass
+    assert failed.tb is not None  # the failed Engine may still be referenced
+    LiveIndex.open(tmp_path).close()
