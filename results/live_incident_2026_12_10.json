@@ -34,18 +34,22 @@
   "papers": {
     "seen_by_the_crawler": 1788,
     "in_the_surviving_segments": 198,
-    "lost": 1590,
-    "refetched_from_the_arxiv_api_by_id": 1590,
-    "restored": 1590,
+    "tombstoned_in_the_surviving_segments": 3,
+    "live_in_the_surviving_segments": 195,
+    "lost": 1593,
+    "refetched_from_the_arxiv_api_by_id": 1593,
+    "restored": 1593,
     "live_in_two_segments_after_restore": 0,
     "title_search_top10_sample": {
       "sampled": 52,
       "found": 52
     },
     "lexical_docs_before_restore": 1999676,
-    "lexical_docs_after_restore": 2001266,
-    "refetch": "16 requests of 100 ids, 3.5 s apart, one retry",
-    "source": "seen_by_the_crawler: ids in data/demo/live.broken-20261210T1815Z/crawl_seen.json; in_the_surviving_segments: ids in that copy's seg-000018.jsonl (100) and seg-000019.jsonl (98); the rest from the restore script's output (restored, duplicates, title search, lexical_docs)"
+    "lexical_docs_after_restore": 2001269,
+    "refetch": "first backfill: 16 requests of 100 ids, 3.5 s apart, one retry; the 3 missed papers: in the 2 requests of up to 100 ids that fetched titles for the 198 papers in the surviving segments",
+    "source": "seen_by_the_crawler: ids in data/demo/live.broken-20261210T1815Z/crawl_seen.json; in_the_surviving_segments: ids in that copy's seg-000018.jsonl (100) and seg-000019.jsonl (98), of which 3 are listed in seg-000018.deleted with no copy in any surviving segment; the rest from the restore scripts' output (restored, duplicates, title search, lexical_docs)",
+    "restored_by_the_first_backfill": 1590,
+    "lexical_docs_after_the_first_backfill": 2001266
   },
   "downtime": [
     {
@@ -61,15 +65,36 @@
       "minutes": 0.5,
       "source": "from: the session's stop of the old server, printed when the stop was sent, before the offline restore (the old server held the lock, so the restore could only run after it); to: the demo script's line publishing the new tunnel, after its own /health check",
       "why": "restart on the fix, with the lost papers re-added offline"
+    },
+    {
+      "from": "2026-12-10T20:06:16Z",
+      "to": "2026-12-10T20:06:45Z",
+      "minutes": 0.5,
+      "source": "from: the session's stop of the server, printed after the stop was sent; to: the first local /health answered ok",
+      "why": "restart to re-add the 3 missed papers (index writes are off in public mode, so the add ran offline)"
     }
   ],
-  "papers_unsearchable": "from the repair at 18:15:02Z until the restore at 18:52:38Z at least; which crawled papers the serving engine held before 18:15Z is not recorded",
+  "papers_unsearchable": "from the repair at 18:15:02Z until the restore at 18:52:38Z at least; which crawled papers the serving engine held before 18:15Z is not recorded; the 3 missed papers until 20:06:45Z",
   "backups": [
     "data/demo/live.broken-20261210T1815Z (before the repair)",
-    "data/demo/live.backup-20261210T1839Z (before the restore)"
+    "data/demo/live.backup-20261210T1839Z (before the restore)",
+    "data/demo/live.backup-20261210-restore3 (before the 3 were re-added)"
   ],
   "second_occurrence": {
     "what": "the server restarted after the repair also built 2 Engines (two /health probes overlapped during its load), so two crawlers ran on the repaired directory from about 18:15Z to 18:52Z",
     "nothing_lost": "at the restore the manifest listed exactly the two segments the repair left (segments_before: seg-000018, seg-000019), and the directory held the same segment files as the 18:39Z backup (seg-000018, seg-000019 and the orphan seg-000020 from before the repair); neither crawler had written or merged in that window; the manifest's next segment number was also unchanged (the restore's segment was seg-000021, the number the repair left), and any refresh or merge would have taken a number"
+  },
+  "recount": {
+    "found": "the doc-log migration for PR 67 recorded 1,785 crawled papers against the 1,788 the crawler had seen",
+    "doc_log_records_before": 1785,
+    "missed": 3,
+    "ids": [
+      "2612.06802",
+      "2612.09645",
+      "2612.10469"
+    ],
+    "why_missed": "the first count took a paper as surviving when its id was in a surviving segment's jsonl, without reading that segment's tombstones; these 3 are tombstoned in seg-000018 (seg-000018.deleted, last written 05:18:34Z on 12-10) and have no copy in any surviving segment. The other 6 ids tombstoned there have their newer copy in seg-000019, so these 3 were most likely revised into a segment the incident deleted (inference: that segment's contents are gone)",
+    "restored": "re-added with the demo stopped, in one refresh, into seg-000022, with their titles and abstracts in crawl_docs.jsonl",
+    "check": "after the restart: every one of the 1,788 ids in crawl_seen.json is live (in a manifest segment and not tombstoned there) exactly once and has a crawl_docs.jsonl record; each of the 3 titles returns its paper as the top hit with its title and snippet, on 127.0.0.1 and through the public tunnel"
   }
 }
