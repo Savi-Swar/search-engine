@@ -1,4 +1,5 @@
 import json
+import threading
 from pathlib import Path
 
 import pytest
@@ -196,3 +197,207 @@ def test_a_store_that_is_passed_in_is_used_without_reading_the_environment(
     li.add("a", "the quick brown fox")
     li.refresh()
     assert [d for d, _ in LiveIndex.open(tmp_path / "given", store=store).search("fox")] == ["a"]
+
+
+class HeldWrite:
+    """A store that passes everything through, except that its first
+    ``write_segment`` waits until the test releases it: a refresh or merge
+    that is half done, with another thread free to write meanwhile."""
+
+    def __init__(self, inner) -> None:
+        self.inner = inner
+        self.entered = threading.Event()
+        self.release = threading.Event()
+        self.held = False
+
+    def __getattr__(self, name: str):
+        return getattr(self.inner, name)
+
+    def write_segment(self, name, index, docs) -> None:
+        if not self.held:
+            self.held = True
+            self.entered.set()
+            assert self.release.wait(10), "the test never released the write"
+        self.inner.write_segment(name, index, docs)
+
+
+def while_held(li: LiveIndex, first, second) -> None:
+    """Run ``first`` until its segment write is held, then ``second`` in
+    another thread; give ``second`` time to finish if nothing stops it, then
+    let ``first`` complete."""
+    real = li.store
+    gate = HeldWrite(real)
+    li.store = gate
+    errors: list[BaseException] = []
+
+    def run(f):
+        try:
+            f()
+        except BaseException as e:  # reported below
+            errors.append(e)
+
+    t1 = threading.Thread(target=run, args=(first,))
+    t1.start()
+    assert gate.entered.wait(10)
+    t2 = threading.Thread(target=run, args=(second,))
+    t2.start()
+    t2.join(0.3)  # without a write lock it is done by now
+    # Every caller's second writer starts with an add or a delete, which the
+    # lock must hold until the first write is published.
+    assert t2.is_alive(), "the second writer was not held by the write lock"
+    gate.release.set()
+    t1.join(10)
+    t2.join(10)
+    li.store = real
+    assert not t1.is_alive() and not t2.is_alive()
+    assert errors == []
+
+
+def test_an_add_during_a_refresh_is_not_lost(tmp_path: Path):
+    """POST /index runs on the server's thread pool, so an add can arrive
+    while a refresh (the crawler's, or another request's) is writing its
+    segment. The add must land in the next refresh, not in the segment being
+    written, whose index was built without it."""
+    li = LiveIndex.open(tmp_path)
+    li.add("a", "alpha one")
+    while_held(li, li.refresh, lambda: li.add("b", "alpha two"))
+    li.refresh()
+    assert sorted(d for d, _ in li.search("alpha")) == ["a", "b"]
+    assert li.num_docs == 2
+    assert sorted(d for d, _ in LiveIndex.open(tmp_path).search("alpha")) == ["a", "b"]
+
+
+def test_a_refresh_during_a_merge_is_not_dropped(tmp_path: Path):
+    """The crawler merges its segments now and then; a segment another writer
+    publishes meanwhile must survive the merge's publish."""
+    li = LiveIndex.open(tmp_path)
+    for d in ("a", "b"):
+        li.add(d, f"alpha {d}")
+        li.refresh()
+
+    def add_and_refresh() -> None:
+        li.add("c", "alpha c")
+        li.refresh()
+
+    while_held(li, li.merge, add_and_refresh)
+    assert sorted(d for d, _ in li.search("alpha")) == ["a", "b", "c"]
+    assert li.num_docs == 3
+    assert sorted(d for d, _ in LiveIndex.open(tmp_path).search("alpha")) == ["a", "b", "c"]
+
+
+def test_a_delete_during_a_refresh_is_not_undone(tmp_path: Path):
+    """A delete of a document that is being refreshed must not leave it
+    searchable once the refresh publishes it."""
+    li = LiveIndex.open(tmp_path)
+    li.add("a", "alpha one")
+    li.add("b", "alpha two")
+    while_held(li, li.refresh, lambda: li.delete("a"))
+    assert [d for d, _ in li.search("alpha")] == ["b"]
+    assert li.num_docs == 1
+    assert [d for d, _ in LiveIndex.open(tmp_path).search("alpha")] == ["b"]
+
+
+def searching_meanwhile(search, stop: threading.Event, errors: list[BaseException]):
+    """A thread that runs ``search`` until ``stop`` is set."""
+
+    def loop() -> None:
+        try:
+            while not stop.is_set():
+                search()
+        except BaseException as e:  # reported by the caller
+            errors.append(e)
+
+    t = threading.Thread(target=loop)
+    t.start()
+    return t
+
+
+def corpus(n: int) -> list[tuple[str, str]]:
+    words = ["alpha", "beta", "gamma", "delta", "omega", "sigma", "kappa", "theta"]
+    return [
+        (f"d{i}", " ".join(words[(i * j) % len(words)] for j in range(1, 30))) for i in range(n)
+    ]
+
+
+def test_deletes_while_another_thread_searches_the_same_index():
+    """A search releases the GIL while it runs, so a delete (a DELETE request
+    on the server's thread pool) can arrive in the middle of one on the same
+    index. The delete must apply, not fail because a search is reading."""
+    ix = InvertedIndex()
+    for d, t in corpus(20_000):
+        ix.add(d, t)
+    ix.build()
+    stop, errors = threading.Event(), []
+    t = searching_meanwhile(lambda: ix.search("alpha beta gamma delta omega", 10), stop, errors)
+    try:
+        victims = [f"d{i}" for i in range(0, 20_000, 50)]
+        for d in victims:
+            assert ix.delete(d)
+    finally:
+        stop.set()
+        t.join(10)
+    assert errors == []
+    assert ix.num_deleted == len(victims)
+    assert all(ix.is_deleted(d) for d in victims)
+    assert not {d for d, _ in ix.search("alpha", 20_000)} & set(victims)
+
+
+def test_a_delete_during_a_search_stays_deleted_through_merge_and_reopen(tmp_path: Path):
+    li = LiveIndex.open(tmp_path)
+    for d, t in corpus(20_000):
+        li.add(d, t)
+    li.add("victim", "zebra stripes")
+    li.refresh()
+    stop, errors = threading.Event(), []
+    t = searching_meanwhile(lambda: li.search("alpha beta gamma delta omega"), stop, errors)
+    try:
+        for _ in range(50):  # many tries, so one lands inside a search
+            li.add("victim", "zebra stripes")
+            li.refresh()
+            assert li.delete("victim")
+    finally:
+        stop.set()
+        t.join(10)
+    assert errors == []
+    assert li.search("zebra") == []
+    li.merge()
+    assert li.search("zebra") == []
+    assert LiveIndex.open(tmp_path).search("zebra") == []
+
+
+class DeleteFailsOnce:
+    """An index that passes everything through, except that its first
+    ``delete`` fails, after the store has already written the tombstone."""
+
+    def __init__(self, inner) -> None:
+        self.inner = inner
+        self.failed = False
+
+    def __getattr__(self, name: str):
+        return getattr(self.inner, name)
+
+    def delete(self, doc_id: str) -> bool:
+        if not self.failed:
+            self.failed = True
+            raise RuntimeError("in-memory delete failed")
+        return self.inner.delete(doc_id)
+
+
+def test_a_delete_that_fails_in_memory_can_be_retried(tmp_path: Path):
+    """The tombstone is stored first; if the segment's own delete then fails,
+    the index must still know the document, so a retry deletes it and a merge
+    cannot carry it forward."""
+    li = LiveIndex.open(tmp_path)
+    li.add("a", "alpha one")
+    li.add("b", "alpha two")
+    li.refresh()
+    seg = li.segments[0]
+    seg.index = DeleteFailsOnce(seg.index)
+    with pytest.raises(RuntimeError, match="in-memory delete failed"):
+        li.delete("a")
+    assert li.contains("a")
+    assert li.delete("a")  # the retry does the whole delete
+    assert [d for d, _ in li.search("alpha")] == ["b"] and li.num_docs == 1
+    li.merge()
+    assert [d for d, _ in li.search("alpha")] == ["b"]
+    assert [d for d, _ in LiveIndex.open(tmp_path).search("alpha")] == ["b"]
