@@ -171,8 +171,11 @@ class LiveIndex:
 
     def close(self) -> None:
         """Release the directory for another writer. Writes after this raise
-        :class:`LiveIndexClosed`; searches still work."""
-        _release(self._lock_file)
+        :class:`LiveIndexClosed`; searches still work. Waits for a write in
+        progress (it holds the write lock), so the directory is never handed
+        to another writer while this one is still writing to it."""
+        with self._write_lock:
+            _release(self._lock_file)
 
     @contextmanager
     def _writing(self) -> Iterator[None]:
@@ -413,7 +416,14 @@ class LiveIndex:
         with tmp.open("w") as f:
             for doc_id, rec in keep.items():
                 f.write(json.dumps({"_id": doc_id, **rec}, ensure_ascii=False) + "\n")
+            f.flush()
+            os.fsync(f.fileno())  # a power loss must not leave an empty log
         tmp.replace(path)
+        dir_fd = os.open(path.parent, os.O_RDONLY)
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
 
     # -- reads ------------------------------------------------------------
 
