@@ -1177,9 +1177,97 @@ kind = "definition"
 reason = "the two segment counts whose p50 the 3.2% is computed from (keys 1_segment and 21_segments in live_index.json)"
 
 [[n]]
-near = "and the 2M-document scale"
+near = "The 2M-document scale is in the probe below"
 kind = "target"
 reason = "demo corpus size from the roadmap"
+
+# -- Freshness probe (results/freshness.json) -----------------------------------
+
+[[n]]
+near = "base index of 1,999,486 documents and polls"
+text = "1,999,486"
+expr = "J('freshness')['base_docs']"
+fmt = ","
+
+[[n]]
+near = "papers by last update, a page of 200,"
+text = "200"
+expr = "J('freshness')['page']"
+
+[[n]]
+near = "ten times 30 s apart"
+text = "30"
+expr = "J('freshness')['interval_s']"
+fmt = ".0f"
+
+[[n]]
+near = "The first poll added 200 papers"
+text = "200"
+expr = "J('freshness')['polls'][0]['new'] + J('freshness')['polls'][0]['revised']"
+
+[[n]]
+near = "papers (199 new, one a revision)"
+text = "199"
+expr = "J('freshness')['polls'][0]['new']"
+
+[[n]]
+near = "made them searchable 0.71 s after"
+text = "0.71"
+expr = "J('freshness')['polls'][0]['fetch_to_visible_s']"
+fmt = ".2f"
+
+[[n]]
+near = "started: 0.67 s for the arXiv request"
+text = "0.67"
+expr = "J('freshness')['polls'][0]['fetch_s']"
+fmt = ".2f"
+
+[[n]]
+near = "request, 33 ms for the refresh"
+text = "33"
+expr = "J('freshness')['polls'][0]['refresh_s'] * 1000"
+fmt = ".0f"
+
+[[n]]
+near = "All 200 were in the top 10"
+text = "200"
+expr = "J('freshness')['polls'][0]['found_by_title']"
+
+[[n]]
+near = "Replaying the same page in batches of 20 into"
+text = "20"
+expr = "J('freshness')['batch']"
+
+[[n]]
+near = "the slowest batch refreshed in 6.6 ms"
+text = "6.6"
+expr = "J('freshness')['refresh_s_per_batch']['max'] * 1000"
+fmt = ".1f"
+
+[[n]]
+near = "only if it is in the top 10. The first"
+kind = "definition"
+reason = "k = 10, the cut-off the probe searches with (found_by_title in bench/freshness.py)"
+
+[[n]]
+near = "were in the top 10 for their own title"
+kind = "definition"
+reason = "k = 10, the same cut-off"
+
+[[n]]
+near = "The demo polls every 300 s (`SE_CRAWL_INTERVAL`)"
+kind = "definition"
+reason = "the demo's crawl interval, a setting in scripts/demo-tunnel.sh"
+
+[[n]]
+near = "which is outside the 60 s target; a shorter"
+kind = "target"
+reason = "roadmap target restated"
+
+[[n]]
+near = "an arXiv announcement can be longer than the 60 s target"
+kind = "target"
+reason = "roadmap target restated"
 
 # -- Click logging and interleaving --------------------------------------------
 
