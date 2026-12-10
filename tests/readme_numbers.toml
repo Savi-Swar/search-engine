@@ -3820,8 +3820,8 @@ expr = "[s['exact_recall@10'] for s in J('hnsw_storage_demo')['storages'] if s['
 fmt = ".4f"
 
 [[n]]
-near = "The public demo lost 1,590 crawled arXiv papers"
-text = "1,590"
+near = "The public demo lost 1,593 crawled arXiv papers"
+text = "1,593"
 expr = "J('live_incident_2026_12_10')['papers']['lost']"
 fmt = ",.0f"
 
@@ -3837,13 +3837,13 @@ expr = "J('live_incident_2026_12_10')['downtime'][0]['minutes']"
 fmt = ".1f"
 
 [[n]]
-near = "all 1,590 came back"
+near = "1,590 came back then"
 text = "1,590"
-expr = "J('live_incident_2026_12_10')['papers']['restored']"
+expr = "J('live_incident_2026_12_10')['papers']['restored_by_the_first_backfill']"
 fmt = ",.0f"
 
 [[n]]
-near = "came back, and 52 of"
+near = "came back then, and 52 of"
 text = "52"
 expr = "J('live_incident_2026_12_10')['papers']['title_search_top10_sample']['found']"
 
@@ -3853,7 +3853,7 @@ text = "52"
 expr = "J('live_incident_2026_12_10')['papers']['title_search_top10_sample']['sampled']"
 
 [[n]]
-near = "in the top 10. The restart"
+near = "in the top 10. The first count"
 kind = "definition"
 reason = "the cutoff of the title search, a setting"
 
@@ -3861,6 +3861,40 @@ reason = "the cutoff of the title search, a setting"
 near = "The restart onto the fix took 0.5 minutes"
 text = "0.5"
 expr = "J('live_incident_2026_12_10')['downtime'][1]['minutes']"
+fmt = ".1f"
+
+[[n]]
+near = "The first count missed 3 papers"
+text = "3"
+expr = "J('live_incident_2026_12_10')['recount']['missed']"
+
+[[n]]
+near = "with 1,785 records"
+text = "1,785"
+expr = "J('live_incident_2026_12_10')['recount']['doc_log_records_before']"
+fmt = ",.0f"
+
+[[n]]
+near = "against 1,788 papers seen"
+text = "1,788"
+expr = "J('live_incident_2026_12_10')['papers']['seen_by_the_crawler']"
+fmt = ",.0f"
+
+[[n]]
+near = "so all 1,593 are back"
+text = "1,593"
+expr = "J('live_incident_2026_12_10')['papers']['restored']"
+fmt = ",.0f"
+
+[[n]]
+near = "but those 3 had been deleted"
+text = "3"
+expr = "J('live_incident_2026_12_10')['recount']['missed']"
+
+[[n]]
+near = "missed papers another 0.5"
+text = "0.5"
+expr = "J('live_incident_2026_12_10')['downtime'][2]['minutes']"
 fmt = ".1f"
 
 [[n]]
