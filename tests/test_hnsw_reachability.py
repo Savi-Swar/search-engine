@@ -16,7 +16,7 @@ def run(*args: str) -> None:
     parallel-insert races themselves are tested in Rust (hnsw.rs)."""
     env = {**os.environ, "RAYON_NUM_THREADS": "1"}
     cmd = [sys.executable, "-m", "search_engine.bench.hnsw_reachability", *args]
-    subprocess.run(cmd, env=env, check=True, capture_output=True)
+    subprocess.run(cmd, env=env, check=True)  # pytest shows its output on failure
 
 
 def test_build_load_report_round_trip(tmp_path: Path) -> None:
