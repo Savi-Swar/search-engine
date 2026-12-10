@@ -3904,12 +3904,12 @@ expr = "[r for r in J('demo_quant_i8_interleave')['runs'] if r['concurrency'] ==
 fmt = ".1f"
 
 [[n]]
-near = "float32 meets the 100 ms target too"
+near = "measured 18.4 ms against the 100 ms target"
 kind = "target"
-reason = "the demo's p99 target from the roadmap"
+reason = "the demo's p99 target from the roadmap; the 18.4 in this span is checked by the entry below"
 
 [[n]]
-near = '"Demo latency as served now" (196.3 ms)'
+near = '"Demo latency as served now" (196.3 ms) was measured on another day'
 text = "196.3"
 expr = "J('demo_load_hybrid')['runs'][0]['external_latency_ms']['p99']"
 fmt = ".1f"
@@ -3943,4 +3943,22 @@ reason = "a concurrency setting from the prediction's measurement list"
 near = "measured a hybrid p99 of 18.4 ms at one client"
 text = "18.4"
 expr = "[r for r in J('demo_quant_f32_hybrid')['runs'] if r['concurrency'] == 1][0]['external_latency_ms']['p99']"
+fmt = ".1f"
+
+[[n]]
+near = "the float32 index measured 18.4 ms against"
+text = "18.4"
+expr = "[r for r in J('demo_quant_f32_hybrid')['runs'] if r['concurrency'] == 1][0]['external_latency_ms']['p99']"
+fmt = ".1f"
+
+[[n]]
+near = "The speed run started with 5.0 GB of swap"
+text = "5.0"
+expr = "J('hnsw_storage_speed_1m')['machine']['swap_used_gb']"
+fmt = ".1f"
+
+[[n]]
+near = "and the demo windows with 3.2 GB"
+text = "3.2"
+expr = "J('demo_quant_f32_cold')['machine']['swap_used_gb']"
 fmt = ".1f"

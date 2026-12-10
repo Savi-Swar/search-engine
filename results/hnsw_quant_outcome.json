@@ -175,6 +175,9 @@
       "results/demo_quant_f16_willneed_cold.json"
     ],
     "not_run": "concurrency 32 from the prediction's measurement list, to keep the demo's downtime short",
-    "swap": "most demo windows recorded a few swap-ins (0 to 212), and the int8 interleaved window 1,504 after the quiet gate waited out other work; every cell of the README table shows its count"
+    "swap": "most demo windows recorded a few swap-ins (0 to 212), and the int8 interleaved window 1,504 after the quiet gate waited out other work; every cell of the README table shows its count",
+    "order": "the 1M speed bench ran f32, f16, i8 in the same order every round; the demo configurations ran once each in the order f32, f16, i8, f16 + WILLNEED",
+    "storage_provenance": "each demo_quant_*.json carries a server block from the launch record (index file sha256, the storage its header names, SE_DENSE_WILLNEED); /health does not report it",
+    "page_cache": "before each :8011 start the index file and bm25.idx were evicted and measured as not resident"
   }
 }

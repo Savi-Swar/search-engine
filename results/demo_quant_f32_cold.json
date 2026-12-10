@@ -94,5 +94,19 @@
         "after": 3311.88
       }
     }
-  ]
+  ],
+  "server": {
+    "source": "launch record (the session's run script and its log), not load.py's /health snapshot",
+    "config": "f32",
+    "SE_DENSE_INDEX": "data/demo/dense.hnsw",
+    "SE_DENSE_WILLNEED": "0",
+    "index_file": "dense.hnsw",
+    "file_bytes": 3341502918,
+    "sha256": "b8e846702f74454bcad588cdfb8284843c5ce809d787d5d0547f99a1d0099adf",
+    "storage_in_file_header": "f32",
+    "mtime_utc": "2026-12-09T00:09:14Z",
+    "pid": 12221,
+    "api_up_at": "2026-12-10T17:50:37Z",
+    "page_cache_before_start": "data/demo/dense.hnsw and data/demo/bm25.idx evicted (memprobe.evict); measured resident share 0.0 for both"
+  }
 }
