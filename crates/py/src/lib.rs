@@ -1,7 +1,7 @@
 //! Python bindings for the Rust search core: inverted index + BM25, HNSW.
 
 use pyo3::buffer::PyBuffer;
-use pyo3::exceptions::PyValueError;
+use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyBytes;
 use rayon::prelude::*;
@@ -12,7 +12,7 @@ use searchcore::inverted_index::{
 };
 use searchcore::query::{Autocomplete as RsAutocomplete, Speller as RsSpeller};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicUsize, Ordering as AtomicOrdering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering as AtomicOrdering};
 use std::sync::{Arc, RwLock};
 
 /// Tombstones, one per internal doc id; empty until the first delete.
@@ -43,12 +43,16 @@ struct PyInvertedIndex {
     state: Option<IndexState>,
     k1: f32,
     b: f32,
-    lucene_norms: bool,
+    // The scoring switches are atomics so their setters take `&self`: a
+    // search holds a shared borrow while the GIL is released, and copies the
+    // switches (`params`) before it does, so flipping one from another
+    // thread affects the next search, not the running one.
+    lucene_norms: AtomicBool,
     /// block-max WAND instead of exhaustive scoring (same results)
-    block_max: bool,
+    block_max: AtomicBool,
     /// MaxScore (the default; same results); wins over block_max. With both
     /// off every posting is scored.
-    maxscore: bool,
+    maxscore: AtomicBool,
     tombstones: RwLock<Tombstones>,
 }
 
@@ -75,9 +79,9 @@ impl PyInvertedIndex {
         Bm25Params {
             k1: self.k1,
             b: self.b,
-            lucene_norms: self.lucene_norms,
-            block_max: self.block_max,
-            maxscore: self.maxscore,
+            lucene_norms: self.lucene_norms.load(AtomicOrdering::Relaxed),
+            block_max: self.block_max.load(AtomicOrdering::Relaxed),
+            maxscore: self.maxscore.load(AtomicOrdering::Relaxed),
         }
     }
 
@@ -103,45 +107,45 @@ impl PyInvertedIndex {
             state: Some(IndexState::Building(IndexBuilder::new())),
             k1,
             b,
-            lucene_norms,
-            block_max: false,
-            maxscore: true,
+            lucene_norms: AtomicBool::new(lucene_norms),
+            block_max: AtomicBool::new(false),
+            maxscore: AtomicBool::new(true),
             tombstones: RwLock::default(),
         }
     }
 
     /// Switch Lucene-style one-byte length norms on or off (no rebuild needed).
     #[setter]
-    fn set_lucene_norms(&mut self, on: bool) {
-        self.lucene_norms = on;
+    fn set_lucene_norms(&self, on: bool) {
+        self.lucene_norms.store(on, AtomicOrdering::Relaxed);
     }
 
     #[getter]
     fn get_lucene_norms(&self) -> bool {
-        self.lucene_norms
+        self.lucene_norms.load(AtomicOrdering::Relaxed)
     }
 
     /// Use block-max WAND (same top-k and scores, fewer documents scored).
     #[setter]
-    fn set_block_max(&mut self, on: bool) {
-        self.block_max = on;
+    fn set_block_max(&self, on: bool) {
+        self.block_max.store(on, AtomicOrdering::Relaxed);
     }
 
     #[getter]
     fn get_block_max(&self) -> bool {
-        self.block_max
+        self.block_max.load(AtomicOrdering::Relaxed)
     }
 
     /// MaxScore, on by default (same top-k and scores as exhaustive scoring);
     /// takes precedence over block_max. Turn both off for exhaustive scoring.
     #[setter]
-    fn set_maxscore(&mut self, on: bool) {
-        self.maxscore = on;
+    fn set_maxscore(&self, on: bool) {
+        self.maxscore.store(on, AtomicOrdering::Relaxed);
     }
 
     #[getter]
     fn get_maxscore(&self) -> bool {
-        self.maxscore
+        self.maxscore.load(AtomicOrdering::Relaxed)
     }
 
     fn add(&mut self, doc_id: &str, text: &str) -> PyResult<()> {
@@ -202,9 +206,9 @@ impl PyInvertedIndex {
             state: Some(IndexState::Built(idx)),
             k1,
             b,
-            lucene_norms,
-            block_max: false,
-            maxscore: true,
+            lucene_norms: AtomicBool::new(lucene_norms),
+            block_max: AtomicBool::new(false),
+            maxscore: AtomicBool::new(true),
             tombstones: RwLock::default(),
         })
     }
@@ -219,9 +223,9 @@ impl PyInvertedIndex {
             state: Some(IndexState::Built(idx)),
             k1,
             b,
-            lucene_norms,
-            block_max: false,
-            maxscore: true,
+            lucene_norms: AtomicBool::new(lucene_norms),
+            block_max: AtomicBool::new(false),
+            maxscore: AtomicBool::new(true),
             tombstones: RwLock::default(),
         })
     }
@@ -345,12 +349,21 @@ impl PyInvertedIndex {
         Ok(self.built()?.block_size())
     }
 
+    ///
+    /// The metadata is rebuilt in place, which a running search reads, so
+    /// this is refused while a search (on any thread) is running.
     #[setter]
-    fn set_block_size(&mut self, size: usize) -> PyResult<()> {
+    fn set_block_size(slf: &Bound<'_, Self>, size: usize) -> PyResult<()> {
         if size == 0 {
             return Err(PyValueError::new_err("block size must be positive"));
         }
-        match self.state.as_mut() {
+        let mut this = slf.try_borrow_mut().map_err(|_| {
+            PyRuntimeError::new_err(
+                "cannot change block_size while a search is running on this index; \
+                 set it before the index is shared",
+            )
+        })?;
+        match this.state.as_mut() {
             Some(IndexState::Built(i)) => {
                 i.set_block_size(size);
                 Ok(())

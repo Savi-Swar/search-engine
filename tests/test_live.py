@@ -401,3 +401,64 @@ def test_a_delete_that_fails_in_memory_can_be_retried(tmp_path: Path):
     li.merge()
     assert [d for d, _ in li.search("alpha")] == ["b"]
     assert [d for d, _ in LiveIndex.open(tmp_path).search("alpha")] == ["b"]
+
+
+def built_corpus(n: int) -> InvertedIndex:
+    ix = InvertedIndex()
+    for d, t in corpus(n):
+        ix.add(d, t)
+    ix.build()
+    return ix
+
+
+def test_scoring_switches_can_be_flipped_while_another_thread_searches():
+    """The scoring switches only choose how a search evaluates; each search
+    copies them when it starts, so flipping one mid-search is not an error."""
+    ix = built_corpus(20_000)
+    q = "alpha beta gamma delta omega"
+    want = ix.search(q, 10)
+    stop, errors = threading.Event(), []
+    t = searching_meanwhile(lambda: ix.search(q, 10), stop, errors)
+    try:
+        for i in range(600):
+            ix.maxscore = i % 2 == 0
+            ix.block_max = i % 3 == 0
+            ix.lucene_norms = False
+    finally:
+        stop.set()
+        t.join(10)
+    assert errors == []
+    for maxscore, block_max in [(True, False), (False, True), (False, False)]:
+        ix.maxscore, ix.block_max = maxscore, block_max
+        assert ix.search(q, 10) == want
+
+
+def test_block_size_is_refused_clearly_while_a_search_reads_the_index():
+    """Changing the block size rebuilds metadata a running search reads, so it
+    is refused while one runs, with an error that says why, and the index
+    keeps its old block size; with no search running it applies."""
+    ix = built_corpus(20_000)
+    q = "alpha beta gamma delta omega"
+    ix.block_max, ix.maxscore = True, False
+    want = ix.search(q, 10)
+    stop, errors = threading.Event(), []
+    t = searching_meanwhile(lambda: ix.search(q, 10), stop, errors)
+    refused, current = 0, ix.block_size
+    try:
+        for i in range(600):
+            size = 64 if i % 2 else 256
+            try:
+                ix.block_size = size
+                current = size
+            except RuntimeError as e:
+                assert "while a search is running" in str(e), str(e)
+                assert ix.block_size == current  # the refused change did nothing
+                refused += 1
+    finally:
+        stop.set()
+        t.join(10)
+    assert errors == []
+    assert refused > 0, "no setter call overlapped a search; the test proved nothing"
+    ix.block_size = 4096
+    assert ix.block_size == 4096
+    assert ix.search(q, 10) == want
