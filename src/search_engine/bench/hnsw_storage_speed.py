@@ -9,9 +9,10 @@ float16 and int8.
 Takes a saved float32 graph (checked against ``--sha256`` when given), writes
 float32, float16 and int8 copies of it next to it unless they are there, and
 loads each copy mapped. Each storage is warmed (every query searched once) and then timed one
-query at a time on one thread at each ``--ef``. The storages take turns
-within each of ``--rounds`` rounds, so drift on a shared machine falls on all
-of them; each timed pass first waits for the CPU quiet gate and records it.
+query at a time on one thread at each ``--ef``. All storages run in each of
+``--rounds`` rounds, in an order that rotates by one each round (f32 f16 i8,
+then f16 i8 f32, ...), so drift on a shared machine falls on all of them and
+no storage always runs first; each timed pass first waits for the CPU quiet gate and records it.
 Recall@10 is against the exact top 10 in ``--truth`` (``bench/hnsw.py``'s
 ground truth, float32 cosine). The record goes to ``results/<--name>.json``.
 """
@@ -103,7 +104,8 @@ def main(argv: list[str] | None = None) -> None:
     info = machine()
     passes = []
     for r in range(args.rounds):
-        for s in STORAGES:
+        # Rotate the order each round, so no storage always runs first.
+        for s in STORAGES[r % len(STORAGES) :] + STORAGES[: r % len(STORAGES)]:
             for ef in args.ef:
                 gate = wait_for_quiet()
                 lat = time_queries(indexes[s], q, ef)
@@ -151,7 +153,7 @@ def main(argv: list[str] | None = None) -> None:
             "threads": 1,
             "warm": "each storage searched every query once before timing; files are mapped",
             "rounds": args.rounds,
-            "order": "storages take turns within each round",
+            "order": "the storages' order rotates by one each round (f32 f16 i8, f16 i8 f32, ...)",
             "summary": summary,
             "passes": passes,
         },

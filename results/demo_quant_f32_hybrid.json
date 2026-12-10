@@ -1,0 +1,154 @@
+{
+  "generated_at": "2026-12-10T17:52:52+00:00",
+  "machine": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "python": "3.12.16",
+    "machine": "arm64",
+    "cpu_busy_at_start": 0.6,
+    "loadavg_at_start": [
+      1.837890625,
+      1.9609375,
+      2.16845703125
+    ],
+    "rayon_threads": "4",
+    "extension_build": "release",
+    "cpu": "Apple M4",
+    "cores": 10,
+    "memory_gb": 16.0,
+    "swap_used_gb": 3.2342578125,
+    "memory_free_pct": 46,
+    "heavy_processes": [
+      {
+        "command": "python",
+        "cpu_pct": 0.0,
+        "rss_gb": 3.28
+      }
+    ],
+    "power_source": "AC Power",
+    "battery_pct": 87,
+    "battery_state": "charging",
+    "quiet_gate": {
+      "waited_s": 1.6,
+      "cpu_busy_at_start": 0.9,
+      "max_busy": 1.5,
+      "quiet_gate_met": true
+    }
+  },
+  "url": "http://127.0.0.1:8011",
+  "server_health": {
+    "status": "ok",
+    "modes": [
+      "bm25",
+      "dense",
+      "hybrid"
+    ],
+    "answers": true,
+    "lexical_docs": 1999486,
+    "dense_vectors": 1999486,
+    "crawler": null,
+    "interleave": [
+      "bm25",
+      "hybrid"
+    ]
+  },
+  "runs": [
+    {
+      "mode": "hybrid",
+      "interleave": null,
+      "k": 10,
+      "concurrency": 1,
+      "seconds": 30.0,
+      "requests": 3255,
+      "errors": 0,
+      "qps": 108.5065625382409,
+      "external_latency_ms": {
+        "p50": 8.527250029146671,
+        "p90": 11.821207997854799,
+        "p99": 18.37950001936406,
+        "max": 81.27112500369549,
+        "n": 3255
+      },
+      "server_took_ms": {
+        "p50": 7.571708003524691,
+        "p90": 10.773374990094453,
+        "p99": 17.37458404386416,
+        "max": 78.99745897157118,
+        "n": 3255
+      },
+      "client_cpu_pct": 4.576009175413703,
+      "quiet_gate": {
+        "waited_s": 1.6,
+        "cpu_busy_at_start": 0.9,
+        "max_busy": 1.5,
+        "quiet_gate_met": true
+      },
+      "paging": {
+        "pageins": 33746,
+        "pageouts": 127,
+        "swapins": 20,
+        "swapouts": 0,
+        "swap_affected": true
+      },
+      "swap_used_mb": {
+        "before": 3311.88,
+        "after": 3311.88
+      }
+    },
+    {
+      "mode": "hybrid",
+      "interleave": null,
+      "k": 10,
+      "concurrency": 8,
+      "seconds": 30.0,
+      "requests": 4926,
+      "errors": 0,
+      "qps": 164.06343814971643,
+      "external_latency_ms": {
+        "p50": 48.41962497448549,
+        "p90": 53.798917040694505,
+        "p99": 62.423417053651065,
+        "max": 89.37599998898804,
+        "n": 4926
+      },
+      "server_took_ms": {
+        "p50": 45.3808750025928,
+        "p90": 50.676917016971856,
+        "p99": 58.551000023726374,
+        "max": 85.41883301222697,
+        "n": 4926
+      },
+      "client_cpu_pct": 10.386080225953435,
+      "quiet_gate": {
+        "waited_s": 1.6,
+        "cpu_busy_at_start": 1.1,
+        "max_busy": 1.5,
+        "quiet_gate_met": true
+      },
+      "paging": {
+        "pageins": 8978,
+        "pageouts": 5,
+        "swapins": 0,
+        "swapouts": 0,
+        "swap_affected": false
+      },
+      "swap_used_mb": {
+        "before": 3311.88,
+        "after": 3311.88
+      }
+    }
+  ],
+  "server": {
+    "source": "launch record (the session's run script and its log), not load.py's /health snapshot",
+    "config": "f32",
+    "SE_DENSE_INDEX": "data/demo/dense.hnsw",
+    "SE_DENSE_WILLNEED": "0",
+    "index_file": "dense.hnsw",
+    "file_bytes": 3341502918,
+    "sha256": "b8e846702f74454bcad588cdfb8284843c5ce809d787d5d0547f99a1d0099adf",
+    "storage_in_file_header": "f32",
+    "mtime_utc": "2026-12-09T00:09:14Z",
+    "pid": 12221,
+    "api_up_at": "2026-12-10T17:50:37Z",
+    "page_cache_before_start": "data/demo/dense.hnsw and data/demo/bm25.idx evicted (memprobe.evict); measured resident share 0.0 for both"
+  }
+}

@@ -3738,21 +3738,6 @@ kind = "definition"
 reason = "the cutoff of the top-10 overlap, a setting"
 
 [[n]]
-near = "; 4 of the 5 claims measured so far held"
-text = "4"
-expr = "J('hnsw_quant_outcome')['held']"
-
-[[n]]
-near = "; 4 of the 5 claims measured so far held"
-text = "5"
-expr = "J('hnsw_quant_outcome')['of']"
-
-[[n]]
-near = "and the other 5, on speed and latency"
-text = "5"
-expr = "J('hnsw_quant_outcome')['not_measured']"
-
-[[n]]
 near = "Recall@10 drops by 0.0016 to 0.0018 at each"
 text = "0.0016"
 expr = "min(J('hnsw_quant_outcome')['outcomes'][1]['measured']['f32_minus_f16'].values())"
@@ -3823,7 +3808,7 @@ expr = "max(r['top10_overlap_with_f32']['i8'] for r in J('beir_dense_storage')['
 fmt = ".3f"
 
 [[n]]
-near = "queries/s on the 1,000,000 arXiv vectors in each storage"
+near = "one thread on the 1,000,000 arXiv vectors, every query"
 text = "1,000,000"
 expr = "J('hnsw_1000000')['n']"
 fmt = ",.0f"
@@ -3878,3 +3863,146 @@ text = "0.5"
 expr = "J('live_incident_2026_12_10')['downtime'][1]['minutes']"
 fmt = ".1f"
 
+[[n]]
+near = "int8 answers 1.50 times"
+text = "1.50"
+expr = "[r for r in J('hnsw_storage_speed_1m')['summary'] if r['storage'] == 'i8' and r['ef'] == 40][0]['qps_vs_f32']"
+fmt = ".2f"
+
+[[n]]
+near = "for recall@10 of 0.9563 against"
+text = "0.9563"
+expr = "[r for r in J('hnsw_storage_speed_1m')['summary'] if r['storage'] == 'i8' and r['ef'] == 40][0]['recall@10']"
+fmt = ".4f"
+
+[[n]]
+near = "of 0.9563 against 0.9661. float16"
+text = "0.9661"
+expr = "[r for r in J('hnsw_storage_speed_1m')['summary'] if r['storage'] == 'f32' and r['ef'] == 40][0]['recall@10']"
+fmt = ".4f"
+
+[[n]]
+near = "float16 answers 0.82 times"
+text = "0.82"
+expr = "[r for r in J('hnsw_storage_speed_1m')['summary'] if r['storage'] == 'f16' and r['ef'] == 40][0]['qps_vs_f32']"
+fmt = ".2f"
+
+[[n]]
+near = "the hybrid p99 is 85.7 ms with float32"
+text = "85.7"
+expr = "[r for r in J('demo_quant_f32_cold')['runs'] if r['concurrency'] == 1][0]['external_latency_ms']['p99']"
+fmt = ".1f"
+
+[[n]]
+near = "float32, 46.7 ms with float16 and"
+text = "46.7"
+expr = "[r for r in J('demo_quant_f16_cold')['runs'] if r['concurrency'] == 1][0]['external_latency_ms']['p99']"
+fmt = ".1f"
+
+[[n]]
+near = "and 25.3 ms with int8. Once"
+text = "25.3"
+expr = "[r for r in J('demo_quant_i8_cold')['runs'] if r['concurrency'] == 1][0]['external_latency_ms']['p99']"
+fmt = ".1f"
+
+[[n]]
+near = "all three are within 1.5 ms of each other"
+text = "1.5"
+expr = "max([r for r in J('demo_quant_f32_hybrid')['runs'] if r['concurrency'] == 1][0]['external_latency_ms']['p99'], [r for r in J('demo_quant_f16_hybrid')['runs'] if r['concurrency'] == 1][0]['external_latency_ms']['p99'], [r for r in J('demo_quant_i8_hybrid')['runs'] if r['concurrency'] == 1][0]['external_latency_ms']['p99']) - min([r for r in J('demo_quant_f32_hybrid')['runs'] if r['concurrency'] == 1][0]['external_latency_ms']['p99'], [r for r in J('demo_quant_f16_hybrid')['runs'] if r['concurrency'] == 1][0]['external_latency_ms']['p99'], [r for r in J('demo_quant_i8_hybrid')['runs'] if r['concurrency'] == 1][0]['external_latency_ms']['p99'])"
+fmt = ".1f"
+
+[[n]]
+near = "at one client (16.9 to"
+text = "16.9"
+expr = "min([r for r in J('demo_quant_f32_hybrid')['runs'] if r['concurrency'] == 1][0]['external_latency_ms']['p99'], [r for r in J('demo_quant_f16_hybrid')['runs'] if r['concurrency'] == 1][0]['external_latency_ms']['p99'], [r for r in J('demo_quant_i8_hybrid')['runs'] if r['concurrency'] == 1][0]['external_latency_ms']['p99'])"
+fmt = ".1f"
+
+[[n]]
+near = "to 18.4 ms). `madvise"
+text = "18.4"
+expr = "[r for r in J('demo_quant_f32_hybrid')['runs'] if r['concurrency'] == 1][0]['external_latency_ms']['p99']"
+fmt = ".1f"
+
+[[n]]
+near = "did not help: 47.1 ms"
+text = "47.1"
+expr = "[r for r in J('demo_quant_f16_willneed_cold')['runs'] if r['concurrency'] == 1][0]['external_latency_ms']['p99']"
+fmt = ".1f"
+
+[[n]]
+near = "minute against 46.7 ms without it"
+text = "46.7"
+expr = "[r for r in J('demo_quant_f16_cold')['runs'] if r['concurrency'] == 1][0]['external_latency_ms']['p99']"
+fmt = ".1f"
+
+[[n]]
+near = "window recorded 1,504 after"
+text = "1,504"
+expr = "[r for r in J('demo_quant_i8_interleave')['runs'] if r['concurrency'] == 1][0]['paging']['swapins']"
+fmt = ",.0f"
+
+[[n]]
+near = "its p99 of 51.0 ms is the one"
+text = "51.0"
+expr = "[r for r in J('demo_quant_i8_interleave')['runs'] if r['concurrency'] == 1][0]['external_latency_ms']['p99']"
+fmt = ".1f"
+
+[[n]]
+near = "measured 18.4 ms against the 100 ms target"
+kind = "target"
+reason = "the demo's p99 target from the roadmap; the 18.4 in this span is checked by the entry below"
+
+[[n]]
+near = '"Demo latency as served now" (196.3 ms) was measured on another day'
+text = "196.3"
+expr = "J('demo_load_hybrid')['runs'][0]['external_latency_ms']['p99']"
+fmt = ".1f"
+
+[[n]]
+near = "held 7 of 10 claims"
+text = "7"
+expr = "J('hnsw_quant_outcome')['held']"
+
+[[n]]
+near = "held 7 of 10 claims: it"
+text = "10"
+expr = "J('hnsw_quant_outcome')['of']"
+
+[[n]]
+near = "(predicted 0.7 to 1.2 times float32"
+kind = "definition"
+reason = "the predicted range, quoted from results/hnsw_quant_prediction.json"
+
+[[n]]
+near = "(predicted at least a 30% cut)"
+kind = "definition"
+reason = "the predicted cut, quoted from results/hnsw_quant_prediction.json"
+
+[[n]]
+near = "The 32-client runs it planned"
+kind = "definition"
+reason = "a concurrency setting from the prediction's measurement list"
+
+[[n]]
+near = "measured a hybrid p99 of 18.4 ms at one client"
+text = "18.4"
+expr = "[r for r in J('demo_quant_f32_hybrid')['runs'] if r['concurrency'] == 1][0]['external_latency_ms']['p99']"
+fmt = ".1f"
+
+[[n]]
+near = "the float32 index measured 18.4 ms against"
+text = "18.4"
+expr = "[r for r in J('demo_quant_f32_hybrid')['runs'] if r['concurrency'] == 1][0]['external_latency_ms']['p99']"
+fmt = ".1f"
+
+[[n]]
+near = "The speed run started with 5.0 GB of swap"
+text = "5.0"
+expr = "J('hnsw_storage_speed_1m')['machine']['swap_used_gb']"
+fmt = ".1f"
+
+[[n]]
+near = "and the demo windows with 3.2 GB"
+text = "3.2"
+expr = "J('demo_quant_f32_cold')['machine']['swap_used_gb']"
+fmt = ".1f"

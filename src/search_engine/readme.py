@@ -731,6 +731,51 @@ def hnsw_storage() -> str:
     return "\n".join(rows)
 
 
+def hnsw_storage_speed() -> str:
+    """One-thread speed on the 1M arXiv graph in each storage, then the demo
+    API alone on the machine with the 2M index in each storage."""
+    sp = J("hnsw_storage_speed_1m")
+    efs = sorted({r["ef"] for r in sp["summary"]})
+    head = " | ".join(f"ef {e}: recall@10, QPS (min-max), vs f32" for e in efs)
+    rows = [f"| Storage | {head} |", "|---|" + "---:|" * len(efs)]
+    for s in ("f32", "f16", "i8"):
+        cells = []
+        for e in efs:
+            r = next(x for x in sp["summary"] if x["storage"] == s and x["ef"] == e)
+            cells.append(
+                f"{r['recall@10']:.4f}, {r['qps_median']:,.0f} ({r['qps_min']:,.0f}-"
+                f"{r['qps_max']:,.0f}), {r['qps_vs_f32']:.2f}x"
+            )
+        rows.append(f"| {s} | " + " | ".join(cells) + " |")
+
+    def cell(name: str, kind: str, c: int) -> str:
+        try:
+            runs = J(f"demo_quant_{name}_{kind}")["runs"]
+        except FileNotFoundError:
+            return "not run"
+        r = next(x for x in runs if x["concurrency"] == c)
+        e = r["external_latency_ms"]
+        return f"{e['p50']:.1f} / {e['p99']:.1f} ({r['paging']['swapins']:,})"
+
+    rows += [
+        "",
+        "| Demo index | fresh server, first 60 s, hybrid c = 1 | hybrid c = 1 | hybrid c = 8 "
+        "| interleaved c = 1 |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    for name, label in (
+        ("f32", "f32"),
+        ("f16", "f16"),
+        ("i8", "i8"),
+        ("f16_willneed", "f16 + WILLNEED"),
+    ):
+        rows.append(
+            f"| {label} | {cell(name, 'cold', 1)} | {cell(name, 'hybrid', 1)} "
+            f"| {cell(name, 'hybrid', 8)} | {cell(name, 'interleave', 1)} |"
+        )
+    return "\n".join(rows)
+
+
 RENDERERS: dict[str, Callable[[], str]] = {
     "beir_bm25": beir_bm25,
     "analyzer_agreement": analyzer_agreement,
@@ -741,6 +786,7 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "hnsw_1000000": lambda: hnsw("hnsw_1000000"),
     "deep_ann": deep_ann,
     "hnsw_storage": hnsw_storage,
+    "hnsw_storage_speed": hnsw_storage_speed,
     "demo_load": demo_load,
     "demo_load_hybrid": demo_load_hybrid,
     "serve_memory": serve_memory,
