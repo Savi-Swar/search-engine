@@ -23,10 +23,17 @@ A live index can sit on top of a prebuilt index (``base``), such as the
 to ``base.deleted`` in the live directory, and a merge rewrites only the
 segments added since. That is how the demo picks up new arXiv papers from the
 crawler (``search_engine.crawl``) without rebuilding the whole corpus.
+
+Writes (add, delete, refresh, merge) take one lock, so writers on different
+threads (the server's thread pool and the crawler) run one at a time: an add
+or delete waits for a refresh or merge in progress instead of changing the
+buffer it is writing out. Searches take no lock; they read the segment list,
+which a write replaces in one assignment.
 """
 
 from __future__ import annotations
 
+import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -59,6 +66,10 @@ class LiveIndex:
     # SEARCH_STORE; a store that is passed in is used as it is, and the
     # environment is not looked at.
     store: SegmentStore | None = None
+    # Held by every write; reentrant because add deletes an older copy.
+    _write_lock: threading.RLock = field(
+        default_factory=threading.RLock, init=False, repr=False, compare=False
+    )
 
     def __post_init__(self) -> None:
         if self.store is None:
@@ -112,9 +123,10 @@ class LiveIndex:
     def add(self, doc_id: str, text: str) -> None:
         """Buffer a document; visible after the next refresh. Replaces an
         existing document with the same id."""
-        if doc_id in self._where or self._in_base(doc_id):
-            self.delete(doc_id)
-        self.pending[doc_id] = text
+        with self._write_lock:
+            if doc_id in self._where or self._in_base(doc_id):
+                self.delete(doc_id)
+            self.pending[doc_id] = text
 
     def _in_base(self, doc_id: str) -> bool:
         return (
@@ -124,6 +136,10 @@ class LiveIndex:
         )
 
     def delete(self, doc_id: str) -> bool:
+        with self._write_lock:
+            return self._delete(doc_id)
+
+    def _delete(self, doc_id: str) -> bool:
         if self.pending.pop(doc_id, None) is not None:
             return True
         name = self._where.get(doc_id)
@@ -161,6 +177,10 @@ class LiveIndex:
         """Turn the pending buffer into a segment. Returns seconds taken (0 if
         nothing was pending). A crash between saving the segment and writing
         the manifest leaves an unreferenced segment that ``open`` ignores."""
+        with self._write_lock:
+            return self._refresh()
+
+    def _refresh(self) -> float:
         if not self.pending:
             return 0.0
         t0 = time.perf_counter()
@@ -180,6 +200,10 @@ class LiveIndex:
         without tombstoned documents. Returns seconds taken. The merged segment
         is built first and published with one assignment, so searches during a
         merge keep seeing the old segments rather than an empty index."""
+        with self._write_lock:
+            return self._merge()
+
+    def _merge(self) -> float:
         t0 = time.perf_counter()
         old_segments = [s for s in self.segments if s is not self.base]
         docs: dict[str, str] = {}

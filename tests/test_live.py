@@ -1,4 +1,5 @@
 import json
+import threading
 from pathlib import Path
 
 import pytest
@@ -196,3 +197,98 @@ def test_a_store_that_is_passed_in_is_used_without_reading_the_environment(
     li.add("a", "the quick brown fox")
     li.refresh()
     assert [d for d, _ in LiveIndex.open(tmp_path / "given", store=store).search("fox")] == ["a"]
+
+
+class HeldWrite:
+    """A store that passes everything through, except that its first
+    ``write_segment`` waits until the test releases it: a refresh or merge
+    that is half done, with another thread free to write meanwhile."""
+
+    def __init__(self, inner) -> None:
+        self.inner = inner
+        self.entered = threading.Event()
+        self.release = threading.Event()
+        self.held = False
+
+    def __getattr__(self, name: str):
+        return getattr(self.inner, name)
+
+    def write_segment(self, name, index, docs) -> None:
+        if not self.held:
+            self.held = True
+            self.entered.set()
+            assert self.release.wait(10), "the test never released the write"
+        self.inner.write_segment(name, index, docs)
+
+
+def while_held(li: LiveIndex, first, second) -> None:
+    """Run ``first`` until its segment write is held, then ``second`` in
+    another thread; give ``second`` time to finish if nothing stops it, then
+    let ``first`` complete."""
+    real = li.store
+    gate = HeldWrite(real)
+    li.store = gate
+    errors: list[BaseException] = []
+
+    def run(f):
+        try:
+            f()
+        except BaseException as e:  # reported below
+            errors.append(e)
+
+    t1 = threading.Thread(target=run, args=(first,))
+    t1.start()
+    assert gate.entered.wait(10)
+    t2 = threading.Thread(target=run, args=(second,))
+    t2.start()
+    t2.join(0.3)  # without a write lock it is done by now
+    gate.release.set()
+    t1.join(10)
+    t2.join(10)
+    li.store = real
+    assert not t1.is_alive() and not t2.is_alive()
+    assert errors == []
+
+
+def test_an_add_during_a_refresh_is_not_lost(tmp_path: Path):
+    """POST /index runs on the server's thread pool, so an add can arrive
+    while a refresh (the crawler's, or another request's) is writing its
+    segment. The add must land in the next refresh, not in the segment being
+    written, whose index was built without it."""
+    li = LiveIndex.open(tmp_path)
+    li.add("a", "alpha one")
+    while_held(li, li.refresh, lambda: li.add("b", "alpha two"))
+    li.refresh()
+    assert sorted(d for d, _ in li.search("alpha")) == ["a", "b"]
+    assert li.num_docs == 2
+    assert sorted(d for d, _ in LiveIndex.open(tmp_path).search("alpha")) == ["a", "b"]
+
+
+def test_a_refresh_during_a_merge_is_not_dropped(tmp_path: Path):
+    """The crawler merges its segments now and then; a segment another writer
+    publishes meanwhile must survive the merge's publish."""
+    li = LiveIndex.open(tmp_path)
+    for d in ("a", "b"):
+        li.add(d, f"alpha {d}")
+        li.refresh()
+
+    def add_and_refresh() -> None:
+        li.add("c", "alpha c")
+        li.refresh()
+
+    while_held(li, li.merge, add_and_refresh)
+    assert sorted(d for d, _ in li.search("alpha")) == ["a", "b", "c"]
+    assert li.num_docs == 3
+    assert sorted(d for d, _ in LiveIndex.open(tmp_path).search("alpha")) == ["a", "b", "c"]
+
+
+def test_a_delete_during_a_refresh_is_not_undone(tmp_path: Path):
+    """A delete of a document that is being refreshed must not leave it
+    searchable once the refresh publishes it."""
+    li = LiveIndex.open(tmp_path)
+    li.add("a", "alpha one")
+    li.add("b", "alpha two")
+    while_held(li, li.refresh, lambda: li.delete("a"))
+    assert [d for d, _ in li.search("alpha")] == ["b"]
+    assert li.num_docs == 1
+    assert [d for d, _ in LiveIndex.open(tmp_path).search("alpha")] == ["b"]
