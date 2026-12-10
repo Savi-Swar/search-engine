@@ -44,19 +44,22 @@
     },
     "lexical_docs_before_restore": 1999676,
     "lexical_docs_after_restore": 2001266,
-    "refetch": "16 requests of 100 ids, 3.5 s apart, one retry"
+    "refetch": "16 requests of 100 ids, 3.5 s apart, one retry",
+    "source": "seen_by_the_crawler: ids in data/demo/live.broken-20261210T1815Z/crawl_seen.json; in_the_surviving_segments: ids in that copy's seg-000018.jsonl (100) and seg-000019.jsonl (98); the rest from the restore script's output (restored, duplicates, title search, lexical_docs)"
   },
   "downtime": [
     {
-      "from": "2026-12-10T17:50:22Z",
+      "from": "2026-12-10T17:49:26Z",
       "to": "2026-12-10T18:15:02Z",
-      "minutes": 24.7,
+      "minutes": 25.6,
+      "source": "from: the timing script's log line sending the stop to the demo (the page's offline-notice push followed at 17:50:20Z); to: the session's first local /health answered ok after the repair",
       "why": "stopped for a planned timing run until 18:10:33Z; the restart then failed every request (the manifest named deleted segments) until the manifest was repaired to the two surviving segments"
     },
     {
       "from": "2026-12-10T18:52:36Z",
       "to": "2026-12-10T18:53:04Z",
       "minutes": 0.5,
+      "source": "from: the session's stop of the old server, printed when the stop was sent, before the offline restore (the old server held the lock, so the restore could only run after it); to: the demo script's line publishing the new tunnel, after its own /health check",
       "why": "restart on the fix, with the lost papers re-added offline"
     }
   ],
@@ -64,5 +67,9 @@
   "backups": [
     "data/demo/live.broken-20261210T1815Z (before the repair)",
     "data/demo/live.backup-20261210T1839Z (before the restore)"
-  ]
+  ],
+  "second_occurrence": {
+    "what": "the server restarted after the repair also built 2 Engines (two /health probes overlapped during its load), so two crawlers ran on the repaired directory from about 18:15Z to 18:52Z",
+    "nothing_lost": "at the restore the manifest listed exactly the two segments the repair left (segments_before: seg-000018, seg-000019), and the directory held the same segment files as the 18:39Z backup (seg-000018, seg-000019 and the orphan seg-000020 from before the repair); neither crawler had written or merged in that window; the manifest's next segment number was also unchanged (the restore's segment was seg-000021, the number the repair left), and any refresh or merge would have taken a number"
+  }
 }

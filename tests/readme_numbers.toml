@@ -3846,8 +3846,8 @@ kind = "definition"
 reason = "the demo corpus's size class, a name"
 
 [[n]]
-near = "The demo was down for 24.7 minutes"
-text = "24.7"
+near = "The demo was down for 25.6 minutes"
+text = "25.6"
 expr = "J('live_incident_2026_12_10')['downtime'][0]['minutes']"
 fmt = ".1f"
 

@@ -75,11 +75,15 @@ trap 'exit 130' INT TERM
 
 uv run --no-sync uvicorn search_engine.serve:app --host 127.0.0.1 --port "$PORT" >"$LOGS/api.log" 2>&1 &
 API_PID=$!
-for _ in $(seq 1 120); do
+# The server builds its engine before it binds the port (a live index is
+# checked and locked at start), so a cold start can take minutes; wait while
+# the process is alive, up to 15 minutes, and stop if it never answers.
+for _ in $(seq 1 900); do
   curl -sf "http://127.0.0.1:$PORT/health" >/dev/null && break
   kill -0 "$API_PID" 2>/dev/null || { cat "$LOGS/api.log" >&2; exit 1; }
   sleep 1
 done
+curl -sf "http://127.0.0.1:$PORT/health" >/dev/null || { echo "API did not answer /health in 15 minutes" >&2; tail -20 "$LOGS/api.log" >&2; exit 1; }
 echo "API up: $(curl -s "http://127.0.0.1:$PORT/health")"
 
 # Push a commit that changes only docs/api.json, on top of origin/main, without
