@@ -3820,6 +3820,50 @@ expr = "[s['exact_recall@10'] for s in J('hnsw_storage_demo')['storages'] if s['
 fmt = ".4f"
 
 [[n]]
+near = "The public demo lost 1,590 crawled arXiv papers"
+text = "1,590"
+expr = "J('live_incident_2026_12_10')['papers']['lost']"
+fmt = ",.0f"
+
+[[n]]
+near = "while the 2M-document index was loading"
+kind = "definition"
+reason = "the demo corpus's size class, a name"
+
+[[n]]
+near = "The demo was down for 25.6 minutes"
+text = "25.6"
+expr = "J('live_incident_2026_12_10')['downtime'][0]['minutes']"
+fmt = ".1f"
+
+[[n]]
+near = "all 1,590 came back"
+text = "1,590"
+expr = "J('live_incident_2026_12_10')['papers']['restored']"
+fmt = ",.0f"
+
+[[n]]
+near = "came back, and 52 of"
+text = "52"
+expr = "J('live_incident_2026_12_10')['papers']['title_search_top10_sample']['found']"
+
+[[n]]
+near = "of 52 sampled titles return"
+text = "52"
+expr = "J('live_incident_2026_12_10')['papers']['title_search_top10_sample']['sampled']"
+
+[[n]]
+near = "in the top 10. The restart"
+kind = "definition"
+reason = "the cutoff of the title search, a setting"
+
+[[n]]
+near = "The restart onto the fix took 0.5 minutes"
+text = "0.5"
+expr = "J('live_incident_2026_12_10')['downtime'][1]['minutes']"
+fmt = ".1f"
+
+[[n]]
 near = "int8 answers 1.50 times"
 text = "1.50"
 expr = "[r for r in J('hnsw_storage_speed_1m')['summary'] if r['storage'] == 'i8' and r['ef'] == 40][0]['qps_vs_f32']"
