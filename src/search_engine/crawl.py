@@ -184,6 +184,9 @@ class Crawler:
             self.docs[p.id] = {"title": p.title, "text": p.abstract}
             self.seen[p.id] = p.updated
             new_ids.append(p.id)
+        if new_ids and hasattr(self.live, "record_docs"):
+            # Titles and abstracts for the server to show after a restart.
+            self.live.record_docs({i: self.docs[i] for i in new_ids})
         refresh_s = self.live.refresh() if new_ids else 0.0
         # Each poll with new papers adds a small segment and every search fans
         # out over all of them, so fold the crawled segments into one now and
