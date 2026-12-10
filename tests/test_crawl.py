@@ -76,6 +76,7 @@ def test_base_deletes_survive_reopen_and_merge_keeps_base(tmp_path: Path) -> Non
     assert live.delete("old1") and not live.contains("old1")
     live.add("new1", "brand new paper on retrieval")
     live.refresh()
+    live.close()
     reopened = LiveIndex.open(tmp_path / "live", base=base)
     assert not reopened.contains("old1") and reopened.contains("new1")
     assert reopened.num_docs == 2

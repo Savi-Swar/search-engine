@@ -31,17 +31,86 @@ buffer it is writing out. Searches do not wait for writes: a search reads the
 segment list, which a write replaces in one assignment, and each segment's
 deletes as they stood when the search started (a delete never waits for a
 search either; see ``InvertedIndex.delete``).
+
+One writer per directory: every ``LiveIndex`` on a directory store takes an
+exclusive ``flock`` on ``LOCK`` in its directory for as long as it is open (until :meth:`close`, the
+end of a ``with`` block, or garbage collection). A second ``LiveIndex`` on the
+same directory, in another process or in the same one, fails at once with
+:class:`LiveIndexLocked` instead of writing segments the first one does not
+know about. ``open`` also refuses a directory whose manifest names segments
+that are not in the store (:class:`LiveIndexDamaged`), so damage shows when
+the index is opened rather than as a failed search later. An index in an
+rkv cluster takes no lock: two writers on one cluster prefix are not guarded
+against.
 """
 
 from __future__ import annotations
 
+import fcntl
+import os
 import threading
 import time
+import weakref
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import IO, Any
 
 from search_engine import InvertedIndex
-from search_engine.segment_store import SegmentStore, store_for
+from search_engine.segment_store import DirectoryStore, SegmentStore, store_for
+
+LOCK_NAME = "LOCK"
+
+
+class LiveIndexLocked(RuntimeError):
+    """Another ``LiveIndex`` (in this process or another) has the directory open."""
+
+
+class LiveIndexDamaged(RuntimeError):
+    """The manifest names segments that are missing from the store."""
+
+
+def _take_writer_lock(directory: Path) -> IO[str]:
+    """An exclusive, non-blocking ``flock`` on ``directory/LOCK``, holding the
+    holder's pid. ``flock`` belongs to the open file, so a second open of the
+    same file conflicts even inside one process."""
+    f = (directory / LOCK_NAME).open("a+")
+    try:
+        fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        f.seek(0)
+        holder = f.read().strip() or "unknown"
+        f.close()
+        raise LiveIndexLocked(
+            f"{directory} is already open for writing (pid {holder}); one LiveIndex per "
+            "directory: close the other one first, or share it within the process"
+        ) from None
+    f.seek(0)
+    f.truncate()
+    f.write(f"{os.getpid()}\n")
+    f.flush()
+    return f
+
+
+def _release(f: IO[str] | None) -> None:
+    if f is not None and not f.closed:
+        fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+        f.close()
+
+
+def check_manifest(directory: str | Path, store: SegmentStore | None = None) -> None:
+    """Raise :class:`LiveIndexDamaged` if the manifest at ``directory`` names a
+    segment the store does not have. Reads only names; takes no lock."""
+    store = store if store is not None else store_for(Path(directory))
+    m = store.read_manifest()
+    if m is None:
+        return
+    have = set(store.segment_names())
+    missing = [n for n in m["segments"] if n not in have]
+    if missing:
+        raise LiveIndexDamaged(
+            f"{directory}: the manifest lists {len(missing)} segment(s) whose files are "
+            f"missing ({', '.join(missing)}); refusing to open a damaged live index"
+        )
 
 
 @dataclass
@@ -72,10 +141,28 @@ class LiveIndex:
     _write_lock: threading.RLock = field(
         default_factory=threading.RLock, init=False, repr=False, compare=False
     )
+    # The open LOCK file; see the module docstring.
+    _lock_file: Any = field(default=None, init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
+        self.directory = Path(self.directory)
+        self.directory.mkdir(parents=True, exist_ok=True)
         if self.store is None:
             self.store = store_for(self.directory)
+        if isinstance(self.store, DirectoryStore):
+            self._lock_file = _take_writer_lock(self.directory)
+            weakref.finalize(self, _release, self._lock_file)
+
+    def close(self) -> None:
+        """Release the directory for another writer. The index must not be
+        written after this."""
+        _release(self._lock_file)
+
+    def __enter__(self) -> LiveIndex:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
 
     @classmethod
     def open(
@@ -91,20 +178,27 @@ class LiveIndex:
         directory itself unless ``SEARCH_STORE`` names an rkv cluster. The
         ``base`` index is always a file."""
         d = Path(directory)
-        d.mkdir(parents=True, exist_ok=True)
         li = cls(d, k1, b, store=store)
-        if base is not None:
-            ix = InvertedIndex.load(str(base), k1, b)
-            for doc_id in li.store.tombstones("base"):
-                ix.delete(doc_id)
-            li.base = Segment("base", ix, ix.num_docs - ix.num_deleted)
-            li.segments.append(li.base)
-        m = li.store.read_manifest()
-        if m is not None:
-            li._next = m["next"]
-            for name in m["segments"]:
-                li._load_segment(name)
+        try:
+            check_manifest(d, li.store)
+            li._load(base)
+        except BaseException:
+            li.close()
+            raise
         return li
+
+    def _load(self, base: str | Path | None) -> None:
+        if base is not None:
+            ix = InvertedIndex.load(str(base), self.k1, self.b)
+            for doc_id in self.store.tombstones("base"):
+                ix.delete(doc_id)
+            self.base = Segment("base", ix, ix.num_docs - ix.num_deleted)
+            self.segments.append(self.base)
+        m = self.store.read_manifest()
+        if m is not None:
+            self._next = m["next"]
+            for name in m["segments"]:
+                self._load_segment(name)
 
     def _load_segment(self, name: str) -> None:
         ix = self.store.load_index(name, self.k1, self.b)
