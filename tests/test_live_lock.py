@@ -191,3 +191,31 @@ def test_a_crawler_that_fails_to_start_releases_the_directory(
         pass
     assert failed.tb is not None  # the failed Engine may still be referenced
     LiveIndex.open(tmp_path).close()
+
+
+def test_close_waits_for_a_write_in_progress_before_releasing(tmp_path: Path):
+    li = LiveIndex.open(tmp_path)
+    write = li._write_segment
+    entered = threading.Event()
+
+    def slow_write(docs):  # a refresh that takes a while to write its segment
+        entered.set()
+        time.sleep(1.0)
+        return write(docs)
+
+    li._write_segment = slow_write  # type: ignore[method-assign]
+    li.add("a", "alpha")
+    refresher = threading.Thread(target=li.refresh)
+    refresher.start()
+    assert entered.wait(10)
+    closer = threading.Thread(target=li.close)
+    closer.start()
+    time.sleep(0.2)
+    # close() is waiting for the refresh, so the directory is still held.
+    assert closer.is_alive()
+    with pytest.raises(LiveIndexLocked):
+        LiveIndex.open(tmp_path)
+    refresher.join(10)
+    closer.join(10)
+    with LiveIndex.open(tmp_path) as again:  # released only once the write finished
+        assert again.contains("a")

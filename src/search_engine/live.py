@@ -47,11 +47,13 @@ against.
 from __future__ import annotations
 
 import fcntl
+import json
+import logging
 import os
 import threading
 import time
 import weakref
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -61,6 +63,12 @@ from search_engine import InvertedIndex
 from search_engine.segment_store import DirectoryStore, SegmentStore, store_for
 
 LOCK_NAME = "LOCK"
+# Display fields (title, text) of documents added to the live index, one JSON
+# line per document, appended while the directory's lock is held, so a
+# restarted server can show crawled papers with their titles and snippets.
+DOC_LOG_NAME = "crawl_docs.jsonl"
+
+log = logging.getLogger(__name__)
 
 
 class LiveIndexLocked(RuntimeError):
@@ -163,8 +171,11 @@ class LiveIndex:
 
     def close(self) -> None:
         """Release the directory for another writer. Writes after this raise
-        :class:`LiveIndexClosed`; searches still work."""
-        _release(self._lock_file)
+        :class:`LiveIndexClosed`; searches still work. Waits for a write in
+        progress (it holds the write lock), so the directory is never handed
+        to another writer while this one is still writing to it."""
+        with self._write_lock:
+            _release(self._lock_file)
 
     @contextmanager
     def _writing(self) -> Iterator[None]:
@@ -336,7 +347,83 @@ class LiveIndex:
         self._write_manifest()
         for seg in old_segments:
             self.store.delete_segment(seg.name)
+        self._compact_doc_log()
         return time.perf_counter() - t0
+
+    # -- display fields ---------------------------------------------------
+
+    @property
+    def _doc_log(self) -> Path | None:
+        # Only a directory store has the lock that makes appends safe.
+        return self.directory / DOC_LOG_NAME if self._lock_file is not None else None
+
+    def record_docs(self, docs: Mapping[str, Mapping[str, str]]) -> None:
+        """Append ``{doc id: {"title": ..., "text": ...}}`` to the directory's
+        doc log, so a restarted server can show these documents. Holds the
+        write lock (and raises :class:`LiveIndexClosed` once closed); does
+        nothing on an rkv store, which has no directory lock."""
+        path = self._doc_log
+        if path is None or not docs:
+            return
+        lines = "".join(
+            json.dumps({"_id": doc_id, **dict(d)}, ensure_ascii=False) + "\n"
+            for doc_id, d in docs.items()
+        )
+        with self._writing(), path.open("a+b") as f:
+            # A crash mid-append leaves a last line without its newline; end it
+            # first, so the torn line stays one bad line instead of swallowing
+            # the next record.
+            if f.seek(0, os.SEEK_END) > 0:
+                f.seek(-1, os.SEEK_END)
+                if f.read(1) != b"\n":
+                    f.write(b"\n")
+            f.write(lines.encode())
+            f.flush()
+
+    def read_doc_log(self) -> dict[str, dict[str, str]]:
+        """Display fields from the doc log for documents live in this index;
+        the last line for an id wins. A line that does not parse (a crash
+        mid-append) is skipped with a warning rather than failing the load."""
+        path = self._doc_log
+        if path is None or not path.exists():
+            return {}
+        out: dict[str, dict[str, str]] = {}
+        skipped = 0
+        with path.open("rb") as f:
+            for raw in f:
+                try:
+                    rec = json.loads(raw)
+                    doc_id = rec.pop("_id")
+                except (ValueError, KeyError, AttributeError, TypeError):
+                    skipped += 1
+                    continue
+                if doc_id in self._where:
+                    out[doc_id] = rec
+        if skipped:
+            log.warning(
+                "%s: skipped %d unreadable line(s) in %s", self.directory, skipped, DOC_LOG_NAME
+            )
+        return out
+
+    def _compact_doc_log(self) -> None:
+        """Rewrite the doc log to the documents still live; called by merge,
+        under the write lock."""
+        path = self._doc_log
+        if path is None or not path.exists():
+            return
+        keep = self.read_doc_log()
+        tmp = path.with_suffix(".tmp")
+        with tmp.open("w") as f:
+            for doc_id, rec in keep.items():
+                f.write(json.dumps({"_id": doc_id, **rec}, ensure_ascii=False) + "\n")
+            f.flush()
+            os.fsync(f.fileno())  # a power loss must not leave an empty log
+        tmp.replace(path)
+        dir_fd = os.open(path.parent, os.O_RDONLY)
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
 
     # -- reads ------------------------------------------------------------
 

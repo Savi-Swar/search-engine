@@ -521,6 +521,8 @@ scripts/demo-tunnel.sh --dir data/demo --publish  # same, and pushes docs/api.js
 
 The tunnel script runs the API in public mode (`SE_PUBLIC=1`): only health, search, autocomplete, spelling correction and click logging answer; index writes, `/answer` (it would load a language model on the laptop), `/stats`, `/interleaving` and the API docs are not found; query length and `k` are capped, each client (by Cloudflare's `CF-Connecting-IP`) is rate-limited, the click log has a size cap, and only the advertised interleaving pair runs (`tests/test_serve.py`). The page hides the answer option when `/health` reports answers off.
 
+Papers the crawler adds keep their titles and abstracts in the live directory's `crawl_docs.jsonl`, appended only while the server holds the directory's lock and loaded when it starts, so after a restart they still show with a title and snippet (before, they came back as bare ids); a line left half-written by a crash is skipped with a warning, and a merge rewrites the file to the documents still in the index.
+
 A dense index (`dense.hnsw` + `dense_ids.json` in the same directory) adds the dense and hybrid modes and turns on the `bm25,hybrid` interleaving experiment. Verified locally in a browser on a small build: search with spelling correction, autocomplete, interleaved results with a click recorded and counted by `/interleaving`, the cited-answer box (with a scripted stand-in model) and the "not reachable" message. The published page was checked the same way in offline mode and against a local API. The full BM25 demo build (1,999,486 documents: index, speller, autocomplete and snippets, `results/demo_build.json`) is done; its embeddings, for the dense and hybrid modes, are not.
 
 ### Demo latency

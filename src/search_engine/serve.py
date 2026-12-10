@@ -90,6 +90,7 @@ class Engine:
         self.interleave = interleave
         self.rng = random.Random()
         self.crawler: Any | None = None
+        self.crawler_stop: threading.Event | None = None
         self.crawl_errors = 0
 
     @property
@@ -125,6 +126,11 @@ class Engine:
             from search_engine.docstore import DocStore
 
             docs = DocStore(p)  # type: ignore[assignment]
+        if isinstance(lexical, LiveIndex):
+            # Crawled and indexed documents' titles and snippets, which the
+            # base corpus's doc store does not have.
+            for doc_id, d in lexical.read_doc_log().items():
+                docs[doc_id] = d  # type: ignore[assignment]
         speller = Speller.load(p) if (p := os.environ.get("SE_SPELLER")) else None
         ac = Autocomplete.load(p) if (p := os.environ.get("SE_AUTOCOMPLETE")) else None
         clicks = ClickLog(p) if (p := os.environ.get("SE_CLICK_LOG")) else None
@@ -312,7 +318,7 @@ def start_crawler(e: Engine, interval_s: float, source: Any = None) -> None:
     def on_error(exc: Exception) -> None:
         e.crawl_errors += 1
 
-    run_in_background(e.crawler, interval_s, on_error)
+    e.crawler_stop = run_in_background(e.crawler, interval_s, on_error)
 
 
 def crawler_status(e: Engine) -> dict[str, Any] | None:
@@ -341,6 +347,15 @@ def create_app(engine: Engine | None = None, public: PublicLimits | None = None)
             check_manifest(p)
             get_engine()
         yield
+        # Shutdown: stop the crawler and hand the live directory back, so the
+        # next server (or a tool) can open it without waiting for this
+        # process to exit. A poll caught mid-way fails with LiveIndexClosed.
+        built = state.get("engine")
+        if engine is None and built is not None:
+            if built.crawler_stop is not None:
+                built.crawler_stop.set()
+            if built.live is not None:
+                built.live.close()
 
     app = FastAPI(
         lifespan=lifespan,
@@ -440,6 +455,7 @@ def create_app(engine: Engine | None = None, public: PublicLimits | None = None)
             text = d.get("text", "")
             e.live.add(d["_id"], f"{title} {text}".strip() if title else text)
             e.docs[d["_id"]] = {"title": title, "text": text}
+        e.live.record_docs({d["_id"]: e.docs[d["_id"]] for d in req.docs})
         refresh_s = e.live.refresh() if req.refresh else None
         return {
             "added": len(req.docs),
