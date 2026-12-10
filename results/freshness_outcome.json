@@ -1,7 +1,11 @@
 {
   "prediction_commit": {
     "sha": "d88f0a89cc5d6c86520ccc1c20a1fe86f0731490",
-    "pushed": "2026-12-10T15:53Z, to refs/heads/claude/freshness-probe, before the run (started 15:55:47Z)"
+    "committed": "2026-12-10T15:53:01Z",
+    "pushed": "2026-12-10T15:55:26Z (GitHub activity: branch_creation of refs/heads/claude/freshness-probe at d88f0a8)",
+    "run_first_poll_started": "2026-12-10T15:55:50Z (polls[0].started_at, after a 0.83 s base open)",
+    "lead_s": "about 24",
+    "written_at_note": "the prediction file's written_at (15:55:00) is later than its own commit (15:53:01Z): it was a hand-typed estimate. The file is left as committed; the push time is the anchor."
   },
   "run": "results/freshness.json",
   "polls_that_added_papers": 1,
