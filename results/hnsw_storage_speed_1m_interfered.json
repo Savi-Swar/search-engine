@@ -58,7 +58,7 @@
   "threads": 1,
   "warm": "each storage searched every query once before timing; files are mapped",
   "rounds": 3,
-  "order": "storages take turns within each round",
+  "order": "the same order every round: f32, f16, i8 (not rotated)",
   "summary": [
     {
       "storage": "f32",

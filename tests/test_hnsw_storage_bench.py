@@ -36,7 +36,7 @@ def test_top10_overlap_counts_shared_documents_per_query() -> None:
     assert top10_overlap(a, {}) == 0.0
 
 
-def test_speed_bench_runs_every_storage_in_turn(tmp_path: Path, monkeypatch) -> None:
+def test_speed_bench_rotates_the_storage_order_each_round(tmp_path: Path, monkeypatch) -> None:
     import search_engine.bench.util as util
     from search_engine import Hnsw
     from search_engine.bench import hnsw_storage_speed as sp
@@ -60,7 +60,8 @@ def test_speed_bench_runs_every_storage_in_turn(tmp_path: Path, monkeypatch) -> 
             "--ef", "32", "--rounds", "2",
         ]
     )  # fmt: skip
-    assert [p["storage"] for p in saved["passes"]] == ["f32", "f16", "i8"] * 2
+    assert [p["storage"] for p in saved["passes"]] == ["f32", "f16", "i8", "f16", "i8", "f32"]
+    assert [p["round"] for p in saved["passes"]] == [0, 0, 0, 1, 1, 1]
     assert all(p["quiet_gate"] == {"met": True} for p in saved["passes"])
     by = {r["storage"]: r for r in saved["summary"]}
     assert by["f32"]["qps_vs_f32"] == 1.0 and by["f16"]["recall@10"] > 0.8
@@ -94,6 +95,12 @@ def test_recall_bench_scores_exact_search_per_storage(tmp_path: Path, monkeypatc
     assert list(by) == ["f32", "f16", "i8"]
     # Exact search over float32's own vectors is the truth itself.
     assert by["f32"]["exact_recall@10"] == 1.0
+    # Each storage is searched over its own stored values: int8's rounding
+    # loses some of the float32 top 10 on this index, float16's loses less.
+    # (Searching the float32 index, or scoring the truth against itself,
+    # would give 1.0 for every storage.)
+    assert 0.0 < by["i8"]["exact_recall@10"] < 1.0
+    assert by["i8"]["exact_recall@10"] < by["f16"]["exact_recall@10"]
     for s in by.values():
         assert 0.0 < s["exact_recall@10"] <= 1.0
         assert [p["ef"] for p in s["sweep"]] == [16, 64]
