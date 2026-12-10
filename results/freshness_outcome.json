@@ -1,0 +1,59 @@
+{
+  "prediction_commit": {
+    "sha": "d88f0a89cc5d6c86520ccc1c20a1fe86f0731490",
+    "committed": "2026-12-10T15:53:01Z",
+    "pushed": "2026-12-10T15:55:26Z (GitHub activity: branch_creation of refs/heads/claude/freshness-probe at d88f0a8)",
+    "run_first_poll_started": "2026-12-10T15:55:50Z (polls[0].started_at, after a 0.83 s base open)",
+    "lead_s": "about 24",
+    "written_at_note": "the prediction file's written_at (15:55:00) is later than its own commit (15:53:01Z): it was a hand-typed estimate. The file is left as committed; the push time is the anchor."
+  },
+  "run": "results/freshness.json",
+  "polls_that_added_papers": 1,
+  "outcomes": [
+    {
+      "id": "visible_60s",
+      "claim": "every poll that adds papers makes them searchable within 60 s of the start of its arXiv request",
+      "p": 0.97,
+      "measured": 0.7075779438018799,
+      "held": true
+    },
+    {
+      "id": "visible_10s",
+      "claim": "the largest fetch-to-visible time of a poll that adds papers is under 10 s",
+      "p": 0.8,
+      "measured": 0.7075779438018799,
+      "held": true
+    },
+    {
+      "id": "refresh_1s",
+      "claim": "every replayed 20-paper batch refreshes in under 1 s",
+      "p": 0.9,
+      "measured": 0.006575833016540855,
+      "held": true
+    },
+    {
+      "id": "found_95",
+      "claim": "at least 95% of the papers added in the replayed batches are in the top 10 for their own title",
+      "p": 0.75,
+      "measured": 1.0,
+      "held": true
+    },
+    {
+      "id": "found_all",
+      "claim": "every paper added in the replayed batches is in the top 10 for its own title",
+      "p": 0.4,
+      "measured": 1.0,
+      "held": true
+    },
+    {
+      "id": "later_polls_empty",
+      "claim": "polls 2 to 10 add no papers (arXiv announces once a day, around 01:00Z, and the run is in the afternoon UTC)",
+      "p": 0.7,
+      "measured": 0,
+      "held": true
+    }
+  ],
+  "held": 6,
+  "of": 6,
+  "note": "one poll added papers (arXiv announces once a day), so the fetch-to-visible claims rest on a single sample; visibility is measured in-process, by the same LiveIndex.search the server calls, not through HTTP"
+}
