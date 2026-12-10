@@ -35,13 +35,14 @@ externally measured number can be compared to it.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import random
 import threading
 import time
 from collections import deque
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
 from typing import Any, Literal
 
 import numpy as np
@@ -53,7 +54,7 @@ from pydantic import BaseModel
 from search_engine import Autocomplete, Hnsw, InvertedIndex, Speller
 from search_engine.clicks import ClickLog, team_draft
 from search_engine.fusion import rrf
-from search_engine.live import LiveIndex
+from search_engine.live import LiveIndex, check_manifest
 from search_engine.rowids import RowIds, load_row_ids
 
 Mode = Literal["bm25", "dense", "hybrid"]
@@ -329,7 +330,17 @@ def crawler_status(e: Engine) -> dict[str, Any] | None:
 
 def create_app(engine: Engine | None = None, public: PublicLimits | None = None) -> FastAPI:
     public = public if public is not None else PublicLimits.from_env()
+
+    @contextlib.asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        # Refuse to start on a damaged live index, so damage shows at once on a
+        # restart instead of as every request failing after the engine loads.
+        if engine is None and (p := os.environ.get("SE_LIVE_INDEX")):
+            check_manifest(p)
+        yield
+
     app = FastAPI(
+        lifespan=lifespan,
         title="search-engine",
         version="0.1.0",
         docs_url=None if public else "/docs",
@@ -373,13 +384,21 @@ def create_app(engine: Engine | None = None, public: PublicLimits | None = None)
         allow_headers=["*"],
     )
     state: dict[str, Engine] = {}
+    # Sync endpoints run on a thread pool, so several first requests can arrive
+    # while the engine is loading. Without this lock each built its own Engine:
+    # its own LiveIndex and its own crawler writing one directory, which lost
+    # nine segments of the demo's crawled papers on 2026-12-10.
+    engine_lock = threading.Lock()
 
     def get_engine() -> Engine:
         if "engine" not in state:
-            e = state["engine"] = engine or Engine.from_env()
-            interval = os.environ.get("SE_CRAWL_INTERVAL")
-            if engine is None and interval and e.live is not None:
-                start_crawler(e, float(interval))
+            with engine_lock:
+                if "engine" not in state:
+                    e = engine or Engine.from_env()
+                    interval = os.environ.get("SE_CRAWL_INTERVAL")
+                    if engine is None and interval and e.live is not None:
+                        start_crawler(e, float(interval))
+                    state["engine"] = e
         return state["engine"]
 
     @app.get("/health")
