@@ -28,6 +28,12 @@
 #                          documents and saves vectors (bench/beir_splade.py
 #                          --shard); fetch puts them in data/splade_shards/.
 #
+#   KIND=answer-v2         answer layer v2's 1,000-question evaluation, one session
+#                          per PHASE (scripts/kaggle_answer_v2.py): PHASE=questions
+#                          generates and freezes the questions; PHASE=answers drafts
+#                          v1 and v2 and builds the negatives. Each output is
+#                          committed before the next phase is pushed.
+#
 #   scripts/kaggle-answer-eval.sh push [SHA]   # SHA must be on GitHub; default origin/main
 #   CPU=1 scripts/kaggle-answer-eval.sh push   # a CPU machine instead of the T4
 #                                              # (splade-ref, splade-eval, rerank-ft)
@@ -51,7 +57,12 @@ case "$KIND" in
   splade-ref) SLUG=search-engine-splade-reference SCRIPT=scripts/kaggle_splade_reference.py ;;
   splade-eval) SLUG=search-engine-splade-eval SCRIPT=scripts/kaggle_splade_eval.py ;;
   rerank-ft) SLUG=search-engine-reranker SCRIPT=scripts/kaggle_reranker.py ;;
-  *) echo "KIND must be answer, judge, judge2, judge3, splade, splade-ref, splade-eval or rerank-ft" >&2; exit 2 ;;
+  answer-v2)
+    [[ ${PHASE:-} == questions || ${PHASE:-} == answers ]] ||
+      { echo "KIND=answer-v2 needs PHASE=questions or PHASE=answers" >&2; exit 2; }
+    SLUG=search-engine-answer-v2-$PHASE SCRIPT=scripts/kaggle_answer_v2.py
+    ;;
+  *) echo "KIND must be answer, judge, judge2, judge3, splade, splade-ref, splade-eval, rerank-ft or answer-v2" >&2; exit 2 ;;
 esac
 # SUFFIX names a separate kernel of the same kind (search-engine-splade-eval-<SUFFIX>),
 # so shards of one evaluation can run side by side.
@@ -93,7 +104,7 @@ case "${1:-}" in
       -e "s/__MAX_LENS__/${MAX_LENS:-256}/" -e "s/__RESULT__/${RESULT:-beir_splade_eval}/" \
       -e "s/__TRAIN_JSON__/${TRAIN_JSON:-splade_train}/" -e "s|__SHARD__|${SHARD:-}|" \
       -e "s/__EPOCHS__/${EPOCHS:-2}/" -e "s/__MAX_TRAIN_S__/${MAX_TRAIN_S:-0}/" \
-      -e "s/__POS_IN_POOL__/${POS_IN_POOL:-0}/" \
+      -e "s/__POS_IN_POOL__/${POS_IN_POOL:-0}/" -e "s/__V2_PHASE__/${PHASE:-}/" \
       "$SCRIPT" >"$DIR/run.py"
     grep -q "__[A-Z_]*__\"" "$DIR/run.py" && { echo "unfilled placeholder in run.py" >&2; exit 1; }
     cat >"$DIR/kernel-metadata.json" <<EOF
@@ -144,6 +155,19 @@ EOF
     for f in "$DIR"/out/judgements_answer_eval_7b*.jsonl "$DIR"/judgements_answer_eval_7b*.jsonl; do
       [[ -f $f ]] && cp "$f" eval/answers/
     done
+    # answer-v2: new question sets, generation record and frozen inputs; answers; negatives.
+    for f in "$DIR"/out/questions_single_new.jsonl "$DIR"/out/questions_multihop.jsonl \
+      "$DIR"/out/questions_out_of_corpus.jsonl "$DIR"/out/generation_answer_v2.json \
+      "$DIR"/out/inputs_answer_v2.json.gz; do
+      [[ -f $f ]] && cp "$f" eval/answers/
+    done
+    for f in "$DIR"/out/answer_v2_1000_*.json; do
+      [[ -f $f ]] && cp "$f" results/
+    done
+    if [[ -f "$DIR"/out/negatives.json.gz ]]; then
+      mkdir -p eval/answer_v2
+      cp "$DIR"/out/negatives.json.gz eval/answer_v2/
+    fi
     for m in "$DIR"/out/reranker-*/; do
       [[ -d $m ]] || continue
       mkdir -p data/models
