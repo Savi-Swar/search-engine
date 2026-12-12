@@ -3987,7 +3987,7 @@ kind = "target"
 reason = "the demo's p99 target from the roadmap; the 18.4 in this span is checked by the entry below"
 
 [[n]]
-near = '"Demo latency as served now" (196.3 ms) was measured on another day'
+near = '"Demo latency, an earlier run" (196.3 ms) was measured on another day'
 text = "196.3"
 expr = "J('demo_load_hybrid')['runs'][0]['external_latency_ms']['p99']"
 fmt = ".1f"
@@ -4039,4 +4039,177 @@ fmt = ".1f"
 near = "and the demo windows with 3.2 GB"
 text = "3.2"
 expr = "J('demo_quant_f32_cold')['machine']['swap_used_gb']"
+fmt = ".1f"
+
+# -- Demo latency as served now: one server, warm (r3, 2026-12-12) -------------
+
+[[n]]
+near = "the page's request answers at a p99 of 50.0 ms with one client"
+text = "50.0"
+expr = "J('demo_load_r3_interleave')['runs'][0]['external_latency_ms']['p99']"
+fmt = ".1f"
+
+[[n]]
+near = "with one client, warm, against a 100 ms target"
+kind = "target"
+reason = "the demo's p99 target from the roadmap"
+
+[[n]]
+near = "or at 256 MB of swap growth"
+text = "256"
+expr = "J('demo_load_r3_outcome')['abort_swap_growth_mb']"
+fmt = "d"
+
+[[n]]
+near = "With about 7 GB of swap already in use"
+text = "7"
+expr = "round(J('demo_load_r3_outcome')['swap_used_mb_when_written'] / 1024)"
+fmt = "d"
+
+[[n]]
+near = "one of them 24 s into a cold pass"
+text = "24"
+expr = "J('demo_load_r3_outcome')['earlier_attempts_2026_12_12'][1]['seconds_into_cold_pass']"
+fmt = "d"
+
+[[n]]
+near = "reading the 3.34 GB vector index from disk"
+text = "3.34"
+expr = "J('demo_dense_build')['index_bytes'] / 1e9"
+fmt = ".2f"
+
+[[n]]
+near = "then 60 s without a swap-out"
+text = "60"
+expr = "J('demo_load_r3_outcome')['settle_seconds']"
+fmt = "d"
+
+[[n]]
+near = "Of the prediction's 7 claims"
+text = "7"
+expr = "J('demo_load_r3_outcome')['of']"
+fmt = "d"
+
+[[n]]
+near = "7 claims, 6 held"
+text = "6"
+expr = "J('demo_load_r3_outcome')['held']"
+fmt = "d"
+
+[[n]]
+near = "(2 of them flagged, below)"
+text = "2"
+expr = "J('demo_load_r3_outcome')['flagged']"
+fmt = "d"
+
+[[n]]
+near = "and 1 was not measured"
+text = "1"
+expr = "J('demo_load_r3_outcome')['not_measured']"
+fmt = "d"
+
+[[n]]
+near = "has a p50 of 10.7 ms"
+text = "10.7"
+expr = "J('demo_load_r3_interleave')['runs'][0]['external_latency_ms']['p50']"
+fmt = ".1f"
+
+[[n]]
+near = "and a p99 of 50.0 ms, against"
+text = "50.0"
+expr = "J('demo_load_r3_interleave')['runs'][0]['external_latency_ms']['p99']"
+fmt = ".1f"
+
+[[n]]
+near = "50.0 ms, against 100 ms.**"
+text = "100"
+kind = "target"
+reason = "roadmap target restated"
+
+[[n]]
+near = "measured a p99 of 20.0 ms"
+text = "20.0"
+expr = "J('demo_load_r3_hybrid')['runs'][0]['external_latency_ms']['p99']"
+fmt = ".1f"
+
+[[n]]
+near = "its window recorded 3,232 swap-ins"
+text = "3,232"
+expr = "J('demo_load_r3_hybrid')['runs'][0]['paging']['swapins']"
+fmt = ","
+
+[[n]]
+near = "swap-ins (about 50 MB)"
+text = "50"
+expr = "int(J('demo_load_r3_hybrid')['runs'][0]['paging']['swapins'] * J('demo_load_r3_outcome')['swap_flag']['page_kb'] / 1024)"
+fmt = "d"
+
+[[n]]
+near = "has a p99 of 7.3 ms"
+text = "7.3"
+expr = "J('demo_load_r3_bm25')['runs'][0]['external_latency_ms']['p99']"
+fmt = ".1f"
+
+[[n]]
+near = "hybrid at 8 clients serves"
+kind = "definition"
+reason = "a concurrency level the harness was run at (the --concurrency setting)"
+
+[[n]]
+near = "serves 0.10 of BM25's"
+text = "0.10"
+expr = "J('demo_load_r3_outcome')['outcomes'][5]['measured']['ratio']"
+fmt = ".2f"
+
+[[n]]
+near = "swap used fell by 56 MB"
+text = "56"
+expr = "-J('demo_load_r3_outcome')['outcomes'][6]['measured']['growth_mb']"
+fmt = ".0f"
+
+[[n]]
+near = "more than 250 swap-ins"
+text = "250"
+expr = "J('demo_load_r3_outcome')['swap_flag']['limit_swapins']"
+fmt = "d"
+
+[[n]]
+near = "swap-ins (about 4 MB)"
+text = "4"
+expr = "round(J('demo_load_r3_outcome')['swap_flag']['limit_swapins'] * J('demo_load_r3_outcome')['swap_flag']['page_kb'] / 1024)"
+fmt = "d"
+
+[[n]]
+near = "(about 2,466 swap-ins per"
+text = "2,466"
+expr = "J('demo_load_r3_outcome')['swap_flag']['idle_rate']['per_30s_window']"
+fmt = ","
+
+[[n]]
+near = "swap-ins per 30 s window)"
+text = "30"
+expr = "int(J('demo_load_r3_hybrid')['runs'][0]['seconds'])"
+fmt = "d"
+
+[[n]]
+near = "(hybrid p99 196.3 ms with two servers"
+text = "196.3"
+expr = "J('demo_load_hybrid')['runs'][0]['external_latency_ms']['p99']"
+fmt = ".1f"
+
+[[n]]
+near = "With 32 clients the BM25"
+kind = "definition"
+reason = "a concurrency level the harness was run at (the --concurrency setting)"
+
+[[n]]
+near = "client p99 (196.2 ms)"
+text = "196.2"
+expr = "J('demo_load_r3_bm25')['runs'][2]['external_latency_ms']['p99']"
+fmt = ".1f"
+
+[[n]]
+near = "the server's (7.2 ms)"
+text = "7.2"
+expr = "J('demo_load_r3_bm25')['runs'][2]['server_took_ms']['p99']"
 fmt = ".1f"

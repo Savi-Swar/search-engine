@@ -1,0 +1,206 @@
+{
+  "prediction": "results/demo_load_r3_prediction.json",
+  "addendum": "results/demo_load_r3_prediction_addendum_2026_12_12.json",
+  "scored_at": "2026-12-12",
+  "runs": "warm only: one untimed pass of the query set per mode, then 60 s with 0 swap-outs, then the HARD lock (2026-12-12T16:29:06Z to 16:34:24Z); every window met the CPU quiet gate",
+  "outcomes": [
+    {
+      "id": "hybrid_target",
+      "held": true,
+      "flagged": true,
+      "status": "held, flagged (about 50 MB of swap-ins in its window: 3,232 pages of 16 KB)",
+      "measured": {
+        "p99": 20.0247920001857
+      }
+    },
+    {
+      "id": "hybrid_c1",
+      "held": true,
+      "flagged": true,
+      "status": "held, flagged (about 50 MB of swap-ins in its window: 3,232 pages of 16 KB)",
+      "measured": {
+        "p50": 9.46204096544534,
+        "p99": 20.0247920001857
+      }
+    },
+    {
+      "id": "interleave_target",
+      "held": true,
+      "flagged": false,
+      "measured": {
+        "p50": 10.680540988687426,
+        "p99": 50.036749977152795
+      }
+    },
+    {
+      "id": "cold",
+      "held": null,
+      "status": "not measured",
+      "why": "see the addendum: a cold pass trips the swap-out abort on this machine"
+    },
+    {
+      "id": "bm25_c1",
+      "held": true,
+      "flagged": false,
+      "measured": {
+        "p99": 7.28220894234255
+      }
+    },
+    {
+      "id": "hybrid_c8_qps",
+      "held": true,
+      "flagged": false,
+      "measured": {
+        "hybrid_c8_qps": 156.44133108686157,
+        "bm25_c8_qps": 1575.1422904170297,
+        "ratio": 0.09931885648593858
+      }
+    },
+    {
+      "id": "swap",
+      "held": true,
+      "flagged": false,
+      "measured": {
+        "swap_used_mb_before_first_window": 7324.88,
+        "swap_used_mb_after_last_window": 7268.88,
+        "growth_mb": -56.0
+      }
+    }
+  ],
+  "held": 6,
+  "flagged": 2,
+  "not_measured": 1,
+  "of": 7,
+  "swap_flag": {
+    "rule": "a window is flagged swap-affected if it recorded any swap-out or more than 250 swap-ins (machine-wide counters, 16 KB pages)",
+    "set_after_seeing_the_data": true,
+    "why": "every window recorded some swap-ins and none recorded a swap-out; the counters are machine-wide, so a trickle cannot be pinned on the server. 250 per 30 s window (about 4 MB) is conservative against the idle machine's rate measured the same day, about 1,644 swap-ins in 20 s (about 2,466 per 30 s). Set with control on 2026-12-12 after the runs.",
+    "strict_zero": "the raw counts are in windows below and in the README table; under a strict-zero rule every window is flagged",
+    "windows": [
+      {
+        "run": "interleave",
+        "concurrency": 1,
+        "swapins": 67,
+        "swapouts": 0,
+        "pageins": 90513,
+        "flagged": false
+      },
+      {
+        "run": "interleave",
+        "concurrency": 8,
+        "swapins": 159,
+        "swapouts": 0,
+        "pageins": 34922,
+        "flagged": false
+      },
+      {
+        "run": "interleave",
+        "concurrency": 32,
+        "swapins": 60,
+        "swapouts": 0,
+        "pageins": 33738,
+        "flagged": false
+      },
+      {
+        "run": "hybrid",
+        "concurrency": 1,
+        "swapins": 3232,
+        "swapouts": 0,
+        "pageins": 22353,
+        "flagged": true
+      },
+      {
+        "run": "hybrid",
+        "concurrency": 8,
+        "swapins": 179,
+        "swapouts": 0,
+        "pageins": 20330,
+        "flagged": false
+      },
+      {
+        "run": "hybrid",
+        "concurrency": 32,
+        "swapins": 203,
+        "swapouts": 0,
+        "pageins": 27670,
+        "flagged": false
+      },
+      {
+        "run": "bm25",
+        "concurrency": 1,
+        "swapins": 119,
+        "swapouts": 0,
+        "pageins": 13595,
+        "flagged": false
+      },
+      {
+        "run": "bm25",
+        "concurrency": 8,
+        "swapins": 40,
+        "swapouts": 0,
+        "pageins": 3911,
+        "flagged": false
+      },
+      {
+        "run": "bm25",
+        "concurrency": 32,
+        "swapins": 108,
+        "swapouts": 0,
+        "pageins": 10134,
+        "flagged": false
+      }
+    ],
+    "limit_swapins": 250,
+    "page_kb": 16,
+    "idle_rate": {
+      "swapins": 1644,
+      "seconds": 20,
+      "per_30s_window": 2466,
+      "measured": "2026-12-12 15:50Z, vm_stat Swapins 20 s apart with the demo running and no bench, before the runs",
+      "raw": {
+        "command": "vm_stat | grep -E 'Swapouts|Swapins'; sleep 20; vm_stat | grep -E 'Swapouts|Swapins'",
+        "at": "2026-12-12T15:50Z, the public demo running, no bench, AC power",
+        "swapins": [
+          102749780,
+          102751424
+        ],
+        "swapouts": [
+          113845035,
+          113845035
+        ],
+        "seconds_apart": 20
+      }
+    }
+  },
+  "abort_rule": "any swap-out or more than 256 MB of swap growth after the HARD lock stops the run (it fired twice before any timed request; see the addendum and run 3 below)",
+  "earlier_attempts_2026_12_12": [
+    {
+      "at": "15:51:47Z",
+      "why": "+1,328 swap-outs while the fresh server settled, before any request"
+    },
+    {
+      "at": "15:55:57Z",
+      "why": "+20 swap-outs 24 s into the cold pass",
+      "seconds_into_cold_pass": 24
+    },
+    {
+      "at": "16:07:03Z",
+      "why": "+2,908 swap-outs while the load client waited for the CPU quiet gate (Spotlight, Chrome video), before any timed request"
+    }
+  ],
+  "server_memory": {
+    "physical_footprint_gb": 2.1,
+    "physical_footprint_peak_gb": 2.8,
+    "raw": [
+      "api_rss_kb: 2285616",
+      "Physical footprint:         2.1G",
+      "Physical footprint (peak):  2.8G",
+      "swap_delta_mb: -56",
+      "impressions_logged:    12587"
+    ],
+    "source": "the run script's server_mem.txt: ps -o rss= and vmmap --summary of the bench server after the timed runs"
+  },
+  "settle_seconds": 60,
+  "abort_swap_growth_mb": 256,
+  "swap_used_mb_when_written": 7180
+}
