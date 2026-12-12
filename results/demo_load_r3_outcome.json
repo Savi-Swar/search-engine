@@ -156,7 +156,20 @@
       "swapins": 1644,
       "seconds": 20,
       "per_30s_window": 2466,
-      "measured": "2026-12-12 15:50Z, vm_stat Swapins 20 s apart with the demo running and no bench, before the runs"
+      "measured": "2026-12-12 15:50Z, vm_stat Swapins 20 s apart with the demo running and no bench, before the runs",
+      "raw": {
+        "command": "vm_stat | grep -E 'Swapouts|Swapins'; sleep 20; vm_stat | grep -E 'Swapouts|Swapins'",
+        "at": "2026-12-12T15:50Z, the public demo running, no bench, AC power",
+        "swapins": [
+          102749780,
+          102751424
+        ],
+        "swapouts": [
+          113845035,
+          113845035
+        ],
+        "seconds_apart": 20
+      }
     }
   },
   "abort_rule": "any swap-out or more than 256 MB of swap growth after the HARD lock stops the run (it fired twice before any timed request; see the addendum and run 3 below)",
@@ -178,7 +191,14 @@
   "server_memory": {
     "physical_footprint_gb": 2.1,
     "physical_footprint_peak_gb": 2.8,
-    "source": "vmmap --summary of the bench server after the runs (run log, not a results field)"
+    "raw": [
+      "api_rss_kb: 2285616",
+      "Physical footprint:         2.1G",
+      "Physical footprint (peak):  2.8G",
+      "swap_delta_mb: -56",
+      "impressions_logged:    12587"
+    ],
+    "source": "the run script's server_mem.txt: ps -o rss= and vmmap --summary of the bench server after the timed runs"
   },
   "settle_seconds": 60,
   "abort_swap_growth_mb": 256,
