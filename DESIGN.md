@@ -181,7 +181,7 @@ Negatives are built for v2's final sentences, the ones the decision rule is abou
 - v2: a planning call, a draft and about 1.3 verification calls per question, about 3,300 calls;
 - judging: about 1,150 v1 pairs and 1,000 v2 pairs, each judged by both judges, plus 3,000 v2 negatives for each judge, about 10,300 judge calls.
 
-That is about 4 GPU hours over the three sessions. The ledger's plan line is raised to 4.0 hours. Search's Kaggle share is 15 hours a week, and this week's other planned lines total 1.5 hours.
+That is about 4 GPU hours over the three sessions. The ledger's plan line is raised to 4.0 hours. Search's Kaggle share is 15 hours a week. This week's other planned search lines total 8.5 hours (SPLADE v4 7.0, reranker 1.0, probes 0.5), so with this line the week's plan is 12.5 hours, inside the share.
 
 ## 3. Corpus plan
 
