@@ -1,16 +1,20 @@
 """Answer layer v1 vs v2 on single-hop, multi-hop and out-of-corpus questions.
 
-    uv run python -m search_engine.bench.answer_eval_v2 --generate        # question sets
+    uv run python -m search_engine.bench.answer_eval_v2 --generate        # the 800 new questions
+    uv run python -m search_engine.bench.answer_eval_v2 --export-inputs   # freeze them with top-5
     uv run python -m search_engine.bench.answer_eval_v2 --layer v1 --out answer_v2_eval_v1
     uv run python -m search_engine.bench.answer_eval_v2 --layer v2 --out answer_v2_eval_v2
     uv run python -m search_engine.bench.answer_eval_v2 --layer v2 --verifier qwen2.5:3b-instruct \\
         --out answer_v2_eval_v2_verifier3b
 
 Corpus and retrieval as in ``answer_eval.py`` (first 100k arXiv cs.* abstracts,
-BM25). Three question sets in ``eval/answers/``:
+BM25). Four question sets in ``eval/answers/``, written by
+``bench/answer_v2_questions.py`` by the rules DESIGN.md 2.6 fixes:
 
 - ``questions.jsonl``: one question per sampled abstract (single hop, the
   existing 200-question set).
+- ``questions_single_new.jsonl``: 400 more by the same procedure, written by
+  the 7B model from disjoint abstracts (``--generate``).
 - ``questions_multihop.jsonl``: for an abstract and its nearest BM25
   neighbour, the model writes one question that needs both (``--generate``).
 - ``questions_out_of_corpus.jsonl``: questions written from abstracts outside
@@ -28,27 +32,29 @@ model-judged; the judge's calibration is in ``results/answer_eval*.json``.
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import os
-import random
 import time
+from pathlib import Path
 
 from search_engine.answer import LLM, Passage, answer, default_llm, supports
 from search_engine.answer_v2 import answer_v2
 from search_engine.bench.answer_eval import DATA, EVAL_DIR, build_index, load_corpus
+from search_engine.bench.answer_v2_questions import (
+    export_inputs,
+    generate_all,
+    ooc_pool,
+    sha256_lines,
+    write_jsonl,
+)
 from search_engine.bench.util import machine, save
 
-MULTI_SYSTEM = (
-    "You are given two research abstracts. Write one specific question that can only "
-    "be answered using facts from both abstracts, for example comparing their methods "
-    "or results. Output only the question."
-)
-OOC_SYSTEM = (
-    "Write one specific question that this abstract answers, as a researcher would "
-    "type it into a search box. Output only the question."
-)
+INPUTS = EVAL_DIR / "inputs_answer_v2.json.gz"
+GENERATION = EVAL_DIR / "generation_answer_v2.json"
 SETS = {
     "single": "questions.jsonl",
+    "single_new": "questions_single_new.jsonl",
     "multihop": "questions_multihop.jsonl",
     "out_of_corpus": "questions_out_of_corpus.jsonl",
 }
@@ -58,62 +64,6 @@ def ollama(model: str) -> LLM:
     # Never fall through to a paid backend because a key happens to be set.
     os.environ["SE_LLM_MODEL"] = model
     return default_llm("ollama")
-
-
-def first_line(s: str) -> str:
-    return s.strip().splitlines()[0].strip().strip('"') if s.strip() else ""
-
-
-def generate_multihop(llm: LLM, ix, titles, texts, n: int, seed: int) -> list[dict]:
-    rng = random.Random(seed)
-    out = []
-    for i in rng.sample(sorted(texts), 4 * n):
-        j = next((d for d, _ in ix.search(f"{titles[i]} {texts[i]}", k=3) if d != i), None)
-        if j is None:
-            continue
-        user = (
-            f"Abstract A: {titles[i]}. {texts[i][:1200]}\n\n"
-            f"Abstract B: {titles[j]}. {texts[j][:1200]}"
-        )
-        q = first_line(llm.complete(MULTI_SYSTEM, user, max_tokens=100))
-        if q:
-            out.append(
-                {
-                    "id": f"m{len(out):03d}",
-                    "question": q,
-                    "source_docs": [i, j],
-                    "provenance": llm.name,
-                }
-            )
-        if len(out) == n:
-            break
-    return out
-
-
-def generate_out_of_corpus(llm: LLM, n: int, seed: int) -> list[dict]:
-    from search_engine.bench.embed import _iter_rows
-
-    pool = []
-    for i, primary, text in _iter_rows():
-        if not primary.startswith("cs.") and "." in primary:
-            pool.append((i, primary, text))
-        if len(pool) >= 20 * n:
-            break
-    rng = random.Random(seed)
-    out = []
-    for i, primary, text in rng.sample(pool, n):
-        q = first_line(llm.complete(OOC_SYSTEM, text[:1500], max_tokens=80))
-        if q:
-            out.append(
-                {
-                    "id": f"o{len(out):03d}",
-                    "question": q,
-                    "source_doc": i,
-                    "source_category": primary,
-                    "provenance": llm.name,
-                }
-            )
-    return out
 
 
 def evaluate(rows: list[dict], records: list[dict], kind: str) -> dict:
@@ -203,10 +153,18 @@ def main() -> None:
     ap.add_argument("--k", type=int, default=5)
     ap.add_argument("--sets", nargs="+", default=list(SETS), choices=list(SETS))
     ap.add_argument("--limit", type=int, default=None, help="questions per set")
-    ap.add_argument("--generate", action="store_true", help="write the multi-hop and OOC sets")
-    ap.add_argument("--n-multihop", type=int, default=100)
-    ap.add_argument("--n-ooc", type=int, default=50)
-    ap.add_argument("--seed", type=int, default=11)
+    ap.add_argument(
+        "--generate",
+        action="store_true",
+        help="write the 400 new single-hop, 250 multi-hop and 150 out-of-corpus questions",
+    )
+    ap.add_argument(
+        "--export-inputs",
+        type=Path,
+        nargs="?",
+        const=INPUTS,
+        help=f"freeze every set's questions with their BM25 top-k (default {INPUTS.name})",
+    )
     ap.add_argument("--out", default="answer_v2_eval")
     args = ap.parse_args()
 
@@ -215,13 +173,37 @@ def main() -> None:
         rejudge(args.rejudge, args.judge, titles, texts)
         return
     ix = build_index(texts, titles, DATA / "indexes" / f"arxiv_cs_{args.corpus}.idx")
+
+    def search(q: str, k: int) -> list[str]:
+        return [d for d, _ in ix.search(q, k=k)]
+
+    if args.export_inputs:
+        sets = {kind: load_set(kind, None) for kind in SETS}
+        frozen = export_inputs(sets, search, titles, texts, args.k)
+        frozen["corpus"] = f"first {args.corpus:,} arXiv cs.* abstracts"
+        frozen["question_files"] = {
+            kind: {"path": SETS[kind], "sha256": sha256_lines(rows)} for kind, rows in sets.items()
+        }
+        # mtime 0: the same inputs give the same bytes.
+        with gzip.GzipFile(args.export_inputs, "wb", mtime=0) as f:
+            f.write((json.dumps(frozen) + "\n").encode())
+        print(f"wrote {args.export_inputs}: " + ", ".join(f"{k} {len(v)}" for k, v in sets.items()))
+        return
     llm = ollama(args.model)
     if args.generate:
-        mh = generate_multihop(llm, ix, titles, texts, args.n_multihop, args.seed)
-        (EVAL_DIR / SETS["multihop"]).write_text("".join(json.dumps(q) + "\n" for q in mh))
-        ooc = generate_out_of_corpus(llm, args.n_ooc, args.seed)
-        (EVAL_DIR / SETS["out_of_corpus"]).write_text("".join(json.dumps(q) + "\n" for q in ooc))
-        print(f"wrote {len(mh)} multi-hop and {len(ooc)} out-of-corpus questions")
+        from search_engine.bench.embed import _iter_rows
+
+        existing = load_set("single", None)
+        sets, record = generate_all(llm, search, titles, texts, ooc_pool(_iter_rows()), existing)
+        for kind, rows in sets.items():
+            write_jsonl(EVAL_DIR / SETS[kind], rows)
+        record["digests"] = {llm.name: getattr(llm, "digest", lambda: None)()}
+        record["files"] = {
+            kind: {"path": SETS[kind], "sha256": sha256_lines(rows)} for kind, rows in sets.items()
+        }
+        record["machine"] = machine()
+        GENERATION.write_text(json.dumps(record, indent=2) + "\n")
+        print(json.dumps(record["counts"]))
         return
 
     verifier = ollama(args.verifier) if args.verifier else llm
