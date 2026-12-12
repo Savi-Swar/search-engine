@@ -9,7 +9,9 @@ import pytest
 from search_engine.bench.answer_v2_questions import (
     GEN_SYSTEM,
     MULTI_SYSTEM,
+    OOC_POOL,
     SEEDS,
+    SIZES,
     Sampler,
     _order,
     classify,
@@ -21,6 +23,7 @@ from search_engine.bench.answer_v2_questions import (
     normalize,
     ooc_pool,
     sha256_lines,
+    write_gzip_json,
     write_jsonl,
 )
 
@@ -183,3 +186,60 @@ def test_draw_order_is_a_seeded_shuffle_not_the_sorted_ids():
     assert sorted(order) == sorted(IDS) and order != sorted(IDS)
     assert order == _order(reversed(IDS), 12)  # independent of input order
     assert _order(TEXTS, 13) != order
+
+
+def test_the_plan_constants_are_the_notes():
+    assert SIZES == {"single_new": 400, "multihop": 250, "out_of_corpus": 150}
+    assert SEEDS == {"single_new": 12, "multihop": 13, "out_of_corpus": 14}
+    assert OOC_POOL == 3000
+
+
+def test_ooc_pool_is_every_non_cs_primary_dotted_or_not():
+    rows = [
+        ("a", "cs.LG", "t"),
+        ("b", "astro-ph", "t"),
+        ("c", "hep-th gr-qc", "t"),
+        ("d", "math.CO", "t"),
+        ("e", "cs.CL stat.ML", "t"),
+        ("f", "quant-ph", "t"),
+    ]
+    assert ooc_pool(rows, size=3) == [
+        ("b", "astro-ph", "t"),
+        ("c", "hep-th", "t"),
+        ("d", "math.CO", "t"),
+    ]
+
+
+def test_a_source_ranked_sixth_is_skipped_at_top_5():
+    order = _order(TEXTS, SEEDS["single_new"])
+    sixth = order[0]
+
+    def search(q: str, k: int) -> list[str]:
+        named = search_finds_named(q, len(IDS))
+        if sixth in q:
+            named = [d for d in named if d != sixth]
+            named = [*named[:5], sixth, *named[5:]]
+        return named[:k]
+
+    sampler = Sampler()
+    rows = generate_single(Scripted(), search, TITLES, TEXTS, sampler, n=3)
+    assert sixth not in [r["source_doc"] for r in rows]
+    assert sampler.counts["single_new"]["source_not_in_top_k"] == 1
+
+
+def test_gzip_output_has_no_name_and_no_time(tmp_path):
+    import gzip
+    import time
+
+    a, b = tmp_path / "a.json.gz", tmp_path / "sub" / "b.json.gz"
+    b.parent.mkdir()
+    write_gzip_json(a, {"x": 1})
+    real = time.time
+    try:
+        time.time = lambda: real() + 86_400
+        write_gzip_json(b, {"x": 1})
+    finally:
+        time.time = real
+    raw = a.read_bytes()
+    assert raw == b.read_bytes() and raw[4:8] == bytes(4) and not raw[3] & 0x08
+    assert gzip.decompress(raw) == b'{"x": 1}\n'
