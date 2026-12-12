@@ -183,6 +183,12 @@ Negatives are built for v2's final sentences, the ones the decision rule is abou
 
 That is about 4 GPU hours over the three sessions. The ledger's plan line is raised to 4.0 hours. Search's Kaggle share is 15 hours a week. This week's other planned search lines total 8.5 hours (SPLADE v4 7.0, reranker 1.0, probes 0.5), so with this line the week's plan is 12.5 hours, inside the share.
 
+**Addendum, 2026-12-12 (before session 1; no question, answer or negative exists yet).** Three points the note above leaves open, settled while writing the session-2 kernel:
+
+- *When the pilot counts as broken.* Session 2 stops after v2 on the existing 200 unless there are exactly 200 records, at least 100 of them answered, and at least one final sentence. These are pipeline checks, far below the prediction's v2 band (0.76 to 0.93 answered). A stop is followed by a diagnosis. If a defect is found, it is fixed in a commit that says what it was, and the session reruns at that commit. If none is found, the session reruns with unchanged code, and the pilot's answers stand. A low answered rate is a result (condition 3), never a reason to change code.
+- *Retrieval is checked, not assumed.* Before drafting, the session exports the inputs again and stops unless the bytes equal the committed file. Drafting then searches the same index again, so after drafting, every stored search whose query is the question itself (all of v1's, and v2's when the planner issues no sub-query) must return exactly the frozen top-5 ids, in order. Any mismatch stops the session before the answers are kept. Every search is stored with the answer as `query_hits` (query, k, ids), sub-queries included.
+- *Where the negatives are built.* As step 2 says: on a GitHub runner, from the committed answers (`python -m search_engine.bench.answer_v2_negatives --answers <v2 results>`), never inside the Kaggle session.
+
 ## 3. Corpus plan
 
 - Evaluation: BEIR, loaded in its native format (`corpus.jsonl`, `queries.jsonl`, `qrels/test.tsv`) from the public mirror into a gitignored `data/` directory. Measured so far: SciFact, NFCorpus, FiQA-2018, ArguAna, SCIDOCS, TREC-COVID, Quora and Touché-2020. Pyserini references exist for all 13 public datasets; our runs on the five large ones (NQ, DBpedia, HotpotQA, FEVER, Climate-FEVER) need a quiet-machine slot.

@@ -115,3 +115,54 @@ def bound_input(
             {"flagged": flagged[key], "negatives": {f: list(verdicts.get(f, [])) for f in FAMILIES}}
         )
     return out
+
+
+def main() -> None:
+    """Build the negatives from v2's stored answers and write them, gzip with
+    mtime 0 so the same answers give the same bytes:
+
+        uv run python -m search_engine.bench.answer_v2_negatives \\
+            --answers answer_v2_1000_v2_single answer_v2_1000_v2_rest
+    """
+    import argparse
+    import hashlib
+    import json
+    from pathlib import Path
+
+    from search_engine.bench.answer_eval import DATA, EVAL_DIR, build_index, load_corpus
+    from search_engine.bench.answer_v2_questions import write_gzip_json
+    from search_engine.bench.util import RESULTS_DIR
+
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--answers", nargs="+", required=True, help="results/<name>.json of v2 runs")
+    ap.add_argument("--out", type=Path, default=EVAL_DIR.parent / "answer_v2" / "negatives.json.gz")
+    ap.add_argument("--corpus", type=int, default=100_000)
+    args = ap.parse_args()
+
+    answers: dict[str, list[dict]] = {}
+    files = {}
+    for name in args.answers:
+        path = RESULTS_DIR / f"{name}.json"
+        raw = path.read_bytes()
+        payload = json.loads(raw)
+        if payload.get("layer") != "v2":
+            raise SystemExit(f"{path}: layer {payload.get('layer')!r}, not v2")
+        for kind, recs in payload["answers"].items():
+            if kind in answers:
+                raise SystemExit(f"{path}: set {kind} is in two answer files")
+            answers[kind] = recs
+        files[name] = hashlib.sha256(raw).hexdigest()
+    missing = [k for k in IN_CORPUS if k not in answers]
+    if missing:
+        raise SystemExit(f"no answers for {missing}")
+    titles, texts = load_corpus(args.corpus)
+    ix = build_index(texts, titles, DATA / "indexes" / f"arxiv_cs_{args.corpus}.idx")
+    out = build(answers, lambda q, k: [d for d, _ in ix.search(q, k=k)], titles, texts)
+    out["answers_files"] = files
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    write_gzip_json(args.out, out)
+    print(f"wrote {args.out}: {out['final_sentences']} sentences, missing {out['missing']}")
+
+
+if __name__ == "__main__":
+    main()
