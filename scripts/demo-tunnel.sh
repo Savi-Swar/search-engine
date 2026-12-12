@@ -35,6 +35,8 @@ PROBE_S=${PROBE_S:-60}
 [[ "$PROBE_S" =~ ^[1-9][0-9]*$ ]] || { echo "PROBE_S must be a whole number of seconds, 1 or more; got '$PROBE_S'" >&2; exit 2; }
 
 cd "$(dirname "$0")/.."
+# tunnel_url_from_log, url_answers_health, api_json_publishable
+source scripts/tunnel-lib.sh
 command -v cloudflared >/dev/null || { echo "install cloudflared: brew install cloudflared" >&2; exit 1; }
 [[ -f "$DIR/bm25.idx" ]] || { echo "no $DIR/bm25.idx; run: uv run python -m search_engine.bench.build_demo --out $DIR" >&2; exit 1; }
 
@@ -91,8 +93,8 @@ echo "API up: $(curl -s "http://127.0.0.1:$PORT/health")"
 # local until it has been through CI). Data only, so no pre-push check set.
 publish() {
   [[ $PUBLISH == 1 ]] || return 0
-  python3 -c 'import json, sys; u = json.load(open("docs/api.json"))["api"]; sys.exit(0 if u == "" or u.startswith("https://") else 1)' ||
-    { echo "docs/api.json is not empty or https; not publishing" >&2; return 1; }
+  # Empty (the offline notice), or an https tunnel URL that answers /health now.
+  api_json_publishable docs/api.json || { echo "not publishing docs/api.json" >&2; return 1; }
   timeout 60 git fetch -q origin main || { echo "fetch failed; not published" >&2; return 1; }
   local idx blob tree commit
   idx=$(mktemp -t api-index)
@@ -114,11 +116,16 @@ start_tunnel() {
     cloudflared tunnel --no-autoupdate --url "http://127.0.0.1:$PORT" >"$LOGS/tunnel.log" 2>&1 &
     TUNNEL_PID=$!
     for _ in $(seq 1 60); do
-      URL=$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' "$LOGS/tunnel.log" | head -1 || true)
-      [[ -n "$URL" ]] && break 2
+      URL=$(tunnel_url_from_log "$LOGS/tunnel.log")
+      [[ -n "$URL" ]] && break
       kill -0 "$TUNNEL_PID" 2>/dev/null || break
       sleep 1
     done
+    # A URL counts only once /health answers through it (up to about 90 s while
+    # the new hostname starts to resolve).
+    if [[ -n "$URL" ]] && url_answers_health "$URL" 30; then break; fi
+    [[ -n "$URL" ]] && echo "tunnel $URL never answered /health" >&2
+    URL=""
     kill "$TUNNEL_PID" 2>/dev/null || true
     echo "tunnel not up ($(grep -Eo 'status [0-9]+' "$LOGS/tunnel.log" | tail -1 || echo no URL)); retrying in ${wait_s}s" >&2
     if ((wait_s > 0)); then sleep "$wait_s"; fi
