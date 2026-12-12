@@ -151,8 +151,18 @@ FAKES = {
         "  *) exit 6 ;;\n"
         "esac\n"
     ),
-    # Records every call; prints one fixed id, so publish sees "already published".
-    "git": 'echo "$*" >> "$FAKE_GIT_LOG"; echo deadbeef\n',
+    # Records every call. By default prints one fixed id, so publish sees "already
+    # published"; FAKE_GIT=fail-fetch fails the fetch, and FAKE_GIT=fail-push makes
+    # the new tree differ from origin/main's and then fails the push.
+    "git": (
+        'echo "$*" >> "$FAKE_GIT_LOG"\n'
+        'case "${FAKE_GIT:-same}:$1" in\n'
+        "  fail-fetch:fetch) exit 1 ;;\n"
+        "  fail-push:write-tree) echo newtree ;;\n"
+        "  fail-push:push) exit 1 ;;\n"
+        "  *) echo deadbeef ;;\n"
+        "esac\n"
+    ),
 }
 
 
@@ -273,3 +283,25 @@ def test_the_keep_alive_probe_republishes_and_start_tunnel_resets_what_was_publi
     assert 'elif url_answers_health "$URL"; then\n    misses=0\n    republish_if_needed\n' in loop
     start = SCRIPT.read_text().split("start_tunnel() {", 1)[1].split("\n}\n", 1)[0]
     assert start.rstrip().endswith('PUBLISHED_URL=""\n  republish_if_needed')
+
+
+@pytest.mark.parametrize(
+    ("mode", "last_git_call"), [("fail-fetch", "fetch"), ("fail-push", "push")]
+)
+def test_a_publish_that_git_refuses_fails_and_is_not_recorded_as_published(
+    tmp_path: Path, mode: str, last_git_call: str
+):
+    # The retry in republish_if_needed depends on publish failing here.
+    url = "https://iso-plc-yard-lesson.trycloudflare.com"
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "api.json").write_text(json.dumps({"api": url}) + "\n")
+    body = f"""rc=0; publish test || rc=$?; echo "rc=$rc"
+URL={url} PUBLISHED_URL=""
+republish_if_needed; echo "published=${{PUBLISHED_URL:-none}}"
+"""
+    env = {"PUBLISH": "1", "FAKE_HEALTH": "ok", "PUBLISH_HEALTH_TRIES": "1", "FAKE_GIT": mode}
+    run = script_functions(tmp_path, body, env)
+    assert "rc=0" not in run.stdout and "rc=" in run.stdout, run.stderr
+    assert "published=none" in run.stdout
+    calls = (tmp_path / "git.log").read_text().splitlines()
+    assert calls[-1].startswith(last_git_call)
