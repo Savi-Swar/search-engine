@@ -148,6 +148,41 @@ What is reported in each case:
 
 **Compute.** Generating the 800 new questions, drafting v1 and v2 answers, and running both judges is about 3 GPU hours on a free Kaggle T4 in the week of 12-12 (the ledger has the line). The v2 run on the existing 200 questions comes first in that session, so a broken pipeline costs minutes, not the whole budget.
 
+#### Running it: what the plan above leaves open (written before generation)
+
+Written on 2026-12-12, before any of the 800 new questions is generated and before any v2 answer is drafted on any question. It fills in what the fixed plan does not say and changes nothing in it. The prediction is `results/answer_v2_1000_prediction.json`, committed with this note.
+
+**Three Kaggle sessions, each ending in a commit.** Each commit freezes what the next session reads, so no later step can change an earlier input:
+
+1. *Questions.* Generate the 400 new single-hop, 250 multi-hop and 150 out-of-corpus questions with the pinned 7B model, then freeze every question with its BM25 top-5 (`answer_eval_v2 --export-inputs`). Commit the three question files and `eval/answers/inputs_answer_v2.json.gz`.
+2. *Answers.* Draft v1 and v2 answers from the frozen inputs, v2 on the existing 200 first; if that pilot is broken, the session stops there. Commit the answers. Then build the negatives from them on a GitHub runner and commit them (`eval/answer_v2/negatives.json.gz`), before any judge runs.
+3. *Judging.* Both judges judge v1's cited pairs, v2's cited pairs and v2's negatives. `bench/answer_v2_bound.py` computes f, sp, B and the three conditions, and writes the outcome against the prediction.
+
+**Samplers.** Seeds are fixed: 12 for the new single-hop questions, 13 for multi-hop, 14 for out-of-corpus. Across the three sets, a source abstract is used at most once, and none of the 200 existing questions' sources is reused. A generated question is a *refusal* if its first line is empty, does not end in `?`, or starts with an apology or a refusal ("I cannot", "Sorry"). It is a *repeat* if, lowercased with everything but letters and digits removed, it equals an earlier question in any set. Both are replaced by the sampler's next draw, as the plan says. A new single-hop question whose source abstract is not in its own BM25 top-5 is skipped the same way. The plan's "the source abstract must be in the top-5" makes that the same procedure as the 200, which all met it without a filter. The three counts (refusals, repeats, skips) are stored per set. Multi-hop pairs are not filtered on retrieval: whether both sources are retrieved is a result (`both_sources_retrieved`), and filtering on it would keep only the easy pairs. Out-of-corpus abstracts are drawn, by the same seed, from the first 3,000 abstracts in the pinned arXiv shards whose primary category is outside cs.*.
+
+**One known confound in the fitting check.** The existing 200 questions were written by qwen2.5 3B (their provenance says so). The plan fixes the 7B model for generation, so the 400 new ones come from a different generator. A gap between the 200 and the 400 therefore mixes two causes: the 200 were in use while both layers were written, and they come from a different generator. The comparison is still reported, with this caveat, and it is not used as evidence of fitting on its own.
+
+**What v2 retrieves.** v2's planner can issue its own sub-queries. Those cannot be frozen in advance, because they depend on the model's output, so they are run against the same pinned index inside the session, and the ids each one returned are stored with the answer. The frozen top-5 is what v1 reads, and what v2 reads when the planner issues no sub-query. For the negatives, "its own top-5" means the passages the drafting call was shown, in the order shown.
+
+**Negatives, made concrete.** For each cited passage of each final sentence, at most one negative per family, with seed 15:
+
+- *retrieved*: the highest-ranked passage shown to that answer's drafting call that the sentence does not cite. A sentence that cites every passage it was shown has no retrieved negative, and counts as not rejected in that family, which pushes the bound up, not down.
+- *neighbour*: the top BM25 hit for the cited abstract's title and text that is neither the abstract itself nor among the passages shown.
+- *random*: a uniform draw from the abstracts shown to any drafting call of the 850 in-corpus questions, excluding those shown to this question.
+
+Negatives are built for v2's final sentences, the ones the decision rule is about. v1's sentences get no negatives: the plan reports v1 by each judge's flag rate and the two judges' kappa, and neither needs a bound.
+
+**Settings.** Every model call runs at temperature 0, with the generation, verification and judging prompts already in `answer.py` and `answer_v2.py`, unchanged. Ollama on a GPU is not guaranteed bit-for-bit deterministic, so condition 2 (no 7B flag on v2) can in principle fail on a single pair. If it does, the plan's rule applies: the cause is found before any number is quoted.
+
+**Compute, re-estimated.** The plan's 3 GPU hours assumed drafting and judging cost about what the 200-question run did (639 s for drafting and self-judging 200). Counting calls instead:
+
+- question generation: about 900 short calls;
+- v1 drafting: 1,000 calls;
+- v2: a planning call, a draft and about 1.3 verification calls per question, about 3,300 calls;
+- judging: about 1,150 v1 pairs and 1,000 v2 pairs, each judged by both judges, plus 3,000 v2 negatives for each judge, about 10,300 judge calls.
+
+That is about 4 GPU hours over the three sessions. The ledger's plan line is raised to 4.0 hours. Search's Kaggle share is 15 hours a week, and this week's other planned lines total 1.5 hours.
+
 ## 3. Corpus plan
 
 - Evaluation: BEIR, loaded in its native format (`corpus.jsonl`, `queries.jsonl`, `qrels/test.tsv`) from the public mirror into a gitignored `data/` directory. Measured so far: SciFact, NFCorpus, FiQA-2018, ArguAna, SCIDOCS, TREC-COVID, Quora and Touché-2020. Pyserini references exist for all 13 public datasets; our runs on the five large ones (NQ, DBpedia, HotpotQA, FEVER, Climate-FEVER) need a quiet-machine slot.

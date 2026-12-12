@@ -1,0 +1,146 @@
+{
+  "written_at": "2026-12-12T18:44:36+00:00",
+  "written_before": "any of the 800 new questions is generated and any v2 answer is drafted on any question. No v2 answer exists in any checkout (checked: no results/answer_v2* and no eval/answers/questions_* file anywhere). Numbers seen: v1's 200-question runs (results/answer_eval_7b.json, answer_eval_7b_judge_llama8b.json, answer_eval_7b_stats.json), the judge validation (results/judge_validation_*.json) and the in-domain negatives (results/judge_negatives_*.json).",
+  "question": "on the 1,000-question evaluation fixed in DESIGN.md (2.6, 'The 1,000-question unsupported-claim evaluation'), does answer layer v2 show the roadmap target of under 2% unsupported claims by that section's decision rule, and what do both layers' rates look like?",
+  "plan": "DESIGN.md, the fixed section (commit 495d16b) and the implementation note committed with this file",
+  "basis": {
+    "v1_200": "the 7B model's 263 cited pairs: the 7B judge accepts 0.901 (26 rejected), the llama3.1 8B judge 0.943 (15 rejected); the llama judge rejected 10 of the 7B judge's 26 and 5 pairs the 7B judge accepted; 253 of 257 sentences cite one passage",
+    "expected_after_verifier": "v2's verifier drops what the 7B model rejects, so on v1's pairs the llama judge would still flag about the 5 it rejects and the 7B judge accepts: 5 of about 237, about 2.1%",
+    "llama_sp": "lowest family on the 200-question run: retrieved, 0.760",
+    "size": "about 1,000 v2 final sentences pooled over the 850 in-corpus questions (1.3 per question, about 10% dropped); with d = 1.58 and sp about 0.75, about 5 or fewer flagged sentences are needed for B < 0.02"
+  },
+  "claims": [
+    {
+      "id": "decision",
+      "statement": "the target is not shown: condition 1 fails for the llama3.1 8B judge (B >= 0.02); conditions 2 and 3 hold",
+      "predicted": "not shown",
+      "held_if": "the outcome's decision is 'not shown' because of condition 1 alone"
+    },
+    {
+      "id": "llama_flag_v2",
+      "statement": "llama3.1 8B flag rate f on v2's pooled in-corpus final sentences",
+      "predicted": 0.025,
+      "held_if": [
+        0.01,
+        0.045
+      ]
+    },
+    {
+      "id": "llama_sp",
+      "statement": "llama3.1 8B rejection rate sp in its lowest family on v2's negatives, and that family is 'retrieved'",
+      "predicted": 0.75,
+      "held_if": [
+        0.65,
+        0.85
+      ],
+      "also": "lowest family == retrieved"
+    },
+    {
+      "id": "llama_B",
+      "statement": "B for the llama3.1 8B judge (the larger of the bootstrap and Clopper-Pearson upper ends of f / sp)",
+      "predicted": 0.045,
+      "held_if": [
+        0.025,
+        0.075
+      ]
+    },
+    {
+      "id": "qwen_flag_v2",
+      "statement": "the 7B judge flags no v2 final sentence (it is the verifier's model, at temperature 0)",
+      "predicted": 0,
+      "held_if": "0 sentences flagged"
+    },
+    {
+      "id": "answered",
+      "statement": "share of the 850 in-corpus questions answered: v1 and v2; condition 3 holds (v2 at most 10 points below v1)",
+      "predicted": {
+        "v1": 0.92,
+        "v2": 0.86
+      },
+      "held_if": {
+        "v1": [
+          0.85,
+          0.97
+        ],
+        "v2": [
+          0.76,
+          0.93
+        ],
+        "condition_3": true
+      }
+    },
+    {
+      "id": "multihop_harder",
+      "statement": "for v2, the llama flag rate and the abstention rate are both higher on multi-hop than on single-hop",
+      "predicted": "both higher",
+      "held_if": "both rates strictly higher on multi-hop"
+    },
+    {
+      "id": "multihop_both_cited",
+      "statement": "on multi-hop, v2 cites both source abstracts more often than v1 (the planner's sub-queries are for that)",
+      "predicted": "v2 > v1",
+      "held_if": "v2 both_sources_cited > v1 both_sources_cited"
+    },
+    {
+      "id": "ooc_refusal",
+      "statement": "on the 150 out-of-corpus questions, v2 refuses more often than v1 abstains",
+      "predicted": {
+        "v1": 0.7,
+        "v2": 0.9
+      },
+      "held_if": {
+        "v1": [
+          0.5,
+          0.9
+        ],
+        "v2": [
+          0.8,
+          0.98
+        ],
+        "v2_above_v1": true
+      }
+    },
+    {
+      "id": "v1_rates",
+      "statement": "on v1's pooled in-corpus sentences: llama flag rate, 7B flag rate, and Cohen's kappa between the two judges on the same pairs",
+      "predicted": {
+        "llama": 0.06,
+        "qwen7b": 0.1,
+        "kappa": 0.45
+      },
+      "held_if": {
+        "llama": [
+          0.035,
+          0.09
+        ],
+        "qwen7b": [
+          0.07,
+          0.14
+        ],
+        "kappa": [
+          0.3,
+          0.6
+        ]
+      }
+    },
+    {
+      "id": "llama_precision_v2",
+      "statement": "citation precision on v2's cited pairs by the llama3.1 8B judge reaches the roadmap's 95% (model-judged, the lenient judge)",
+      "predicted": 0.97,
+      "held_if": [
+        0.95,
+        0.99
+      ]
+    },
+    {
+      "id": "fit_gap",
+      "statement": "single-hop, v2, llama flag rate: the 400 new questions minus the existing 200 is within 2 points either way (confounded by the generator change, DESIGN note)",
+      "predicted": 0.0,
+      "held_if": [
+        -0.02,
+        0.02
+      ]
+    }
+  ],
+  "scoring": "each claim is held or missed by its held_if, read from bench/answer_v2_bound.py's outcome file; misses are reported, and this file is not edited once pushed (corrections go in a dated addendum)"
+}
