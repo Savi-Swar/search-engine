@@ -29,14 +29,32 @@ def test_each_windows_swap_flag_follows_the_stated_rule_from_the_run_files():
     assert seen == set(recorded)
 
 
-def test_the_flagged_claims_are_the_ones_on_a_flagged_window():
+# The windows each scored claim reads (the cold claim reads none: not measured).
+CLAIM_WINDOWS = {
+    "hybrid_target": [("hybrid", 1)],
+    "hybrid_c1": [("hybrid", 1)],
+    "interleave_target": [("interleave", 1)],
+    "bm25_c1": [("bm25", 1)],
+    "hybrid_c8_qps": [("hybrid", 8), ("bm25", 8)],
+    "swap": [(run, c) for run in ("interleave", "hybrid", "bm25") for c in (1, 8, 32)],
+    "cold": [],
+}
+
+
+def test_a_claim_is_flagged_exactly_when_a_window_it_reads_is_flagged():
     o = load("demo_load_r3_outcome")
     windows = o["swap_flag"]["windows"]
     flagged_windows = {(w["run"], w["concurrency"]) for w in windows if w["flagged"]}
-    on_hybrid_c1 = {"hybrid_target", "hybrid_c1"}
+    assert {c["id"] for c in o["outcomes"]} == set(CLAIM_WINDOWS)
     for c in o["outcomes"]:
-        if c["id"] in on_hybrid_c1:
-            assert c["flagged"] == (("hybrid", 1) in flagged_windows)
+        if c["id"] == "cold":
+            assert c["held"] is None and c["status"] == "not measured"
+            continue
+        reads = CLAIM_WINDOWS[c["id"]]
+        # The swap claim is about growth over the whole run, not any one window,
+        # so a swap-in window does not flag it; every other claim follows its windows.
+        expected = False if c["id"] == "swap" else any(w in flagged_windows for w in reads)
+        assert c["flagged"] == expected, c["id"]
     assert o["flagged"] == sum(bool(c.get("flagged")) for c in o["outcomes"])
 
 
