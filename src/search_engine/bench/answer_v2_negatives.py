@@ -6,15 +6,16 @@ in-corpus answers (single-hop, both parts, and multi-hop), and for each
 passage it cites, at most one negative per family, seed 15:
 
 - ``retrieved``: the highest-ranked passage shown to that answer's drafting
-  call that the sentence does not cite. The i-th cited passage gets the i-th
-  such passage, so a sentence citing every passage it was shown but one gets
-  one retrieved negative, and one citing all of them gets none.
+  call that the sentence does not cite. This depends only on the sentence, so
+  every cited passage has the same one: it is stored once, and c copies of one
+  pair would be one judgement under the all-reject rule anyway. A sentence
+  that cites every passage it was shown has none (c missing).
 - ``neighbour``: the top BM25 hit in the corpus index for the cited
   abstract's title and text that is neither that abstract nor among the
   passages shown.
-- ``random``: a uniform draw (without repeats within the sentence) from the
-  abstracts shown to any drafting call of the in-corpus questions, excluding
-  those shown to this question.
+- ``random``: a uniform draw, independent for each cited passage (so two
+  may coincide), from the abstracts shown to any drafting call of the
+  in-corpus questions, excluding those shown to this question.
 
 A missing negative is recorded as missing. ``answer_v2_bound`` counts a
 sentence with no negative in a family as not rejected there, which can only
@@ -62,17 +63,16 @@ def build(
             uncited = [d for d in shown if d not in cited]
             candidates = [d for d in pool if d not in outside]
             negs: dict[str, list[str]] = {f: [] for f in FAMILIES}
-            for ci, d in enumerate(cited):
-                if ci < len(uncited):
-                    negs["retrieved"].append(uncited[ci])
+            negs["retrieved"] = uncited[:1]
+            for d in cited:
                 hits = search(f"{titles[d]} {texts[d]}", len(shown) + 2)
                 nb = next((x for x in hits if x != d and x not in outside), None)
                 if nb is not None:
                     negs["neighbour"].append(nb)
-                left = [x for x in candidates if x not in negs["random"]]
-                if left:
-                    negs["random"].append(left[rng.randrange(len(left))])
-            for f in FAMILIES:
+                if candidates:
+                    negs["random"].append(candidates[rng.randrange(len(candidates))])
+            missing["retrieved"] += 0 if negs["retrieved"] else len(cited)
+            for f in ("neighbour", "random"):
                 missing[f] += len(cited) - len(negs[f])
             items.append(
                 {

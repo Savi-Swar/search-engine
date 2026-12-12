@@ -222,11 +222,14 @@ def generate_out_of_corpus(
 
 
 def ooc_pool(rows: Iterable[tuple[str, str, str]], size: int = OOC_POOL) -> list:
-    """The first ``size`` abstracts whose primary category is outside cs.*."""
+    """The first ``size`` abstracts whose primary category is outside cs.*, as
+    the note says, old-style archives without a dot (astro-ph, hep-th) included.
+    Some rows carry every category space-joined; the first is the primary."""
     pool = []
     for i, primary, text in rows:
-        if not primary.startswith("cs.") and "." in primary:
-            pool.append((i, primary, text))
+        cat = (primary.split() or [""])[0]
+        if not cat.startswith("cs."):
+            pool.append((i, cat, text))
             if len(pool) == size:
                 break
     return pool

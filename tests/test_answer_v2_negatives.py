@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from search_engine.bench.answer_v2_bound import bound
-from search_engine.bench.answer_v2_negatives import FAMILIES, bound_input, build
+from search_engine.bench.answer_v2_negatives import FAMILIES, SEED, bound_input, build
 
 IDS = [f"p{i:02d}" for i in range(30)]
 TITLES = {d: f"T{d}" for d in IDS}
@@ -40,7 +40,8 @@ def test_retrieved_negatives_take_uncited_passages_in_rank_order():
     out = build(ANSWERS, search, TITLES, TEXTS)
     it = {(i["qid"], i["sentence"]): i for i in out["items"]}
     assert it[("q000", 0)]["negatives"]["retrieved"] == ["p00"]
-    assert it[("q000", 1)]["negatives"]["retrieved"] == ["p02", "p03"]
+    # One per sentence, whatever it cites: the top uncited passage.
+    assert it[("q000", 1)]["negatives"]["retrieved"] == ["p02"]
     # A repeated citation counts once.
     assert it[("q000", 2)]["cited"] == ["p01"]
     assert it[("q000", 2)]["negatives"]["retrieved"] == ["p00"]
@@ -68,10 +69,10 @@ def test_random_negatives_come_from_other_questions_shown_passages_without_repea
     for i in out["items"]:
         shown = next(r for k in ANSWERS for r in ANSWERS[k] if r["id"] == i["qid"])["retrieved"]
         rnd = i["negatives"]["random"]
-        assert len(rnd) == len(set(rnd)) == len(i["cited"])
+        assert len(rnd) == len(i["cited"])
         assert set(rnd) <= pool - set(shown)
     assert build(ANSWERS, search, TITLES, TEXTS) == out
-    assert build(ANSWERS, search, TITLES, TEXTS, seed=16) != out
+    assert build(ANSWERS, search, TITLES, TEXTS, seed=16)["items"] != out["items"]
 
 
 def test_out_of_corpus_answers_get_no_negatives():
@@ -103,12 +104,32 @@ def test_verdicts_feed_the_bound_by_question_and_must_match_the_negatives():
         bound_input(items, flagged, accepted)
 
 
-def test_random_negatives_never_repeat_within_a_sentence_even_when_few_are_left():
+def test_random_negatives_are_independent_draws_one_per_cited_passage():
     answers = {
         "single": [rec("q1", ["p00", "p01"], ["p00", "p01"]), rec("q2", ["p02"], ["p02"])],
     }
     out = build(answers, search, TITLES, TEXTS)
     q1 = next(i for i in out["items"] if i["qid"] == "q1")
-    # Only p02 lies outside q1's shown passages: one random negative, not two.
-    assert q1["negatives"]["random"] == ["p02"]
-    assert out["missing"]["random"] == 1
+    # Only p02 lies outside q1's shown passages; each cited passage draws it.
+    assert q1["negatives"]["random"] == ["p02", "p02"]
+    q2 = next(i for i in out["items"] if i["qid"] == "q2")
+    assert len(q2["negatives"]["random"]) == 1 and q2["negatives"]["random"][0] in {"p00", "p01"}
+    assert out["missing"]["random"] == 0
+
+
+PINNED = [
+    *["p09", "p03", "p19", "p01", "p05", "p10", "p00", "p01"],
+    *["p04", "p11", "p07", "p03", "p10", "p14", "p11", "p08"],
+]
+BIG = {"single": [rec(f"q{n}", IDS[3 * n : 3 * n + 3], IDS[3 * n : 3 * n + 2]) for n in range(8)]}
+
+
+def random_draws(seed: int) -> list[str]:
+    out = build(BIG, search, TITLES, TEXTS, seed=seed)
+    return [x for i in out["items"] for x in i["negatives"]["random"]]
+
+
+def test_seed_15_draws_are_pinned():
+    assert SEED == 15
+    assert random_draws(SEED) == PINNED
+    assert random_draws(0) != PINNED
