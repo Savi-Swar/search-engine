@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import math
+import random
 
 import pytest
 
 from search_engine.bench.answer_v2_bound import (
     FAMILIES,
+    RESAMPLES,
+    SEED,
     beta_cdf,
     beta_ppf,
     bound,
@@ -144,18 +147,88 @@ def test_empty_input_is_refused():
 
 
 @pytest.mark.parametrize(
-    ("llama", "qwen", "v1", "v2", "decision"),
+    ("llama", "qwen", "flagged", "v1", "v2", "decision"),
     [
-        (0.015, 0.007, 0.93, 0.88, "shown"),
-        (0.045, 0.007, 0.93, 0.88, "not shown"),
-        (0.015, 0.007, 0.93, 0.80, "not met: reached by refusing"),
-        (0.015, 0.030, 0.93, 0.88, "no result quoted"),
-        (0.045, 0.030, 0.93, 0.70, "no result quoted"),
-        (0.020, 0.007, 0.93, 0.83, "not shown"),  # B must be strictly below 2%
-        (0.015, 0.007, 0.93, 0.83, "shown"),  # exactly 10 points below still answers enough
+        (0.015, 0.007, 0, 0.93, 0.88, "shown"),
+        (0.045, 0.007, 0, 0.93, 0.88, "not shown"),
+        (0.015, 0.007, 0, 0.93, 0.80, "not met: reached by refusing"),
+        (0.015, 0.030, 0, 0.93, 0.88, "no result quoted"),
+        (0.045, 0.030, 0, 0.93, 0.70, "no result quoted"),
+        (0.020, 0.007, 0, 0.93, 0.83, "not shown"),  # B must be strictly below 2%
+        (0.015, 0.020, 0, 0.93, 0.88, "no result quoted"),  # for the 7B judge too
+        (0.015, 0.007, 0, 0.93, 0.83, "shown"),  # exactly 10 points below still answers enough
+        # One 7B flag in about 1,000 sentences keeps its B under 2%, but the plan
+        # stops every result until the cause is written up.
+        (0.015, 0.007, 1, 0.93, 0.88, "no result quoted"),
+        (0.045, 0.007, 3, 0.93, 0.70, "no result quoted"),
     ],
 )
-def test_decide_follows_what_the_plan_says_is_reported(llama, qwen, v1, v2, decision):
-    d = decide(llama, qwen, v1, v2)
+def test_decide_follows_what_the_plan_says_is_reported(llama, qwen, flagged, v1, v2, decision):
+    d = decide(llama, qwen, v1, v2, qwen_flagged=flagged)
     assert d["decision"].startswith(decision)
     assert d["condition_3_answers_enough"] is (round(v1 - v2, 9) <= 0.10)
+    assert d["condition_2_qwen_B_below_limit"] is (qwen < 0.02 and flagged == 0)
+
+
+# -- the conventions, recomputed independently on a fixed input ----------------
+
+
+def mixed_input() -> dict[str, list[dict]]:
+    """Some flags, 1 to 4 sentences per question, families that disagree, two
+    citations on some sentences, one empty question."""
+    rng = random.Random(99)
+    qs: dict[str, list[dict]] = {"q_empty": []}
+    for i in range(80):
+        sents = []
+        for _ in range(1 + i % 4):
+            c = 1 + (rng.random() < 0.2)
+            sents.append(
+                {
+                    "flagged": rng.random() < 0.06,
+                    "negatives": {
+                        "retrieved": [rng.random() < 0.25 for _ in range(c)],
+                        "neighbour": [rng.random() < 0.10 for _ in range(c)],
+                        "random": [rng.random() < 0.02 for _ in range(c)],
+                    },
+                }
+            )
+        qs[f"q{i:02d}"] = sents
+    return qs
+
+
+def test_bound_matches_an_independent_recomputation_of_every_convention():
+    qs = mixed_input()
+    r = bound(qs)
+    groups = [qs[q] for q in sorted(qs) if qs[q]]
+    ms = [len(g) for g in groups]
+    assert len(set(ms)) == 4 and len(groups) == 80
+
+    def rates(gs):
+        ss = [s for g in gs for s in g]
+        f = sum(s["flagged"] for s in ss) / len(ss)
+        sp = [
+            sum(bool(s["negatives"][fam]) and not any(s["negatives"][fam]) for s in ss) / len(ss)
+            for fam in FAMILIES
+        ]
+        return f, min(sp)
+
+    rng = random.Random(SEED)
+    ratios, sps = [], []
+    for _ in range(RESAMPLES):
+        f, sp = rates([groups[rng.randrange(len(groups))] for _ in groups])
+        ratios.append(f / sp)
+        sps.append(sp)
+    ratios.sort()
+    sps.sort()
+    assert r["bootstrap_upper"] == ratios[9749]  # the 97.5th percentile
+    assert r["sp_bootstrap_2_5"] == sps[250]  # the 2.5th percentile
+    assert r["sp_bootstrap95"] == [sps[250], sps[9749]]
+
+    d = design_effect(ms)
+    assert d != 1.0 and r["design_effect"] == d
+    x, n = r["flagged"], r["final_sentences"]
+    assert 0 < x < n
+    assert r["clopper_pearson_f_upper"] == clopper_pearson_upper(x, n, d)
+    assert r["clopper_pearson_upper"] == r["clopper_pearson_f_upper"] / r["sp_bootstrap_2_5"]
+    assert r["sp_bootstrap_2_5"] != r["sp"]  # so dividing by the point sp would differ
+    assert r["B"] == max(r["bootstrap_upper"], r["clopper_pearson_upper"])

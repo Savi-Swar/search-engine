@@ -184,11 +184,23 @@ def bound(
     }
 
 
-def decide(llama_b: float, qwen_b: float, v1_answered: float, v2_answered: float) -> dict:
+def decide(
+    llama_b: float,
+    qwen_b: float,
+    v1_answered: float,
+    v2_answered: float,
+    *,
+    qwen_flagged: int,
+) -> dict:
     """The three conditions and what may be reported (DESIGN.md 2.6, 'What is
-    reported in each case'). Shares are of the 850 in-corpus questions."""
+    reported in each case'). Shares are of the 850 in-corpus questions.
+
+    Condition 2 is the 7B judge's B below the limit, and the plan adds: "If the
+    7B judge flags any v2 sentence, the cause is found and written up before any
+    result is quoted." So any 7B flag (``qwen_flagged`` > 0) stops the decision,
+    whatever its B."""
     c1 = llama_b < LIMIT
-    c2 = qwen_b < LIMIT
+    c2 = qwen_b < LIMIT and qwen_flagged == 0
     # Inclusive: 'at most 10 points below'. Shares are counts over 850, so allow float rounding.
     c3 = v1_answered - v2_answered <= ANSWERED_MARGIN + 1e-9
     if not c2:
@@ -203,6 +215,7 @@ def decide(llama_b: float, qwen_b: float, v1_answered: float, v2_answered: float
         "condition_1_llama_B_below_limit": c1,
         "condition_2_qwen_B_below_limit": c2,
         "condition_3_answers_enough": c3,
+        "qwen_flagged": qwen_flagged,
         "limit": LIMIT,
         "answered_margin": ANSWERED_MARGIN,
         "decision": decision,
