@@ -32,7 +32,6 @@ model-judged; the judge's calibration is in ``results/answer_eval*.json``.
 from __future__ import annotations
 
 import argparse
-import gzip
 import json
 import os
 import time
@@ -46,6 +45,7 @@ from search_engine.bench.answer_v2_questions import (
     generate_all,
     ooc_pool,
     sha256_lines,
+    write_gzip_json,
     write_jsonl,
 )
 from search_engine.bench.util import machine, save
@@ -184,9 +184,7 @@ def main() -> None:
         frozen["question_files"] = {
             kind: {"path": SETS[kind], "sha256": sha256_lines(rows)} for kind, rows in sets.items()
         }
-        # mtime 0: the same inputs give the same bytes.
-        with gzip.GzipFile(args.export_inputs, "wb", mtime=0) as f:
-            f.write((json.dumps(frozen) + "\n").encode())
+        write_gzip_json(args.export_inputs, frozen)  # same inputs, same bytes, any path
         print(f"wrote {args.export_inputs}: " + ", ".join(f"{k} {len(v)}" for k, v in sets.items()))
         return
     llm = ollama(args.model)

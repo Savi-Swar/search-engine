@@ -103,6 +103,12 @@ def test_generate_then_export_inputs_through_the_cli(tmp_path, monkeypatch) -> N
     first = out.read_bytes()
     ev.main()
     assert out.read_bytes() == first  # mtime 0: same inputs, same bytes
+    # Session 2 re-exports to another path and compares bytes with the committed file.
+    other = tmp_path / "elsewhere" / "check.json.gz"
+    other.parent.mkdir()
+    monkeypatch.setattr(sys, "argv", ["x", "--export-inputs", str(other)])
+    ev.main()
+    assert other.read_bytes() == first
     frozen = json.loads(gzip.decompress(first))
     assert {k: len(v) for k, v in frozen["sets"].items()} == {"single": 1, **small}
     q = frozen["sets"]["single_new"][0]

@@ -25,6 +25,7 @@ temperature 0 (``answer.OllamaLLM``).
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import json
 import random
@@ -292,3 +293,11 @@ def sha256_lines(rows: list[dict]) -> str:
 
 def write_jsonl(path: Path, rows: list[dict]) -> None:
     path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+
+
+def write_gzip_json(path: Path, obj: dict) -> None:
+    """Gzip JSON whose bytes depend only on ``obj``: mtime 0 and no file name in
+    the header (``GzipFile(path)`` would store the name, so the same content
+    written to two paths would differ)."""
+    with open(path, "wb") as raw, gzip.GzipFile(filename="", fileobj=raw, mode="wb", mtime=0) as f:
+        f.write((json.dumps(obj) + "\n").encode())
