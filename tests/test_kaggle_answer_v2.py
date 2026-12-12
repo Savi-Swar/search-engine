@@ -276,6 +276,14 @@ def test_retrieval_check_rules(tmp_path, monkeypatch):
     assert check("v2", sub) == []  # sub-queries are not frozen
     assert check("v2", {**sub, "query_hits": [{**hit, "ids": ok[::-1]}]}) != []
     assert check("v1", {**base, "query_hits": [{**hit, "k": 4, "ids": ok[:4]}]}) != []
+    # Only the third id differs.
+    third = [*ok[:2], "elsewhere", *ok[3:]]
+    assert check("v1", {**base, "query_hits": [{**hit, "ids": third}]}) != []
+    # A v1 record must have searched its question even if its queries say otherwise.
+    assert check("v1", {**base, "queries": ["other"], "query_hits": []}) != []
+    assert check("v2", {**base, "queries": ["other"], "query_hits": []}) == []
+    # Same five ids, but asked for six: not the frozen search.
+    assert check("v1", {**base, "query_hits": [{**hit, "k": 6}]}) != []
 
 
 def test_the_questions_session_refuses_existing_question_files(tmp_path, monkeypatch):
