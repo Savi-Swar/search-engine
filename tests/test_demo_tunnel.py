@@ -128,4 +128,5 @@ def test_the_script_uses_the_helpers_rather_than_its_own_url_grep():
     assert "source scripts/tunnel-lib.sh" in text
     assert "tunnel_url_from_log" in text and "url_answers_health" in text
     assert "api_json_publishable docs/api.json" in text
+    assert 'elif url_answers_health "$URL"; then' in text  # the keep-alive probe too
     assert "grep -Eo 'https://[a-z0-9-]+" not in text

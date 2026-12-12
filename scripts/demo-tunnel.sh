@@ -153,7 +153,7 @@ while true; do
   kill -0 "$API_PID" 2>/dev/null || { echo "API exited; stopping" >&2; exit 1; }
   if ! kill -0 "$TUNNEL_PID" 2>/dev/null; then
     echo "tunnel exited ($(date -u +%FT%TZ)); opening a new one" >&2
-  elif curl -fsS -m 10 -o /dev/null "$URL/health"; then
+  elif url_answers_health "$URL"; then
     misses=0
     continue
   else
