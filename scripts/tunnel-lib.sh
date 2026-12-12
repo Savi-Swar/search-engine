@@ -15,7 +15,7 @@ TUNNEL_API_HOST=api.trycloudflare.com
 # Print the tunnel URL cloudflared logged in file $1, or nothing.
 tunnel_url_from_log() {
   grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' "$1" 2>/dev/null |
-    grep -vx "https://$TUNNEL_API_HOST" | head -1 || true
+    grep -vxF "https://$TUNNEL_API_HOST" | head -1 || true
 }
 
 # Succeed if $1/health answers with the API's JSON ("status": "ok") within

@@ -134,7 +134,18 @@ start_tunnel() {
   printf '{"api": "%s"}\n' "$URL" >docs/api.json
   echo "tunnel: $URL ($(date -u +%FT%TZ))"
   echo "page:   https://saviturswarup.com/search-engine/?api=$URL"
-  publish "point the Pages frontend at the current tunnel" || true
+  PUBLISHED_URL=""
+  republish_if_needed
+}
+
+# Publish $URL unless it is already what was last published. Called after a new
+# tunnel and on every healthy probe: a publish that failed (git unreachable, or
+# /health briefly missing at that moment) is retried while the tunnel stays up,
+# so the page does not keep pointing at a dead tunnel until this one dies too.
+republish_if_needed() {
+  [[ "${PUBLISHED_URL:-}" == "$URL" ]] && return 0
+  if publish "point the Pages frontend at the current tunnel"; then PUBLISHED_URL=$URL; fi
+  return 0
 }
 
 
@@ -155,6 +166,7 @@ while true; do
     echo "tunnel exited ($(date -u +%FT%TZ)); opening a new one" >&2
   elif url_answers_health "$URL"; then
     misses=0
+    republish_if_needed
     continue
   else
     misses=$((misses + 1))

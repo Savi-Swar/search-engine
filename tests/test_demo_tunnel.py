@@ -1,5 +1,6 @@
 """scripts/demo-tunnel.sh refuses a probe interval its loop could not sleep on."""
 
+import json
 import os
 import subprocess
 from pathlib import Path
@@ -130,3 +131,177 @@ def test_the_script_uses_the_helpers_rather_than_its_own_url_grep():
     assert "api_json_publishable docs/api.json" in text
     assert 'elif url_answers_health "$URL"; then' in text  # the keep-alive probe too
     assert "grep -Eo 'https://[a-z0-9-]+" not in text
+
+
+# -- the script's own functions, run against a fake cloudflared, curl and git --
+#
+# The library tests above cannot see a change to how demo-tunnel.sh uses the
+# library (accepting a URL without the health check, ignoring the publish gate,
+# keeping a rejected URL). These run the script's start_tunnel, publish and
+# republish_if_needed, cut out of the file, with fakes first on PATH.
+
+FAKES = {
+    # Prints the log the test chose; stays up like a live tunnel unless told to exit.
+    "cloudflared": 'cat "$FAKE_LOG"; [[ "${FAKE_STAY:-0}" == 1 ]] && exec sleep 30; exit 1\n',
+    # /health through the "tunnel": the API's JSON, an HTML page, or no answer.
+    "curl": (
+        'case "${FAKE_HEALTH:-fail}" in\n'
+        '  ok) echo \'{"status": "ok"}\' ;;\n'
+        "  html) echo '<!DOCTYPE html>' ;;\n"
+        "  *) exit 6 ;;\n"
+        "esac\n"
+    ),
+    # Records every call. By default prints one fixed id, so publish sees "already
+    # published"; FAKE_GIT=fail-fetch fails the fetch, and FAKE_GIT=fail-push makes
+    # the new tree differ from origin/main's and then fails the push.
+    "git": (
+        'echo "$*" >> "$FAKE_GIT_LOG"\n'
+        'case "${FAKE_GIT:-same}:$1" in\n'
+        "  fail-fetch:fetch) exit 1 ;;\n"
+        "  fail-push:write-tree) echo newtree ;;\n"
+        "  fail-push:push) exit 1 ;;\n"
+        "  *) echo deadbeef ;;\n"
+        "esac\n"
+    ),
+}
+
+
+def script_functions(tmp_path: Path, body: str, env: dict) -> subprocess.CompletedProcess:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    for name, text in FAKES.items():
+        (bin_dir / name).write_text("#!/usr/bin/env bash\n" + text)
+        (bin_dir / name).chmod(0o755)
+    (tmp_path / "docs").mkdir(exist_ok=True)
+    (tmp_path / "logs").mkdir(exist_ok=True)
+    cut = "\n".join(
+        f'eval "$(sed -n \'/^{f}() {{/,/^}}/p\' "{SCRIPT}")"'
+        for f in ("publish", "start_tunnel", "republish_if_needed")
+    )
+    harness = f"""set -euo pipefail
+source "{LIB}"
+{cut}
+sleep() {{ command sleep 0.02; }}
+PORT=8000 LOGS="{tmp_path}/logs" PUBLISH="${{PUBLISH:-0}}"
+{body}
+"""
+    return subprocess.run(
+        ["bash", "-c", harness],
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            "PATH": f"{bin_dir}:{os.environ['PATH']}",
+            "FAKE_GIT_LOG": str(tmp_path / "git.log"),
+            **env,
+        },
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+
+
+# start_tunnel with publish replaced by a recorder; reports rc, URL and api.json.
+START = """publish() {{ echo "$1" >> published.txt; }}
+rc=0; start_tunnel || rc=$?
+kill "${{TUNNEL_PID:-}}" 2>/dev/null || true
+echo "rc=$rc url=${{URL:-}}"
+"""
+
+
+def test_start_tunnel_gives_up_on_the_api_host_and_writes_nothing(tmp_path: Path):
+    log = tmp_path / "cf.log"
+    log.write_text(FAILED_LOG)
+    run = script_functions(tmp_path, START.format(), {"FAKE_LOG": str(log)})
+    assert "rc=1 url=" in run.stdout, run.stderr
+    assert not (tmp_path / "docs" / "api.json").exists()
+    assert not (tmp_path / "published.txt").exists()
+
+
+def test_start_tunnel_rejects_a_url_that_never_answers_health(tmp_path: Path):
+    log = tmp_path / "cf.log"
+    log.write_text(GOOD_LOG)
+    env = {"FAKE_LOG": str(log), "FAKE_STAY": "1", "FAKE_HEALTH": "html"}
+    run = script_functions(tmp_path, START.format(), env)
+    assert "rc=1 url=" in run.stdout and "rc=1 url=https" not in run.stdout, run.stderr
+    assert run.stderr.count("never answered /health") == 6
+    assert not (tmp_path / "docs" / "api.json").exists()
+    assert not (tmp_path / "published.txt").exists()
+
+
+def test_start_tunnel_writes_and_publishes_a_url_that_answers(tmp_path: Path):
+    log = tmp_path / "cf.log"
+    log.write_text(FAILED_LOG + GOOD_LOG)
+    env = {"FAKE_LOG": str(log), "FAKE_STAY": "1", "FAKE_HEALTH": "ok"}
+    run = script_functions(tmp_path, START.format(), env)
+    url = "https://iso-plc-yard-lesson.trycloudflare.com"
+    assert f"rc=0 url={url}" in run.stdout, run.stderr
+    assert json.loads((tmp_path / "docs" / "api.json").read_text()) == {"api": url}
+    assert (tmp_path / "published.txt").read_text().count("\n") == 1
+
+
+@pytest.mark.parametrize(
+    ("api", "health", "pushed"),
+    [
+        ("https://iso-plc-yard-lesson.trycloudflare.com", "fail", False),
+        ("https://iso-plc-yard-lesson.trycloudflare.com", "html", False),
+        ("https://api.trycloudflare.com", "ok", False),
+        ("https://iso-plc-yard-lesson.trycloudflare.com", "ok", True),
+        ("", "fail", True),
+    ],
+)
+def test_publish_reaches_git_only_through_the_gate(
+    tmp_path: Path, api: str, health: str, pushed: bool
+):
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "api.json").write_text(json.dumps({"api": api}) + "\n")
+    env = {"PUBLISH": "1", "FAKE_HEALTH": health, "PUBLISH_HEALTH_TRIES": "1"}
+    run = script_functions(tmp_path, 'rc=0; publish test || rc=$?; echo "rc=$rc"', env)
+    git_log = tmp_path / "git.log"
+    assert ("rc=0" in run.stdout) == pushed, run.stderr
+    assert git_log.exists() == pushed
+    if pushed:
+        assert git_log.read_text().startswith("fetch -q origin main")
+
+
+def test_a_failed_publish_is_retried_on_the_next_healthy_probe(tmp_path: Path):
+    body = """n=0
+publish() { n=$((n + 1)); echo "publish $n" >> published.txt; [[ $n -ge 2 ]]; }
+URL=https://iso-plc-yard-lesson.trycloudflare.com PUBLISHED_URL=""
+republish_if_needed; echo "after 1: ${PUBLISHED_URL:-none}"
+republish_if_needed; echo "after 2: ${PUBLISHED_URL:-none}"
+republish_if_needed; echo "after 3: ${PUBLISHED_URL:-none}"
+"""
+    run = script_functions(tmp_path, body, {})
+    url = "https://iso-plc-yard-lesson.trycloudflare.com"
+    assert "after 1: none" in run.stdout, run.stderr
+    assert f"after 2: {url}" in run.stdout and f"after 3: {url}" in run.stdout
+    assert (tmp_path / "published.txt").read_text() == "publish 1\npublish 2\n"
+
+
+def test_the_keep_alive_probe_republishes_and_start_tunnel_resets_what_was_published():
+    loop = SCRIPT.read_text().split("# Keep the demo reachable", 1)[1]
+    assert 'elif url_answers_health "$URL"; then\n    misses=0\n    republish_if_needed\n' in loop
+    start = SCRIPT.read_text().split("start_tunnel() {", 1)[1].split("\n}\n", 1)[0]
+    assert start.rstrip().endswith('PUBLISHED_URL=""\n  republish_if_needed')
+
+
+@pytest.mark.parametrize(
+    ("mode", "last_git_call"), [("fail-fetch", "fetch"), ("fail-push", "push")]
+)
+def test_a_publish_that_git_refuses_fails_and_is_not_recorded_as_published(
+    tmp_path: Path, mode: str, last_git_call: str
+):
+    # The retry in republish_if_needed depends on publish failing here.
+    url = "https://iso-plc-yard-lesson.trycloudflare.com"
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "api.json").write_text(json.dumps({"api": url}) + "\n")
+    body = f"""rc=0; publish test || rc=$?; echo "rc=$rc"
+URL={url} PUBLISHED_URL=""
+republish_if_needed; echo "published=${{PUBLISHED_URL:-none}}"
+"""
+    env = {"PUBLISH": "1", "FAKE_HEALTH": "ok", "PUBLISH_HEALTH_TRIES": "1", "FAKE_GIT": mode}
+    run = script_functions(tmp_path, body, env)
+    assert "rc=0" not in run.stdout and "rc=" in run.stdout, run.stderr
+    assert "published=none" in run.stdout
+    calls = (tmp_path / "git.log").read_text().splitlines()
+    assert calls[-1].startswith(last_git_call)
