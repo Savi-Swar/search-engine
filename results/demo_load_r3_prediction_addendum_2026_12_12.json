@@ -1,0 +1,42 @@
+{
+  "addendum_to": "results/demo_load_r3_prediction.json",
+  "prediction_commit": "f4e333bf7acdb5cc72bd75cee4a7518c51ac07e8",
+  "written_at": "2026-12-12T15:59:51+00:00",
+  "written_before": "any timed request of r3 was kept; the two attempts below recorded no latency",
+  "prediction_text": "unchanged; this file adds to it and changes no claim or probability",
+  "changes": [
+    {
+      "claim_id": "cold",
+      "scored_as": "not measured",
+      "why": "a cold pass faults the 3 GB dense index (dense.hnsw f32, 0% resident before start) into a 16 GB machine with about 7 GB of stale swap in use, and the run's standing abort (any swap-out, or swap growth over 256 MB, after the HARD lock) trips every time",
+      "aborts": [
+        {
+          "at": "2026-12-12T15:51:47Z",
+          "hard_lock_at": "2026-12-12T15:51:23Z",
+          "swapouts": 1328,
+          "swap_growth_mb": 18,
+          "note": "tripped while the fresh server was still settling and the load client was waiting for quiet cores, before any request was sent"
+        },
+        {
+          "at": "2026-12-12T15:55:57Z",
+          "hard_lock_at": "2026-12-12T15:55:33Z",
+          "swapouts": 20,
+          "swap_growth_mb": 0,
+          "note": "after 60 s with 0 swap-outs before the HARD lock; tripped 24 s into the 60 s cold hybrid pass"
+        }
+      ],
+      "not_done": "no swap-out allowance and no reboot to clear swap (control, 2026-12-12)"
+    },
+    {
+      "claim_id": null,
+      "setup_change": "the remaining steps run warm: before the HARD lock the server gets one untimed pass of the query set in each mode (bm25, hybrid, interleaved), then 60 s with 0 swap-outs; then the interleave, hybrid and bm25 steps at concurrency 1, 8 and 32 run under the same abort. The other six claims are scored on these warm runs.",
+      "differs_from_prediction_setup": "the prediction left the page cache as found and recorded its resident share; the warm-up pass now fills it on purpose"
+    }
+  ],
+  "machine_when_written": {
+    "power": "AC",
+    "swap_used_mb": 7180,
+    "swap_total_mb": 8192,
+    "memory_free_pct": 47
+  }
+}
