@@ -11,7 +11,7 @@
 | BM25 on 13 BEIR datasets (nDCG@10) | within 0.3 points of Lucene on every dataset with Lucene's 1-byte length norms (mean gap -0.03) | Pyserini's Lucene BM25, `k1 = 0.9`, `b = 0.4` |
 | HNSW on 1,000,000 arXiv abstract vectors (the target scale), `ef = 40`, all cores of an Apple M4 | recall@10 0.9661 at 29,360 queries/s | hnswlib on the same 1M vectors: 0.9626 at 24,635 queries/s, but its macOS arm64 build has no NEON kernels, so this is not a fair speed comparison |
 | HNSW against hnswlib on x86 (100,000 vectors, `ef = 40`, one GitHub Actions job with AVX-512) | hnswlib is faster: ours reaches 0.77x its queries/s (16,905 against 21,960) at recall@10 0.9849 against 0.9811 | hnswlib built with `-march=native`, ours built for the same CPU, one round |
-| Live demo | BM25 search, autocomplete and spelling correction over 2M arXiv documents: **https://saviturswarup.com/search-engine/** | runs on a laptop behind a free tunnel; when it is down the page shows committed example results |
+| Live demo | hybrid search (BM25 + dense vectors, fused), autocomplete and spelling correction over 2M arXiv documents: **https://saviturswarup.com/search-engine/**; the page's request answers at a p99 of 50.0 ms with one client, warm, against a 100 ms target | runs on a laptop behind a free tunnel; when it is down the page shows committed example results |
 
 With exact document lengths instead of Lucene's norms, the mean BM25 gap is -0.06 and the largest single gap is ArguAna's +0.62 (in this index's favour). Every number comes from a committed file in `results/`; CI fails if the README drifts from it.
 
@@ -325,7 +325,7 @@ The demo's dense index over 1,999,486 documents held its vectors as float32: 3.0
 
 int8 answers 1.50 times as many queries per second as float32 at `ef = 40`, for recall@10 of 0.9563 against 0.9661. float16 answers 0.82 times as many at almost the same recall: it reads half the bytes but converts every value it reads, and here the conversion costs more (not profiled). On the demo, the smaller files mostly help a fresh server. Before each start the index file and `bm25.idx` were evicted from the page cache and measured as not resident, so its first minute reads them from disk: in that minute the hybrid p99 is 85.7 ms with float32, 46.7 ms with float16 and 25.3 ms with int8. Once warm, all three are within 1.5 ms of each other at one client (16.9 to 18.4 ms). `madvise(WILLNEED)` at load did not help: 47.1 ms in the fresh server's first minute against 46.7 ms without it. Most windows recorded a few swap-ins; the int8 interleaved window recorded 1,504 after the quiet gate had waited out other work, so its p99 of 51.0 ms is the one to read with care.
 
-In this window, with one server, the float32 index measured 18.4 ms against the 100 ms target. The miss in "Demo latency as served now" (196.3 ms) was measured on another day with a second server resident, more memory held by other sessions and swap growing, so this comparison does not isolate the second server as its cause; it is one run per storage, at one time. The prediction was committed before any code and held 7 of 10 claims: it missed int8 recall, int8 speed (predicted 0.7 to 1.2 times float32; it is faster) and WILLNEED (predicted at least a 30% cut). The 32-client runs it planned were not made, to keep the demo's downtime short (`results/hnsw_quant_outcome.json`).
+In this window, with one server, the float32 index measured 18.4 ms against the 100 ms target. The miss in "Demo latency, an earlier run" (196.3 ms) was measured on another day with a second server resident, more memory held by other sessions and swap growing, so this comparison does not isolate the second server as its cause; it is one run per storage, at one time. The prediction was committed before any code and held 7 of 10 claims: it missed int8 recall, int8 speed (predicted 0.7 to 1.2 times float32; it is faster) and WILLNEED (predicted at least a 30% cut). The 32-client runs it planned were not made, to keep the demo's downtime short (`results/hnsw_quant_outcome.json`).
 
 ### Answer layer: citation precision (model-judged)
 
@@ -540,9 +540,33 @@ A dense index (`dense.hnsw` + `dense_ids.json` in the same directory) adds the d
 | GIL released | 32 | 374 | 52.1 / 409.1 | 30.9 | 0 |
 <!-- END GENERATED: demo_load -->
 
-With one client, p99 is 28.8 ms end to end, so **the quarter's target (demo p99 under 100 ms) was met for BM25**, which is all the demo served until hybrid went live; the next section has the demo as it is served now, which misses it. With 8 concurrent clients the fixed server does 578 QPS at a p99 of 39.5 ms, against 109 QPS and 115.9 ms before; the GIL-held baseline ran while another session's compaction kept most of a core busy, so that comparison is not like for like. At 32 clients the server's own p99 stays at 30.9 ms while the client p99 climbs to 409.1 ms, which is consistent with queueing in the single uvicorn process rather than slow search.
+With one client, p99 is 28.8 ms end to end, so **the quarter's target (demo p99 under 100 ms) was met for BM25**, which is all the demo served until hybrid went live; the next section has the demo as it is served now, warm on one server, and the one after it an earlier run with two servers resident, which missed it. With 8 concurrent clients the fixed server does 578 QPS at a p99 of 39.5 ms, against 109 QPS and 115.9 ms before; the GIL-held baseline ran while another session's compaction kept most of a core busy, so that comparison is not like for like. At 32 clients the server's own p99 stays at 30.9 ms while the client p99 climbs to 409.1 ms, which is consistent with queueing in the single uvicorn process rather than slow search.
 
-### Demo latency as served now: hybrid
+### Demo latency as served now: one server, warm
+
+In the latest run the same harness ran against one API with the public demo's configuration (public mode off, so its per-client rate limit would not throttle the load client, and a scratch click log), with the public demo stopped so that only one server held memory. The prediction was committed before any timed run (`results/demo_load_r3_prediction.json`), and a dated addendum before the run that produced these numbers (`results/demo_load_r3_prediction_addendum_2026_12_12.json`). The run stops at any swap-out, or at 256 MB of swap growth, after it takes the HARD lock. With about 7 GB of swap already in use on the machine, that rule stopped three attempts before any timed request was kept, one of them 24 s into a cold pass that was reading the 3.34 GB vector index from disk. So the cold-start claim is scored "not measured", and the runs below are warm: one untimed pass of the SciDocs queries in each mode, then 60 s without a swap-out, then the timed windows. Of the prediction's 7 claims, 6 held (2 of them flagged, below) and 1 was not measured (`results/demo_load_r3_outcome.json`).
+
+<!-- BEGIN GENERATED: demo_load_r3 -->
+| Run | Clients | QPS | p50 / p90 / p99 ms, client | p99 ms, server | Swap-ins | Swap-outs | Page-ins (thousands) | Swap-affected | Errors |
+|---|---:|---:|---:|---:|---:|---:|---:|---|---:|
+| interleaved bm25 + hybrid | 1 | 77 | 10.7 / 18.8 / 50.0 | 49.0 | 67 | 0 | 91 | no | 0 |
+| interleaved bm25 + hybrid | 8 | 142 | 55.3 / 63.6 / 82.3 | 78.1 | 159 | 0 | 35 | no | 0 |
+| interleaved bm25 + hybrid | 32 | 134 | 236.0 / 262.7 / 329.3 | 313.1 | 60 | 0 | 34 | no | 0 |
+| hybrid | 1 | 98 | 9.5 / 13.2 / 20.0 | 18.8 | 3,232 | 0 | 22 | yes | 0 |
+| hybrid | 8 | 156 | 50.8 / 56.9 / 64.3 | 60.9 | 179 | 0 | 20 | no | 0 |
+| hybrid | 32 | 144 | 220.2 / 244.5 / 282.9 | 266.5 | 203 | 0 | 28 | no | 0 |
+| bm25 | 1 | 440 | 1.9 / 3.9 / 7.3 | 6.4 | 119 | 0 | 14 | no | 0 |
+| bm25 | 8 | 1,575 | 4.7 / 7.3 / 11.2 | 7.8 | 40 | 0 | 4 | no | 0 |
+| bm25 | 32 | 802 | 26.1 / 89.5 / 196.2 | 7.2 | 108 | 0 | 10 | no | 0 |
+<!-- END GENERATED: demo_load_r3 -->
+
+**The page's request meets the target warm: with one client, the interleaved BM25 + hybrid request has a p50 of 10.7 ms and a p99 of 50.0 ms, against 100 ms.** That is the request the public page sends. Hybrid alone at one client measured a p99 of 20.0 ms, but its window recorded 3,232 swap-ins (about 50 MB), so it is flagged and not quoted as the result. BM25 alone at one client has a p99 of 7.3 ms, and hybrid at 8 clients serves 0.10 of BM25's queries per second.
+
+**Swap.** All nine windows recorded no swap-outs, and swap used fell by 56 MB over the timed runs. Every window recorded some swap-ins; the counters are machine-wide, so they cannot be pinned on the server. A window is flagged swap-affected if it recorded a swap-out or more than 250 swap-ins (about 4 MB). That threshold was set after seeing the data, conservatively against the idle machine's rate measured the same day (about 2,466 swap-ins per 30 s window). Under a strict rule of no swap-ins at all, every window is flagged; the raw counts are in the table.
+
+**What this does not show.** A cold start is not measured, because on this machine at its present swap a cold pass trips the abort every time. Against the earlier run below (hybrid p99 196.3 ms with two servers resident and swap growing), this window had one server, a warm-up pass and no swap growth, so the difference is consistent with memory pressure but does not isolate any one cause. With 32 clients the BM25 client p99 (196.2 ms) is far above the server's (7.2 ms): that time is spent outside the search call. It is one run, in one window.
+
+### Demo latency, an earlier run: two servers resident
 
 Since hybrid went live the public demo answers in hybrid mode, and its page sends the interleaved experiment by default: one request ranks with BM25 and with hybrid (BM25's top 100, one `bge-small-en-v1.5` query encoding on the CPU, HNSW at `ef = 128`, reciprocal rank fusion), mixes the two lists and logs an impression. The same harness ran against a second API on this Mac over the demo's files with a scratch click log, because the public server rate-limits each client and the bench's impressions would land in the live click log. Each level waited for the CPU quiet gate (`quiet_gate` in each run), the timed runs held the HARD lock, and the public server's access log shows no outside search during the second run (`access_log` in the files). The prediction was committed before the runs (`results/demo_load_hybrid_prediction.json`); 2 of its 8 claims held (`results/demo_load_hybrid_outcome.json`). Its abort rule, stop if swap grows by more than 1 GB, fired in the first run, when swap had grown by 1,500 MB; control then raised the ceiling to 2.5 GB for the second run only, after the prediction was committed, and every steady-state number below comes from that second run.
 

@@ -201,6 +201,35 @@ def demo_load_hybrid() -> str:
     return "\n".join(rows)
 
 
+def demo_load_r3() -> str:
+    """The demo as served, one server, warm (2026-12-12): raw machine-wide swap
+    counts per window, and the swap flag set in the outcome file."""
+    flags = {
+        (w["run"], w["concurrency"]): w["flagged"]
+        for w in J("demo_load_r3_outcome")["swap_flag"]["windows"]
+    }
+    rows = [
+        "| Run | Clients | QPS | p50 / p90 / p99 ms, client | p99 ms, server "
+        "| Swap-ins | Swap-outs | Page-ins (thousands) | Swap-affected | Errors |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---|---:|",
+    ]
+    for label, run in (
+        ("interleaved bm25 + hybrid", "interleave"),
+        ("hybrid", "hybrid"),
+        ("bm25", "bm25"),
+    ):
+        for r in J(f"demo_load_r3_{run}")["runs"]:
+            lat, srv, pg = r["external_latency_ms"], r["server_took_ms"], r["paging"]
+            flag = "yes" if flags[(run, r["concurrency"])] else "no"
+            rows.append(
+                f"| {label} | {r['concurrency']} | {r['qps']:,.0f} "
+                f"| {lat['p50']:.1f} / {lat['p90']:.1f} / {lat['p99']:.1f} "
+                f"| {srv['p99']:.1f} | {pg['swapins']:,} | {pg['swapouts']:,} "
+                f"| {pg['pageins'] / 1000:,.0f} | {flag} | {r['errors']} |"
+            )
+    return "\n".join(rows)
+
+
 def serve_memory() -> str:
     """The demo API from a cold page cache: heap-loaded index (main) against the
     memory-mapped one, two alternating rounds each."""
@@ -789,6 +818,7 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "hnsw_storage_speed": hnsw_storage_speed,
     "demo_load": demo_load,
     "demo_load_hybrid": demo_load_hybrid,
+    "demo_load_r3": demo_load_r3,
     "serve_memory": serve_memory,
     "answer_eval": answer_eval,
     "judge_validation": judge_validation,
