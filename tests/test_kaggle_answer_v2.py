@@ -5,6 +5,7 @@ from __future__ import annotations
 import gzip
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -38,6 +39,8 @@ def write_pilot(repo: Path, answered: int, total: int = 200, sentences: int = 1)
         (100, 200, 1, True),
         (99, 200, 1, False),
         (200, 150, 1, False),
+        (199, 199, 1, False),
+        (200, 201, 1, False),
         (180, 200, 0, False),
     ],
 )
@@ -122,3 +125,179 @@ def test_negatives_cli_reads_v2_answer_files_and_refuses_anything_else(tmp_path,
         run("v2a", "dup", "v2b")
     with pytest.raises(SystemExit, match="no answers for"):
         run("v2a")
+
+
+QUESTIONS = {
+    "single": ["q0", "q1"],
+    "single_new": ["s0"],
+    "multihop": ["m0"],
+    "out_of_corpus": ["o0"],
+}
+
+
+def frozen_top(kind: str, qid: str) -> list[str]:
+    return [f"{qid}-{j}" for j in range(5)]
+
+
+def session(
+    tmp_path, monkeypatch, *, inputs=True, questions=True, same_bytes=True, records=200, drift=None
+):
+    """The kernel with a recording ``sh``: each drafting command writes a
+    result file whose searches return the frozen top-5, unless ``drift``
+    names a run whose first record's search differs."""
+    import gzip
+
+    k = kernel()
+    k.REPO = str(tmp_path)
+    k.OUT = str(tmp_path / "out")
+    k.SHA = "abc"
+    (tmp_path / "out").mkdir(parents=True)
+    (tmp_path / "results").mkdir()
+    (tmp_path / "eval" / "answers").mkdir(parents=True)
+    if questions:
+        for p in k.NEW_SETS:
+            (tmp_path / p).write_text("{}\n")
+    frozen = {
+        "k": 5,
+        "sets": {
+            kind: [{"id": q, "passages": [{"doc_id": d} for d in frozen_top(kind, q)]} for q in qs]
+            for kind, qs in QUESTIONS.items()
+        },
+    }
+    if inputs:
+        with gzip.open(tmp_path / k.INPUTS, "wt") as f:
+            json.dump(frozen, f)
+    calls: list[str] = []
+
+    def sh(cmd, cwd=None, env=None, check=True):
+        calls.append(cmd)
+        if "--out " not in cmd:
+            return 0
+        name = cmd.split("--out ")[1].split()[0]
+        layer = cmd.split("--layer ")[1].split()[0]
+        kinds = (
+            cmd.split("--sets ")[1].split(" --")[0].split() if "--sets " in cmd else list(QUESTIONS)
+        )
+        answers = {}
+        for kind in kinds:
+            qids = QUESTIONS[kind] * (records // 2 if kind == "single" else 1)
+            answers[kind] = [
+                {
+                    "id": q,
+                    "question": f"{q}?",
+                    "abstained": False,
+                    "sentences": [{"text": "s"}],
+                    "queries": [f"{q}?"],
+                    "query_hits": [{"query": f"{q}?", "k": 5, "ids": frozen_top(kind, q)}],
+                }
+                for q in qids
+            ]
+        if drift == name:
+            first = next(iter(answers.values()))[0]
+            first["query_hits"][0]["ids"] = first["query_hits"][0]["ids"][::-1]
+        (tmp_path / "results" / f"{name}.json").write_text(
+            json.dumps({"layer": layer, "answers": answers})
+        )
+        return 0
+
+    monkeypatch.setattr(k, "sh", sh)
+    monkeypatch.setattr(k.filecmp, "cmp", lambda a, b, shallow=True: same_bytes)
+    return k, calls
+
+
+def drafting(calls: list[str]) -> list[str]:
+    return [c for c in calls if "--layer" in c]
+
+
+def test_the_answers_session_runs_pilot_then_rest_then_v1_all_unjudged(tmp_path, monkeypatch):
+    k, calls = session(tmp_path, monkeypatch)
+    k.phase_answers({})
+    assert "--export-inputs /tmp/inputs_check.json.gz" in calls[0]
+    runs = drafting(calls)
+    assert len(runs) == 3 and len(calls) == 4  # no negatives here: a runner builds them
+    pilot, rest, v1 = runs
+    assert "--layer v2" in pilot and "--sets single " in pilot and f"--out {k.PILOT}" in pilot
+    assert "--layer v2" in rest and "--sets single_new multihop out_of_corpus" in rest
+    assert "--layer v1" in v1 and "--sets" not in v1 and f"--out {k.V1}" in v1
+    assert all("--judge none" in c and f"--model {k.QWEN}" in c for c in runs)
+    assert sorted(os.listdir(tmp_path / "out")) == sorted(
+        [f"{n}.json" for n in (k.PILOT, k.REST, k.V1)]
+        + ["inputs_answer_v2.json.gz"]
+        + [os.path.basename(p) for p in k.NEW_SETS]
+    )
+
+
+def test_a_byte_mismatch_stops_before_any_drafting(tmp_path, monkeypatch):
+    k, calls = session(tmp_path, monkeypatch, same_bytes=False)
+    with pytest.raises(SystemExit, match="differ from the committed"):
+        k.phase_answers({})
+    assert drafting(calls) == []
+
+
+@pytest.mark.parametrize("missing", ["inputs", "questions"])
+def test_the_answers_session_needs_committed_questions_and_inputs(tmp_path, monkeypatch, missing):
+    k, calls = session(tmp_path, monkeypatch, **{missing: False})
+    with pytest.raises(SystemExit, match="run and commit PHASE=questions first"):
+        k.phase_answers({})
+    assert calls == []
+
+
+def test_a_failing_pilot_drafts_nothing_more(tmp_path, monkeypatch):
+    k, calls = session(tmp_path, monkeypatch, records=198)
+    with pytest.raises(SystemExit, match="pilot failed: 198 records"):
+        k.phase_answers({})
+    assert len(drafting(calls)) == 1
+
+
+@pytest.mark.parametrize("run", ["PILOT", "REST", "V1"])
+def test_a_search_that_differs_from_the_frozen_top_5_stops_the_session(tmp_path, monkeypatch, run):
+    k, calls = session(tmp_path, monkeypatch, drift=getattr(kernel(), run))
+    with pytest.raises(SystemExit, match="differ from the frozen inputs"):
+        k.phase_answers({})
+    assert len(drafting(calls)) == ["PILOT", "REST", "V1"].index(run) + 1
+
+
+def test_retrieval_check_rules(tmp_path, monkeypatch):
+    k, _ = session(tmp_path, monkeypatch)
+
+    def check(layer, record):
+        (tmp_path / "results" / "r.json").write_text(
+            json.dumps({"layer": layer, "answers": {"single": [record]}})
+        )
+        return k.retrieval_mismatches("r")
+
+    ok = frozen_top("single", "q0")
+    base = {"id": "q0", "question": "q0?", "queries": ["q0?"]}
+    hit = {"query": "q0?", "k": 5, "ids": ok}
+    assert check("v1", {**base, "query_hits": [hit]}) == []
+    assert check("v1", {**base, "query_hits": []}) != []  # v1 must have searched the question
+    assert check("v2", {**base, "query_hits": []}) != []  # so must v2 with no sub-query
+    sub = {**base, "queries": ["a", "b"], "query_hits": [{"query": "a", "k": 5, "ids": ["x"]}]}
+    assert check("v2", sub) == []  # sub-queries are not frozen
+    assert check("v2", {**sub, "query_hits": [{**hit, "ids": ok[::-1]}]}) != []
+    assert check("v1", {**base, "query_hits": [{**hit, "k": 4, "ids": ok[:4]}]}) != []
+
+
+def test_the_questions_session_refuses_existing_question_files(tmp_path, monkeypatch):
+    k, calls = session(tmp_path, monkeypatch)
+    with pytest.raises(SystemExit, match="generated once"):
+        k.phase_questions({})
+    assert calls == []
+    k2, calls2 = session(tmp_path / "fresh", monkeypatch, questions=False, inputs=False)
+    k2.phase_questions({})
+    assert [c.split("answer_eval_v2 ")[1] for c in calls2] == [
+        f"--generate --model {k2.QWEN}",
+        "--export-inputs",
+    ]
+
+
+def test_setup_refuses_a_model_at_another_digest(monkeypatch):
+    k = kernel()
+    k.QWEN, k.QWEN_DIGEST = "m", "pinned"
+    for name in ("sh", "fetch_arxiv", "ollama_serve"):
+        monkeypatch.setattr(k, name, lambda *a, **kw: 0)
+    monkeypatch.setattr(k, "tags", lambda: {"m": "other"})
+    with pytest.raises(SystemExit, match="digest other != pinned pinned"):
+        k.setup()
+    monkeypatch.setattr(k, "tags", lambda: {"m": "pinned"})
+    assert k.setup() == {"m": "pinned"}

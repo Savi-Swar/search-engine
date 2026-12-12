@@ -114,3 +114,62 @@ def test_generate_then_export_inputs_through_the_cli(tmp_path, monkeypatch) -> N
     q = frozen["sets"]["single_new"][0]
     assert q["passages"][0]["doc_id"] == q["source_doc"] and len(q["passages"]) == 5
     assert frozen["question_files"]["multihop"]["sha256"] == record["files"]["multihop"]["sha256"]
+
+
+def test_every_search_is_stored_with_its_answer(tmp_path, monkeypatch) -> None:
+    """DESIGN.md 2.6, 'Running it': the ids each query returned are stored with
+    the answer, sub-queries included, and reset between questions."""
+    import json
+    import sys
+    from types import SimpleNamespace
+
+    import search_engine.bench.answer_eval_v2 as ev
+
+    ids = [f"d{i}" for i in range(8)]
+
+    class Index:
+        def search(self, q, k):
+            start = len(q) % len(ids)
+            return [(ids[(start + j) % len(ids)], 1.0) for j in range(k)]
+
+    def fake_v2(q, retrieve, llm, verifier, k):
+        queries = [q] if q.endswith("one?") else [f"{q} part a", f"{q} part b"]
+        passages = [p for x in queries for p in retrieve(x, k)]
+        return SimpleNamespace(
+            sentences=[],
+            abstained=True,
+            passages=passages,
+            raw="",
+            queries=queries,
+            refused=True,
+            unsupported=[],
+        )
+
+    rows = [{"id": "q0", "question": "Just one?"}, {"id": "q1", "question": "Two hops?"}]
+    (tmp_path / "questions.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    saved = {}
+    monkeypatch.setattr(ev, "EVAL_DIR", tmp_path)
+    monkeypatch.setattr(ev, "load_corpus", lambda n: ({d: d for d in ids}, {d: d for d in ids}))
+    monkeypatch.setattr(ev, "build_index", lambda *a: Index())
+
+    class Model:
+        def __init__(self, name):
+            self.name = name
+
+        def digest(self):
+            return "x"
+
+    monkeypatch.setattr(ev, "ollama", Model)
+    monkeypatch.setattr(ev, "machine", lambda: {})
+    monkeypatch.setattr(ev, "answer_v2", fake_v2)
+    monkeypatch.setattr(ev, "save", lambda name, payload: saved.setdefault(name, payload))
+    monkeypatch.setattr(sys, "argv", ["x", "--layer", "v2", "--sets", "single", "--k", "3"])
+    ev.main()
+    q0, q1 = saved["answer_v2_eval"]["answers"]["single"]
+    index = Index()
+    assert q0["query_hits"] == [
+        {"query": "Just one?", "k": 3, "ids": [d for d, _ in index.search("Just one?", 3)]}
+    ]
+    assert [h["query"] for h in q1["query_hits"]] == ["Two hops? part a", "Two hops? part b"]
+    for h in q1["query_hits"]:
+        assert h["ids"] == [d for d, _ in index.search(h["query"], 3)]

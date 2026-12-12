@@ -31,8 +31,9 @@
 #   KIND=answer-v2         answer layer v2's 1,000-question evaluation, one session
 #                          per PHASE (scripts/kaggle_answer_v2.py): PHASE=questions
 #                          generates and freezes the questions; PHASE=answers drafts
-#                          v1 and v2 and builds the negatives. Each output is
-#                          committed before the next phase is pushed.
+#                          v1 and v2. Each output is committed before the next
+#                          phase is pushed; the negatives are built from the
+#                          committed answers on a GitHub runner, not on Kaggle.
 #
 #   scripts/kaggle-answer-eval.sh push [SHA]   # SHA must be on GitHub; default origin/main
 #   CPU=1 scripts/kaggle-answer-eval.sh push   # a CPU machine instead of the T4
@@ -155,7 +156,7 @@ EOF
     for f in "$DIR"/out/judgements_answer_eval_7b*.jsonl "$DIR"/judgements_answer_eval_7b*.jsonl; do
       [[ -f $f ]] && cp "$f" eval/answers/
     done
-    # answer-v2: new question sets, generation record and frozen inputs; answers; negatives.
+    # answer-v2: new question sets, generation record and frozen inputs; answers.
     for f in "$DIR"/out/questions_single_new.jsonl "$DIR"/out/questions_multihop.jsonl \
       "$DIR"/out/questions_out_of_corpus.jsonl "$DIR"/out/generation_answer_v2.json \
       "$DIR"/out/inputs_answer_v2.json.gz; do
@@ -164,10 +165,6 @@ EOF
     for f in "$DIR"/out/answer_v2_1000_*.json; do
       [[ -f $f ]] && cp "$f" results/
     done
-    if [[ -f "$DIR"/out/negatives.json.gz ]]; then
-      mkdir -p eval/answer_v2
-      cp "$DIR"/out/negatives.json.gz eval/answer_v2/
-    fi
     for m in "$DIR"/out/reranker-*/; do
       [[ -d $m ]] || continue
       mkdir -p data/models

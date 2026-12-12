@@ -210,8 +210,12 @@ def main() -> None:
     )
     os.environ["SE_LLM_MODEL"] = args.model
 
+    hits: list[dict] = []  # this question's searches, in order (DESIGN.md 2.6, "Running it")
+
     def retrieve(q: str, k: int) -> list[Passage]:
-        return [Passage(d, texts[d], titles[d]) for d, _ in ix.search(q, k=k)]
+        ids = [d for d, _ in ix.search(q, k=k)]
+        hits.append({"query": q, "k": k, "ids": ids})
+        return [Passage(d, texts[d], titles[d]) for d in ids]
 
     info = machine()
     t0 = time.perf_counter()
@@ -222,6 +226,7 @@ def main() -> None:
         records = []
         for row in rows:
             q = row["question"]
+            hits.clear()
             if args.layer == "v1":
                 passages = retrieve(q, args.k)
                 a = answer(q, passages, llm)
@@ -261,6 +266,7 @@ def main() -> None:
                     "retrieved": [p.doc_id for p in a.passages],
                     "sentences": sentences,
                     "raw": a.raw,
+                    "query_hits": list(hits),
                     **extra,
                 }
             )

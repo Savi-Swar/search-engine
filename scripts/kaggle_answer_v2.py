@@ -17,9 +17,12 @@ pinned digest (it refuses any other):
 - ``answers`` (session 2): needs the questions and the frozen inputs
   committed at this commit. It exports the inputs again and stops unless the
   bytes equal the committed file (same index, same top-5). Then v2 on the
-  existing 200 (the pilot; the session stops if it is broken), v2 on the other
-  three sets, v1 on all four, every answer unjudged, and finally the
-  negatives from v2's answers.
+  existing 200 (the pilot; the session stops if it is broken, by the rule in
+  DESIGN.md's 2026-12-12 addendum), v2 on the other three sets and v1 on all
+  four, every answer unjudged. After each run, every stored search whose query
+  is the question itself must have returned the frozen top-5, or the session
+  stops. The answers are committed; the negatives are then built from them on
+  a GitHub runner (``answer_v2_negatives``), not here.
 - ``judges`` (session 3) is not written yet: it is written against the
   committed answers and negatives.
 
@@ -31,6 +34,7 @@ from __future__ import annotations
 
 import filecmp
 import glob
+import gzip
 import hashlib
 import json
 import os
@@ -56,7 +60,6 @@ NEW_SETS = [
 ]
 INPUTS = "eval/answers/inputs_answer_v2.json.gz"
 GENERATION = "eval/answers/generation_answer_v2.json"
-NEGATIVES = "eval/answer_v2/negatives.json.gz"
 PILOT = "answer_v2_1000_v2_single"
 REST = "answer_v2_1000_v2_rest"
 V1 = "answer_v2_1000_v1"
@@ -139,7 +142,6 @@ def collect() -> None:
         *NEW_SETS,
         INPUTS,
         GENERATION,
-        NEGATIVES,
         *glob.glob(f"{REPO}/results/answer_v2_1000_*.json"),
     ]
     for p in paths:
@@ -162,9 +164,13 @@ def setup() -> dict[str, str]:
     ollama_serve()
     sh(f"ollama pull {QWEN}", cwd=None)
     digests = {QWEN: tags()[QWEN]}
-    if digests[QWEN] != QWEN_DIGEST:
-        raise SystemExit(f"{QWEN} digest {digests[QWEN]} != pinned {QWEN_DIGEST}; not running")
+    check_digest(digests[QWEN])
     return digests
+
+
+def check_digest(found: str) -> None:
+    if found != QWEN_DIGEST:
+        raise SystemExit(f"{QWEN} digest {found} != pinned {QWEN_DIGEST}; not running")
 
 
 def pilot_ok(name: str) -> str | None:
@@ -181,6 +187,40 @@ def pilot_ok(name: str) -> str | None:
     if sentences == 0:
         return "no final sentence"
     return None
+
+
+def retrieval_mismatches(name: str) -> list[str]:
+    """Every stored search of results/<name>.json whose query is the question
+    itself against the frozen top-k: v1's, and v2's when the planner issued no
+    sub-query, must have one, and its ids must equal the frozen ids in order."""
+    with gzip.open(f"{REPO}/{INPUTS}") as f:
+        frozen = json.load(f)
+    want = {
+        (kind, row["id"]): [p["doc_id"] for p in row["passages"]]
+        for kind, rows in frozen["sets"].items()
+        for row in rows
+    }
+    with open(f"{REPO}/results/{name}.json") as f:
+        payload = json.load(f)
+    bad = []
+    for kind, records in payload["answers"].items():
+        for r in records:
+            q = r["question"]
+            own = [h for h in r["query_hits"] if h["query"] == q]
+            if not own and (payload["layer"] == "v1" or r["queries"] == [q]):
+                bad.append(f"{kind}/{r['id']}: no stored search for the question")
+            for h in own:
+                if h["k"] != frozen["k"] or h["ids"] != want[(kind, r["id"])]:
+                    bad.append(f"{kind}/{r['id']}: {h['ids']} != frozen {want[(kind, r['id'])]}")
+    return bad
+
+
+def drafted(name: str) -> None:
+    collect()
+    bad = retrieval_mismatches(name)
+    if bad:
+        raise SystemExit(f"{name}: {len(bad)} searches differ from the frozen inputs: {bad[:3]}")
+    print(f"{name}: every search for the question returned the frozen top-k", flush=True)
 
 
 def phase_questions(env: dict) -> None:
@@ -203,17 +243,15 @@ def phase_answers(env: dict) -> None:
     print("re-exported inputs equal the committed file", flush=True)
     model = f"--model {QWEN} --judge none"
     sh(f"{PY}answer_eval_v2 --layer v2 {model} --sets single --out {PILOT}", env=env)
-    collect()
+    drafted(PILOT)
     why = pilot_ok(PILOT)
     if why:
         raise SystemExit(f"pilot failed: {why}; stopping before the other 800 questions")
     sets = "--sets single_new multihop out_of_corpus"
     sh(f"{PY}answer_eval_v2 --layer v2 {model} {sets} --out {REST}", env=env)
-    collect()
+    drafted(REST)
     sh(f"{PY}answer_eval_v2 --layer v1 {model} --out {V1}", env=env)
-    collect()
-    sh(f"{PY}answer_v2_negatives --answers {PILOT} {REST}", env=env)
-    collect()
+    drafted(V1)
 
 
 def main() -> int:
