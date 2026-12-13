@@ -913,6 +913,61 @@ def evaluator_ab_runs() -> str:
     return "\n".join(rows)
 
 
+SERVED_RUNS = (
+    ("served_ab_nq", "scored"),
+    ("served_ab_nq_repeat1", "repeat, not scored"),
+)
+
+
+def served_stats(name: str, clients: int, skip_pairs: int = 0) -> dict[str, Any]:
+    """results/<name>.json at one client count (bench/served_ab.py's
+    ``run_stats``), optionally with the first pairs of blocks set aside."""
+    from search_engine.bench.served_ab import run_stats
+
+    return run_stats(J(name), clients, skip_pairs)
+
+
+def served_arms(name: str) -> dict[str, Any]:
+    """Memory and first-search time by arm in results/<name>.json."""
+    from search_engine.bench.served_ab import arm_blocks
+
+    return arm_blocks(J(name))
+
+
+def served_ab() -> str:
+    """The served A/B of the norm table and prefetch: one row per run and
+    client count, server CPU per query by which arm led its pair."""
+    rows = [
+        "| Run | Runner CPU | L3 cache | Clients "
+        "| Plain MaxScore: QPS | Plain MaxScore: server CPU ms per query "
+        "| Norm table + prefetch: QPS | Norm table + prefetch: server CPU ms per query "
+        "| CPU per query, new over plain: mean of the pairs (lowest to highest pair) "
+        "| Pairs plain MaxScore led / pairs the new arm led "
+        "| The same without the run's first pair "
+        "| Plain MaxScore's most expensive block over its cheapest |",
+        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for name, label in SERVED_RUNS:
+        d = J(name)
+        m = d["machine"]
+        l3 = m.get("lscpu", {}).get("L3 cache", "").split(" (")[0] or "not recorded"
+        for c in d["clients"]:
+            s, w = served_stats(name, c), served_stats(name, c, 1)
+            plain, new = s["arms"]["maxscore"], s["arms"][AB_NEW]
+            by, wby = s["cpu_ratio_by_first"], w["cpu_ratio_by_first"]
+            rows.append(
+                f"| {label} | {m['cpu']} | {l3} | {c} "
+                f"| {plain['qps']:,.0f} | {plain['cpu_ms_per_query']:.2f} "
+                f"| {new['qps']:,.0f} | {new['cpu_ms_per_query']:.2f} "
+                f"| {s['cpu_ratio_mean']:.3f} "
+                f"({s['cpu_ratio_min']:.3f} to {s['cpu_ratio_max']:.3f}) "
+                f"| {by['maxscore']:.3f} / {by[AB_NEW]:.3f} "
+                f"| {wby['maxscore']:.3f} / {wby[AB_NEW]:.3f} "
+                f"| {s['arm_spread']['maxscore']:.2f}x |"
+            )
+    return "\n".join(rows)
+
+
 def hnsw_storage() -> str:
     """The demo's HNSW index with its vectors stored as float32, float16 and int8."""
     demo, beir = J("hnsw_storage_demo"), J("beir_dense_storage")
@@ -1120,6 +1175,8 @@ SAFE = {
     "node_layouts": node_layouts,
     "ab_row": ab_row,
     "ab_design": ab_design,
+    "served_stats": served_stats,
+    "served_arms": served_arms,
     "AB_NEW": AB_NEW,
     "node_peak_row": node_peak_row,
     "node_p99_50": node_p99_50,

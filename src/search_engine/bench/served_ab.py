@@ -292,6 +292,39 @@ def score_claims(result: dict) -> list[dict]:
     ]
 
 
+def score_repeat(result: dict) -> list[dict]:
+    """The five expectations the addendum
+    (``results/served_ab_prediction_addendum_2026_12_13.json``) set for the
+    unscored repeat, from that run's payload."""
+    first = {c["id"]: c for c in score_claims(result)}
+    c32 = result["summary"]["c32"]
+    mean = c32["cpu_ratio_mean"]
+    by = first["cpu_c32_each_order"]["value"]
+    without = run_stats(result, 32, skip_pairs=1)["cpu_ratio_by_first"]
+    plain = [
+        (next(r for r in b["load"] if r["concurrency"] == 32)["server_cpu_ms_per_query"], i)
+        for i, b in enumerate(result["layouts"])
+        if b["arm"] == BASE
+    ]
+    counted = [(cpu, i) for cpu, i in plain if cpu is not None]
+    top = max(counted)[1] if counted else None
+
+    def claim(id_: str, held: bool, value: object) -> dict:
+        return {"id": id_, "held": bool(held), "value": value}
+
+    return [
+        claim("repeat_identical", first["identical"]["held"], first["identical"]["value"]),
+        claim("repeat_mean", mean is not None and 0.91 <= mean <= 0.94, mean),
+        claim("repeat_each_order", first["cpu_c32_each_order"]["held"], by),
+        claim(
+            "repeat_each_order_without_first_pair",
+            None not in without.values() and max(without.values()) <= 0.93,
+            without,
+        ),
+        claim("repeat_first_block", top == 0, {"most_expensive_plain_block": top}),
+    ]
+
+
 def decide(claims: list[dict]) -> str:
     """The prediction's decision rule, applied in its own order: a missed noise
     floor asks for a repeat before anything else is read."""

@@ -22,6 +22,7 @@ from search_engine.bench.served_ab import (
     run_block,
     run_stats,
     score_claims,
+    score_repeat,
     summarize,
 )
 from search_engine.serve import Engine, create_app
@@ -396,3 +397,60 @@ def test_arm_blocks_gives_memory_and_first_search_by_arm() -> None:
     }
     assert a[NEW]["rss_bytes_mean"] == 2010
     assert a[NEW]["first_search_ms"] == {"min": 15.0, "median": 17.0, "max": 30.0}
+
+
+def repeat_held(payload: dict) -> dict[str, bool]:
+    return {c["id"]: c["held"] for c in score_repeat(payload)}
+
+
+def test_repeat_expectations_follow_the_addendum() -> None:
+    # pair 0 (plain first) is far better than the rest, as in the scored run
+    p = scored_payload([0.90, 0.935, 0.93], [0.925, 0.925, 0.925])
+    r = score_repeat(p)
+    assert [c["id"] for c in r] == [
+        "repeat_identical",
+        "repeat_mean",
+        "repeat_each_order",
+        "repeat_each_order_without_first_pair",
+        "repeat_first_block",
+    ]
+    h = {c["id"]: c["held"] for c in r}
+    # each order: plain first (0.90 + 0.935 + 0.93) / 3 = 0.9217, new first 0.925
+    assert h["repeat_identical"] and h["repeat_mean"] and h["repeat_each_order"]
+    # without pair 0 the plain-first order is (0.935 + 0.93) / 2 = 0.9325
+    assert not h["repeat_each_order_without_first_pair"]
+    v = {c["id"]: c["value"] for c in r}
+    assert v["repeat_each_order_without_first_pair"] == pytest.approx({BASE: 0.9325, NEW: 0.925})
+    assert v["repeat_each_order"] == pytest.approx({BASE: 0.9216666666666667, NEW: 0.925})
+    # every plain block costs the same here, so the tie goes to the last one: not the first
+    assert not h["repeat_first_block"]
+    assert v["repeat_first_block"] == {"most_expensive_plain_block": 10}
+
+
+def test_repeat_mean_band_and_identical() -> None:
+    assert repeat_held(scored_payload([0.91] * 3, [0.91] * 3))["repeat_mean"]
+    assert repeat_held(scored_payload([0.94] * 3, [0.94] * 3))["repeat_mean"]
+    assert not repeat_held(scored_payload([0.90] * 3, [0.90] * 3))["repeat_mean"]
+    assert not repeat_held(scored_payload([0.95] * 3, [0.95] * 3))["repeat_mean"]
+    assert not repeat_held(scored_payload([0.95] * 3, [0.90] * 3))["repeat_each_order"]
+    assert repeat_held(scored_payload([0.92] * 3, [0.92] * 3))[
+        "repeat_each_order_without_first_pair"
+    ]
+    p = scored_payload([0.92] * 3, [0.92] * 3)
+    p["hits_identical"]["differing"] = 3
+    assert not repeat_held(p)["repeat_identical"]
+
+
+def test_repeat_first_block_is_the_most_expensive_plain_block_or_not() -> None:
+    p = scored_payload([0.92] * 3, [0.92] * 3)
+    plain = [b for b in p["layouts"] if b["arm"] == BASE]
+    plain[0]["load"][1]["server_cpu_ms_per_query"] = 1.03
+    assert p["layouts"][0] is plain[0]
+    assert repeat_held(p)["repeat_first_block"]
+    plain[2]["load"][1]["server_cpu_ms_per_query"] = 1.04
+    r = {c["id"]: c for c in score_repeat(p)}["repeat_first_block"]
+    assert not r["held"] and r["value"] == {"most_expensive_plain_block": 4}
+    # only the 32-client row counts
+    q = scored_payload([0.92] * 3, [0.92] * 3)
+    q["layouts"][0]["load"][0]["server_cpu_ms_per_query"] = 9.0
+    assert not repeat_held(q)["repeat_first_block"]
