@@ -41,6 +41,7 @@ class InvertedIndex:
     lucene_norms: bool
     block_max: bool
     maxscore: bool  # default True; both off = exhaustive scoring
+    block_maxscore: bool  # with maxscore: skip candidate ranges on block bounds
     def add(self, doc_id: str, text: str) -> None: ...
     def save(self, path: str) -> None: ...
     @staticmethod

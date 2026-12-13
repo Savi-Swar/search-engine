@@ -1,0 +1,280 @@
+"""Plain MaxScore against block-max MaxScore and block-max WAND, on one BEIR dataset.
+
+    uv run python -m search_engine.bench.evaluator_ab nq --out evaluator_ab_nq
+
+Same index as ``wand_profile`` (``title + " " + text``, k1 = 0.9, b = 0.4,
+exact lengths, 128-posting blocks). Up to ``--max-queries`` judged test queries
+(a seeded sample) run one at a time on one thread (``profile_batch``: the Rust
+evaluation alone, timed inside Rust) through three arms at every k:
+
+* ``maxscore``: MaxScore as published (the default evaluator);
+* ``block_maxscore``: MaxScore that first checks the essential lists' current
+  block bounds and skips the whole range when they cannot beat the k-th score;
+* ``block_max``: block-max WAND.
+
+Every top-k is checked against exhaustive scoring at the same k (same
+documents, bit-identical scores) before any ratio is reported. Rounds run the
+arms in rotating order, every permutation of the three once per six rounds,
+so each arm runs first, second and last equally often; a ratio is reported per
+round and by which arm ran first.
+
+The queries are split once, by a seeded shuffle, into a tuning part
+(``--tune-fraction``) and a held-out part. Block-max MaxScore has no tunable
+beyond the block size, which stays at the index default; the split is there so
+that any later tuning is picked on the tuning part and scored on the held-out
+part, and the claims are scored on the held-out part.
+
+The summary JSON and the raw per-round, per-query times (gzipped) are saved
+after every phase and copied to ``SE_KEEP_DIR`` or ``OUT`` (the folder an
+offload runner uploads), failed runs included.
+"""
+
+from __future__ import annotations
+
+import argparse
+import gzip
+import itertools
+import json
+import os
+import random
+import shutil
+import statistics
+import time
+from pathlib import Path
+
+from search_engine import InvertedIndex
+from search_engine.beir import download, iter_corpus, judged_queries, split_for
+from search_engine.bench.util import RESULTS_DIR, machine, save
+from search_engine.bench.wand_profile import COUNTERS, bucket_of
+
+ARMS = ("maxscore", "block_maxscore", "block_max")
+BASE = "maxscore"
+EXTRA_COUNTERS = ("range_skips", "doc_skips")
+
+
+def set_arm(ix: InvertedIndex, arm: str) -> None:
+    """``exhaustive`` or one of ``ARMS``."""
+    ix.maxscore = arm in ("maxscore", "block_maxscore")
+    ix.block_maxscore = arm == "block_maxscore"
+    ix.block_max = arm == "block_max"
+
+
+def split_queries(qids: list[str], seed: int, tune_fraction: float) -> dict[str, str]:
+    """qid -> "tune" or "held_out", by a seeded shuffle of the sorted ids."""
+    order = sorted(qids)
+    random.Random(seed).shuffle(order)
+    n_tune = round(len(order) * tune_fraction)
+    return {q: ("tune" if i < n_tune else "held_out") for i, q in enumerate(order)}
+
+
+def round_orders(rounds: int) -> list[tuple[str, ...]]:
+    perms = list(itertools.permutations(ARMS))
+    return [perms[r % len(perms)] for r in range(rounds)]
+
+
+def keep(name: str, payload: dict, raw: dict | None = None) -> Path:
+    """Save the summary (and the raw times, gzipped) and copy both to
+    ``SE_KEEP_DIR`` or ``OUT`` when set."""
+    path = save(name, payload)
+    paths = [path]
+    if raw is not None:
+        rp = RESULTS_DIR / f"{name}_raw.json.gz"
+        with gzip.open(rp, "wt") as f:
+            json.dump(raw, f)
+        paths.append(rp)
+    dest = os.environ.get("SE_KEEP_DIR") or os.environ.get("OUT")
+    if dest:
+        Path(dest).mkdir(parents=True, exist_ok=True)
+        for p in paths:
+            shutil.copy2(p, Path(dest) / p.name)
+    print(f"saved {path} (phase {payload.get('phase')}){f', kept in {dest}' if dest else ''}")
+    return path
+
+
+def _pct(xs: list[float], q: float) -> float:
+    s = sorted(xs)
+    return s[min(len(s) - 1, int(q * len(s)))]
+
+
+def summarize(
+    runs: dict, ref_work: dict, labels: list[str], orders: list[tuple[str, ...]], ks: list[int]
+) -> list[dict]:
+    """Per arm, k and query part (all, tune, held_out): times, exact counters
+    and ratios to plain MaxScore, per round and pooled."""
+    parts = {
+        "all": list(range(len(labels))),
+        "tune": [i for i, s in enumerate(labels) if s == "tune"],
+        "held_out": [i for i, s in enumerate(labels) if s == "held_out"],
+    }
+    out = []
+    for k in ks:
+        base = runs[(BASE, k)]
+        for arm in ARMS:
+            r = runs[(arm, k)]
+            for part, idx in parts.items():
+                if not idx:
+                    continue
+                n = len(idx)
+                round_s = [sum(ns[i] for i in idx) / 1e9 for ns in r["ns"]]
+                base_s = [sum(ns[i] for i in idx) / 1e9 for ns in base["ns"]]
+                ratio = [a / b for a, b in zip(round_s, base_s, strict=True)]
+                med_ns = [statistics.median(ns[i] for ns in r["ns"]) for i in idx]
+                base_med = [statistics.median(ns[i] for ns in base["ns"]) for i in idx]
+                work = [r["work"][i] for i in idx]
+                tot = {c: sum(w.get(c, 0) for w in work) for c in COUNTERS + EXTRA_COUNTERS}
+                ex_scored = sum(ref_work[k][i]["scored"] for i in idx)
+                by_first: dict[str, list[float]] = {}
+                for o, x in zip(orders, ratio, strict=True):
+                    by_first.setdefault(o[0], []).append(x)
+                by: dict[str, dict] = {}
+                for j, i in enumerate(idx):
+                    b = by.setdefault(bucket_of(r["work"][i]["terms"]), {"q": 0, "ns": 0, "bns": 0})
+                    b["q"] += 1
+                    b["ns"] += med_ns[j]
+                    b["bns"] += base_med[j]
+                out.append(
+                    {
+                        "arm": arm,
+                        "k": k,
+                        "part": part,
+                        "queries": n,
+                        "mismatches": sum(r["mismatch"][i] for i in idx),
+                        "seconds_per_round": round_s,
+                        "mean_ms": statistics.median(round_s) * 1e3 / n,
+                        "p50_ms": _pct(med_ns, 0.50) / 1e6,
+                        "p99_ms": _pct(med_ns, 0.99) / 1e6,
+                        "ratio_to_maxscore_per_round": ratio,
+                        "ratio_to_maxscore_median": statistics.median(ratio),
+                        "ratio_to_maxscore_max": max(ratio),
+                        "ratio_to_maxscore_by_first_arm": {
+                            a: statistics.median(v) for a, v in sorted(by_first.items())
+                        },
+                        "queries_faster_than_maxscore": sum(
+                            a < b for a, b in zip(med_ns, base_med, strict=True)
+                        ),
+                        "per_query": {c: tot[c] / n for c in tot},
+                        "scored_fraction_of_exhaustive": tot["scored"] / ex_scored
+                        if ex_scored
+                        else None,
+                        "by_query_terms": {
+                            name: {
+                                "queries": b["q"],
+                                "ratio_to_maxscore": b["ns"] / b["bns"] if b["bns"] else None,
+                            }
+                            for name, b in sorted(
+                                by.items(), key=lambda kv: int(kv[0].split("-")[0].rstrip("+"))
+                            )
+                        },
+                    }
+                )
+    return out
+
+
+def run(args: argparse.Namespace) -> int:
+    name, out = args.dataset, args.out or f"evaluator_ab_{args.dataset}"
+    payload: dict = {
+        "dataset": name,
+        "machine": machine(),
+        "phase": "started",
+        "params": {"k1": 0.9, "b": 0.4, "lucene_norms": False, "block_size": 128},
+        "ks": args.k,
+        "rounds": args.rounds,
+        "query_sample_seed": args.seed,
+        "tune_fraction": args.tune_fraction,
+        "note": "one thread, one query at a time, the Rust evaluation timed inside Rust; "
+        "ratios are within this run, counters are exact",
+    }
+    keep(out, payload)
+    d = download(name)
+    queries, _ = judged_queries(d, split_for(name))
+    qids = sorted(queries)
+    if len(qids) > args.max_queries:
+        qids = sorted(random.Random(args.seed).sample(qids, args.max_queries))
+    part_of = split_queries(qids, args.seed + 1, args.tune_fraction)
+    labels = [part_of[q] for q in qids]
+    texts = [queries[q] for q in qids]
+    t0 = time.perf_counter()
+    ix = InvertedIndex(k1=0.9, b=0.4)
+    docs = 0
+    for doc_id, text in iter_corpus(d):
+        ix.add(doc_id, text)
+        docs += 1
+    ix.build()
+    payload.update(
+        phase="built",
+        docs=docs,
+        queries=len(texts),
+        queries_available=len(queries),
+        queries_by_part={p: labels.count(p) for p in ("tune", "held_out")},
+        build_s=time.perf_counter() - t0,
+    )
+    keep(out, payload)
+    ref_top, ref_work = {}, {}
+    for k in args.k:
+        set_arm(ix, "exhaustive")
+        rows = ix.profile_batch(texts, k=k)
+        ref_top[k] = [top for top, _, _ in rows]
+        ref_work[k] = [w for _, _, w in rows]
+    orders = round_orders(args.rounds)
+    runs: dict = {}
+    raw: dict = {"qids": qids, "parts": labels, "orders": [], "ns": {}}
+    payload["phase"] = "reference"
+    keep(out, payload)
+    for rnd, order in enumerate(orders):
+        for arm in order:
+            set_arm(ix, arm)
+            for k in args.k:
+                rows = ix.profile_batch(texts, k=k)
+                r = runs.setdefault((arm, k), {"ns": [], "work": None})
+                r["ns"].append([ns for _, ns, _ in rows])
+                work = [w for _, _, w in rows]
+                if r["work"] is None:
+                    r["work"] = work
+                    r["mismatch"] = [
+                        int(top != want) for (top, _, _), want in zip(rows, ref_top[k], strict=True)
+                    ]
+                elif work != r["work"]:
+                    raise SystemExit(f"{arm} k={k}: counters differ between rounds")
+                print(
+                    f"{name} round {rnd} {arm} k={k}: {sum(r['ns'][-1]) / 1e9:.2f} s, "
+                    f"mismatches {sum(r['mismatch'])}",
+                    flush=True,
+                )
+        raw["orders"].append(list(order))
+        raw["ns"] = {f"{a} k={k}": r["ns"] for (a, k), r in runs.items()}
+        payload.update(phase=f"round {rnd}", orders=raw["orders"])
+        keep(out, payload, raw)
+    set_arm(ix, "maxscore")
+    payload["configs"] = summarize(runs, ref_work, labels, orders, args.k)
+    payload["mismatches"] = sum(sum(r["mismatch"]) for r in runs.values())
+    payload["exhaustive_per_query"] = {
+        str(k): {c: sum(w.get(c, 0) for w in ref_work[k]) / len(texts) for c in COUNTERS}
+        for k in args.k
+    }
+    payload["phase"] = "done"
+    keep(out, payload, raw)
+    for row in payload["configs"]:
+        if row["part"] == "held_out":
+            print(
+                f"{name} {row['arm']} k={row['k']} held-out: {row['mean_ms']:.3f} ms/query, "
+                f"ratio to maxscore {row['ratio_to_maxscore_median']:.3f} "
+                f"(max {row['ratio_to_maxscore_max']:.3f}), "
+                f"steps {row['per_query']['steps']:,.0f}, mismatches {row['mismatches']}"
+            )
+    return 1 if payload["mismatches"] else 0
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("dataset")
+    ap.add_argument("--k", type=int, nargs="+", default=[10, 100])
+    ap.add_argument("--rounds", type=int, default=6)
+    ap.add_argument("--max-queries", type=int, default=4000)
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--tune-fraction", type=float, default=0.3)
+    ap.add_argument("--out")
+    raise SystemExit(run(ap.parse_args()))
+
+
+if __name__ == "__main__":
+    main()

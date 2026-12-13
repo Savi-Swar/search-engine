@@ -53,6 +53,16 @@ pub struct Bm25Params {
     /// precedence over `block_max`; with both off, every posting is scored
     /// (the reference the equality checks compare against).
     pub maxscore: bool,
+    /// With `maxscore`, skip ranges of candidates with the essential lists'
+    /// block bounds before visiting them (block-max MaxScore): when the
+    /// current blocks' bounds plus the non-essential lists' bounds cannot
+    /// beat the k-th score, no document up to the end of the shortest of
+    /// those blocks can, so every essential cursor moves past it. A candidate
+    /// that survives is first bounded with its own term frequencies and its
+    /// blocks' shortest documents, so most are rejected before their length
+    /// is read. Same top-k and scores. Off by default: plain MaxScore stays
+    /// the default path.
+    pub block_maxscore: bool,
 }
 
 impl Default for Bm25Params {
@@ -66,6 +76,7 @@ impl Default for Bm25Params {
             lucene_norms: false,
             block_max: false,
             maxscore: true,
+            block_maxscore: false,
         }
     }
 }
@@ -317,8 +328,16 @@ pub struct EvalStats {
     pub sorts: u64,
     pub sort_len: u64,
     /// block bounds looked up, and steps where they could not beat theta
+    /// (in MaxScore: candidates whose partial score plus the remaining list
+    /// bounds could not beat theta)
     pub block_checks: u64,
     pub block_skips: u64,
+    /// block-max MaxScore: ranges of candidates skipped on the essential
+    /// lists' block bounds, without visiting their documents
+    pub range_skips: u64,
+    /// block-max MaxScore: candidates rejected on their term frequencies and
+    /// their blocks' shortest documents, before their length is read
+    pub doc_skips: u64,
     /// cursor seeks (binary searches in a posting list) and postings they passed
     pub seeks: u64,
     pub postings_skipped: u64,
@@ -338,6 +357,8 @@ impl std::ops::AddAssign for EvalStats {
         self.sort_len += o.sort_len;
         self.block_checks += o.block_checks;
         self.block_skips += o.block_skips;
+        self.range_skips += o.range_skips;
+        self.doc_skips += o.doc_skips;
         self.seeks += o.seeks;
         self.postings_skipped += o.postings_skipped;
         self.heap_pushes += o.heap_pushes;
@@ -951,6 +972,14 @@ impl InvertedIndex {
         let mut theta = f32::NEG_INFINITY;
         // ord[..ne] are the non-essential lists
         let mut ne = 0;
+        // Block-max MaxScore: each cursor's current block, the position where
+        // it ends, its score bound and the norm of its shortest document, kept
+        // until the cursor leaves the block.
+        let use_blocks = params.block_maxscore;
+        let mut blk = vec![0usize; n];
+        let mut blk_end = vec![0usize; n];
+        let mut blk_ub = vec![0.0f32; n];
+        let mut blk_norm = vec![0.0f32; n];
         loop {
             let mut d = u32::MAX;
             for &i in &ord[ne..] {
@@ -960,7 +989,70 @@ impl InvertedIndex {
             if d == u32::MAX {
                 break;
             }
-            work.steps += 1;
+            if use_blocks && theta > f32::NEG_INFINITY {
+                let mut end = u32::MAX;
+                for &i in &ord[ne..] {
+                    let c = &cursors[i];
+                    if c.pos >= c.docs.len() {
+                        continue;
+                    }
+                    if c.pos >= blk_end[i] {
+                        let (s, size) = (self.blocks.offsets[c.term] as usize, self.blocks.size);
+                        let local = c.pos / size;
+                        blk[i] = s + local;
+                        blk_end[i] = ((local + 1) * size).min(c.docs.len());
+                        blk_ub[i] = self.block_bound(blk[i], c.w, params, avg);
+                        blk_norm[i] = self.norm(self.blocks.min_len[blk[i]], params, avg);
+                        work.block_checks += 1;
+                    }
+                    end = end.min(self.blocks.last_doc[blk[i]]);
+                }
+                // Documents in [d, end]: an essential list's postings there lie
+                // in its current block (end is at most that block's last
+                // document), and a list whose cursor is past end has none; the
+                // non-essential lists add at most prefix[ne].
+                let mut bound = prefix[ne];
+                for &i in &ord[ne..] {
+                    if at(&cursors[i]) <= end {
+                        bound += blk_ub[i];
+                    }
+                }
+                if !can_beat(bound, theta) {
+                    work.range_skips += 1;
+                    let next = end.saturating_add(1);
+                    for &i in &ord[ne..] {
+                        if at(&cursors[i]) < next {
+                            work.seeks += 1;
+                            work.postings_skipped += cursors[i].seek(next);
+                        }
+                    }
+                    continue;
+                }
+                // d alone: each essential term's score with d's own frequency
+                // and the length of its block's shortest document, an upper
+                // bound (the score falls as the length grows), so d can be
+                // rejected before its length is read.
+                work.steps += 1;
+                let mut bound = prefix[ne];
+                for &i in &ord[ne..] {
+                    let c = &cursors[i];
+                    if at(c) == d {
+                        let tf = c.tfs[c.pos] as f32;
+                        bound += c.w * tf * (k1 + 1.0) / (tf + blk_norm[i]);
+                    }
+                }
+                if !can_beat(bound, theta) {
+                    work.doc_skips += 1;
+                    for &i in &ord[ne..] {
+                        if at(&cursors[i]) == d {
+                            cursors[i].pos += 1;
+                        }
+                    }
+                    continue;
+                }
+            } else {
+                work.steps += 1;
+            }
             if deleted.is_some_and(|del| del[d as usize]) {
                 for &i in &ord[ne..] {
                     if at(&cursors[i]) == d {
@@ -1910,6 +2002,7 @@ mod tests {
                                 lucene_norms,
                                 block_max: false,
                                 maxscore: false,
+                                block_maxscore: false,
                             };
                             let bmw = Bm25Params {
                                 block_max: true,
@@ -1919,6 +2012,16 @@ mod tests {
                                 maxscore: true,
                                 ..p
                             };
+                            let bmm = Bm25Params {
+                                maxscore: true,
+                                block_maxscore: true,
+                                ..p
+                            };
+                            assert_eq!(
+                                ix.search_with(&q, k, p, None, del),
+                                ix.search_with(&q, k, bmm, None, del),
+                                "block-max maxscore: seed {seed}, query {q:?}, k {k}, k1 {k1}, b {b}"
+                            );
                             assert_eq!(
                                 ix.search_with(&q, k, p, None, del),
                                 ix.search_with(&q, k, ms, None, del),
@@ -1956,6 +2059,7 @@ mod tests {
                     lucene_norms: false,
                     block_max,
                     maxscore: false,
+                    block_maxscore: false,
                 };
                 let want = ix.search_weighted(&base, 100, p, None, None);
                 assert!(!want.is_empty());
@@ -1981,6 +2085,7 @@ mod tests {
                 lucene_norms: false,
                 block_max: false,
                 maxscore: false,
+                block_maxscore: false,
             };
             let first = ix.search_with(&q, 100, p, None, None);
             for _ in 0..50 {
@@ -2099,6 +2204,70 @@ mod tests {
             }
         }
         assert!(wm.scored < we.scored && wm.postings_scored < we.postings_scored);
+    }
+
+    #[test]
+    fn block_max_maxscore_matches_bit_for_bit_and_skips_ranges() {
+        use rand::RngExt;
+        let (mut ix, mut rng) = random_index(29, 6000);
+        let ex = exhaustive();
+        let ms = Bm25Params {
+            maxscore: true,
+            ..ex
+        };
+        let bmm = Bm25Params {
+            block_maxscore: true,
+            ..ms
+        };
+        let queries: Vec<String> = (0..60)
+            .map(|i| {
+                // short queries, like the BEIR sets, and long ones
+                let n = if i % 3 == 0 {
+                    20 + rng.random_range(0..40usize)
+                } else {
+                    1 + rng.random_range(0..6usize)
+                };
+                (0..n)
+                    .map(|_| random_word(&mut rng))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+            .collect();
+        let mut deleted = vec![false; ix.num_docs()];
+        for d in deleted.iter_mut().step_by(7) {
+            *d = true;
+        }
+        let (mut wm, mut wb) = (EvalStats::default(), EvalStats::default());
+        for size in [BLOCK, 32, 512] {
+            ix.set_block_size(size);
+            for q in &queries {
+                for k in [1, 10, 100] {
+                    for del in [None, Some(deleted.as_slice())] {
+                        let want =
+                            ix.search_with_stats(q, k, ex, None, del, &mut EvalStats::default());
+                        let a = ix.search_with_stats(q, k, ms, None, del, &mut wm);
+                        let b = ix.search_with_stats(q, k, bmm, None, del, &mut wb);
+                        for got in [&a, &b] {
+                            assert_eq!(want.len(), got.len(), "{q} k {k} size {size}");
+                            for (x, y) in want.iter().zip(got.iter()) {
+                                assert_eq!(
+                                    (x.doc, x.score.to_bits()),
+                                    (y.doc, y.score.to_bits()),
+                                    "{q} k {k} size {size}"
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // The same documents are fully scored; the skipped ranges are steps
+        // MaxScore takes and block-max MaxScore does not.
+        assert!(wb.range_skips > 0 && wb.doc_skips > 0, "{wb:?}");
+        assert!(wb.steps < wm.steps, "{} vs {}", wb.steps, wm.steps);
+        assert_eq!(wm.doc_skips, 0);
+        assert!(wb.scored <= wm.scored);
+        assert_eq!(wm.range_skips, 0);
     }
 
     #[test]

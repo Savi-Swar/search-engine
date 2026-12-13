@@ -53,6 +53,8 @@ struct PyInvertedIndex {
     /// MaxScore (the default; same results); wins over block_max. With both
     /// off every posting is scored.
     maxscore: AtomicBool,
+    /// with maxscore: skip candidate ranges on block bounds (same results)
+    block_maxscore: AtomicBool,
     tombstones: RwLock<Tombstones>,
 }
 
@@ -82,6 +84,7 @@ impl PyInvertedIndex {
             lucene_norms: self.lucene_norms.load(AtomicOrdering::Relaxed),
             block_max: self.block_max.load(AtomicOrdering::Relaxed),
             maxscore: self.maxscore.load(AtomicOrdering::Relaxed),
+            block_maxscore: self.block_maxscore.load(AtomicOrdering::Relaxed),
         }
     }
 
@@ -110,6 +113,7 @@ impl PyInvertedIndex {
             lucene_norms: AtomicBool::new(lucene_norms),
             block_max: AtomicBool::new(false),
             maxscore: AtomicBool::new(true),
+            block_maxscore: AtomicBool::new(false),
             tombstones: RwLock::default(),
         }
     }
@@ -146,6 +150,18 @@ impl PyInvertedIndex {
     #[getter]
     fn get_maxscore(&self) -> bool {
         self.maxscore.load(AtomicOrdering::Relaxed)
+    }
+
+    /// Block-max MaxScore: with maxscore on, skip ranges of candidates on the
+    /// essential lists' block bounds (same top-k and scores). Off by default.
+    #[setter]
+    fn set_block_maxscore(&self, on: bool) {
+        self.block_maxscore.store(on, AtomicOrdering::Relaxed);
+    }
+
+    #[getter]
+    fn get_block_maxscore(&self) -> bool {
+        self.block_maxscore.load(AtomicOrdering::Relaxed)
     }
 
     fn add(&mut self, doc_id: &str, text: &str) -> PyResult<()> {
@@ -209,6 +225,7 @@ impl PyInvertedIndex {
             lucene_norms: AtomicBool::new(lucene_norms),
             block_max: AtomicBool::new(false),
             maxscore: AtomicBool::new(true),
+            block_maxscore: AtomicBool::new(false),
             tombstones: RwLock::default(),
         })
     }
@@ -226,6 +243,7 @@ impl PyInvertedIndex {
             lucene_norms: AtomicBool::new(lucene_norms),
             block_max: AtomicBool::new(false),
             maxscore: AtomicBool::new(true),
+            block_maxscore: AtomicBool::new(false),
             tombstones: RwLock::default(),
         })
     }
@@ -413,6 +431,8 @@ impl PyInvertedIndex {
                     ("sort_len", w.sort_len),
                     ("block_checks", w.block_checks),
                     ("block_skips", w.block_skips),
+                    ("range_skips", w.range_skips),
+                    ("doc_skips", w.doc_skips),
                     ("seeks", w.seeks),
                     ("postings_skipped", w.postings_skipped),
                     ("heap_pushes", w.heap_pushes),
