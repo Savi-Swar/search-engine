@@ -657,5 +657,8 @@
     }
   ],
   "reading": "No effect: one intra-op thread is within 3% of the served 4 threads at 8 and 32 clients, in both orders. The flat ~140 QPS is not oversubscription of the M4's cores by torch's thread pools.",
-  "swap_note": "No window recorded a swap-out; swap-ins were 0 to 32 per window (r3 flagged a window above 250, about 4 MB). bench.load flags any swap-in (swap_affected), so its strict flag marks 6 of the 8 windows, both arms alike."
+  "swap_note": "No window recorded a swap-out; swap-ins were 0 to 32 per window (r3 flagged a window above 250, about 4 MB). bench.load flags any swap-in (swap_affected), so its strict flag marks 6 of the 8 windows, both arms alike.",
+  "notes": [
+    "Contention (added 2026-12-13 after review): the quiet gate passed in every window, but heavy_processes at the start of arm 3 ('one') shows a foreign process, PerfPowerServices, at 103.6% CPU (about one core), and box_before, taken before the lock, shows a pre-push hook's python at 41.8%. No verdict depends on arm 3: qps32_any holds on its lower value (138.4 against 134.9 and 136.3), and qps32, p99_32 and qps8 miss with or without it (the 'one' mean QPS at 32 would be 140.4 against 135.6, 1.035x)."
+  ]
 }

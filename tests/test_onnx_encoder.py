@@ -1,6 +1,9 @@
+import sys
+import types
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 
 from search_engine.dense import QUERY_PREFIX
 from search_engine.onnx_encoder import OnnxEncoder
@@ -77,3 +80,99 @@ def test_only_the_graphs_inputs_are_fed():
 
 def test_nothing_to_encode():
     assert encoder().encode([]).shape == (0, 384)
+
+
+# --- the constructor, against fake onnxruntime and tokenizers modules --------
+
+
+class FakeOptions:
+    def __init__(self):
+        self.intra_op_num_threads = None
+        self.graph_optimization_level = None
+        self.config = {}
+
+    def add_session_config_entry(self, key, value):
+        self.config[key] = value
+
+
+class FakeInferenceSession:
+    def __init__(self, path, opts, providers):
+        self.path, self.opts, self.providers = path, opts, providers
+
+    def get_inputs(self):
+        return [SimpleNamespace(name=n) for n in ("input_ids", "attention_mask")]
+
+
+class FakeHFTokenizer:
+    def __init__(self, path):
+        self.path = path
+        self.truncation = None
+        self.padding = "unset"
+
+    @classmethod
+    def from_file(cls, path):
+        return cls(path)
+
+    def enable_truncation(self, max_length):
+        self.truncation = max_length
+
+    def no_padding(self):
+        self.padding = None
+
+
+@pytest.fixture
+def fake_runtime(monkeypatch):
+    ort = types.ModuleType("onnxruntime")
+    ort.SessionOptions = FakeOptions
+    ort.InferenceSession = FakeInferenceSession
+    ort.GraphOptimizationLevel = SimpleNamespace(ORT_ENABLE_ALL="all")
+    tok = types.ModuleType("tokenizers")
+    tok.Tokenizer = FakeHFTokenizer
+    monkeypatch.setitem(sys.modules, "onnxruntime", ort)
+    monkeypatch.setitem(sys.modules, "tokenizers", tok)
+    monkeypatch.delenv("SE_ONNX_SPIN", raising=False)
+    monkeypatch.delenv("SE_ONNX_THREADS", raising=False)
+    return monkeypatch
+
+
+def test_defaults_spin_and_let_onnxruntime_pick_threads(fake_runtime, tmp_path):
+    e = OnnxEncoder(tmp_path)
+    opts = e.session.opts
+    assert e.spin is True
+    assert "session.intra_op.allow_spinning" not in opts.config
+    assert opts.intra_op_num_threads == 0
+    assert opts.graph_optimization_level == "all"
+    assert e.session.path == str(tmp_path / "model.onnx")
+    assert e.session.providers == ["CPUExecutionProvider"]
+    assert e.inputs == ["input_ids", "attention_mask"]
+    assert e.tokenizer.path == str(tmp_path / "tokenizer.json")
+    assert e.tokenizer.truncation == 256
+    assert e.tokenizer.padding is None
+
+
+def test_spin_off_from_the_environment_or_the_argument(fake_runtime, tmp_path):
+    fake_runtime.setenv("SE_ONNX_SPIN", "0")
+    e = OnnxEncoder(tmp_path)
+    assert e.spin is False
+    assert e.session.opts.config == {"session.intra_op.allow_spinning": "0"}
+    fake_runtime.setenv("SE_ONNX_SPIN", "1")
+    assert OnnxEncoder(tmp_path).session.opts.config == {}
+    e = OnnxEncoder(tmp_path, spin=False)
+    assert e.session.opts.config == {"session.intra_op.allow_spinning": "0"}
+    # An explicit argument wins over the environment.
+    fake_runtime.setenv("SE_ONNX_SPIN", "0")
+    assert OnnxEncoder(tmp_path, spin=True).session.opts.config == {}
+
+
+def test_threads_from_the_environment_unless_given(fake_runtime, tmp_path):
+    fake_runtime.setenv("SE_ONNX_THREADS", "1")
+    assert OnnxEncoder(tmp_path).session.opts.intra_op_num_threads == 1
+    assert OnnxEncoder(tmp_path, threads=3).session.opts.intra_op_num_threads == 3
+
+
+def test_variant_picks_the_file_and_truncation_follows_max_seq_length(fake_runtime, tmp_path):
+    e = OnnxEncoder(tmp_path, variant="int8", max_seq_length=64)
+    assert e.session.path == str(tmp_path / "model.int8.onnx")
+    assert e.tokenizer.truncation == 64
+    with pytest.raises(KeyError):
+        OnnxEncoder(tmp_path, variant="fp16")

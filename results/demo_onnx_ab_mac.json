@@ -937,7 +937,8 @@
   "notes": [
     "At 32 clients the ONNX server's own p99 is 59-65 ms (torch 311-332), while the client p99 is 569-610 ms (torch 330-344): the time is outside the handler. The load client ran at 57% of a core (9% with torch), one Python process; the gap is in the client or in the server's event loop and thread pool, not the request. Not isolated.",
     "RSS is read once after /health answers; the first torch server read 3,088 MB and the second 2,481 MB (page cache state differs), so the rss claim compares single samples.",
-    "The driver's end-of-run move swept the committed prediction file out of results/ along with the window files; it was moved back unchanged (git diff empty)."
+    "The driver's end-of-run move swept the committed prediction file out of results/ along with the window files; it was moved back unchanged (git diff empty).",
+    "Contention (added 2026-12-13 after review): the quiet gate passed in every window, but heavy_processes at arm start shows a foreign process at about one core in two arms: replayd at 94.3% at the start of arm 1 (torch) and spotlightknowledged at 98.2% at the start of arm 2 (onnx). No verdict depends on them: qps32's minimum ratio uses arm 2's 245.8 against arm 4's 134.0, so dropping arm 2 only raises it, and arm 1's torch value (132.7) is not the maximum; p99_32 misses on arm 3 alone (569 ms against 330 and 344); rss misses on arm 4 alone (2,481 MB)."
   ],
   "reading": "On the Mac, the ONNX encoder serves the page's request at 2.6x torch's QPS at 8 clients (366-375 against 143-144) with client p99 38-41 ms against 73, and 1.9x at 32 clients (246-254 against 133-134), in both orders. At 1 client the p50 falls from 9.8-10.3 to 8.0-8.2 ms. At 32 clients the client p99 got worse (569-610 ms against 330-344) while the server's own p99 fell to 59-65 ms."
 }
