@@ -254,8 +254,10 @@ class PublicLimits:
         requests_per_window: int = 60,
         window_s: float = 10.0,
         max_click_log_bytes: int = 50_000_000,
+        front_file: str | None = None,
     ) -> None:
         self.answers = answers
+        self.front_file = front_file
         self.max_query_chars = max_query_chars
         self.max_k = max_k
         self.requests_per_window = requests_per_window
@@ -268,7 +270,39 @@ class PublicLimits:
     def from_env(cls) -> PublicLimits | None:
         if os.environ.get("SE_PUBLIC") != "1":
             return None
-        return cls(answers=os.environ.get("SE_PUBLIC_ANSWERS") == "1")
+        return cls(
+            answers=os.environ.get("SE_PUBLIC_ANSWERS") == "1",
+            front_file=os.environ.get("SE_FRONT_FILE") or None,
+        )
+
+    def front(self) -> str:
+        """Which public front the demo script says is live: "funnel" or "cloudflare"."""
+        if not self.front_file:
+            return "cloudflare"
+        try:
+            with open(self.front_file) as f:
+                return f.read().strip() or "cloudflare"
+        except OSError:
+            return "cloudflare"
+
+    def client(self, headers: Any, peer: str) -> str:
+        """The address the rate limit is kept per.
+
+        Both fronts reach the API from this machine, so the socket peer is the
+        local tunnel process, and each front passes on the headers a client
+        sends. Only the live front's own header is trusted:
+
+        - Cloudflare quick tunnel: CF-Connecting-IP, which Cloudflare sets.
+        - Tailscale Funnel: X-Forwarded-For, which tailscaled sets (replacing
+          any the client sent) on requests it marks Tailscale-Funnel-Request: ?1
+          (a header it strips from client input first). A CF-Connecting-IP
+          arriving through the Funnel was written by the client and is ignored.
+        """
+        if self.front() == "funnel":
+            if headers.get("tailscale-funnel-request") == "?1":
+                return headers.get("x-forwarded-for") or peer
+            return peer
+        return headers.get("cf-connecting-ip") or peer
 
     def paths(self) -> set[tuple[str, str]]:
         allowed = {
@@ -372,11 +406,7 @@ def create_app(engine: Engine | None = None, public: PublicLimits | None = None)
         async def public_guard(request: Request, call_next: Any) -> Any:
             if (request.method, request.url.path) not in allowed:
                 return JSONResponse({"detail": "not available in the public demo"}, status_code=404)
-            # Behind Cloudflare the client address is in CF-Connecting-IP; the
-            # socket peer is the local tunnel process.
-            client = request.headers.get("cf-connecting-ip") or (
-                request.client.host if request.client else "?"
-            )
+            client = public.client(request.headers, request.client.host if request.client else "?")
             if request.method != "OPTIONS" and not public.allow(client):
                 return JSONResponse({"detail": "rate limited; try again shortly"}, status_code=429)
             q = request.query_params.get("q", "")

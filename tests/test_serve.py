@@ -258,6 +258,67 @@ def test_public_mode_rate_limits_per_client(tmp_path: Path) -> None:
     assert pre.status_code == 200
 
 
+def test_behind_the_funnel_the_limit_is_per_forwarded_address(tmp_path: Path) -> None:
+    front = tmp_path / "front"
+    front.write_text("funnel\n")
+    client, _ = _public_client(tmp_path, requests_per_window=2, window_s=60, front_file=str(front))
+    funnel = {"tailscale-funnel-request": "?1"}
+    a = {**funnel, "x-forwarded-for": "198.51.100.1"}
+    # a client varying a CF-Connecting-IP of its own does not get a new budget
+    spoofs = [{**a, "cf-connecting-ip": f"203.0.113.{i}"} for i in range(3)]
+    assert [client.get("/health", headers=h).status_code for h in spoofs] == [200, 200, 429]
+    b = {**funnel, "x-forwarded-for": "198.51.100.2"}
+    assert client.get("/health", headers=b).status_code == 200
+    # without tailscaled's mark, X-Forwarded-For is the client's own and is not used:
+    # these share the socket peer's budget
+    bare = [{"x-forwarded-for": f"192.0.2.{i}"} for i in range(3)]
+    assert [client.get("/health", headers=h).status_code for h in bare] == [200, 200, 429]
+
+
+def test_behind_the_quick_tunnel_the_limit_is_per_cf_connecting_ip(tmp_path: Path) -> None:
+    front = tmp_path / "front"
+    front.write_text("cloudflare\n")
+    client, _ = _public_client(tmp_path, requests_per_window=2, window_s=60, front_file=str(front))
+    # a forged Funnel mark through Cloudflare does not move the key off CF-Connecting-IP
+    forged = [
+        {
+            "cf-connecting-ip": "203.0.113.1",
+            "tailscale-funnel-request": "?1",
+            "x-forwarded-for": f"198.51.100.{i}",
+        }
+        for i in range(3)
+    ]
+    assert [client.get("/health", headers=h).status_code for h in forged] == [200, 200, 429]
+
+
+def test_the_front_is_read_on_each_request_and_defaults_to_cloudflare(tmp_path: Path) -> None:
+    from search_engine.serve import PublicLimits
+
+    front = tmp_path / "front"
+    limits = PublicLimits(front_file=str(front))
+    marked = {
+        "tailscale-funnel-request": "?1",
+        "x-forwarded-for": "198.51.100.1",
+        "cf-connecting-ip": "203.0.113.1",
+    }
+    assert limits.client(marked, "127.0.0.1") == "203.0.113.1"  # no file yet
+    front.write_text("funnel\n")
+    assert limits.client(marked, "127.0.0.1") == "198.51.100.1"
+    front.write_text("cloudflare\n")
+    assert limits.client(marked, "127.0.0.1") == "203.0.113.1"
+    assert PublicLimits().client({}, "127.0.0.1") == "127.0.0.1"
+
+
+def test_the_public_limits_take_the_front_file_from_the_environment(monkeypatch) -> None:
+    from search_engine.serve import PublicLimits
+
+    monkeypatch.setenv("SE_PUBLIC", "1")
+    monkeypatch.setenv("SE_FRONT_FILE", "/tmp/x/front")
+    assert PublicLimits.from_env().front_file == "/tmp/x/front"
+    monkeypatch.delenv("SE_FRONT_FILE")
+    assert PublicLimits.from_env().front_file is None
+
+
 def test_public_mode_caps_the_click_log(tmp_path: Path) -> None:
     client, engine = _public_client(tmp_path, max_click_log_bytes=10)
     body = client.get("/search", params={"q": "alpha", "interleave": "bm25,bm25"}).json()

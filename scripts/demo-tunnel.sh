@@ -1,7 +1,16 @@
 #!/usr/bin/env bash
-# Serve the demo from this Mac through a free Cloudflare quick tunnel.
+# Serve the demo from this Mac at a fixed Tailscale Funnel URL, with a free
+# Cloudflare quick tunnel as the fallback.
 #
 #   scripts/demo-tunnel.sh [--dir data/demo] [--port 8000] [--publish]
+#
+# The Funnel (https://nanoserve.tail0904da.ts.net:8443, DEMO_FUNNEL_URL; empty
+# for quick tunnels only) is set up once outside this script and survives
+# restarts: `tailscale funnel --bg --https=8443 http://127.0.0.1:8000`; off
+# with `tailscale funnel --https=8443 off`. This script only uses it: when its
+# /health answers, its URL is published; when it stops answering, the demo is
+# marked down and a quick tunnel is opened instead, and the Funnel URL is
+# taken back as soon as it answers again.
 #
 # Starts the API on localhost over the artefacts from
 # `python -m search_engine.bench.build_demo` (plus the dense index if
@@ -70,8 +79,13 @@ export SE_CLICK_LOG="${SE_CLICK_LOG:-$DIR/clicks.jsonl}"
 # Internet-facing: read-only search endpoints, limits, no /answer (see serve.py).
 export SE_PUBLIC=1
 
+FUNNEL_URL=${DEMO_FUNNEL_URL-https://nanoserve.tail0904da.ts.net:8443}
 LOGS=$(mktemp -d -t demo-tunnel)
 EVENTS="${TUNNEL_EVENT_LOG:-$DIR/tunnel-events.log}"
+# Which front is live, for the API's rate limit: each front passes on whatever
+# headers a client sends, so the API trusts only the live front's own client
+# address header (serve.PublicLimits.client).
+export SE_FRONT_FILE="$LOGS/front"
 
 stop() {
   kill "${API_PID:-}" "${TUNNEL_PID:-}" 2>/dev/null || true
@@ -134,6 +148,8 @@ mark_down() {
 # minutes) before giving up.
 start_tunnel() {
   URL=""
+  MODE=cloudflare
+  echo cloudflare >"$SE_FRONT_FILE"
   local wait_s=30 try status
   local tries=${TUNNEL_TRIES:-12} cap=${TUNNEL_BACKOFF_CAP_S:-600}
   for ((try = 1; try <= tries; try++)); do
@@ -171,6 +187,27 @@ start_tunnel() {
   republish_if_needed
 }
 
+# Use the fixed Funnel URL if its /health answers: stop any quick tunnel, tell
+# the API the Funnel is the live front, write and publish the URL. Fails, and
+# changes nothing, when the Funnel is off or does not answer.
+use_funnel() {
+  [[ -n "$FUNNEL_URL" ]] || return 1
+  url_answers_health "$FUNNEL_URL" 3 || return 1
+  echo funnel >"$SE_FRONT_FILE"
+  if [[ -n "${TUNNEL_PID:-}" ]]; then
+    kill "$TUNNEL_PID" 2>/dev/null || true
+    wait "$TUNNEL_PID" 2>/dev/null || true
+    TUNNEL_PID=""
+  fi
+  MODE=funnel
+  URL=$FUNNEL_URL
+  event "up: funnel $URL"
+  printf '{"api": "%s"}\n' "$URL" >docs/api.json
+  echo "funnel: $URL ($(date -u +%FT%TZ))"
+  PUBLISHED_URL=""
+  republish_if_needed
+}
+
 # Publish $URL unless it is already what was last published. Called after a new
 # tunnel and on every healthy probe: a publish that failed (git unreachable, or
 # /health briefly missing at that moment) is retried while the tunnel stays up,
@@ -182,7 +219,7 @@ republish_if_needed() {
 }
 
 
-start_tunnel || exit 1
+use_funnel || start_tunnel || exit 1
 echo "logs in $LOGS; Ctrl-C to stop"
 # Keep the demo reachable: a new tunnel (new URL, republished) whenever
 # cloudflared exits, or its public hostname stops answering, while the API is
@@ -195,7 +232,12 @@ while true; do
   # not end the demo: under `set -e` its exit status would. Probe early instead.
   sleep "$PROBE_S" || true
   kill -0 "$API_PID" 2>/dev/null || { echo "API exited; stopping" >&2; exit 1; }
-  if ! kill -0 "$TUNNEL_PID" 2>/dev/null; then
+  # On the fallback, go back to the Funnel as soon as it answers.
+  if [[ $MODE == cloudflare ]] && use_funnel; then
+    misses=0
+    continue
+  fi
+  if [[ $MODE == cloudflare ]] && ! kill -0 "$TUNNEL_PID" 2>/dev/null; then
     echo "tunnel exited ($(date -u +%FT%TZ)); opening a new one" >&2
     mark_down "cloudflared exited"
   elif url_answers_health "$URL"; then
@@ -206,10 +248,12 @@ while true; do
     misses=$((misses + 1))
     ((misses < MAX_MISSES)) && continue
     echo "$URL failed $misses health probes ($(date -u +%FT%TZ)); opening a new tunnel" >&2
-    kill "$TUNNEL_PID" 2>/dev/null || true
-    wait "$TUNNEL_PID" 2>/dev/null || true
+    if [[ $MODE == cloudflare ]]; then
+      kill "$TUNNEL_PID" 2>/dev/null || true
+      wait "$TUNNEL_PID" 2>/dev/null || true
+    fi
     mark_down "$URL failed $misses health probes"
   fi
   misses=0
-  start_tunnel || exit 1
+  use_funnel || start_tunnel || exit 1
 done
