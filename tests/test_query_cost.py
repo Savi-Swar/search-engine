@@ -2,11 +2,18 @@
 
 from __future__ import annotations
 
+import argparse
+
+import pytest
+
 from search_engine import InvertedIndex
+from search_engine.bench import query_cost
 from search_engine.bench.query_cost import (
+    cpu_topology,
     group_of,
     in_process,
     parse_perf_report,
+    served_row,
     summarize_perf,
 )
 
@@ -63,3 +70,30 @@ def test_in_process_times_every_stage_for_every_query() -> None:
         assert all(r["n"] == len(queries) for r in stage["rounds"])
         assert stage["mean_ms"] >= 0
     assert out["work_per_query"]
+
+
+def test_served_row_gives_cpu_milliseconds_per_query(monkeypatch) -> None:
+    args = argparse.Namespace(k=10, seconds=1, warmup=0, client_cpus=None)
+    rows = iter(
+        [
+            {"qps": 635.0, "server_cpu_cores": 2.8},
+            {"qps": 0.0, "server_cpu_cores": 2.8},
+            {"qps": 100.0, "server_cpu_cores": None},
+        ]
+    )
+    monkeypatch.setattr(query_cost, "with_server_cpu", lambda procs, fn: next(rows))
+    # 2.8 cores busy for 635 queries a second: 2.8 / 635 s = 4.41 ms each
+    row = served_row("http://unused", [], args, None, 8)
+    assert row["server_cpu_ms_per_query"] == pytest.approx(4.4094, abs=1e-4)
+    assert served_row("http://unused", [], args, None, 8)["server_cpu_ms_per_query"] is None
+    assert served_row("http://unused", [], args, None, 8)["server_cpu_ms_per_query"] is None
+
+
+def test_cpu_topology_is_lines_or_empty(monkeypatch) -> None:
+    assert all(isinstance(line, str) for line in cpu_topology())
+
+    def missing(*a, **k):
+        raise FileNotFoundError("lscpu")
+
+    monkeypatch.setattr(query_cost.subprocess, "run", missing)
+    assert cpu_topology() == []

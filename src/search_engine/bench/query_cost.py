@@ -10,7 +10,11 @@ The same index (``title + " " + text`` over the whole corpus), queries and k as
   query once per round, the stages interleaved across ``--rounds``:
 
   - ``rust``: ``InvertedIndex.profile_batch``, the Rust evaluation alone (query
-    analysis, postings, scoring, top-k) timed inside Rust, with its work counters;
+    analysis, postings, scoring, top-k) timed inside Rust, with its work
+    counters. This stage is wall time (``std::time::Instant`` per query); the
+    other three are thread CPU time and the served rows are ``/proc`` CPU
+    time, so ``search - rust`` mixes two clocks and can come out slightly
+    negative on an uncontended thread;
   - ``search``: ``InvertedIndex.search`` from Python (adds the pyo3 call, the
     GIL release and the result conversion), thread CPU time;
   - ``handler``: the ``/search`` endpoint function of ``serve.create_app`` called
@@ -185,6 +189,16 @@ def in_process(ix: InvertedIndex, queries: list[str], k: int, rounds: int) -> di
     return out
 
 
+def cpu_topology() -> list[str]:
+    """``lscpu -e`` (one line per logical CPU with its core), or nothing where
+    there is no ``lscpu``."""
+    try:
+        out = subprocess.run(["lscpu", "-e"], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    return out.stdout.splitlines()
+
+
 def served_row(
     url: str, queries: list[str], args: argparse.Namespace, procs: Procs, c: int
 ) -> dict:
@@ -276,6 +290,9 @@ def main() -> None:
     payload: dict = {
         "machine": machine(),
         "cpus": os.cpu_count(),
+        # which logical CPUs share a core: whether the server's CPUs are
+        # hyperthread pairs decides how to read CPU per query under load
+        "cpu_topology": cpu_topology(),
         "where": os.environ.get("SE_WHERE", "local"),
         "dataset": args.dataset,
         "queries": len(queries),

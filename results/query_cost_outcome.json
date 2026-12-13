@@ -73,12 +73,15 @@
   },
   "reading": [
     "The Rust evaluation is the node's cost: 86% of the serve process's on-CPU samples at 8 clients, and one function, the evaluation (search_weighted_stats, with MaxScore inlined), holds 85%. The interpreter is 10%, the kernel 2%, pydantic-core 0.5%.",
-    "In process on one thread the evaluation takes 3.08 ms per query (p50 2.37, p99 12.2); the pyo3 call adds nothing measurable, the handler 0.026 ms and serialization 0.082 ms.",
-    "Served, the CPU per query is 3.59 ms at 1 client and 4.41 ms at 8. The timed view (in-process evaluation over served CPU) gives 86% at 1 client and 70% at 8, below perf's 86%: under 8 clients on 3 vCPUs the evaluation itself gets slower per query (shared caches, and on this runner the vCPUs may be hyperthreads), so the extra CPU at 8 clients lands mostly in the Rust samples. That missed two_views_agree and outside_small as defined; by perf the non-Rust part is 0.61 ms per query.",
+    "In process on one thread the evaluation takes 3.08 ms per query (p50 2.37, p99 12.2); the pyo3 call adds nothing measurable within the clock difference (search is thread CPU time, the evaluation wall time, so search minus evaluation comes out at -0.025 ms), the handler 0.026 ms and serialization 0.082 ms.",
+    "Served, the CPU per query is 3.59 ms at 1 client and 4.41 ms at 8. The timed view (in-process evaluation over served CPU) gives 86% at 1 client and 70% at 8, below perf's 86%: at 8 clients on 3 vCPUs the extra CPU lands mostly in the Rust samples: 4.41 ms x 0.861 = 3.80 ms of Rust per query, against 3.08 ms in process. That the evaluation itself gets slower per query under load is an inference from those two numbers, and its cause is not measured: the run did not record whether the 4 vCPUs are hyperthread pairs (later runs record lscpu's topology). That missed two_views_agree and outside_small as defined; by perf the non-Rust part is 0.61 ms per query.",
     "Why the evaluation costs what it does: per query MaxScore steps through 81,152 candidate documents from its essential lists (309,690 cursor visits), computes each candidate's length normalization and essential scores, and then rejects 80,145 of them (98.8%) on the bound check; only 1,007 are fully scored and 112 enter the heap. The cost is the per-candidate walk, not scoring, decoding or the heap."
   ],
   "limits": [
     "one run on one runner (Intel Xeon Platinum 8573C here; the per-node sweep ran on an AMD EPYC 9V74), so shares carry over and milliseconds do not",
-    "perf sampled the serve process only, at 8 clients"
-  ]
+    "perf sampled the serve process only, at 8 clients",
+    "mixed clocks: the in-process evaluation (rust) is wall time per query, timed inside Rust; search, handler and serialize are thread CPU time; the served rows are /proc CPU time. So rust_ms over served_ms compares wall time with CPU time (close on one uncontended thread), and pyo3_wrap_small holds only within that difference",
+    "the runner's core topology was not recorded, so why Rust CPU per query is higher at 8 clients than in process is not established"
+  ],
+  "revised": "2026-12-13: wording only, after review (the hyperthread guess labelled as an inference, the mixed clocks added to the limits); no number or verdict changed"
 }
