@@ -132,6 +132,8 @@ def fake_runtime(monkeypatch):
     monkeypatch.setitem(sys.modules, "tokenizers", tok)
     monkeypatch.delenv("SE_ONNX_SPIN", raising=False)
     monkeypatch.delenv("SE_ONNX_THREADS", raising=False)
+    for v in ("SE_ONNX_PROVIDER", "SE_ONNX_COREML_UNITS", "SE_ONNX_STATIC_LEN"):
+        monkeypatch.delenv(v, raising=False)
     return monkeypatch
 
 
@@ -176,3 +178,101 @@ def test_variant_picks_the_file_and_truncation_follows_max_seq_length(fake_runti
     assert e.tokenizer.truncation == 64
     with pytest.raises(KeyError):
         OnnxEncoder(tmp_path, variant="fp16")
+
+
+# --- the CoreML path ----------------------------------------------------------
+
+
+def test_cpu_is_the_default_provider(fake_runtime, tmp_path):
+    e = OnnxEncoder(tmp_path)
+    assert e.provider == "cpu" and e.coreml is None
+
+
+def test_coreml_session_on_the_static_copy(fake_runtime, tmp_path):
+    e = OnnxEncoder(tmp_path, provider="coreml", coreml_units="CPUAndGPU", static_len=32)
+    assert e.session.path == str(tmp_path / "model.onnx")
+    assert e.session.providers == ["CPUExecutionProvider"]
+    assert e.coreml.path == str(tmp_path / "model.static32.onnx")
+    (name, opts), cpu = e.coreml.providers
+    assert name == "CoreMLExecutionProvider" and cpu == "CPUExecutionProvider"
+    assert opts == {
+        "ModelFormat": "MLProgram",
+        "MLComputeUnits": "CPUAndGPU",
+        "ModelCacheDirectory": str(tmp_path / "coreml-cache" / "CPUAndGPU"),
+    }
+    assert e.coreml_inputs == ["input_ids", "attention_mask"]
+
+
+def test_coreml_settings_from_the_environment(fake_runtime, tmp_path):
+    fake_runtime.setenv("SE_ONNX_PROVIDER", "coreml")
+    fake_runtime.setenv("SE_ONNX_COREML_UNITS", "CPUAndNeuralEngine")
+    fake_runtime.setenv("SE_ONNX_STATIC_LEN", "48")
+    e = OnnxEncoder(tmp_path)
+    assert e.coreml.path == str(tmp_path / "model.static48.onnx")
+    assert e.coreml.providers[0][1]["MLComputeUnits"] == "CPUAndNeuralEngine"
+    fake_runtime.delenv("SE_ONNX_COREML_UNITS")
+    assert OnnxEncoder(tmp_path).coreml.providers[0][1]["MLComputeUnits"] == "ALL"
+    assert OnnxEncoder(tmp_path).static_len == 48
+    fake_runtime.delenv("SE_ONNX_STATIC_LEN")
+    assert OnnxEncoder(tmp_path).static_len == 64
+
+
+def test_bad_provider_or_units_raise(fake_runtime, tmp_path):
+    with pytest.raises(ValueError):
+        OnnxEncoder(tmp_path, provider="cuda")
+    with pytest.raises(ValueError):
+        OnnxEncoder(tmp_path, provider="coreml", coreml_units="GPU")
+
+
+def test_short_texts_go_to_coreml_one_at_a_time_padded_to_the_static_length():
+    e = encoder()
+    e.coreml = FakeSession()
+    e.coreml_inputs = ["input_ids", "attention_mask", "token_type_ids"]
+    e.static_len = 5
+    # "abc" is 5 tokens with [CLS] and [SEP]: CoreML; "abcd" is 6: the CPU.
+    out = e.encode(["abc", "abcd", "x", "abcdefg"], batch_size=8)
+    assert out.shape == (4, 3)
+    assert out[:, 0].tolist() == [5, 6, 3, 9]  # real tokens, in input order
+    assert out[:, 1].tolist() == [97, 97, 120, 97]
+    assert [c["input_ids"].shape for c in e.coreml.calls] == [(1, 5), (1, 5)]
+    assert e.coreml.calls[1]["attention_mask"].tolist() == [[1, 1, 1, 0, 0]]
+    (cpu,) = e.session.calls
+    assert cpu["input_ids"].shape == (2, 9)  # the two long rows, batched
+
+
+def test_make_static_fixes_every_input(tmp_path):
+    onnx = pytest.importorskip("onnx")
+    pytest.importorskip("onnxruntime")
+    from onnx import TensorProto, helper
+
+    from search_engine.onnx_encoder import make_static
+
+    inputs = [
+        helper.make_tensor_value_info(n, TensorProto.INT64, ["batch", "seq"])
+        for n in ("input_ids", "attention_mask", "token_type_ids")
+    ]
+    out = helper.make_tensor_value_info("embedding", TensorProto.INT64, ["batch", "seq"])
+    node = helper.make_node("Add", ["input_ids", "attention_mask"], ["embedding"])
+    graph = helper.make_graph([node], "g", inputs, [out])
+    onnx.save(
+        helper.make_model(graph, opset_imports=[helper.make_opsetid("", 17)]),
+        tmp_path / "model.onnx",
+    )
+    path = make_static(tmp_path, 16)
+    assert path == tmp_path / "model.static16.onnx"
+    m = onnx.load(str(path))
+    for i in m.graph.input:
+        assert [d.dim_value for d in i.type.tensor_type.shape.dim] == [1, 16]
+
+
+def test_coreml_rows_keep_their_place_across_batches():
+    e = encoder()
+    e.coreml = FakeSession()
+    e.coreml_inputs = ["input_ids", "attention_mask", "token_type_ids"]
+    e.static_len = 5
+    # Batches of 2: [a, bb] [ccc, dddd] [e]; "dddd" is 6 tokens, over the static length.
+    texts = ["a", "bb", "ccc", "dddd", "e"]
+    out = e.encode(texts, batch_size=2)
+    assert out[:, 0].tolist() == [len(t) + 2 for t in texts]
+    assert out[:, 1].tolist() == [ord(t[0]) for t in texts]
+    assert len(e.coreml.calls) == 4 and len(e.session.calls) == 1
