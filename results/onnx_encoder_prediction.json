@@ -1,0 +1,22 @@
+{
+  "written_at": "2026-12-13",
+  "written_before": "any run of search_engine.onnx_encoder or bench/onnx_encoder_eval.py; the numbers seen are the runner profile (results/hybrid_profile_scidocs.json: torch batch-1 encode 14.2 ms of a 15.9 ms request, server 47 QPS at 32 clients) and the runner batch sweep (results/encode_batch_sweep_runner.json: torch batch 1 at 17.6 ms)",
+  "question": "does running the demo's query encoder (bge-small-en-v1.5) with ONNX Runtime instead of torch keep the same vectors and ranking, and how much faster is the page's hybrid request?",
+  "change": "one change: the query encoder (search_engine.onnx_encoder.OnnxEncoder, selected by SE_DENSE_ONNX); the corpus vectors and the index stay as they are",
+  "where": "offload runners (x86, 4 vCPU), two jobs at one commit: 'quality' (all of SciDocs, torch corpus vectors) and 'speed' (encoder and real server, all arms in one job, arm order torch, fp32, int8, int8, fp32, torch)",
+  "gates": [
+    {"id": "fp32_equivalence", "rule": "over all SciDocs queries, the minimum cosine between the torch and ONNX fp32 query vectors is at least 0.9999; if not, the export is wrong and nothing else is scored"},
+    {"id": "int8_quality", "rule": "on SciDocs judged test queries, int8's hybrid nDCG@10 and hybrid recall@100 are each within 0.005 of torch's (absolute), and dense nDCG@10 within 0.01; if not, int8 is not adopted and fp32 is the candidate"}
+  ],
+  "predictions": [
+    {"id": "fp32_equivalence", "claim": "the fp32 gate passes", "p": 0.9},
+    {"id": "int8_cosine", "claim": "int8's minimum cosine to torch is at least 0.99", "p": 0.75},
+    {"id": "int8_quality", "claim": "the int8 gate passes", "p": 0.75},
+    {"id": "fp32_batch1", "claim": "ONNX fp32 batch-1 encode p50 is at most 9 ms and at most 0.6x torch's p50 in the same job", "p": 0.55},
+    {"id": "int8_batch1", "claim": "ONNX int8 batch-1 encode p50 is at most 6 ms and at most 0.4x torch's p50 in the same job", "p": 0.5},
+    {"id": "int8_qps32", "claim": "server QPS at 32 clients: the mean of the two int8 windows is at least 1.8x the mean of the two torch windows, and each int8 window is above each torch window", "p": 0.5},
+    {"id": "int8_p99_32", "claim": "server client p99 at 32 clients: each int8 window is below each torch window", "p": 0.7},
+    {"id": "rss", "claim": "the ONNX servers start with at least 200 MB less resident memory than the torch servers (no torch import)", "p": 0.7}
+  ],
+  "not_claimed": "Demo p99 under 100 ms at 32 clients needs about 400 hybrid QPS on the Mac (about 3x r3's 134); this change alone is not predicted to reach it. Runner numbers are relative comparisons within one job, not headline timings."
+}
