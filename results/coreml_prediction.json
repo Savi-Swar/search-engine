@@ -1,0 +1,29 @@
+{
+  "written_at": "2026-12-13",
+  "written_before": "any timing or cosine of the CoreML provider. Seen: a feasibility probe with no timing (CoreMLExecutionProvider is in onnxruntime 1.32.0's macOS wheel; the dynamic graph splits into 30 CoreML partitions, the static 1x64 copy into 4, 443 of 448 nodes; sessions build with ALL, CPUAndGPU and CPUAndNeuralEngine; the model cache directory fills), and results/demo_onnx_ab_mac.json (onnx CPU on the Mac: 1 client p50 8.0-8.2 ms, 32 clients 246-254 QPS, client p99 569-610 ms).",
+  "question": "on this Mac, does running the query encoder through ONNX Runtime's CoreML provider (GPU and/or Neural Engine, static 1x64 copy) keep the embeddings equal to torch's (min cosine >= 0.9999 over SciDocs' 1,000 queries) and raise the demo's throughput over ONNX on the CPU?",
+  "where": "this Mac (Apple Silicon), under a HARD lock with the public demo stopped, after the settle gate (AC power, lid open, no lock). Mac-only numbers.",
+  "part_1_gate": {
+    "script": "python -m search_engine.bench.coreml_gate --onnx-dir data/demo/onnx/bge-small --queries data/beir/scidocs/queries.jsonl (units ALL, CPUAndGPU, CPUAndNeuralEngine; threads 1 and 8, 10 s each) -> results/coreml_gate_mac.json",
+    "rule": "a unit passes when its min cosine to torch is >= 0.9999 (the fp32 gate). Units that fail are dropped, as int8 was. The served A/B uses best_passing_coreml (the passing unit with the most calls/s at 8 threads); if none passes, there is no part 2."
+  },
+  "part_2_served_ab": {
+    "driver": "the 2M demo served locally on a spare port with the demo's settings, ONNX fp32 with SE_ONNX_SPIN=0 in both arms; arm coreml adds SE_ONNX_PROVIDER=coreml and SE_ONNX_COREML_UNITS=<best passing unit>; bench.load with the page's interleaved request at 1, 8 and 32 clients, 15 s each after a 3 s warm-up and an untimed 20 s warm pass",
+    "order": ["cpu", "coreml", "coreml", "cpu"]
+  },
+  "predictions": [
+    {"id": "gpu_gate", "claim": "CPUAndGPU passes the gate (min cosine >= 0.9999)", "p": 0.55},
+    {"id": "ane_gate", "claim": "CPUAndNeuralEngine passes the gate", "p": 0.25},
+    {"id": "all_gate", "claim": "ALL passes the gate", "p": 0.35},
+    {"id": "fallback", "claim": "at most 2% of SciDocs' queries are longer than 64 tokens with the prefix (and go to the CPU)", "p": 0.85},
+    {"id": "single_p50", "claim": "the best passing unit's single-query p50 is at most 0.6x onnx_cpu's", "p": 0.4},
+    {"id": "rate8", "claim": "the best passing unit's calls/s at 8 threads is at least 1.5x onnx_cpu's", "p": 0.4},
+    {"id": "served_qps32", "claim": "served, at 32 clients, each coreml window's QPS is at least 1.3x each cpu window's", "p": 0.3},
+    {"id": "served_p50_1", "claim": "served, at 1 client, coreml's mean client p50 is at most cpu's", "p": 0.55},
+    {"id": "served_p99_32", "claim": "served, at 32 clients, each coreml window's client p99 is below each cpu window's", "p": 0.3}
+  ],
+  "notes": [
+    "Claims single_p50 through served_p99_32 are scored only if some unit passes the gate; otherwise they are recorded as not run.",
+    "CoreML may compute in float16 on the GPU and the Neural Engine; that is what the gate is for."
+  ]
+}
