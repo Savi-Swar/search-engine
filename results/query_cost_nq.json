@@ -1,0 +1,305 @@
+{
+  "generated_at": "2026-12-13T16:27:20+00:00",
+  "machine": {
+    "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.43",
+    "python": "3.12.16",
+    "machine": "x86_64",
+    "cpu_busy_at_start": 0.1,
+    "loadavg_at_start": [
+      0.96484375,
+      0.67578125,
+      0.318359375
+    ],
+    "rayon_threads": "all",
+    "extension_build": "release",
+    "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+    "cores": 4,
+    "cpu_simd_flags": [
+      "sse4_2",
+      "avx",
+      "avx2",
+      "fma",
+      "avx512f",
+      "avx512bw",
+      "avx512vl"
+    ],
+    "heavy_processes": []
+  },
+  "cpus": 4,
+  "where": "GitHub Actions ubuntu-latest",
+  "dataset": "nq",
+  "queries": 3452,
+  "k": 10,
+  "server_cpus": "0-2",
+  "client_cpus": "3",
+  "builds": {
+    "whole": {
+      "docs": 2681468,
+      "build_save_s": 96.44608820599998,
+      "bytes": 1071801256
+    }
+  },
+  "in_process": {
+    "rounds": 3,
+    "order": "rotated by one stage per round",
+    "stages": {
+      "rust": {
+        "mean_ms": 3.083023108053302,
+        "p50_ms": 2.372433,
+        "p99_ms": 12.229633,
+        "rounds": [
+          {
+            "mean": 3.083023108053302,
+            "p50": 2.357574,
+            "p99": 12.229633,
+            "n": 3452
+          },
+          {
+            "mean": 3.0636223986095015,
+            "p50": 2.372433,
+            "p99": 12.016281,
+            "n": 3452
+          },
+          {
+            "mean": 3.0986954249710315,
+            "p50": 2.388996,
+            "p99": 12.360337,
+            "n": 3452
+          }
+        ]
+      },
+      "search": {
+        "mean_ms": 3.0575308980301275,
+        "p50_ms": 2.370031,
+        "p99_ms": 12.120609,
+        "rounds": [
+          {
+            "mean": 3.0591978612398614,
+            "p50": 2.370031,
+            "p99": 12.120609,
+            "n": 3452
+          },
+          {
+            "mean": 3.0565862195828504,
+            "p50": 2.355938,
+            "p99": 12.065921,
+            "n": 3452
+          },
+          {
+            "mean": 3.0575308980301275,
+            "p50": 2.381559,
+            "p99": 12.137117,
+            "n": 3452
+          }
+        ]
+      },
+      "handler": {
+        "mean_ms": 3.0839064466975668,
+        "p50_ms": 2.395556,
+        "p99_ms": 12.106411,
+        "rounds": [
+          {
+            "mean": 3.089611230011587,
+            "p50": 2.405516,
+            "p99": 12.212176,
+            "n": 3452
+          },
+          {
+            "mean": 3.0771726877172654,
+            "p50": 2.392235,
+            "p99": 12.106411,
+            "n": 3452
+          },
+          {
+            "mean": 3.0839064466975668,
+            "p50": 2.395556,
+            "p99": 12.09897,
+            "n": 3452
+          }
+        ]
+      },
+      "serialize": {
+        "mean_ms": 0.08173609704519119,
+        "p50_ms": 0.080143,
+        "p99_ms": 0.111656,
+        "rounds": [
+          {
+            "mean": 0.08173609704519119,
+            "p50": 0.080143,
+            "p99": 0.111656,
+            "n": 3452
+          },
+          {
+            "mean": 0.08588973146002317,
+            "p50": 0.080332,
+            "p99": 0.14692,
+            "n": 3452
+          },
+          {
+            "mean": 0.0813595825608343,
+            "p50": 0.080022,
+            "p99": 0.10599,
+            "n": 3452
+          }
+        ]
+      }
+    },
+    "work_per_query": {
+      "block_checks": 0.0,
+      "block_skips": 80144.68250289687,
+      "heap_pushes": 111.59588644264194,
+      "pivot_scan": 309690.1390498262,
+      "postings_scored": 1735.3864426419466,
+      "postings_skipped": 488443.6497682503,
+      "postings_total": 602304.1289107763,
+      "scored": 1006.8887601390499,
+      "seeks": 15989.429606025493,
+      "sort_len": 0.0,
+      "sorts": 0.0,
+      "steps": 81151.57126303592,
+      "terms": 6.305619930475087
+    }
+  },
+  "layouts": [
+    {
+      "layout": "single",
+      "order": 0,
+      "load": [
+        {
+          "mode": "bm25",
+          "interleave": null,
+          "k": 10,
+          "concurrency": 1,
+          "seconds": 20.0,
+          "requests": 5531,
+          "errors": 0,
+          "qps": 276.516903968281,
+          "external_latency_ms": {
+            "p50": 2.9480539999999777,
+            "p90": 6.91070499999924,
+            "p99": 12.579372999997673,
+            "max": 23.264689999999533,
+            "n": 5531
+          },
+          "server_took_ms": {
+            "p50": 2.434012000037455,
+            "p90": 6.381877000023906,
+            "p99": 11.855243000013616,
+            "max": 22.421396999959597,
+            "n": 5531
+          },
+          "client_cpu_pct": 1.1712911385521023,
+          "generator": "rust",
+          "generator_cpus": "3",
+          "generator_threads": 1,
+          "generator_core_share": 0.011712911385521023,
+          "generator_retries": 0,
+          "server_cpu_s": 22.89,
+          "server_cpu_cores": 0.9915507611370614,
+          "server_cpu_ms_per_query": 3.585859478778199
+        },
+        {
+          "mode": "bm25",
+          "interleave": null,
+          "k": 10,
+          "concurrency": 8,
+          "seconds": 20.0,
+          "requests": 12707,
+          "errors": 0,
+          "qps": 635.109649644032,
+          "external_latency_ms": {
+            "p50": 11.245060000000251,
+            "p90": 21.558148000000443,
+            "p99": 34.38380299999899,
+            "max": 72.42668400000073,
+            "n": 12707
+          },
+          "server_took_ms": {
+            "p50": 4.309926000019004,
+            "p90": 14.05199900000298,
+            "p99": 26.884257000006073,
+            "max": 66.02107000003343,
+            "n": 12707
+          },
+          "client_cpu_pct": 2.7976880394055677,
+          "generator": "rust",
+          "generator_cpus": "3",
+          "generator_threads": 1,
+          "generator_core_share": 0.027976880394055676,
+          "generator_retries": 0,
+          "server_cpu_s": 64.74,
+          "server_cpu_cores": 2.802943862232916,
+          "server_cpu_ms_per_query": 4.413322744826689
+        }
+      ]
+    }
+  ],
+  "sampled": {
+    "tool": "perf record (on-CPU samples)",
+    "rc": 0,
+    "clients": 8,
+    "rate_hz": 999,
+    "seconds": 20,
+    "qps_while_sampled": 631.306954568979,
+    "by_object": {
+      "_core.abi3.so": 0.8614,
+      "python3.12": 0.09759999999999999,
+      "[kernel.kallsyms]": 0.020499999999999997,
+      "libc.so.6": 0.0085,
+      "_pydantic_core.cpython-312-x86_64-linux-gnu.so": 0.0046,
+      "loop.cpython-312-x86_64-linux-gnu.so": 0.004,
+      "parser.cpython-312-x86_64-linux-gnu.so": 0.0012,
+      "_asyncio.cpython-312-x86_64-linux-gnu.so": 0.0011
+    },
+    "groups": {
+      "rust_extension": 0.8614,
+      "python_interpreter": 0.09759999999999999,
+      "pydantic_core": 0.0046,
+      "kernel": 0.020499999999999997,
+      "libc": 0.0085,
+      "other": 0.0063
+    },
+    "top_symbols": [
+      [
+        0.853,
+        "_core.abi3.so [.] <searchcore::inverted_index::InvertedIndex>::search_weighted_stats"
+      ],
+      [
+        0.0513,
+        "python3.12 [.] _PyEval_EvalFrameDefault"
+      ],
+      [
+        0.0045000000000000005,
+        "[kernel.kallsyms] [k] finish_task_switch.isra.0"
+      ],
+      [
+        0.0043,
+        "[kernel.kallsyms] [k] _raw_spin_unlock_irqrestore"
+      ],
+      [
+        0.0036,
+        "_core.abi3.so [.] <searchcore::inverted_index::InvertedIndex>::list_bounds"
+      ],
+      [
+        0.0032,
+        "python3.12 [.] _PyObject_Malloc"
+      ],
+      [
+        0.0028000000000000004,
+        "python3.12 [.] _PyFrame_ClearExceptCode"
+      ],
+      [
+        0.0024,
+        "python3.12 [.] _PyObject_Free"
+      ]
+    ]
+  },
+  "generator_errors": {
+    "single (order 0)": {
+      "rows": 2,
+      "closed_errors": 0,
+      "open_failed": {},
+      "retries": 0
+    }
+  }
+}

@@ -1,0 +1,87 @@
+{
+  "written_at": "2026-12-13",
+  "prediction": "results/query_cost_prediction.json (58ad57e)",
+  "run": "results/query_cost_nq.json: offload 49133233124 on 58ad57e, GitHub Actions ubuntu-latest, INTEL(R) XEON(R) PLATINUM 8573C, 4 vCPU; servers on cores 0-2, generator on core 3",
+  "claims": [
+    {
+      "id": "rust_dominates_perf",
+      "held": true,
+      "value": 0.8614
+    },
+    {
+      "id": "rust_dominates_timed",
+      "held": true,
+      "value": 0.6985718666660469
+    },
+    {
+      "id": "two_views_agree",
+      "held": false,
+      "value": {
+        "rust_share_perf": 0.8614,
+        "rust_ms_over_served_ms_c8": 0.6985718666660469,
+        "difference": 0.16282813333395318,
+        "rust_ms_over_served_ms_c1": 0.859772427307657
+      }
+    },
+    {
+      "id": "rust_ms_range",
+      "held": true,
+      "value": 3.083023108053302
+    },
+    {
+      "id": "outside_small",
+      "held": false,
+      "value": {
+        "outside_ms": 1.2476802010839312,
+        "served_ms_c8": 4.413322744826689,
+        "handler_serialize_ms": 3.165642543742758,
+        "non_rust_ms_by_perf": 0.6116865324329789
+      }
+    },
+    {
+      "id": "pyo3_wrap_small",
+      "held": true,
+      "value": -0.0254922100231747
+    },
+    {
+      "id": "top_symbol_is_scoring",
+      "held": true,
+      "value": [
+        0.853,
+        "_core.abi3.so [.] <searchcore::inverted_index::InvertedIndex>::search_weighted_stats"
+      ]
+    }
+  ],
+  "held": 5,
+  "of": 7,
+  "decision": {
+    "rule": "rust_share_perf >= 0.5: a change inside the Rust evaluation",
+    "rust_share_perf": 0.8614,
+    "result": "a change inside the Rust evaluation"
+  },
+  "evaluation_work_per_query": {
+    "terms": 6.305619930475087,
+    "postings_total": 602304.1289107763,
+    "steps": 81151.57126303592,
+    "pivot_scan": 309690.1390498262,
+    "block_skips": 80144.68250289687,
+    "scored": 1006.8887601390499,
+    "postings_scored": 1735.3864426419466,
+    "seeks": 15989.429606025493,
+    "postings_skipped": 488443.6497682503,
+    "heap_pushes": 111.59588644264194
+  },
+  "reading": [
+    "The Rust evaluation is the node's cost: 86% of the serve process's on-CPU samples at 8 clients, and one function, the evaluation (search_weighted_stats, with MaxScore inlined), holds 85%. The interpreter is 10%, the kernel 2%, pydantic-core 0.5%.",
+    "In process on one thread the evaluation takes 3.08 ms per query (p50 2.37, p99 12.2); the pyo3 call adds nothing measurable within the clock difference (search is thread CPU time, the evaluation wall time, so search minus evaluation comes out at -0.025 ms), the handler 0.026 ms and serialization 0.082 ms.",
+    "Served, the CPU per query is 3.59 ms at 1 client and 4.41 ms at 8. The timed view (in-process evaluation over served CPU) gives 86% at 1 client and 70% at 8, below perf's 86%: at 8 clients on 3 vCPUs the extra CPU lands mostly in the Rust samples: 4.41 ms x 0.861 = 3.80 ms of Rust per query, against 3.08 ms in process. That the evaluation itself gets slower per query under load is an inference from those two numbers, and its cause is not measured: the run did not record whether the 4 vCPUs are hyperthread pairs (later runs record lscpu's topology). That missed two_views_agree and outside_small as defined; by perf the non-Rust part is 0.61 ms per query.",
+    "Why the evaluation costs what it does: per query MaxScore steps through 81,152 candidate documents from its essential lists (309,690 cursor visits), computes each candidate's length normalization and essential scores, and then rejects 80,145 of them (98.8%) on the bound check; only 1,007 are fully scored and 112 enter the heap. The cost is the per-candidate walk, not scoring, decoding or the heap."
+  ],
+  "limits": [
+    "one run on one runner (Intel Xeon Platinum 8573C here; the per-node sweep ran on an AMD EPYC 9V74), so shares carry over and milliseconds do not",
+    "perf sampled the serve process only, at 8 clients",
+    "mixed clocks: the in-process evaluation (rust) is wall time per query, timed inside Rust; search, handler and serialize are thread CPU time; the served rows are /proc CPU time. So rust_ms over served_ms compares wall time with CPU time (close on one uncontended thread), and pyo3_wrap_small holds only within that difference",
+    "the runner's core topology was not recorded, so why Rust CPU per query is higher at 8 clients than in process is not established"
+  ],
+  "revised": "2026-12-13: wording only, after review (the hyperthread guess labelled as an inference, the mixed clocks added to the limits); no number or verdict changed"
+}
