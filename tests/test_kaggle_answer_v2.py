@@ -6,6 +6,7 @@ import gzip
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -309,3 +310,21 @@ def test_setup_refuses_a_model_at_another_digest(monkeypatch):
         k.setup()
     monkeypatch.setattr(k, "tags", lambda: {"m": "pinned"})
     assert k.setup() == {"m": "pinned"}
+
+
+def test_outputs_never_include_the_frozen_prediction(tmp_path, monkeypatch):
+    """Session 1 copied results/answer_v2_1000_prediction.json into its output
+    through a glob, and fetch's glob would have copied it back over the frozen
+    file. Both now name the three answer files."""
+    k, _ = session(tmp_path, monkeypatch)
+    (tmp_path / "results" / "answer_v2_1000_prediction.json").write_text("{}")
+    for name in (k.PILOT, k.REST, k.V1):
+        (tmp_path / "results" / f"{name}.json").write_text("{}")
+    k.collect()
+    out = set(os.listdir(tmp_path / "out"))
+    assert "answer_v2_1000_prediction.json" not in out
+    assert {f"{n}.json" for n in (k.PILOT, k.REST, k.V1)} <= out
+    driver = (ROOT / "scripts" / "kaggle-answer-eval.sh").read_text()
+    fetched = set(re.findall(r'"\$DIR"/out/(answer_v2_1000_\w+\.json)', driver))
+    assert fetched == {f"{n}.json" for n in (k.PILOT, k.REST, k.V1)}
+    assert "answer_v2_1000_*" not in driver

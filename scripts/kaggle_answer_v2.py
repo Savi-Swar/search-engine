@@ -33,7 +33,6 @@ result records the GPU, the commit and the model digest (``machine.run_env``).
 from __future__ import annotations
 
 import filecmp
-import glob
 import gzip
 import hashlib
 import json
@@ -142,7 +141,7 @@ def collect() -> None:
         *NEW_SETS,
         INPUTS,
         GENERATION,
-        *glob.glob(f"{REPO}/results/answer_v2_1000_*.json"),
+        *(f"results/{name}.json" for name in (PILOT, REST, V1)),  # never the frozen prediction
     ]
     for p in paths:
         src = p if p.startswith("/") else f"{REPO}/{p}"

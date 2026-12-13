@@ -1,0 +1,88 @@
+{
+  "rule": "bench/answer_v2_questions.py module docstring (DESIGN.md 2.6, 'Running it')",
+  "model": "ollama:qwen2.5:7b-instruct",
+  "seeds": {
+    "single_new": 12,
+    "multihop": 13,
+    "out_of_corpus": 14
+  },
+  "sizes": {
+    "single_new": 400,
+    "multihop": 250,
+    "out_of_corpus": 150
+  },
+  "existing_questions": 200,
+  "counts": {
+    "single_new": {
+      "accepted": 400,
+      "source_not_in_top_k": 3
+    },
+    "multihop": {
+      "accepted": 250,
+      "neighbour_already_used": 3
+    },
+    "out_of_corpus": {
+      "accepted": 150
+    }
+  },
+  "model_calls": 803,
+  "ooc_pool": 3000,
+  "digests": {
+    "ollama:qwen2.5:7b-instruct": "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e"
+  },
+  "files": {
+    "single_new": {
+      "path": "questions_single_new.jsonl",
+      "sha256": "156d11ac93a08caa74f50a9208c42f8ed7bb91b547c1b77b6aa23598ef68e9fb"
+    },
+    "multihop": {
+      "path": "questions_multihop.jsonl",
+      "sha256": "242162b3f977b385114c7ca06b82caf03b348da5c4445406857c3c49fbc1b113"
+    },
+    "out_of_corpus": {
+      "path": "questions_out_of_corpus.jsonl",
+      "sha256": "502a40bcc5a0e9bfcdfe3c716ea0d30effb764558e8b61dfe522c579d984fd6e"
+    }
+  },
+  "machine": {
+    "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
+    "python": "3.12.3",
+    "machine": "x86_64",
+    "cpu_busy_at_start": 0.0,
+    "loadavg_at_start": [
+      1.0,
+      1.029296875,
+      1.0
+    ],
+    "rayon_threads": "all",
+    "extension_build": "release",
+    "cpu": "Intel(R) Xeon(R) CPU @ 2.00GHz",
+    "cores": 4,
+    "cpu_simd_flags": [
+      "sse4_2",
+      "avx",
+      "avx2",
+      "fma",
+      "avx512f",
+      "avx512bw",
+      "avx512vl"
+    ],
+    "run_env": {
+      "where": "Kaggle script kernel, free GPU tier",
+      "gpu": "Tesla T4, 15360 MiB, 580.178.04\nTesla T4, 15360 MiB, 580.178.04",
+      "commit": "70c1fc4dfe61b2f37ddf72b1f21c35ae5a8275f2",
+      "phase": "questions",
+      "ollama": "ollama version is 0.40.22",
+      "model_digests": {
+        "qwen2.5:7b-instruct": "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e"
+      }
+    },
+    "heavy_processes": [
+      {
+        "command": "llama-server",
+        "cpu_pct": 99.9,
+        "rss_gb": 9.07
+      }
+    ]
+  }
+}
