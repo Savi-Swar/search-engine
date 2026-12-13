@@ -829,6 +829,90 @@ def evaluator_ab() -> str:
     return "\n".join(rows)
 
 
+# The scored runs and the unscored ones noted in the prediction's addenda.
+AB_RUNS = (
+    ("nq", "NQ, scored"),
+    ("nq_repeat1", "NQ, repeat 1"),
+    ("nq_repeat2", "NQ, repeat 2"),
+    ("nq_paired", "NQ, interleaved only"),
+    ("nq_both1", "NQ, both designs, run 1"),
+    ("nq_both2", "NQ, both designs, run 2"),
+    ("hotpotqa", "HotpotQA, scored"),
+    ("hotpotqa_paired", "HotpotQA, interleaved only"),
+)
+
+
+def ab_design(name: str, design: str, k: int) -> dict[str, Any] | None:
+    """The new arm against plain MaxScore in results/evaluator_ab_<name>.json
+    on the held-out queries, for one timing design: ``rounds`` (the arms take
+    turns over all queries; the ratio is the median round, low and high the
+    extreme rounds) or ``paired`` (the arms alternate inside each query; the
+    ratio is each arm's first run of the pair, low and high the extreme
+    eighths of the run). Milliseconds per query are means over every timed
+    run of every query, so the two designs compare like for like. None when
+    the run did not use that design."""
+    d = J(f"evaluator_ab_{name}")
+    if design == "rounds":
+        if not d.get("configs"):
+            return None
+        base, new = ab_row(name, "maxscore", k), ab_row(name, AB_NEW, k)
+        per = new["ratio_to_maxscore_per_round"]
+        plain_s, arm_s = base["seconds_per_round"], new["seconds_per_round"]
+        return {
+            "ratio": new["ratio_to_maxscore_median"],
+            "low": min(per),
+            "high": max(per),
+            "plain_ms": sum(plain_s) / len(plain_s) * 1e3 / base["queries"],
+            "arm_ms": sum(arm_s) / len(arm_s) * 1e3 / new["queries"],
+            "plain_spread": max(plain_s) / min(plain_s),
+            "arm_spread": max(arm_s) / min(arm_s),
+        }
+    rows = [r for r in d.get("paired", []) if r["arm"] == AB_NEW and r["k"] == k]
+    if not rows:
+        return None
+    h = rows[0]["held_out"]
+    blocks = h["ratio_first_touch_by_block"]
+    return {
+        "ratio": h["ratio_first_touch"],
+        "repeat": h["ratio_repeat"],
+        "low": min(blocks),
+        "high": max(blocks),
+        "plain_ms": h["base_first_touch_ms_per_query"],
+        "arm_ms": h["base_first_touch_ms_per_query"] * h["ratio_first_touch"],
+        "plain_spread": None,
+        "arm_spread": None,
+        "by_query_terms": h["by_query_terms"],
+    }
+
+
+def evaluator_ab_runs() -> str:
+    """Every run of the norm-table arm against plain MaxScore, by timing design."""
+    rows = [
+        "| Run | Runner CPU | L3 cache | Timing design "
+        "| Plain MaxScore, mean ms per query over the run, k = 10 "
+        "| Norm table + prefetch, the same | Time relative to plain MaxScore at k = 10 "
+        "(lowest to highest part of the run) | At k = 100 "
+        "| Plain MaxScore's slowest round over its fastest, k = 10 |",
+        "|---|---|---:|---|---:|---:|---:|---:|---:|",
+    ]
+    names = {"rounds": "arms take turns per round", "paired": "arms alternate inside each query"}
+    for name, label in AB_RUNS:
+        m = J(f"evaluator_ab_{name}")["machine"]
+        l3 = m.get("lscpu", {}).get("L3 cache", "").split(" (")[0] or "not recorded"
+        for design in ("rounds", "paired"):
+            a, b = ab_design(name, design, 10), ab_design(name, design, 100)
+            if a is None or b is None:
+                continue
+            spread = f"{a['plain_spread']:.2f}x" if a["plain_spread"] else "n/a"
+            rows.append(
+                f"| {label} | {m['cpu']} | {l3} | {names[design]} "
+                f"| {a['plain_ms']:.2f} | {a['arm_ms']:.2f} "
+                f"| {a['ratio']:.3f} ({a['low']:.3f} to {a['high']:.3f}) "
+                f"| {b['ratio']:.3f} ({b['low']:.3f} to {b['high']:.3f}) | {spread} |"
+            )
+    return "\n".join(rows)
+
+
 def hnsw_storage() -> str:
     """The demo's HNSW index with its vectors stored as float32, float16 and int8."""
     demo, beir = J("hnsw_storage_demo"), J("beir_dense_storage")
@@ -925,6 +1009,7 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "xproc_scale": xproc_scale,
     "xproc_node": xproc_node,
     "evaluator_ab": evaluator_ab,
+    "evaluator_ab_runs": evaluator_ab_runs,
     "xproc_faults": xproc_faults,
 }
 
@@ -1034,6 +1119,7 @@ SAFE = {
     "load1": load1,
     "node_layouts": node_layouts,
     "ab_row": ab_row,
+    "ab_design": ab_design,
     "AB_NEW": AB_NEW,
     "node_peak_row": node_peak_row,
     "node_p99_50": node_p99_50,

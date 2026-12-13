@@ -188,6 +188,59 @@ def round_dependence(raw: dict, arm: str, k: int, part: str = "held_out") -> dic
     }
 
 
+def run_summary(result: dict, raw: dict, arm: str) -> dict:
+    """One run's numbers for ``arm`` on the held-out queries, by timing design:
+    ``rounds`` (the arms take turns over all queries) from the raw times, and
+    ``paired`` (the arms alternate inside each query) from the run's own
+    summary. A design the run did not use is left out."""
+    lscpu = result["machine"].get("lscpu", {})
+    out: dict = {
+        "cpu": result["machine"]["cpu"],
+        "l2_cache": lscpu.get("L2 cache"),
+        "l3_cache": lscpu.get("L3 cache"),
+        "mismatches": result["mismatches"],
+    }
+    for k in result["ks"]:
+        row: dict = {}
+        if f"{arm} k={k}" in raw.get("ns", {}):
+            rd = round_dependence(raw, arm, k)
+            n = raw["parts"].count("held_out")
+            row["rounds"] = {
+                "ratio_median": statistics.median(rd["ratio_per_round"]),
+                "ratio_min": rd["ratio_min"],
+                "ratio_max": rd["ratio_max"],
+                "ratio_of_query_minimums": rd["ratio_of_query_minimums"],
+                "plain_spread": rd["plain_spread"],
+                "arm_spread": rd["arm_spread"],
+                "correlation_of_plain_seconds_and_ratio": rd[
+                    "correlation_of_plain_seconds_and_ratio"
+                ],
+                "plain_ms_per_query": statistics.fmean(rd["plain_seconds_per_round"]) * 1e3 / n,
+                "arm_ms_per_query": statistics.fmean(rd["arm_seconds_per_round"]) * 1e3 / n,
+            }
+        for pr in result.get("paired", []):
+            if pr["arm"] == arm and pr["k"] == k:
+                h = pr["held_out"]
+                base1, base2 = h["base_first_touch_ms_per_query"], h["base_repeat_ms_per_query"]
+                row["paired"] = {
+                    "ratio_first_touch": h["ratio_first_touch"],
+                    "ratio_repeat": h["ratio_repeat"],
+                    "ratio_all_four": h["ratio_total"],
+                    "ratio_first_touch_by_block_min": min(h["ratio_first_touch_by_block"]),
+                    "ratio_first_touch_by_block_max": max(h["ratio_first_touch_by_block"]),
+                    "ratio_by_first_arm": h["ratio_by_first_arm"],
+                    "plain_first_touch_ms_per_query": base1,
+                    "plain_repeat_ms_per_query": base2,
+                    "arm_first_touch_ms_per_query": base1 * h["ratio_first_touch"],
+                    "arm_repeat_ms_per_query": base2 * h["ratio_repeat"],
+                    "ratio_first_touch_by_query_terms": {
+                        b: v["ratio_first_touch"] for b, v in h["by_query_terms"].items()
+                    },
+                }
+        out[f"k{k}"] = row
+    return out
+
+
 def paired_times(
     ix: InvertedIndex, texts: list[str], k: int, arm: str, passes: int, ref_top: list
 ) -> dict:

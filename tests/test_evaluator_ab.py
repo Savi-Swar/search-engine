@@ -148,6 +148,124 @@ def test_outcome_round_dependence_follows_from_the_raw_times() -> None:
     assert out["hotpotqa"]["k10"]["plain_spread"] < 1.1
 
 
+def test_run_summary_reports_each_design_the_run_used():
+    from search_engine.bench.evaluator_ab import run_summary
+
+    raw = {
+        "parts": ["tune", "held_out", "held_out"],
+        "ns": {
+            # held-out rounds: plain MaxScore 2 ms then 4 ms, the arm 1.8 ms twice
+            "maxscore k=10": [[9, 1_000_000, 1_000_000], [9, 2_000_000, 2_000_000]],
+            "maxscore+nt+pf8 k=10": [[9, 900_000, 900_000]] * 2,
+        },
+    }
+    held = {
+        "ratio_first_touch": 0.5,
+        "ratio_repeat": 0.8,
+        "ratio_total": 0.6,
+        "ratio_first_touch_by_block": [0.4, 0.6, 0.5],
+        "ratio_by_first_arm": {"base_first": 0.45, "arm_first": 0.55},
+        "base_first_touch_ms_per_query": 4.0,
+        "base_repeat_ms_per_query": 2.0,
+        "by_query_terms": {"1-2": {"ratio_first_touch": 0.3}},
+    }
+    result = {
+        "machine": {"cpu": "test cpu", "lscpu": {"L3 cache": "32 MiB (1 instance)"}},
+        "mismatches": 0,
+        "ks": [10, 100],
+        "paired": [
+            {"arm": "maxscore+nt+pf8", "k": 100, "held_out": held},
+            {"arm": "some other arm", "k": 10, "held_out": held},
+        ],
+    }
+    s = run_summary(result, raw, "maxscore+nt+pf8")
+    assert (s["cpu"], s["l3_cache"], s["l2_cache"]) == ("test cpu", "32 MiB (1 instance)", None)
+    # k=10 was timed in rounds only (the paired row there is another arm's)
+    assert set(s["k10"]) == {"rounds"}
+    r = s["k10"]["rounds"]
+    assert r["ratio_median"] == pytest.approx((0.9 + 0.45) / 2)
+    assert (r["ratio_min"], r["ratio_max"]) == (pytest.approx(0.45), pytest.approx(0.9))
+    assert (r["plain_spread"], r["arm_spread"]) == (2.0, 1.0)
+    # means over both rounds and both held-out queries, in ms
+    assert r["plain_ms_per_query"] == pytest.approx(1.5)
+    assert r["arm_ms_per_query"] == pytest.approx(0.9)
+    # k=100 was timed only inside each query
+    assert set(s["k100"]) == {"paired"}
+    p = s["k100"]["paired"]
+    assert (p["ratio_first_touch"], p["ratio_repeat"], p["ratio_all_four"]) == (0.5, 0.8, 0.6)
+    assert (p["ratio_first_touch_by_block_min"], p["ratio_first_touch_by_block_max"]) == (0.4, 0.6)
+    assert (p["arm_first_touch_ms_per_query"], p["arm_repeat_ms_per_query"]) == (2.0, 1.6)
+    assert p["ratio_first_touch_by_query_terms"] == {"1-2": 0.3}
+
+
+def test_outcome_unscored_runs_follow_from_the_committed_files() -> None:
+    import gzip
+    import json
+    from pathlib import Path
+
+    from search_engine.bench.evaluator_ab import run_summary
+
+    res = Path(__file__).parent.parent / "results"
+    block = json.loads((res / "evaluator_ab_outcome.json").read_text())["unscored_runs"]
+    assert set(block["summary"]) == set(block["runs"]) and len(block["summary"]) == 6
+    for name, want in block["summary"].items():
+        result = json.loads((res / f"evaluator_ab_{name}.json").read_text())
+        with gzip.open(res / f"evaluator_ab_{name}_raw.json.gz") as f:
+            raw = json.load(f)
+        assert result["phase"] == "done" and result["machine"]["extension_build"] == "release"
+        assert want == run_summary(result, raw, "maxscore+nt+pf8"), name
+        assert want["mismatches"] == 0
+    s = block["summary"]
+    # the one steady round-by-round run, and what it gives
+    steady = [
+        n
+        for n, r in s.items()
+        if "rounds" in r["k10"] and r["k10"]["rounds"]["plain_spread"] < 1.10
+    ]
+    assert steady == ["nq_both2"]
+    assert 0.92 < s["nq_both2"]["k10"]["rounds"]["ratio_median"] < 0.94
+    # the two designs part on the small-cache runner only, and through plain MaxScore's time
+    small, large = s["nq_both1"]["k10"], s["nq_both2"]["k10"]
+    assert small["rounds"]["ratio_median"] - small["paired"]["ratio_first_touch"] > 0.2
+    assert large["rounds"]["ratio_median"] - large["paired"]["ratio_first_touch"] < 0.04
+    assert (
+        small["paired"]["plain_first_touch_ms_per_query"]
+        > 1.2 * small["rounds"]["plain_ms_per_query"]
+    )
+    assert (
+        small["paired"]["arm_first_touch_ms_per_query"] < 1.05 * small["rounds"]["arm_ms_per_query"]
+    )
+
+
+def test_readme_run_table_reads_each_design_from_its_own_numbers() -> None:
+    from search_engine.readme import AB_NEW, AB_RUNS, J, ab_design, ab_row, evaluator_ab_runs
+
+    # round by round: the scored row's own median and its extreme rounds
+    r = ab_design("nq", "rounds", 10)
+    row = ab_row("nq", AB_NEW, 10)
+    assert r["ratio"] == row["ratio_to_maxscore_median"]
+    assert (r["low"], r["high"]) == (
+        min(row["ratio_to_maxscore_per_round"]),
+        max(row["ratio_to_maxscore_per_round"]),
+    )
+    assert r["arm_ms"] / r["plain_ms"] == pytest.approx(
+        sum(row["seconds_per_round"]) / sum(ab_row("nq", "maxscore", 10)["seconds_per_round"])
+    )
+    # inside each query: first touch, and the arm's time is the base's times the ratio
+    held = J("evaluator_ab_nq_paired")["paired"][0]["held_out"]
+    p = ab_design("nq_paired", "paired", 10)
+    assert (p["ratio"], p["repeat"]) == (held["ratio_first_touch"], held["ratio_repeat"])
+    assert p["low"] <= p["ratio"] <= p["high"]
+    assert p["arm_ms"] == pytest.approx(p["plain_ms"] * p["ratio"])
+    # a design a run did not use has no row
+    assert ab_design("nq_paired", "rounds", 10) is None
+    assert ab_design("nq_repeat1", "paired", 10) is None
+    table = evaluator_ab_runs().split("\n")
+    both = [name for name, _ in AB_RUNS if "both" in name]
+    assert len(table) == 2 + len(AB_RUNS) + len(both)
+    assert sum("arms alternate inside each query" in line for line in table) == 4
+
+
 def test_paired_summary_splits_first_touch_from_repeats():
     from search_engine.bench.evaluator_ab import paired_summary
 

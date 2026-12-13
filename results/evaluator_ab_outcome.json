@@ -104,7 +104,7 @@
   "every_round_faster": true,
   "result": "served per-node A/B on NQ, prediction first",
   "default": "unchanged in this change: plain MaxScore stays the default and the three switches stay opt-in. Per the addendum, the new arm is proposed as the default only if the served A/B also holds.",
-  "note": "nq_k10 held as it was defined and is not rescored, so the rule's next stage stands. The size of a quiet-machine gain on NQ is open, though: between about 2% (each query's fastest round) and 14% (the median of a disturbed run). Two unscored repeats of the NQ run (addendum 2) are read before the served stage's prediction is written."
+  "note": "nq_k10 held as it was defined and is not rescored, so the rule's next stage stands. Six unscored runs (unscored_runs) sized the quiet-machine NQ gain after this was scored: 6.7% at k=10 and 4.5% at k=100 with a steady baseline and a large cache, more under cache pressure."
  },
  "new_arm": {
   "nq": {
@@ -331,7 +331,361 @@
   "the table is rebuilt when k1, b, the norm encoding or the average document length change; these runs use one index and one parameter set, so they say nothing about rebuilds on a live or sharded index",
   "x86-64 runners only; the aarch64 prefetch path is covered by tests for results, not timed"
  ],
- "revised": "2026-12-13, after review and before merge: the reading of the NQ number, the query-length reading and the prefetch limit were corrected; round_dependence was added from the raw times. No verdict changed.",
+ "revised": "2026-12-13, after review and before merge: the reading of the NQ number, the query-length reading and the prefetch limit were corrected; round_dependence was added from the raw times. No verdict changed. Later on 2026-12-13: unscored_runs added from six further runs noted in addenda 2 to 4; decision.note updated. No verdict changed.",
+ "unscored_runs": {
+  "note": "Six runs made after the scored ones to size the NQ gain. Each was noted in a dated addendum to the prediction before it ran (addenda 2, 3 and 4). None is scored and no verdict above changed. summary is computed from the committed run files by bench/evaluator_ab.run_summary; a test recomputes it.",
+  "runs": {
+   "nq_repeat1": "results/evaluator_ab_nq_repeat1.json: offload 49159173849 on ad75d3f, the scored NQ command again (addendum 2)",
+   "nq_repeat2": "results/evaluator_ab_nq_repeat2.json: offload 49159211141 on ad75d3f, the same (addendum 2)",
+   "nq_paired": "results/evaluator_ab_nq_paired.json: offload 49159958201 on 474f575, the arms alternating inside each query, no rounds (addendum 3)",
+   "hotpotqa_paired": "results/evaluator_ab_hotpotqa_paired.json: offload 49159994003 on 474f575, the same on HotpotQA (addendum 3)",
+   "nq_both1": "results/evaluator_ab_nq_both1.json: offload 49161971302 on 1fb12c3, both designs in one process, the paired passes first (addendum 4)",
+   "nq_both2": "results/evaluator_ab_nq_both2.json: offload 49162000465 on 1fb12c3, the same (addendum 4)"
+  },
+  "definitions": {
+   "rounds": "the scored design: each arm runs all the queries in turn, 8 rounds, the first arm rotating; ratio_median is the median round's ratio of the arm's time to plain MaxScore's on the held-out queries",
+   "paired": "the arms alternate inside each query: plain, new, new, plain back to back, the leader swapping every query and every one of 4 passes; ratio_first_touch is the new arm's time over plain MaxScore's for each arm's first run of the four, ratio_repeat for its second",
+   "ms_per_query": "means over every timed run of every held-out query, so the two designs compare like for like (mean_ms in the run files, and the README's first table, give the median round instead)",
+   "steady": "addendum 2's bar: plain MaxScore's held-out rounds spread under 1.10x"
+  },
+  "summary": {
+   "nq_repeat1": {
+    "cpu": "Intel(R) Xeon(R) 6973P-C",
+    "l2_cache": "4 MiB (2 instances)",
+    "l3_cache": "480 MiB (1 instance)",
+    "mismatches": 0,
+    "k10": {
+     "rounds": {
+      "ratio_median": 0.9321552984333112,
+      "ratio_min": 0.8753348906788092,
+      "ratio_max": 1.0474772972339024,
+      "ratio_of_query_minimums": 0.9472949065552666,
+      "plain_spread": 1.123193031804339,
+      "arm_spread": 1.0969912648679263,
+      "correlation_of_plain_seconds_and_ratio": -0.8391623037575981,
+      "plain_ms_per_query": 2.4006907756622518,
+      "arm_ms_per_query": 2.248502015262831
+     }
+    },
+    "k100": {
+     "rounds": {
+      "ratio_median": 0.9444684406431298,
+      "ratio_min": 0.9063073225405792,
+      "ratio_max": 0.9576890153761574,
+      "ratio_of_query_minimums": 0.9541105726508965,
+      "plain_spread": 1.0625910739037274,
+      "arm_spread": 1.0329436498414521,
+      "correlation_of_plain_seconds_and_ratio": -0.8655284587386092,
+      "plain_ms_per_query": 4.155685672599338,
+      "arm_ms_per_query": 3.896096818294702
+     }
+    }
+   },
+   "nq_repeat2": {
+    "cpu": "AMD EPYC 9V45 96-Core Processor",
+    "l2_cache": "2 MiB (2 instances)",
+    "l3_cache": "32 MiB (1 instance)",
+    "mismatches": 0,
+    "k10": {
+     "rounds": {
+      "ratio_median": 0.9239841377926521,
+      "ratio_min": 0.8732388267593537,
+      "ratio_max": 1.0028802948789486,
+      "ratio_of_query_minimums": 0.942515979889782,
+      "plain_spread": 1.171526958908877,
+      "arm_spread": 1.13506274294503,
+      "correlation_of_plain_seconds_and_ratio": -0.7612344798709737,
+      "plain_ms_per_query": 2.2020705842301327,
+      "arm_ms_per_query": 2.0368295749172183
+     }
+    },
+    "k100": {
+     "rounds": {
+      "ratio_median": 0.9306762856104496,
+      "ratio_min": 0.8731664769264346,
+      "ratio_max": 0.9937317425564909,
+      "ratio_of_query_minimums": 0.9538123987170904,
+      "plain_spread": 1.1537833004477918,
+      "arm_spread": 1.08891261604461,
+      "correlation_of_plain_seconds_and_ratio": -0.7964774028053333,
+      "plain_ms_per_query": 3.8299261204987585,
+      "arm_ms_per_query": 3.5399129407595193
+     }
+    }
+   },
+   "nq_paired": {
+    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "l2_cache": "2 MiB (2 instances)",
+    "l3_cache": "32 MiB (1 instance)",
+    "mismatches": 0,
+    "k10": {
+     "paired": {
+      "ratio_first_touch": 0.768008984053085,
+      "ratio_repeat": 0.8287632995621549,
+      "ratio_all_four": 0.7963078779326637,
+      "ratio_first_touch_by_block_min": 0.758304020666902,
+      "ratio_first_touch_by_block_max": 0.7785064784937163,
+      "ratio_by_first_arm": {
+       "base_first": 0.7610061572077739,
+       "arm_first": 0.8337536667048164
+      },
+      "plain_first_touch_ms_per_query": 3.193244781353477,
+      "plain_repeat_ms_per_query": 2.7842896706332785,
+      "arm_first_touch_ms_per_query": 2.4524406803600995,
+      "arm_repeat_ms_per_query": 2.307517094370861,
+      "ratio_first_touch_by_query_terms": {
+       "1-2": 0.5022591614754076,
+       "3-4": 0.6123375585662699,
+       "5-8": 0.760423108173504,
+       "9-16": 0.88088864105028
+      }
+     }
+    },
+    "k100": {
+     "paired": {
+      "ratio_first_touch": 0.8837407351268518,
+      "ratio_repeat": 0.9129866385346697,
+      "ratio_all_four": 0.8978028545050291,
+      "ratio_first_touch_by_block_min": 0.8699299157424941,
+      "ratio_first_touch_by_block_max": 0.8950134039684398,
+      "ratio_by_first_arm": {
+       "base_first": 0.873075965592111,
+       "arm_first": 0.923329418155061
+      },
+      "plain_first_touch_ms_per_query": 4.828898490376656,
+      "plain_repeat_ms_per_query": 4.472175506725993,
+      "arm_first_touch_ms_per_query": 4.267494301738411,
+      "arm_repeat_ms_per_query": 4.083036482822847,
+      "ratio_first_touch_by_query_terms": {
+       "1-2": 0.6196874753684875,
+       "3-4": 0.7189591041690087,
+       "5-8": 0.8810137444668096,
+       "9-16": 0.9598448495484866
+      }
+     }
+    }
+   },
+   "nq_both1": {
+    "cpu": "AMD EPYC 9V45 96-Core Processor",
+    "l2_cache": "2 MiB (2 instances)",
+    "l3_cache": "32 MiB (1 instance)",
+    "mismatches": 0,
+    "k10": {
+     "rounds": {
+      "ratio_median": 0.9437607393596354,
+      "ratio_min": 0.7793377391597002,
+      "ratio_max": 0.9672648137176474,
+      "ratio_of_query_minimums": 0.9539607891268148,
+      "plain_spread": 1.3520270865859183,
+      "arm_spread": 1.1075449308798326,
+      "correlation_of_plain_seconds_and_ratio": -0.9626002694593088,
+      "plain_ms_per_query": 2.292995039321192,
+      "arm_ms_per_query": 2.0353777165252485
+     },
+     "paired": {
+      "ratio_first_touch": 0.7019929172868684,
+      "ratio_repeat": 0.7533775969593933,
+      "ratio_all_four": 0.7258275995858159,
+      "ratio_first_touch_by_block_min": 0.6806366592450557,
+      "ratio_first_touch_by_block_max": 0.7277831211953523,
+      "ratio_by_first_arm": {
+       "base_first": 0.6924008076661432,
+       "arm_first": 0.761091897968004
+      },
+      "plain_first_touch_ms_per_query": 2.9318645087955297,
+      "plain_repeat_ms_per_query": 2.536481516245861,
+      "arm_first_touch_ms_per_query": 2.0581481196192053,
+      "arm_repeat_ms_per_query": 1.910928349441225,
+      "ratio_first_touch_by_query_terms": {
+       "1-2": 0.5551677349343035,
+       "3-4": 0.5719317240795073,
+       "5-8": 0.6936607515929969,
+       "9-16": 0.8164428317855857
+      }
+     }
+    },
+    "k100": {
+     "rounds": {
+      "ratio_median": 0.9056550101491869,
+      "ratio_min": 0.8297239593197936,
+      "ratio_max": 0.9709438631422774,
+      "ratio_of_query_minimums": 0.9561959843137755,
+      "plain_spread": 1.2127665707243782,
+      "arm_spread": 1.1209005331242452,
+      "correlation_of_plain_seconds_and_ratio": -0.9319023935853727,
+      "plain_ms_per_query": 3.910484477855961,
+      "arm_ms_per_query": 3.525560717922186
+     },
+     "paired": {
+      "ratio_first_touch": 0.7974763196874901,
+      "ratio_repeat": 0.8172012244333101,
+      "ratio_all_four": 0.8069799827333148,
+      "ratio_first_touch_by_block_min": 0.791284879857518,
+      "ratio_first_touch_by_block_max": 0.8026692316259892,
+      "ratio_by_first_arm": {
+       "base_first": 0.7875227310563582,
+       "arm_first": 0.8270220113983895
+      },
+      "plain_first_touch_ms_per_query": 4.564738861961921,
+      "plain_repeat_ms_per_query": 4.244272986548013,
+      "arm_first_touch_ms_per_query": 3.6402711479718546,
+      "arm_repeat_ms_per_query": 3.468425081436258,
+      "ratio_first_touch_by_query_terms": {
+       "1-2": 0.5037218029860435,
+       "3-4": 0.6256675936001151,
+       "5-8": 0.7923298350836889,
+       "9-16": 0.9054821089771682
+      }
+     }
+    }
+   },
+   "nq_both2": {
+    "cpu": "Intel(R) Xeon(R) 6973P-C",
+    "l2_cache": "4 MiB (2 instances)",
+    "l3_cache": "480 MiB (1 instance)",
+    "mismatches": 0,
+    "k10": {
+     "rounds": {
+      "ratio_median": 0.9332143548392806,
+      "ratio_min": 0.9050867186814064,
+      "ratio_max": 1.0169002550221153,
+      "ratio_of_query_minimums": 0.9303807480716066,
+      "plain_spread": 1.0467641346266792,
+      "arm_spread": 1.1430466527224232,
+      "correlation_of_plain_seconds_and_ratio": 0.43515079990877764,
+      "plain_ms_per_query": 2.3606192931498344,
+      "arm_ms_per_query": 2.226680329263245
+     },
+     "paired": {
+      "ratio_first_touch": 0.9064755066142148,
+      "ratio_repeat": 0.9264541177376517,
+      "ratio_all_four": 0.916058481035413,
+      "ratio_first_touch_by_block_min": 0.9006426273193249,
+      "ratio_first_touch_by_block_max": 0.9111689242990123,
+      "ratio_by_first_arm": {
+       "base_first": 0.8974597911854202,
+       "arm_first": 0.9350724396400559
+      },
+      "plain_first_touch_ms_per_query": 2.3903638224337747,
+      "plain_repeat_ms_per_query": 2.203500951779801,
+      "arm_first_touch_ms_per_query": 2.166806256932947,
+      "arm_repeat_ms_per_query": 2.0414425302152317,
+      "ratio_first_touch_by_query_terms": {
+       "1-2": 0.7306188375244274,
+       "3-4": 0.8410765346252457,
+       "5-8": 0.9038645634423028,
+       "9-16": 0.9419548951999142
+      }
+     }
+    },
+    "k100": {
+     "rounds": {
+      "ratio_median": 0.955368022975478,
+      "ratio_min": 0.9212469926459573,
+      "ratio_max": 1.0036671248033138,
+      "ratio_of_query_minimums": 0.9395726768195007,
+      "plain_spread": 1.0440589277670733,
+      "arm_spread": 1.0891300519164626,
+      "correlation_of_plain_seconds_and_ratio": -0.0802113976554009,
+      "plain_ms_per_query": 4.0488519245653976,
+      "arm_ms_per_query": 3.8772371251552147
+     },
+     "paired": {
+      "ratio_first_touch": 0.9412169823766794,
+      "ratio_repeat": 0.9504525119816736,
+      "ratio_all_four": 0.9457203518712525,
+      "ratio_first_touch_by_block_min": 0.934385506925423,
+      "ratio_first_touch_by_block_max": 0.9466738120701031,
+      "ratio_by_first_arm": {
+       "base_first": 0.9373797872390044,
+       "arm_first": 0.9541402111964248
+      },
+      "plain_first_touch_ms_per_query": 3.9984954326365894,
+      "plain_repeat_ms_per_query": 3.8051760581539735,
+      "arm_first_touch_ms_per_query": 3.763451805153146,
+      "arm_repeat_ms_per_query": 3.616639143004967,
+      "ratio_first_touch_by_query_terms": {
+       "1-2": 0.8987269980237377,
+       "3-4": 0.8862489684848506,
+       "5-8": 0.9393780102647159,
+       "9-16": 0.968954350564582
+      }
+     }
+    }
+   },
+   "hotpotqa_paired": {
+    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "l2_cache": "2 MiB (2 instances)",
+    "l3_cache": "32 MiB (1 instance)",
+    "mismatches": 0,
+    "k10": {
+     "paired": {
+      "ratio_first_touch": 0.9105397575774233,
+      "ratio_repeat": 0.9217907205278665,
+      "ratio_all_four": 0.916073842022944,
+      "ratio_first_touch_by_block_min": 0.8907846087068255,
+      "ratio_first_touch_by_block_max": 0.9189123818403877,
+      "ratio_by_first_arm": {
+       "base_first": 0.9038772416524015,
+       "arm_first": 0.9284875328204041
+      },
+      "plain_first_touch_ms_per_query": 13.560033816696428,
+      "plain_repeat_ms_per_query": 13.12645916142857,
+      "arm_first_touch_ms_per_query": 12.346949904196428,
+      "arm_repeat_ms_per_query": 12.099848248392856,
+      "ratio_first_touch_by_query_terms": {
+       "3-4": 0.5645147402628695,
+       "5-8": 0.7539965776266401,
+       "9-16": 0.9183006388933018,
+       "17+": 1.012781079287031
+      }
+     }
+    },
+    "k100": {
+     "paired": {
+      "ratio_first_touch": 0.9501138960758746,
+      "ratio_repeat": 0.9539517338584083,
+      "ratio_all_four": 0.952014228983491,
+      "ratio_first_touch_by_block_min": 0.9351381858279834,
+      "ratio_first_touch_by_block_max": 0.9589409336441138,
+      "ratio_by_first_arm": {
+       "base_first": 0.9439881016642208,
+       "arm_first": 0.9601231208803908
+      },
+      "plain_first_touch_ms_per_query": 18.111222831696427,
+      "plain_repeat_ms_per_query": 17.763750269642856,
+      "arm_first_touch_ms_per_query": 17.207724487321425,
+      "arm_repeat_ms_per_query": 16.945760369553568,
+      "ratio_first_touch_by_query_terms": {
+       "3-4": 0.6262623414778673,
+       "5-8": 0.8273503550834435,
+       "9-16": 0.9603948101840383,
+       "17+": 1.0219798476009647
+      }
+     }
+    }
+   }
+  },
+  "reading": [
+   "Measured: every result in all six runs matched exhaustive scoring.",
+   "Measured: round by round, NQ's median ratio at k=10 was 0.932, 0.924, 0.944 and 0.933 in the four further runs (scored run: 0.864), and at k=100 0.944, 0.931, 0.906 and 0.955 (scored: 0.902). Each query's fastest round gives 0.947, 0.943, 0.954 and 0.930 at k=10 (scored: 0.981).",
+   "Measured: only nq_both2 was steady at k=10 by addendum 2's bar (plain MaxScore's rounds spread 1.05x; nq_repeat1 1.12x, nq_repeat2 1.17x, nq_both1 1.35x). Its ratios are 0.933 at k=10 and 0.955 at k=100, on a Xeon 6973P-C with a 480 MiB L3 cache.",
+   "Measured: the new arm was slower than plain MaxScore in one k=10 round of nq_repeat1 (1.047), nq_repeat2 (1.003) and nq_both2 (1.017), and in one k=100 round of nq_both2 (1.004). every_round_faster held in the scored run as defined and is not rescored, but it does not repeat.",
+   "Measured: in one process on one runner the two designs agree on the Xeon (nq_both2 at k=10: paired first touch 0.906, rounds 0.933; at k=100 0.941 and 0.955) and disagree on the EPYC 9V45 with a 32 MiB L3 cache (nq_both1 at k=10: 0.702 and 0.944; at k=100 0.797 and 0.906).",
+   "Measured: on the EPYC the disagreement is in plain MaxScore's time, not the new arm's. nq_both1 at k=10, ms per query: plain MaxScore 2.93 first touch and 2.54 repeat when interleaved, 2.29 in its own rounds; the new arm 2.06, 1.91 and 2.04. On the Xeon (nq_both2) plain MaxScore took 2.39, 2.20 and 2.36, the new arm 2.17, 2.04 and 2.23.",
+   "Measured: the interleaved ratio is below 1 whichever arm leads (nq_both1 at k=10: 0.692 with plain MaxScore first, 0.761 with the new arm first), so it is not an effect of which arm loads the query's postings.",
+   "Measured: at k=10 the new arm's rounds spread 1.07x to 1.14x in all five round-by-round NQ runs. Plain MaxScore's spread 1.05x and 1.12x on the two Xeon runs and 1.40x (scored), 1.17x and 1.35x on the three EPYC 9V45 runs, where the ratio followed plain MaxScore's round time (correlation -0.98, -0.76 and -0.96).",
+   "Inference, not measured: plain MaxScore's cost depends on how much of the per-document length array stays in the cache, and the new arm's prefetch hides that. Interleaved on a 32 MiB cache, the two arms evict each other's arrays (the length array and the norm table are each about 10.7 MB on NQ, beside the postings), so the interleaved EPYC ratios describe plain MaxScore under cache pressure, not either evaluator running alone; the slow plain-MaxScore rounds on the EPYC runners would be the same sensitivity to the host's other tenants. No run counted cache misses.",
+   "Measured: on HotpotQA the interleaved run (EPYC 9V74, 32 MiB L3) gave 0.911 at k=10 and 0.950 at k=100, against the scored 0.944 and 0.956 round by round on a Xeon 8573C. Its queries of 17 or more terms were slower with the new arm (1.013 and 1.022).",
+   "Reading: the single-thread NQ gain is not one number. With a steady baseline and a large cache it is 4.5% (k=100) to 6.7% (k=10); it is larger whenever the length array is being evicted, up to the 25% of the scored run's slowest round and the 30% of the interleaved EPYC run."
+  ],
+  "against_my_expectations": [
+   "Addendum 2 expected a steady repeat's k=10 ratio between 0.90 and 0.96 (p 0.6). Neither repeat was steady by its 1.10x bar; their medians (0.932, 0.924) and the one steady run's (0.933) are inside the range.",
+   "Addendum 3 expected HotpotQA's paired first touch at k=10 between 0.93 and 0.97 (p 0.7): it was 0.911, below the range. It expected NQ's between 0.88 and 0.97 (p 0.7): it was 0.768, far below. NQ's below HotpotQA's (p 0.6) and repeats nearer 1 than first touch on both (p 0.8) held.",
+   "Addendum 4 expected the paired first touch at k=10 to be at least 0.04 below the per-round median on each machine (p 0.65): true on the EPYC (0.702 against 0.944), false on the Xeon (0.906 against 0.933). The design matters only where the cache is small."
+  ],
+  "stage_2": "Addendum 3's rule closes the lever if NQ's steady gain is under about 6%. The one steady run gives 6.7% at k=10 and 4.5% at k=100, and the four round-by-round runs gave 5.6% to 7.6% at k=10. That straddles the line instead of falling under it, so these runs do not close the lever, and the served per-node A/B goes ahead with its own prediction. What these runs change is the expectation: the profile put 86% of a serve process's CPU in the evaluation, so a 6.7% evaluator gain is about 6% of CPU per query, short of the 7% the served claim asks for, unless serving puts the length array under the cache pressure seen on the EPYC runners. The served A/B is the measurement of that."
+ },
  "round_dependence": {
   "nq": {
    "k10": {
