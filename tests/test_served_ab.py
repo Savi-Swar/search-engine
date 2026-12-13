@@ -447,6 +447,11 @@ def test_repeat_first_block_is_the_most_expensive_plain_block_or_not() -> None:
     plain[0]["load"][1]["server_cpu_ms_per_query"] = 1.03
     assert p["layouts"][0] is plain[0]
     assert repeat_held(p)["repeat_first_block"]
+    # a costlier block of the other arm does not count: only plain MaxScore's blocks do
+    p["layouts"][1]["load"][1]["server_cpu_ms_per_query"] = 2.0
+    assert p["layouts"][1]["arm"] == NEW
+    assert repeat_held(p)["repeat_first_block"]
+    p["layouts"][1]["load"][1]["server_cpu_ms_per_query"] = 0.92
     plain[2]["load"][1]["server_cpu_ms_per_query"] = 1.04
     r = {c["id"]: c for c in score_repeat(p)}["repeat_first_block"]
     assert not r["held"] and r["value"] == {"most_expensive_plain_block": 4}
