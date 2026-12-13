@@ -1,0 +1,25 @@
+{
+  "written_at": "2026-12-13",
+  "written_before": "any run of the hybrid route. Seen: results/coreml_outcome.json and results/coreml_ab_mac.json (Mac, served 2M demo: onnx CPU 247-253 QPS at 32 clients with client p99 566-599 ms, 362-380 QPS at 8, p50 8.2-8.3 ms at 1; CoreML ALL alone 233-236 QPS at 32 with client p99 149-152 ms, 235 at 8, p50 9.1 ms at 1, about 0.6 of a core).",
+  "question": "on this Mac, does routing each query encode to CoreML when its one slot is free and to the CPU session otherwise (SE_ONNX_PROVIDER=hybrid) add the two paths' throughput, enough to pass 320 QPS at 32 clients, where the client tail could fall under 100 ms?",
+  "where": "this Mac under a HARD lock with the public demo stopped, after the settle gate (AC power, lid open, no lock). Mac-only numbers.",
+  "arms": {
+    "cpu": "the demo's settings: SE_DENSE_ONNX fp32, SE_ONNX_SPIN=0",
+    "hybrid": "the same plus SE_ONNX_PROVIDER=hybrid, SE_ONNX_COREML_UNITS=ALL"
+  },
+  "order": ["cpu", "hybrid", "hybrid", "cpu"],
+  "procedure": "the 2M demo on :8011; an untimed 20 s warm pass at 8 clients; then bench.load with the page's interleaved request at 1, 8 and 32 clients, one invocation per level (15 s after a 3 s warm-up), reading /health's encoder_calls after each level so the share of encodes on CoreML is known per level",
+  "embedding_gate": "unchanged and not rerun: both paths passed in results/coreml_gate_mac.json (min cosine 0.99999946)",
+  "predictions": [
+    {"id": "qps32", "claim": "at 32 clients, each hybrid window's QPS is at least 1.2x each cpu window's", "p": 0.4},
+    {"id": "qps32_320", "claim": "at 32 clients, some hybrid window reaches 320 QPS", "p": 0.25},
+    {"id": "qps8", "claim": "at 8 clients, hybrid's mean QPS is at least cpu's", "p": 0.5},
+    {"id": "p99_32", "claim": "at 32 clients, each hybrid window's client p99 is below each cpu window's", "p": 0.55},
+    {"id": "target32", "claim": "at 32 clients, some hybrid window's client p99 is under 100 ms", "p": 0.1},
+    {"id": "c1_p50", "claim": "at 1 client, hybrid's mean client p50 is at most cpu's", "p": 0.2},
+    {"id": "share32", "claim": "at 32 clients, CoreML takes between 30% and 70% of the encodes in each hybrid window", "p": 0.55}
+  ],
+  "notes": [
+    "At 1 client every encode should find CoreML free, so the hybrid arm is expected to behave like CoreML alone there (p50 about 9.1 ms against the CPU's 8.2 ms)."
+  ]
+}

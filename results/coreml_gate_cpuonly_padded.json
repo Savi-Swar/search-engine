@@ -1,0 +1,105 @@
+{
+  "generated_at": "2026-12-13T12:42:32+00:00",
+  "machine": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "python": "3.12.16",
+    "machine": "arm64",
+    "cpu_busy_at_start": 0.8,
+    "loadavg_at_start": [
+      1.90185546875,
+      2.25146484375,
+      2.4169921875
+    ],
+    "rayon_threads": "4",
+    "extension_build": "release",
+    "cpu": "Apple M4",
+    "cores": 10,
+    "memory_gb": 16.0,
+    "swap_used_gb": 3.089599609375,
+    "memory_free_pct": 44,
+    "heavy_processes": [
+      {
+        "command": "top",
+        "cpu_pct": 60.5,
+        "rss_gb": 0.0
+      }
+    ],
+    "power_source": "AC Power",
+    "battery_pct": 100,
+    "battery_state": "charged"
+  },
+  "queries": 1000,
+  "static_len": 64,
+  "queries_over_static_len": 1,
+  "token_lengths": {
+    "p50": 22,
+    "p99": 41,
+    "max": 68
+  },
+  "session_start_s": {
+    "CPUOnly": 4.7405385840684175
+  },
+  "gate_min_cosine": 0.9999,
+  "encoders": {
+    "torch": {
+      "single_ms": {
+        "p50": 4.910417017526925,
+        "p90": 5.534791969694197,
+        "p99": 6.566917058080435
+      },
+      "vs_torch": {
+        "min": 0.9999997615814209,
+        "mean": 1.0,
+        "max_abs_diff": 0.0
+      },
+      "rate": [
+        {
+          "threads": 1,
+          "calls_per_s": 202.37972320080723,
+          "cores_busy": 1.1614602296675551
+        }
+      ]
+    },
+    "onnx_cpu": {
+      "single_ms": {
+        "p50": 2.5235420325770974,
+        "p90": 2.9215000104159117,
+        "p99": 3.9767089765518904
+      },
+      "vs_torch": {
+        "min": 0.999999463558197,
+        "mean": 1.0,
+        "max_abs_diff": 3.650784492492676e-07
+      },
+      "rate": [
+        {
+          "threads": 1,
+          "calls_per_s": 390.2884067096033,
+          "cores_busy": 4.986658503143253
+        }
+      ],
+      "passes_gate": true
+    },
+    "coreml_CPUOnly": {
+      "single_ms": {
+        "p50": 4.037166945636272,
+        "p90": 4.260958987288177,
+        "p99": 5.414916086010635
+      },
+      "vs_torch": {
+        "min": 0.999999463558197,
+        "mean": 1.0,
+        "max_abs_diff": 3.8743019104003906e-07
+      },
+      "rate": [
+        {
+          "threads": 1,
+          "calls_per_s": 244.92519581129892,
+          "cores_busy": 1.1562913495778024
+        }
+      ],
+      "passes_gate": true
+    }
+  },
+  "best_passing_coreml": "coreml_CPUOnly"
+}
