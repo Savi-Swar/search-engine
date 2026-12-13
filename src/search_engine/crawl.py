@@ -326,31 +326,37 @@ class Poller:
         return min(max(0.0, self.next_poll_at - self.clock()), self.delay_s, self.max_wait_s)
 
     def step(self) -> float:
-        """One poll; returns the seconds to wait before the next."""
+        """One poll; returns the seconds to wait before the next.
+
+        A failure is reported (``on_error``) only after the new schedule is
+        set and saved, so whoever hears of it, such as the server's error
+        count behind ``/health``, already sees the backoff, the next poll time
+        and the schedule file."""
+        failure: Exception | None = None
         try:
             self.crawler.poll()
         except RateLimited as exc:
             self.refusals += 1
             backoff = min(self.max_backoff_s, self.interval_s * 2 ** min(self.refusals, 40))
             delay = max(min(exc.retry_after_s or 0.0, self.max_retry_after_s), backoff)
-            self._failed(exc, delay)
+            failure = exc
         except Exception as exc:
             delay = self.interval_s
-            self._failed(exc, delay)
+            failure = exc
         else:
             self.refusals = 0
             self.last_ok_at = self.clock()
             delay = self.interval_s
+        if failure is not None:
+            self.last_error = f"{type(failure).__name__}: {failure}"[:300]
+            self.last_error_at = self.clock()
         self.delay_s = delay
         self.next_poll_at = self.clock() + delay
         self._save()
+        if failure is not None:
+            log.warning("crawler: poll failed (%s); next poll in %.0f s", self.last_error, delay)
+            self.on_error(failure)
         return delay
-
-    def _failed(self, exc: Exception, delay: float) -> None:
-        self.last_error = f"{type(exc).__name__}: {exc}"[:300]
-        self.last_error_at = self.clock()
-        log.warning("crawler: poll failed (%s); next poll in %.0f s", self.last_error, delay)
-        self.on_error(exc)
 
     def _save(self) -> None:
         if not self.schedule:
