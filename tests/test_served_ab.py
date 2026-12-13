@@ -424,7 +424,7 @@ def test_repeat_expectations_follow_the_addendum() -> None:
     assert v["repeat_each_order"] == pytest.approx({BASE: 0.9216666666666667, NEW: 0.925})
     # every plain block costs the same here, so the tie goes to the last one: not the first
     assert not h["repeat_first_block"]
-    assert v["repeat_first_block"] == {"most_expensive_plain_block": 10}
+    assert v["repeat_first_block"] == {"most_expensive_plain_block": 11}
 
 
 def test_repeat_mean_band_and_identical() -> None:
