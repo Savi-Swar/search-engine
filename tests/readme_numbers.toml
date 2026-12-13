@@ -5172,3 +5172,32 @@ reason = "thresholds of claims hotpotqa_k10 and floor_k10 in results/evaluator_a
 near = "x86-64 only"
 kind = "definition"
 reason = "architecture name"
+
+[[n]]
+near = "about 14% less time at"
+text = "14"
+expr = "(1 - ab_row('nq', AB_NEW, 10)['ratio_to_maxscore_median']) * 100"
+fmt = ".0f"
+
+[[n]]
+near = "less time at k = 10 on queries of NQ's length"
+kind = "definition"
+reason = "cutoff"
+
+[[n]]
+near = "length (6 terms on average)"
+text = "6"
+expr = "ab_row('nq', 'maxscore', 10)['per_query']['terms']"
+fmt = ".0f"
+
+[[n]]
+near = "and about 6% on HotpotQA's"
+text = "6"
+expr = "(1 - ab_row('hotpotqa', AB_NEW, 10)['ratio_to_maxscore_median']) * 100"
+fmt = ".0f"
+
+[[n]]
+near = "HotpotQA's (11 terms)"
+text = "11"
+expr = "ab_row('hotpotqa', 'maxscore', 10)['per_query']['terms']"
+fmt = ".0f"
