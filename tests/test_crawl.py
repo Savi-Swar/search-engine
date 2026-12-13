@@ -424,3 +424,34 @@ def test_retry_after_and_the_saved_delay_are_bounded(tmp_path: Path) -> None:
     sched.write_text(json.dumps({"next_poll_at": clock.t + 1e300, "delay_s": 1e300}))
     far = Poller(Crawler(live, Scripted([])), 300.0, schedule=sched, clock=clock)
     assert far.delay_s == 86400.0 and far.initial_wait() == 86400.0
+
+
+def test_after_an_unexpected_error_the_loop_waits_the_interval(tmp_path: Path, monkeypatch) -> None:
+    """The wait is what keeps the crawler polite: a bug that raised out of
+    step() must not turn into polling arXiv as fast as the 3 s floor allows."""
+    import threading
+
+    from search_engine import crawl
+    from search_engine.crawl import Poller
+
+    waits: list[float] = []
+
+    class RecordingEvent(threading.Event):
+        def wait(self, timeout=None):
+            if timeout is not None:
+                waits.append(timeout)
+            return super().wait(timeout)
+
+    monkeypatch.setattr(crawl.threading, "Event", RecordingEvent)
+    live = LiveIndex.open(tmp_path / "live")
+    p = Poller(Crawler(live, Scripted([])), 0.37)
+
+    def broken() -> float:
+        raise RuntimeError("bug after the poll")
+
+    p.step = broken  # type: ignore[method-assign]
+    stop = p.start()
+    _wait_for(lambda: len(waits), lambda n: n >= 2)
+    stop.set()
+    assert waits[0] == 0.0  # no saved schedule: the first poll is now
+    assert waits[1] == 0.37  # then the interval, not 0
