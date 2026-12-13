@@ -18,6 +18,13 @@
 //!
 //! Statuses: an HTTP status, or 0 (transport error), -1 (shed), -2
 //! (unfinished), as in `bench/load.py`.
+//!
+//! Kept-alive connections: a server closes a connection that sat idle past
+//! its keep-alive timeout (uvicorn's is 5 s), and an open-loop pool keeps
+//! some connections idle that long. Like httpx's pool, a pooled connection
+//! is not used once it is closed or idle for [`MAX_IDLE`], and a request
+//! that fails on a reused connection before any response is sent once more
+//! on a new one; only a failure on a new connection is a transport error.
 
 use std::convert::Infallible;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -37,6 +44,9 @@ use tokio::net::{TcpListener, TcpStream};
 pub const TRANSPORT_ERROR: i32 = 0;
 pub const SHED: i32 = -1;
 pub const UNFINISHED: i32 = -2;
+
+/// A pooled connection idle longer than this is dropped, not reused.
+pub const MAX_IDLE: Duration = Duration::from_secs(2);
 
 #[derive(Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
@@ -168,7 +178,16 @@ pub async fn closed(
                     }
                 }
                 let sent = t0.elapsed().as_secs_f64();
-                match get(tx.as_mut().expect("connected"), &addr, path).await {
+                let mut result = get(tx.as_mut().expect("connected"), &addr, path).await;
+                if result.is_err() {
+                    // A kept-alive connection the server had closed: once more on a new one.
+                    tx = connect(&addr).await;
+                    result = match tx.as_mut() {
+                        Some(t) => get(t, &addr, path).await,
+                        None => Err(()),
+                    };
+                }
+                match result {
                     Ok((200, took)) => {
                         if sent >= warmup {
                             out.external_ms
@@ -212,7 +231,7 @@ pub async fn open(
 ) -> OpenOut {
     assert_eq!(offsets.len(), picks.len(), "one pick per offset");
     let t0 = Instant::now();
-    let pool: Arc<Mutex<Vec<Sender>>> = Arc::new(Mutex::new(Vec::new()));
+    let pool: Arc<Mutex<Vec<(Sender, Instant)>>> = Arc::new(Mutex::new(Vec::new()));
     let in_flight = Arc::new(AtomicUsize::new(0));
     let paths: Arc<Vec<String>> = Arc::new(paths.to_vec());
     let mut out = OpenOut::default();
@@ -238,20 +257,29 @@ pub async fn open(
             in_flight.clone(),
         );
         let handle = tokio::spawn(async move {
-            let pooled = pool.lock().expect("pool").pop();
-            let tx = match pooled {
+            let pooled = take_pooled(&pool);
+            let reused = pooled.is_some();
+            let mut tx = match pooled {
                 Some(tx) => Some(tx),
                 None => connect(&addr).await,
             };
-            let (status, took) = match tx {
-                None => (TRANSPORT_ERROR, None),
-                Some(mut tx) => match get(&mut tx, &addr, &paths[pick]).await {
-                    Ok((s, took)) => {
-                        pool.lock().expect("pool").push(tx);
-                        (i32::from(s), took)
-                    }
-                    Err(()) => (TRANSPORT_ERROR, None),
-                },
+            let mut result = match tx.as_mut() {
+                Some(t) => get(t, &addr, &paths[pick]).await,
+                None => Err(()),
+            };
+            if result.is_err() && reused {
+                tx = connect(&addr).await;
+                result = match tx.as_mut() {
+                    Some(t) => get(t, &addr, &paths[pick]).await,
+                    None => Err(()),
+                };
+            }
+            let (status, took) = match (result, tx) {
+                (Ok((s, took)), Some(tx)) => {
+                    pool.lock().expect("pool").push((tx, Instant::now()));
+                    (i32::from(s), took)
+                }
+                _ => (TRANSPORT_ERROR, None),
             };
             in_flight.fetch_sub(1, Ordering::Relaxed);
             (t0.elapsed().as_secs_f64(), status, took)
@@ -285,6 +313,23 @@ pub async fn open(
     out.records.sort_by(|a, b| a.0.total_cmp(&b.0));
     out.wall_s = t0.elapsed().as_secs_f64();
     out
+}
+
+/// The most recently used pooled connection that is still open and was idle
+/// less than [`MAX_IDLE`]; older or closed ones are dropped on the way.
+fn take_pooled(pool: &Mutex<Vec<(Sender, Instant)>>) -> Option<Sender> {
+    let mut pool = pool.lock().expect("pool");
+    // The newest are at the end; anything older than an expired one is older still.
+    while let Some((tx, since)) = pool.pop() {
+        if since.elapsed() >= MAX_IDLE {
+            pool.clear();
+            return None;
+        }
+        if !tx.is_closed() {
+            return Some(tx);
+        }
+    }
+    None
 }
 
 pub async fn run(spec: Spec) -> serde_json::Value {
@@ -328,6 +373,12 @@ pub async fn run(spec: Spec) -> serde_json::Value {
 /// A server that answers every request with `{"took_ms": 0.0}` after
 /// `delay`: the generator's own ceiling, with nothing else to wait for.
 pub async fn null_server(listener: TcpListener, delay: Duration) {
+    serve_null(listener, delay, true).await
+}
+
+/// [`null_server`], with `keep_alive` false closing every connection after
+/// one answer (the case of a server whose keep-alive timeout has passed).
+pub async fn serve_null(listener: TcpListener, delay: Duration, keep_alive: bool) {
     loop {
         let Ok((stream, _)) = listener.accept().await else {
             continue;
@@ -343,6 +394,7 @@ pub async fn null_server(listener: TcpListener, delay: Duration) {
                 ))))
             });
             let _ = server_http1::Builder::new()
+                .keep_alive(keep_alive)
                 .serve_connection(TokioIo::new(stream), svc)
                 .await;
         });
@@ -427,6 +479,32 @@ mod tests {
         assert_eq!(out.records, vec![(0.0, None, UNFINISHED)]);
         assert!(out.finished_at.is_empty());
         assert!(out.wall_s < 0.4, "{}", out.wall_s);
+    }
+
+    async fn closing_server() -> String {
+        let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = l.local_addr().unwrap().to_string();
+        tokio::spawn(serve_null(l, Duration::ZERO, false));
+        addr
+    }
+
+    #[tokio::test]
+    async fn open_loop_reconnects_when_the_server_closed_a_pooled_connection() {
+        let addr = closing_server().await;
+        // Spaced out, so every request but the first finds a pooled connection
+        // the server has closed (or is closing) after its one answer.
+        let offsets: Vec<f64> = (0..20).map(|i| i as f64 * 0.01).collect();
+        let out = open(&addr, &paths(), &offsets, &[0; 20], 0.0, 0.25, 8, 1.0).await;
+        assert_eq!(out.records.len(), 20);
+        assert!(out.records.iter().all(|r| r.2 == 200), "{:?}", out.records);
+    }
+
+    #[tokio::test]
+    async fn closed_loop_reconnects_when_the_server_closed_its_connection() {
+        let addr = closing_server().await;
+        let out = closed(&addr, &paths(), &[0], 1, 0.0, 0.1).await;
+        assert_eq!(out.errors, 0);
+        assert!(out.external_ms.len() > 5);
     }
 
     #[tokio::test]

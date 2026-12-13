@@ -1,0 +1,13 @@
+{
+  "written_at": "2026-12-13",
+  "addendum_to": "results/xproc_node_prediction.json (pushed at 8060429, unchanged)",
+  "run_1": {
+    "offload_run": 49117033418,
+    "commit": "806042930c936304738446d8056f62dc27b44006",
+    "what_happened": "The run completed (1,938 s), and its log is in the run's artifact. Its results JSON was not kept: the runner uploads only its own output folder, and the command did not copy results/xproc_node_nq.json there.",
+    "defect": "Every open-loop row recorded transport errors, including rows at a quarter of the peak (2 to 40 per row; 0 in every closed-loop row). The compiled generator's open-loop pool reused its most recent connections first and never dropped one, so connections at the bottom of the pool sat idle past uvicorn's 5 s keep-alive timeout and the server closed them; a burst that reached one failed it. The sweep counts a rate as sustained only with no failed request, so these errors void its open-loop scoring. That is a defect of the generator, not a server result.",
+    "seen": "Run 1's printed rows were read before this addendum, so run 2 is not blind: closed-loop peaks of about 757 (one worker) and 772 to 777 (three workers), servers on 2.8 cores with one worker, the generator at most 26% of its core, parity at 1 client 211 to 213 (python) against 255 to 256 (rust) QPS."
+  },
+  "fix": "Commit after 8060429: a pooled connection is dropped once closed or idle for 2 s, and a request that fails on a reused connection before any response is sent once more on a new one (httpx's pool behaves the same way); the closed loop retries the same way. Two tests against a server that closes every connection after one answer fail without the fix and pass with it.",
+  "run_2": "The same command as the prediction on the fixed commit, copying the results JSON into the runner's output folder. Every claim is scored on run 2, unchanged. For each claim the outcome also gives run 1's value where its log has one, so a reader can see whether the fix moved anything beyond the transport errors. The parity claims need the server's took_ms p50, which run 1's log does not print."
+}
