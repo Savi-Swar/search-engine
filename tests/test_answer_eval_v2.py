@@ -132,8 +132,11 @@ def test_every_search_is_stored_with_its_answer(tmp_path, monkeypatch) -> None:
             start = len(q) % len(ids)
             return [(ids[(start + j) % len(ids)], 1.0) for j in range(k)]
 
-    def fake_v2(q, retrieve, llm, verifier, k):
-        queries = [q] if q.endswith("one?") else [f"{q} part a", f"{q} part b"]
+    hops = []
+
+    def fake_v2(q, retrieve, llm, verifier, k, max_hops):
+        hops.append(max_hops)
+        queries = [q] if q.endswith("one?") or max_hops == 1 else [f"{q} part a", f"{q} part b"]
         passages = [p for x in queries for p in retrieve(x, k)]
         return SimpleNamespace(
             sentences=[],
@@ -173,3 +176,12 @@ def test_every_search_is_stored_with_its_answer(tmp_path, monkeypatch) -> None:
     assert [h["query"] for h in q1["query_hits"]] == ["Two hops? part a", "Two hops? part b"]
     for h in q1["query_hits"]:
         assert h["ids"] == [d for d, _ in index.search(h["query"], 3)]
+    assert hops == [2, 2] and saved["answer_v2_eval"]["max_hops"] == 2
+    # Planner off: --max-hops reaches answer_v2 and the file records it.
+    saved.clear()
+    argv = ["x", "--layer", "v2", "--sets", "single", "--k", "3", "--max-hops", "1"]
+    monkeypatch.setattr(sys, "argv", argv)
+    ev.main()
+    assert hops[2:] == [1, 1] and saved["answer_v2_eval"]["max_hops"] == 1
+    _, q1 = saved["answer_v2_eval"]["answers"]["single"]
+    assert q1["queries"] == ["Two hops?"]

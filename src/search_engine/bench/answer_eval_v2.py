@@ -6,6 +6,8 @@
     uv run python -m search_engine.bench.answer_eval_v2 --layer v2 --out answer_v2_eval_v2
     uv run python -m search_engine.bench.answer_eval_v2 --layer v2 --verifier qwen2.5:3b-instruct \\
         --out answer_v2_eval_v2_verifier3b
+    uv run python -m search_engine.bench.answer_eval_v2 --layer v2 --max-hops 1 --judge none \\
+        --sets single --out answer_v2_1000_v2_noplan_single  # planner off (DESIGN.md addendum)
 
 Corpus and retrieval as in ``answer_eval.py`` (first 100k arXiv cs.* abstracts,
 BM25). Four question sets in ``eval/answers/``, written by
@@ -151,6 +153,13 @@ def main() -> None:
     ap.add_argument("--rejudge", metavar="RESULTS", help="judge the answers in results/<name>.json")
     ap.add_argument("--corpus", type=int, default=100_000)
     ap.add_argument("--k", type=int, default=5)
+    ap.add_argument(
+        "--max-hops",
+        type=int,
+        default=2,
+        help="v2's planner: up to this many sub-queries; 1 turns it off, so the question is the "
+        "only query and the draft reads the frozen top-k (the planner-off ablation)",
+    )
     ap.add_argument("--sets", nargs="+", default=list(SETS), choices=list(SETS))
     ap.add_argument("--limit", type=int, default=None, help="questions per set")
     ap.add_argument(
@@ -167,6 +176,10 @@ def main() -> None:
     )
     ap.add_argument("--out", default="answer_v2_eval")
     args = ap.parse_args()
+    if args.max_hops < 1:
+        ap.error("--max-hops must be at least 1")
+    if args.layer != "v2" and args.max_hops != 2:
+        ap.error("--max-hops is v2's planner setting; v1 has no planner")
 
     titles, texts = load_corpus(args.corpus)
     if args.rejudge:
@@ -232,7 +245,7 @@ def main() -> None:
                 a = answer(q, passages, llm)
                 extra: dict = {"queries": [q]}
             else:
-                a = answer_v2(q, retrieve, llm, verifier, k=args.k)
+                a = answer_v2(q, retrieve, llm, verifier, k=args.k, max_hops=args.max_hops)
                 extra = {
                     "queries": a.queries,
                     "refused": a.refused,
@@ -279,6 +292,7 @@ def main() -> None:
         "layer": args.layer,
         "llm": llm.name,
         "verifier": verifier.name if args.layer == "v2" else None,
+        "max_hops": args.max_hops if args.layer == "v2" else None,
         "judge": judge_llm.name if judge_llm else None,
         "judge_kind": "model",  # a language model, not a human label
         "digests": {
