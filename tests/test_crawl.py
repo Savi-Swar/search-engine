@@ -296,3 +296,29 @@ def test_a_long_run_of_refusals_stays_at_the_cap(tmp_path: Path) -> None:
     p = Poller(Crawler(live, Scripted([RateLimited(429, None)])), 300.0)
     p.refusals = 5000
     assert p.step() == 3600.0
+
+
+def test_start_waits_for_the_saved_schedule(tmp_path: Path) -> None:
+    import json
+
+    from search_engine.crawl import Poller
+
+    live = LiveIndex.open(tmp_path / "live")
+    sched = tmp_path / "s.json"
+    sched.write_text(json.dumps({"next_poll_at": time.time() + 60, "delay_s": 60, "refusals": 1}))
+    calls: list[int] = []
+
+    class Counting:
+        def latest(self, n: int):
+            calls.append(n)
+            return []
+
+    stop = Poller(Crawler(live, Counting()), 0.01, schedule=sched).start()
+    time.sleep(0.5)
+    stop.set()
+    assert calls == []
+    # Without a saved schedule it polls at once.
+    stop = Poller(Crawler(live, Counting()), 0.01).start()
+    _wait_for(lambda: len(calls), bool)
+    stop.set()
+    assert calls
