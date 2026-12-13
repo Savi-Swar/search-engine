@@ -4213,3 +4213,21 @@ near = "the server's (7.2 ms)"
 text = "7.2"
 expr = "J('demo_load_r3_bm25')['runs'][2]['server_took_ms']['p99']"
 fmt = ".1f"
+
+[[n]]
+near = "On SciFact the in-pool model ties RRF too, 0.7248 against 0.7247: it recovers the 4.25 points the zero-shot model loses there"
+text = "0.7248"
+expr = "[r for r in J('reranker_finetune_inpool')['results'] if r['dataset'] == 'scifact'][0]['ndcg@10']['rrf+rerank_fine_tuned']"
+fmt = ".4f"
+
+[[n]]
+near = "On SciFact the in-pool model ties RRF too, 0.7248 against 0.7247: it recovers the 4.25 points the zero-shot model loses there"
+text = "0.7247"
+expr = "[r for r in J('reranker_finetune_inpool')['results'] if r['dataset'] == 'scifact'][0]['ndcg@10']['rrf']"
+fmt = ".4f"
+
+[[n]]
+near = "On SciFact the in-pool model ties RRF too, 0.7248 against 0.7247: it recovers the 4.25 points the zero-shot model loses there"
+text = "4.25"
+expr = "([r for r in J('reranker_finetune_inpool')['results'] if r['dataset'] == 'scifact'][0]['ndcg@10']['rrf'] - [r for r in J('reranker_finetune_inpool')['results'] if r['dataset'] == 'scifact'][0]['ndcg@10']['rrf+rerank_zero_shot']) * 100"
+fmt = ".2f"
