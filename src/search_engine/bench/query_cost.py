@@ -272,7 +272,9 @@ def main() -> None:
     ap.add_argument("--pyspy", type=Path, default=None, help="path of py-spy; omit to skip")
     ap.add_argument("--pyspy-sudo", action="store_true")
     ap.add_argument("--pyspy-rate", type=int, default=250)
-    ap.add_argument("--pyspy-seconds", type=float, default=20.0)
+    ap.add_argument(
+        "--pyspy-seconds", type=int, default=20, help="whole seconds (py-spy's --duration)"
+    )
     ap.add_argument("--work-dir", type=Path, default=Path("data/query_cost"))
     ap.add_argument("--out", default=None)
     args = ap.parse_args()
