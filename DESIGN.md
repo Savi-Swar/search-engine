@@ -196,6 +196,18 @@ That is about 4 GPU hours over the three sessions. The ledger's plan line is rai
 
 A related phrasing habit of the generator is noted, not split: 23 of the 400 new single-hop questions, 2 of the 150 out-of-corpus questions and 7 of the existing 200 match `\b(this paper|the authors|abstract)\b` (case-insensitive).
 
+**Addendum, 2026-12-13, after session 2 (answers exist; no negative, judgment or score does).** Session 2's answers settle a point the plan expected to be partial, and one extra arm is added before anything is judged.
+
+- *v2 read no frozen top-5.* In all 1,000 v2 records (`results/answer_v2_1000_v2_single.json` and `answer_v2_1000_v2_rest.json`), the planner issued 1 or 2 sub-queries, and none was the question itself. So the retrieval check compared v1's 1,000 searches for the question, all equal to the frozen top-5 in order, and no v2 search. The 2026-12-12 rule allows this: a v2 record needs a search for the question only when the planner issues no sub-query. v2's index is the one the inputs byte check confirmed.
+- *What a v1-to-v2 difference is credited to.* The prediction (`results/answer_v2_1000_prediction.json`, unchanged) asks about answer layer v2. That layer, as defined above, is the planner, the retrieval of its sub-queries, v1's drafting prompt and the verifier. The headline condition judges v2's sentences against the passages v2 itself was shown, so it is not a comparison with v1. The claims that compare the layers (answered share, both sources cited on multi-hop, out-of-corpus refusals) credit planner, retrieval and answering together. The outcome credits none of them to the drafting or verification step alone.
+- *An extra arm, the planner-off ablation.* v2 with the planner off (`max_hops = 1`, so the question is the only query and the drafting call reads v1's frozen top-5). It uses the same drafting model, prompt and verifier, on the existing 200 questions only, written to `results/answer_v2_1000_v2_noplan_single.json`.
+  - It is drafted in session 3 before any judging, which avoids a fourth session's setup.
+  - It gets the same inputs byte check. Its retrieval check is not vacuous: each of the 200 records must have a search for the question equal to the frozen top-5, or the session stops.
+  - It is judged the same way: both judges, the same prompts, on its final sentences. Reported per judge: the answered share, the flag rate, and the bound B with that judge's rejection rate from v2's negatives, since that rate belongs to the judge. No negatives are built from this arm.
+  - On the 200, v2 with and without the planner separates the planner and its retrieval from drafting and verification. Planner-off v2 against v1 reads the same passages, so it isolates the verifier.
+- *It is an ablation only.* It does not enter the headline's pass/fail, the three conditions, or any of the prediction's twelve claims, and it is reported in its own labelled table.
+- *Compute.* About 0.5 T4 hours (200 drafts, about 1.3 verification calls per answer, and about 230 sentences for each of the two judges). The ledger's plan line rises from 4.0 to 4.5 hours. Search's Kaggle use this week is 2.79 of its 15 hours (sessions 1 and 2), and the ledger has no nanoserve Kaggle session this week.
+
 ## 3. Corpus plan
 
 - Evaluation: BEIR, loaded in its native format (`corpus.jsonl`, `queries.jsonl`, `qrels/test.tsv`) from the public mirror into a gitignored `data/` directory. Measured so far: SciFact, NFCorpus, FiQA-2018, ArguAna, SCIDOCS, TREC-COVID, Quora and Touché-2020. Pyserini references exist for all 13 public datasets; our runs on the five large ones (NQ, DBpedia, HotpotQA, FEVER, Climate-FEVER) need a quiet-machine slot.
