@@ -366,7 +366,9 @@ class Poller:
             tmp.write_text(json.dumps(state))
             tmp.replace(self.schedule)
         except OSError as exc:
-            log.warning("crawler: cannot save schedule %s (%s); polling goes on", self.schedule, exc)
+            log.warning(
+                "crawler: cannot save schedule %s (%s); polling goes on", self.schedule, exc
+            )
 
     def status(self) -> dict[str, Any]:
         return {
