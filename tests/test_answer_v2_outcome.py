@@ -10,15 +10,19 @@ from pathlib import Path
 import pytest
 
 from search_engine.bench.answer_v2_bound import (
+    LIMIT,
     answered,
     bound,
     bound_with_sp,
+    build_payload,
     clopper_pearson_upper,
     cohen_kappa,
     condition_2_cause,
+    decide,
     design_effect,
     outcome,
     score_claims,
+    sentence_flags,
 )
 from search_engine.bench.answer_v2_judge import bound_input, judge_negatives, judge_pairs
 
@@ -382,3 +386,52 @@ def test_no_flag_confirms_nothing_and_the_reported_verdict_is_decides():
     assert not condition_2_cause(v2_files(), JUDGE, [])["same_model_disagreement"]
     o = run()  # the synthetic files record no verifier, so the cause is not confirmed
     assert o["reported"] == o["decision"]["decision"]
+
+
+# -- the decision rule's edges and the conventions, pinned one by one --------------
+
+
+def test_a_7b_flag_fails_condition_2_even_with_its_b_under_the_limit():
+    d = decide(0.015, 0.0125, 0.85, 0.79, qwen_flagged=1)
+    assert not d["condition_2_qwen_B_below_limit"]
+    assert decide(0.015, 0.0125, 0.85, 0.79, qwen_flagged=0)["condition_2_qwen_B_below_limit"]
+
+
+def test_condition_1_needs_b_strictly_below_the_limit():
+    assert not decide(LIMIT, 0.0, 0.9, 0.9, qwen_flagged=0)["condition_1_llama_B_below_limit"]
+    assert decide(LIMIT - 1e-6, 0.0, 0.9, 0.9, qwen_flagged=0)["condition_1_llama_B_below_limit"]
+
+
+def test_condition_3_holds_at_exactly_ten_points_and_fails_just_over():
+    assert decide(0.0, 0.0, 0.93, 0.83, qwen_flagged=0)["condition_3_answers_enough"]
+    assert not decide(0.0, 0.0, 0.93, 0.8299, qwen_flagged=0)["condition_3_answers_enough"]
+
+
+def test_design_effect_on_a_known_grouping():
+    assert design_effect([1, 3]) == pytest.approx(10 / 4)
+
+
+def test_a_two_citation_sentence_is_rejected_in_a_family_only_if_both_negatives_are():
+    def q(accepted: list[bool]) -> dict:
+        neg = {f: [False, False] for f in FAMS}
+        neg["retrieved"] = accepted
+        return {"q": [{"flagged": False, "negatives": neg}]}
+
+    assert bound(q([False, True]), resamples=5)["sp_per_family"]["retrieved"] == 0.0
+    assert bound(q([False, False]), resamples=5)["sp_per_family"]["retrieved"] == 1.0
+
+
+def test_a_sentence_is_flagged_only_if_none_of_its_citations_is_supported():
+    files = {
+        "f": {"answers": {"single": [rec("q0", ("one", ["d1", "d2"]), ("none", ["d3", "d4"]))]}}
+    }
+    pairs = judge_pairs(lambda t, d: d == "d2", files)
+    assert sentence_flags({"pairs": pairs}, files) == {("single", "q0"): [False, True]}
+
+
+def test_the_committed_outcome_is_what_the_scorer_computes_from_the_committed_files():
+    """Regenerates results/answer_v2_1000_outcome.json (10,000 resamples) and
+    compares every field but generated_at: any drift in the arithmetic fails."""
+    committed = json.loads((ROOT / "results" / "answer_v2_1000_outcome.json").read_text())
+    committed.pop("generated_at")
+    assert json.loads(json.dumps(build_payload())) == committed

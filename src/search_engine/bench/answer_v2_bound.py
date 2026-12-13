@@ -684,21 +684,12 @@ JUDGE_FILES = {"llama": "answer_v2_1000_judged_llama8b", "qwen": "answer_v2_1000
 JUDGE_MODELS = {"llama": "llama3.1:8b", "qwen": "qwen2.5:7b-instruct"}
 
 
-def main() -> None:
-    """Score the committed session 3 verdicts:
-
-    uv run python -m search_engine.bench.answer_v2_bound --out answer_v2_1000_outcome
-    """
-    import argparse
+def build_payload(resamples: int = RESAMPLES) -> dict:
+    """The outcome file's content (without generated_at), from the committed files."""
     import hashlib
     import json
 
-    from search_engine.bench.util import RESULTS_DIR, save
-
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--out", default="answer_v2_1000_outcome")
-    ap.add_argument("--resamples", type=int, default=RESAMPLES)
-    args = ap.parse_args()
+    from search_engine.bench.util import RESULTS_DIR
 
     read: dict[str, str] = {}
 
@@ -732,30 +723,46 @@ def main() -> None:
         judged,
         multihop_rows,
         {"equal": drafts["equal"], "questions": drafts["questions"]},
-        args.resamples,
+        resamples,
     )
     claims = score_claims(prediction, o)
-    payload = {
+    return {
         "what": "answer layer v2's 1,000-question evaluation, scored (DESIGN.md 2.6)",
         "inputs_sha256": read,
         "judges": {j: judged[j]["judge"] for j in judged},
-        "resamples": args.resamples,
+        "resamples": resamples,
         "seed": SEED,
         **o,
         "claims": claims,
         "claims_held": sum(c["held"] for c in claims),
     }
+
+
+def main() -> None:
+    """Score the committed session 3 verdicts:
+
+    uv run python -m search_engine.bench.answer_v2_bound --out answer_v2_1000_outcome
+    """
+    import argparse
+
+    from search_engine.bench.util import save
+
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", default="answer_v2_1000_outcome")
+    ap.add_argument("--resamples", type=int, default=RESAMPLES)
+    args = ap.parse_args()
+    payload = build_payload(args.resamples)
     path = save(args.out, payload)
-    d = o["decision"]
+    d = payload["decision"]
     print(f"wrote {path}")
     print(f"decision: {d['decision']} (qwen flags on v2: {d['qwen_flagged']})")
-    print(f"reported: {o['reported']}")
-    for j, h in o["headline"].items():
+    print(f"reported: {payload['reported']}")
+    for j, h in payload["headline"].items():
         print(
             f"{j}: f {h['flagged']}/{h['final_sentences']} = {h['f']:.4f}, "
             f"sp {h['sp']:.3f} ({h['lowest_family']}), B {h['B']:.4f}"
         )
-    print(f"claims held: {payload['claims_held']} of {len(claims)}")
+    print(f"claims held: {payload['claims_held']} of {len(payload['claims'])}")
 
 
 if __name__ == "__main__":
