@@ -162,7 +162,9 @@ EOF
       "$DIR"/out/inputs_answer_v2.json.gz; do
       [[ -f $f ]] && cp "$f" eval/answers/
     done
-    for f in "$DIR"/out/answer_v2_1000_*.json; do
+    # By name: the kernel's output must never overwrite results/answer_v2_1000_prediction.json.
+    for f in "$DIR"/out/answer_v2_1000_v2_single.json "$DIR"/out/answer_v2_1000_v2_rest.json \
+      "$DIR"/out/answer_v2_1000_v1.json; do
       [[ -f $f ]] && cp "$f" results/
     done
     for m in "$DIR"/out/reranker-*/; do
