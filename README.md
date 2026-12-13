@@ -628,6 +628,18 @@ Since hybrid went live the public demo answers in hybrid mode, and its page send
 
 **BM25 moved since the earlier run.** At one client its p99 is 7.8 ms now against 28.8 ms then; the cause is not investigated.
 
+### Demo latency at 32 clients: one process's throughput
+
+With closed-loop clients, each client sends its next query when its last one is answered, so the latency at 32 clients is about 32 divided by the server's QPS (Little's law): under 100 ms needs more than 320 QPS. Thirty-two closed-loop clients are a throughput target, not a latency one, and in hybrid mode one server process on this Mac does not reach it. Each lever below was measured on the demo's index under the bench lock, with the public demo stopped, in both run orders and with its prediction committed first. All are Mac-only (Apple M4) and are the two windows of each arm at 32 clients:
+
+- One torch thread per encoding instead of four: 138 to 140 QPS against 135 to 136 (`results/demo_threads_ab_mac.json`).
+- The ONNX Runtime encoder on the CPU, which the demo now serves: 246 to 254 QPS against torch's 133 to 134, but a client p99 of 569 to 610 ms against 330 to 344 (`results/demo_onnx_ab_mac.json`).
+- At most eight handler threads at once (`SE_HANDLER_THREADS`, measured with torch): QPS unchanged, and the server's own p99 falls from 143 to 156 ms to 53 to 55 (`results/handler_cap_outcome.json`).
+- The encoder on CoreML (`SE_ONNX_PROVIDER=coreml`): a client p99 of 149 to 152 ms, but 233 to 236 QPS against 247 to 253 on the CPU, and 235 against 362 to 380 at eight clients (`results/coreml_ab_mac.json`).
+- CoreML when it is free and the CPU otherwise: 262 to 264 QPS against 245 to 249, with a client p99 of 551 to 562 ms (`results/hybrid_outcome.json`). The two paths compete inside one process instead of adding up, so this code is not merged.
+
+So one process on this Mac served at most 264 QPS in hybrid mode, the best window of any lever here, and 32 closed-loop clients cannot get under 100 ms with it. More server processes were not tried. The demo serves ONNX on the CPU.
+
 ### Demo memory
 
 The demo API held about 4 GB at its peak: the BM25 index was read onto the heap at startup, and the snippet store kept a Python dict from every document id to its line. Index files now have a second format version whose arrays sit at 8-byte aligned offsets, so loading maps the file and points into it (`crates/searchcore/src/storage.rs`). Older files still load the old way, and `python -m search_engine.upgrade_index` rewrites one. The snippet store finds a line through a memory-mapped sidecar of sorted 64-bit id hashes (`src/search_engine/docstore.py`), built by one scan of the file on the first open and rebuilt when the file changes; the runs below had it built already. Loading reads every posting once to check it (doc ids increasing and in range, block metadata matching), so a corrupt file fails to load rather than in the middle of a query; a fuzz test of corrupted files (`fuzzed_files_fail_to_load_or_answer_without_panicking`) holds it to that. Mapped pages are page cache: read from disk on first touch, dropped by the kernel under memory pressure, and not part of the process footprint that Activity Monitor shows.

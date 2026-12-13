@@ -4544,3 +4544,217 @@ near = "; it flagged 3."
 text = "3"
 expr = "J('answer_v2_1000_outcome')['claims'][4]['observed']"
 fmt = "d"
+
+# -- Demo latency at 32 clients: one process's throughput ------------------
+
+[[n]]
+near = "instead of four: 138 to 140 QPS"
+text = "138"
+expr = "min([r['qps'] for a in J('demo_threads_ab_mac')['arms'] if a['arm'] == 'one' for r in a['file']['runs'] if r['concurrency'] == 32])"
+fmt = ".0f"
+
+[[n]]
+near = "instead of four: 138 to 140 QPS"
+text = "140"
+expr = "max([r['qps'] for a in J('demo_threads_ab_mac')['arms'] if a['arm'] == 'one' for r in a['file']['runs'] if r['concurrency'] == 32])"
+fmt = ".0f"
+
+[[n]]
+near = "QPS against 135 to 136 ("
+text = "135"
+expr = "min([r['qps'] for a in J('demo_threads_ab_mac')['arms'] if a['arm'] == 'served' for r in a['file']['runs'] if r['concurrency'] == 32])"
+fmt = ".0f"
+
+[[n]]
+near = "QPS against 135 to 136 ("
+text = "136"
+expr = "max([r['qps'] for a in J('demo_threads_ab_mac')['arms'] if a['arm'] == 'served' for r in a['file']['runs'] if r['concurrency'] == 32])"
+fmt = ".0f"
+
+[[n]]
+near = "now serves: 246 to 254 QPS"
+text = "246"
+expr = "min([r['qps'] for a in J('demo_onnx_ab_mac')['arms'] if a['arm'] == 'onnx' for r in a['file']['runs'] if r['concurrency'] == 32])"
+fmt = ".0f"
+
+[[n]]
+near = "now serves: 246 to 254 QPS"
+text = "254"
+expr = "max([r['qps'] for a in J('demo_onnx_ab_mac')['arms'] if a['arm'] == 'onnx' for r in a['file']['runs'] if r['concurrency'] == 32])"
+fmt = ".0f"
+
+[[n]]
+near = "against torch's 133 to 134,"
+text = "133"
+expr = "min([r['qps'] for a in J('demo_onnx_ab_mac')['arms'] if a['arm'] == 'torch' for r in a['file']['runs'] if r['concurrency'] == 32])"
+fmt = ".0f"
+
+[[n]]
+near = "against torch's 133 to 134,"
+text = "134"
+expr = "max([r['qps'] for a in J('demo_onnx_ab_mac')['arms'] if a['arm'] == 'torch' for r in a['file']['runs'] if r['concurrency'] == 32])"
+fmt = ".0f"
+
+[[n]]
+near = "client p99 of 569 to 610 ms"
+text = "569"
+expr = "min([r['external_latency_ms']['p99'] for a in J('demo_onnx_ab_mac')['arms'] if a['arm'] == 'onnx' for r in a['file']['runs'] if r['concurrency'] == 32])"
+fmt = ".0f"
+
+[[n]]
+near = "client p99 of 569 to 610 ms"
+text = "610"
+expr = "max([r['external_latency_ms']['p99'] for a in J('demo_onnx_ab_mac')['arms'] if a['arm'] == 'onnx' for r in a['file']['runs'] if r['concurrency'] == 32])"
+fmt = ".0f"
+
+[[n]]
+near = "ms against 330 to 344 ("
+text = "330"
+expr = "min([r['external_latency_ms']['p99'] for a in J('demo_onnx_ab_mac')['arms'] if a['arm'] == 'torch' for r in a['file']['runs'] if r['concurrency'] == 32])"
+fmt = ".0f"
+
+[[n]]
+near = "ms against 330 to 344 ("
+text = "344"
+expr = "max([r['external_latency_ms']['p99'] for a in J('demo_onnx_ab_mac')['arms'] if a['arm'] == 'torch' for r in a['file']['runs'] if r['concurrency'] == 32])"
+fmt = ".0f"
+
+[[n]]
+near = "falls from 143 to 156 ms"
+text = "143"
+expr = "min([c for c in J('handler_cap_outcome')['claims'] if c['id'] == 't8_server_p99_32'][0]['value']['t40'])"
+fmt = ".0f"
+
+[[n]]
+near = "falls from 143 to 156 ms"
+text = "156"
+expr = "max([c for c in J('handler_cap_outcome')['claims'] if c['id'] == 't8_server_p99_32'][0]['value']['t40'])"
+fmt = ".0f"
+
+[[n]]
+near = "ms to 53 to 55 ("
+text = "53"
+expr = "min([c for c in J('handler_cap_outcome')['claims'] if c['id'] == 't8_server_p99_32'][0]['value']['t8'])"
+fmt = ".0f"
+
+[[n]]
+near = "ms to 53 to 55 ("
+text = "55"
+expr = "max([c for c in J('handler_cap_outcome')['claims'] if c['id'] == 't8_server_p99_32'][0]['value']['t8'])"
+fmt = ".0f"
+
+[[n]]
+near = "client p99 of 149 to 152 ms"
+text = "149"
+expr = "min([r['external_latency_ms']['p99'] for a in J('coreml_ab_mac')['arms'] if a['arm'] == 'coreml' for r in a['file']['runs'] if r['concurrency'] == 32])"
+fmt = ".0f"
+
+[[n]]
+near = "client p99 of 149 to 152 ms"
+text = "152"
+expr = "max([r['external_latency_ms']['p99'] for a in J('coreml_ab_mac')['arms'] if a['arm'] == 'coreml' for r in a['file']['runs'] if r['concurrency'] == 32])"
+fmt = ".0f"
+
+[[n]]
+near = "but 233 to 236 QPS"
+text = "233"
+expr = "min([r['qps'] for a in J('coreml_ab_mac')['arms'] if a['arm'] == 'coreml' for r in a['file']['runs'] if r['concurrency'] == 32])"
+fmt = ".0f"
+
+[[n]]
+near = "but 233 to 236 QPS"
+text = "236"
+expr = "max([r['qps'] for a in J('coreml_ab_mac')['arms'] if a['arm'] == 'coreml' for r in a['file']['runs'] if r['concurrency'] == 32])"
+fmt = ".0f"
+
+[[n]]
+near = "QPS against 247 to 253 on the CPU"
+text = "247"
+expr = "min([r['qps'] for a in J('coreml_ab_mac')['arms'] if a['arm'] == 'cpu' for r in a['file']['runs'] if r['concurrency'] == 32])"
+fmt = ".0f"
+
+[[n]]
+near = "QPS against 247 to 253 on the CPU"
+text = "253"
+expr = "max([r['qps'] for a in J('coreml_ab_mac')['arms'] if a['arm'] == 'cpu' for r in a['file']['runs'] if r['concurrency'] == 32])"
+fmt = ".0f"
+
+[[n]]
+near = "on the CPU, and 235 against"
+text = "235"
+expr = "max([r['qps'] for a in J('coreml_ab_mac')['arms'] if a['arm'] == 'coreml' for r in a['file']['runs'] if r['concurrency'] == 8])"
+fmt = ".0f"
+
+[[n]]
+near = "and 235 against 362 to 380 at eight"
+text = "362"
+expr = "min([r['qps'] for a in J('coreml_ab_mac')['arms'] if a['arm'] == 'cpu' for r in a['file']['runs'] if r['concurrency'] == 8])"
+fmt = ".0f"
+
+[[n]]
+near = "and 235 against 362 to 380 at eight"
+text = "380"
+expr = "max([r['qps'] for a in J('coreml_ab_mac')['arms'] if a['arm'] == 'cpu' for r in a['file']['runs'] if r['concurrency'] == 8])"
+fmt = ".0f"
+
+[[n]]
+near = "otherwise: 262 to 264 QPS"
+text = "262"
+expr = "min([c for c in J('hybrid_outcome')['claims'] if c['id'] == 'qps32'][0]['value']['hybrid'])"
+fmt = ".0f"
+
+[[n]]
+near = "otherwise: 262 to 264 QPS"
+text = "264"
+expr = "max([c for c in J('hybrid_outcome')['claims'] if c['id'] == 'qps32'][0]['value']['hybrid'])"
+fmt = ".0f"
+
+[[n]]
+near = "QPS against 245 to 249, with"
+text = "245"
+expr = "min([c for c in J('hybrid_outcome')['claims'] if c['id'] == 'qps32'][0]['value']['cpu'])"
+fmt = ".0f"
+
+[[n]]
+near = "QPS against 245 to 249, with"
+text = "249"
+expr = "max([c for c in J('hybrid_outcome')['claims'] if c['id'] == 'qps32'][0]['value']['cpu'])"
+fmt = ".0f"
+
+[[n]]
+near = "client p99 of 551 to 562 ms"
+text = "551"
+expr = "min([c for c in J('hybrid_outcome')['claims'] if c['id'] == 'p99_32'][0]['value']['hybrid'])"
+fmt = ".0f"
+
+[[n]]
+near = "client p99 of 551 to 562 ms"
+text = "562"
+expr = "max([c for c in J('hybrid_outcome')['claims'] if c['id'] == 'p99_32'][0]['value']['hybrid'])"
+fmt = ".0f"
+
+[[n]]
+near = "served at most 264 QPS in hybrid mode"
+text = "264"
+expr = "max([c for c in J('hybrid_outcome')['claims'] if c['id'] == 'qps32'][0]['value']['hybrid'])"
+fmt = ".0f"
+
+[[n]]
+near = "so the latency at 32 clients is about 32 divided by the server's QPS (Little's law): under 100 ms needs more than 320 QPS"
+kind = "definition"
+reason = "the demo's 32-client level, the roadmap's 100 ms target, and 32 / 0.1 s = 320 QPS by Little's law: definitions, not results"
+
+[[n]]
+near = "the two windows of each arm at 32 clients"
+kind = "definition"
+reason = "the load level the windows were run at, a setting"
+
+[[n]]
+near = "and 32 closed-loop clients cannot get under 100 ms with it"
+kind = "definition"
+reason = "the load level and the roadmap's 100 ms target, not results"
+
+[[n]]
+near = "### Demo latency at 32 clients: one process's throughput"
+kind = "definition"
+reason = "the load level the section is about, a setting"

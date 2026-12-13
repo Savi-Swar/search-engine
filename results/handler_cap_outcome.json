@@ -89,5 +89,6 @@
     "On this runner's topology CPUs 0 and 2 are one physical core and 1 and 3 the other, so the server (0,1) and the load generator (2,3) are hyperthread siblings on the same two cores. Every arm shares that, so the comparison between arms stands, but the generator is not isolated.",
     "The cap moves time from the handler to the queue in front of it: server p99 at 32 clients falls from 143-156 ms (t40) to 53-55 ms (t8) and 27-29 ms (t4), while throughput is flat (181-196 QPS in every arm).",
     "The client side gains less: client p99 at 32 clients is 298-306 ms at t40, 231-249 ms at t8 (0.75-0.83x, claim missed) and 198-250 ms at t4. At 32 closed-loop clients and about 187 QPS, Little's law puts the mean wait at 32/187 = 171 ms, which matches every arm's client p50 (161-173 ms): the 32-client latency is set by throughput, and the cap only trims the spread above it. Under 100 ms at 32 clients needs more than 320 QPS on the box, whatever the cap."
-  ]
+  ],
+  "note_2026-12-13": "From review of PR 91, added after the run: the runner server was started under taskset -c 0,1 (results/handler_cap_runner.json server_cpus), yet its server_cpu_cores is 2.70 to 2.75 at 8 and 32 clients (1.46 to 1.47 at one client), more than its 2 CPUs. As results/onnx_tail_outcome.json records for the same fp32 encoder, onnxruntime's default thread pool does not stay inside the taskset mask, so the server also used the load generator's cores. Every arm ran under that same condition, so the comparison between arms stands; the runner rows are not a 2-core server."
 }
