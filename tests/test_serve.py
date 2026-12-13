@@ -376,3 +376,26 @@ def test_similar_and_recent(tmp_path: Path) -> None:
     pub = TestClient(create_app(engine, public=PublicLimits()))
     assert pub.get("/similar", params={"doc_id": "a"}).status_code == 200
     assert pub.get("/recent").status_code == 200
+
+
+def _handler_tokens(app_client: TestClient) -> float:
+    import anyio.to_thread
+
+    async def tokens() -> float:
+        return anyio.to_thread.current_default_thread_limiter().total_tokens
+
+    assert app_client.portal is not None
+    return app_client.portal.call(tokens)
+
+
+def test_handler_threads_caps_the_worker_pool(beir_tiny: Path, monkeypatch) -> None:
+    ix = InvertedIndex()
+    ix.add("d1", "hello world")
+    ix.build()
+    monkeypatch.setenv("SE_HANDLER_THREADS", "3")
+    with TestClient(create_app(Engine(lexical=ix))) as c:
+        assert _handler_tokens(c) == 3
+        assert c.get("/search", params={"q": "hello"}).status_code == 200
+    monkeypatch.delenv("SE_HANDLER_THREADS")
+    with TestClient(create_app(Engine(lexical=ix))) as c:
+        assert _handler_tokens(c) == 40  # anyio's default, untouched
