@@ -14,16 +14,26 @@ arXiv's API terms ask for no more than one request every three seconds and a
 descriptive User-Agent; ``ArxivSource`` enforces the first. arXiv announces new
 papers once a day, so a poll interval of minutes loses nothing; the 60 s target
 is about this pipeline, not about arXiv's cadence.
+
+When arXiv answers 429 or 503, ``ArxivSource`` raises :class:`RateLimited` with
+the ``Retry-After`` it sent, and :class:`Poller` waits at least that long and
+doubles its delay on each refusal in a row (capped at ``max_backoff_s``, an
+hour by default). The poller writes when it may poll next to a small state
+file, so a restart of the server waits out the delay instead of polling at
+once. Each failure is logged and kept for ``/health``.
 """
 
 from __future__ import annotations
 
 import json
+import logging
+import math
 import threading
 import time
 import xml.etree.ElementTree as ET
 from collections.abc import Callable, MutableMapping
 from dataclasses import asdict, dataclass
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -31,6 +41,35 @@ API = "https://export.arxiv.org/api/query"
 ATOM = "{http://www.w3.org/2005/Atom}"
 ARXIV = "{http://arxiv.org/schemas/atom}"
 USER_AGENT = "search-engine-crawler/0.1 (research prototype; polite polling)"
+
+log = logging.getLogger(__name__)
+
+
+class RateLimited(Exception):
+    """The source refused the request for now (HTTP 429 or 503).
+
+    ``retry_after_s`` is the wait the server asked for, or None."""
+
+    def __init__(self, status: int, retry_after_s: float | None, detail: str = "") -> None:
+        self.status = status
+        self.retry_after_s = retry_after_s
+        wait = f", retry after {retry_after_s:.0f} s" if retry_after_s is not None else ""
+        super().__init__(f"HTTP {status}{wait}{': ' + detail if detail else ''}")
+
+
+def parse_retry_after(value: str | None, now: float | None = None) -> float | None:
+    """Seconds to wait from a ``Retry-After`` header: delay-seconds or an
+    HTTP date. None when absent or unreadable; never negative."""
+    if not value:
+        return None
+    value = value.strip()
+    if value.isdigit():
+        return float(value)
+    try:
+        when = parsedate_to_datetime(value).timestamp()
+    except (TypeError, ValueError, IndexError):
+        return None
+    return max(0.0, when - (time.time() if now is None else now))
 
 
 @dataclass(frozen=True)
@@ -114,6 +153,10 @@ class ArxivSource:
             follow_redirects=True,
         )
         self._last = time.monotonic()
+        if r.status_code in (429, 503):
+            raise RateLimited(
+                r.status_code, parse_retry_after(r.headers.get("Retry-After")), r.text[:100].strip()
+            )
         r.raise_for_status()
         return parse_atom(r.content)
 
@@ -212,25 +255,158 @@ class Crawler:
         return stats
 
 
+class Poller:
+    """Runs ``crawler.poll`` every ``interval_s`` seconds, backing off when the
+    source refuses.
+
+    After a :class:`RateLimited` refusal the next poll waits
+    ``max(min(retry_after, max_retry_after_s), min(max_backoff_s, interval_s * 2**n))``
+    for the n-th refusal in a row; any other error waits ``interval_s``; a
+    successful poll resets the backoff. ``schedule`` (a JSON path) keeps when
+    the next poll is due across restarts, so the first poll after a start
+    waits out what is left of the delay (never more than that delay, and never
+    more than ``max(max_backoff_s, max_retry_after_s)``). A schedule that
+    cannot be read means poll now; one that cannot be written is logged, and
+    polling goes on. No error ends the polling thread."""
+
+    def __init__(
+        self,
+        crawler: Crawler,
+        interval_s: float,
+        on_error: Callable[[Exception], None] = lambda e: None,
+        schedule: str | Path | None = None,
+        max_backoff_s: float = 3600.0,
+        max_retry_after_s: float = 86400.0,
+        clock: Callable[[], float] = time.time,
+    ) -> None:
+        self.crawler = crawler
+        self.interval_s = interval_s
+        self.on_error = on_error
+        self.schedule = Path(schedule) if schedule else None
+        self.max_backoff_s = max_backoff_s
+        self.max_retry_after_s = max_retry_after_s
+        self.max_wait_s = max(max_backoff_s, max_retry_after_s)
+        self.clock = clock
+        self.refusals = 0  # rate-limit refusals in a row
+        self.last_ok_at: float | None = None
+        self.last_error: str | None = None
+        self.last_error_at: float | None = None
+        self.next_poll_at: float | None = None
+        self.delay_s = 0.0
+        if self.schedule:
+            self._load()
+
+    def _load(self) -> None:
+        assert self.schedule is not None
+        try:
+            if not self.schedule.exists():
+                return
+            saved = json.loads(self.schedule.read_text())
+            if not isinstance(saved, dict):
+                raise TypeError(f"not an object: {type(saved).__name__}")
+            next_poll_at = float(saved["next_poll_at"])
+            delay_s = float(saved.get("delay_s", self.interval_s))
+            refusals = int(saved.get("refusals", 0))
+            last_ok_at = saved.get("last_ok_at")
+            last_ok_at = None if last_ok_at is None else float(last_ok_at)
+            if not (math.isfinite(next_poll_at) and math.isfinite(delay_s)):
+                raise ValueError("not finite")
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            log.warning("crawler: unreadable schedule %s (%s); polling now", self.schedule, exc)
+            return
+        self.next_poll_at = next_poll_at
+        self.delay_s = min(max(0.0, delay_s), self.max_wait_s)
+        self.refusals = max(0, refusals)
+        self.last_ok_at = last_ok_at
+
+    def initial_wait(self) -> float:
+        """Seconds before the first poll: what is left of the saved delay."""
+        if self.next_poll_at is None:
+            return 0.0
+        return min(max(0.0, self.next_poll_at - self.clock()), self.delay_s, self.max_wait_s)
+
+    def step(self) -> float:
+        """One poll; returns the seconds to wait before the next."""
+        try:
+            self.crawler.poll()
+        except RateLimited as exc:
+            self.refusals += 1
+            backoff = min(self.max_backoff_s, self.interval_s * 2 ** min(self.refusals, 40))
+            delay = max(min(exc.retry_after_s or 0.0, self.max_retry_after_s), backoff)
+            self._failed(exc, delay)
+        except Exception as exc:
+            delay = self.interval_s
+            self._failed(exc, delay)
+        else:
+            self.refusals = 0
+            self.last_ok_at = self.clock()
+            delay = self.interval_s
+        self.delay_s = delay
+        self.next_poll_at = self.clock() + delay
+        self._save()
+        return delay
+
+    def _failed(self, exc: Exception, delay: float) -> None:
+        self.last_error = f"{type(exc).__name__}: {exc}"[:300]
+        self.last_error_at = self.clock()
+        log.warning("crawler: poll failed (%s); next poll in %.0f s", self.last_error, delay)
+        self.on_error(exc)
+
+    def _save(self) -> None:
+        if not self.schedule:
+            return
+        state = {
+            "next_poll_at": self.next_poll_at,
+            "delay_s": self.delay_s,
+            "refusals": self.refusals,
+            "last_ok_at": self.last_ok_at,
+        }
+        try:
+            tmp = self.schedule.with_suffix(".tmp")
+            tmp.write_text(json.dumps(state))
+            tmp.replace(self.schedule)
+        except OSError as exc:
+            log.warning(
+                "crawler: cannot save schedule %s (%s); polling goes on", self.schedule, exc
+            )
+
+    def status(self) -> dict[str, Any]:
+        return {
+            "last_ok_at": self.last_ok_at,
+            "last_error": self.last_error,
+            "last_error_at": self.last_error_at,
+            "next_poll_at": self.next_poll_at,
+            "backoff_s": self.delay_s if self.refusals else 0.0,
+        }
+
+    def start(self) -> threading.Event:
+        """Poll on a daemon thread until the returned event is set."""
+        stop = threading.Event()
+
+        def loop() -> None:
+            if stop.wait(self.initial_wait()):
+                return
+            while not stop.is_set():
+                try:
+                    delay = self.step()
+                except Exception:  # never let the thread die; step() reports its own errors
+                    log.exception("crawler: unexpected error; next poll in %.0f s", self.interval_s)
+                    delay = self.interval_s
+                stop.wait(delay)
+
+        threading.Thread(target=loop, name="crawler", daemon=True).start()
+        return stop
+
+
 def run_in_background(
     crawler: Crawler,
     interval_s: float,
     on_error: Callable[[Exception], None] = lambda e: None,
 ) -> threading.Event:
     """Poll every ``interval_s`` seconds on a daemon thread until the returned
-    event is set. Errors (network, feed) are reported and the loop continues."""
-    stop = threading.Event()
-
-    def loop() -> None:
-        while not stop.is_set():
-            try:
-                crawler.poll()
-            except Exception as exc:
-                on_error(exc)
-            stop.wait(interval_s)
-
-    threading.Thread(target=loop, name="crawler", daemon=True).start()
-    return stop
+    event is set. Errors (network, feed) are reported and the loop continues;
+    see :class:`Poller` for the backoff."""
+    return Poller(crawler, interval_s, on_error).start()
 
 
 def stats_json(s: PollStats) -> dict[str, Any]:

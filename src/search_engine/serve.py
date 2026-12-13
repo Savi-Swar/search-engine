@@ -22,7 +22,9 @@ updatable lexical index with ``POST /index``, ``POST /refresh`` and
 ``SE_LIVE_BASE`` (a saved ``InvertedIndex``) puts the live index on top of a
 prebuilt index, and ``SE_CRAWL_INTERVAL`` (seconds) starts the arXiv crawler
 (:mod:`search_engine.crawl`) feeding new papers into it; ``/health`` then
-reports the crawler's last poll.
+reports the crawler's last poll (and, since the backoff, ``last_ok_at``,
+``last_error``, ``last_error_at``, ``next_poll_at`` and ``backoff_s``, which
+is the current delay while arXiv is refusing and 0 otherwise).
 ``SE_CLICK_LOG`` (JSONL path) enables ``/search?interleave=bm25,hybrid`` and
 ``POST /click`` for team-draft interleaving experiments; ``SE_INTERLEAVE``
 (e.g. ``bm25,hybrid``) advertises one experiment in ``/health`` so the demo
@@ -96,6 +98,7 @@ class Engine:
         self.crawler: Any | None = None
         self.crawler_stop: threading.Event | None = None
         self.crawl_errors = 0
+        self.crawl_poller: Any | None = None
 
     @property
     def llm(self) -> Any:
@@ -353,7 +356,7 @@ class PublicLimits:
 
 def start_crawler(e: Engine, interval_s: float, source: Any = None) -> None:
     """Poll arXiv (or ``source``) every ``interval_s`` seconds into the live index."""
-    from search_engine.crawl import ArxivSource, Crawler, run_in_background
+    from search_engine.crawl import ArxivSource, Crawler, Poller
 
     assert e.live is not None
     state = e.live.directory / "crawl_seen.json"
@@ -362,7 +365,12 @@ def start_crawler(e: Engine, interval_s: float, source: Any = None) -> None:
     def on_error(exc: Exception) -> None:
         e.crawl_errors += 1
 
-    e.crawler_stop = run_in_background(e.crawler, interval_s, on_error)
+    # The schedule survives restarts, so restarting the server does not poll
+    # arXiv again before the interval (or a backoff) is over.
+    e.crawl_poller = Poller(
+        e.crawler, interval_s, on_error, schedule=e.live.directory / "crawl_schedule.json"
+    )
+    e.crawler_stop = e.crawl_poller.start()
 
 
 def crawler_status(e: Engine) -> dict[str, Any] | None:
@@ -375,6 +383,7 @@ def crawler_status(e: Engine) -> dict[str, Any] | None:
         "added": sum(s.new + s.revised for s in e.crawler.history),
         "last_poll_at": last.visible_at if last else None,
         "last_fetch_to_visible_s": last.fetch_to_visible_s if last else None,
+        **(e.crawl_poller.status() if e.crawl_poller is not None else {}),
     }
 
 
