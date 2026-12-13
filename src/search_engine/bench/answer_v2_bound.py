@@ -351,9 +351,16 @@ def share(num: int, den: int) -> float | None:
     return num / den if den else None
 
 
+def abstained(r: dict) -> bool:
+    """DESIGN.md 2.6, "Unit and metric": a question counts as abstained "when the
+    layer refuses or no final sentence is left", so a v1 record that kept no
+    sentence is abstained whatever its flag says."""
+    return bool(r["abstained"]) or not r["sentences"]
+
+
 def answered(records: list[dict]) -> dict:
     n = len(records)
-    a = sum(not r["abstained"] for r in records)
+    a = sum(not abstained(r) for r in records)
     return {
         "questions": n,
         "answered": a,
@@ -495,8 +502,9 @@ def score_claims(prediction: dict, o: dict) -> list[dict]:
 
 
 SAME_CALL = (
-    "answer_v2.verify and answer_v2_judge both call answer.supports (one prompt) on "
-    "Passage(doc, texts[doc], titles[doc]) from load_corpus(100,000)"
+    "by code reading, not a re-query: answer_v2.verify and answer_v2_judge both call "
+    "answer.supports (one prompt) on Passage(doc, texts[doc], titles[doc]) from "
+    "load_corpus(100,000)"
 )
 
 

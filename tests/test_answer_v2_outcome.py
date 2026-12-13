@@ -3,12 +3,14 @@ bench/answer_v2_bound.py, with DESIGN.md's addendum "after session 3"."""
 
 from __future__ import annotations
 
+import copy
 import json
 from pathlib import Path
 
 import pytest
 
 from search_engine.bench.answer_v2_bound import (
+    answered,
     bound,
     bound_with_sp,
     clopper_pearson_upper,
@@ -136,6 +138,30 @@ def test_shares_precision_and_both_sources_follow_the_addendum():
     assert o["citation_precision_v2_in_corpus"]["llama"] == 1.0
     assert o["citation_precision_v2_out_of_corpus"]["llama"] == 0.0
     assert o["v2_by_hop"]["single_hop"]["questions"] == 2
+
+
+def test_a_record_that_kept_no_sentence_counts_as_abstained_whatever_its_flag():
+    # DESIGN "Unit and metric": refuses, or no final sentence is left.
+    got = answered([rec("a", ("x", ["d"])), rec("b"), rec("c", abstained=True)])
+    assert (got["answered"], got["abstained_share"]) == (1, pytest.approx(2 / 3))
+    v1 = copy.deepcopy(V1)
+    v1["v1"]["answers"]["single"].append(rec("q1"))  # v1-style: flag false, no sentence
+    v1["v1"]["answers"]["multihop"][0]["sentences"] = []
+    o = outcome(
+        v1,
+        V2,
+        NOPLAN,
+        {"llama": judged({"c"}), "qwen": judged({"z"})},
+        MULTIHOP_ROWS,
+        {},
+        resamples=20,
+    )
+    assert o["answered_in_corpus"]["v1"]["answered"] == 2  # q0 and n0 of 4
+    assert o["multihop"]["v1"]["answered_share"] == 0.0
+    assert o["ablation_planner_off"]["arms"]["v1"]["answered"] == 1
+    # and the answered claim reads that share: 0.847 is below v1's band
+    got = held(fake_outcome(answered_in_corpus__v1__answered_share=0.847))
+    assert not got["answered"]
 
 
 def test_the_label_split_partitions_multihop_by_the_regex():
@@ -301,6 +327,11 @@ def test_the_committed_verdicts_have_the_shape_the_scorer_reads():
         assert (len(bi), sum(map(len, bi.values()))) == (670, 987)
         bn = bound_input(d, noplan)
         assert (len(bn), sum(map(len, bn.values()))) == (174, 239)
+    v1 = load("answer_v2_1000_v1")["answers"]
+    in_corpus = [r for k in ("single", "single_new", "multihop") for r in v1[k]]
+    # 25 v1 records are flagged answered but kept no sentence; they count as abstained.
+    assert sum(not r["abstained"] and not r["sentences"] for r in in_corpus) == 25
+    assert answered(in_corpus)["answered"] == 720
 
 
 # -- condition 2's cause ---------------------------------------------------------
