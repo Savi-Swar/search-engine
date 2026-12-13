@@ -14,9 +14,12 @@ from search_engine.bench.served_ab import (
     EVALUATOR,
     NEW,
     block_order,
+    decide,
     describe,
+    l3_mib,
     rss_bytes,
     run_block,
+    score_claims,
     summarize,
 )
 from search_engine.serve import Engine, create_app
@@ -177,3 +180,162 @@ def test_a_block_serves_its_arm_and_measures_it(arm: str, tmp_path: Path, monkey
     else:
         assert all(r["server_cpu_ms_per_query"] is None for r in b["load"])
         assert b["server_rss_bytes"] is None
+
+
+def scored_payload(
+    plain_first: list[float], new_first: list[float], l3: str = "32 MiB (1 instance)", **over
+) -> dict:
+    """A payload with one CPU ratio per pair at 32 clients (plain MaxScore at
+    1 ms per query) and a flat 0.94 at 1 client."""
+    blocks = []
+    for i, r in enumerate(plain_first + new_first):
+        pair = [
+            block(BASE, {1: 1.0, 32: 1.0}, {1: 100.0, 32: 100.0}),
+            block(NEW, {1: 0.94, 32: r}, {1: 100.0, 32: 100.0 / r}),
+        ]
+        blocks += pair if i < len(plain_first) else pair[::-1]
+    for b in blocks:
+        for row in b["load"]:
+            row["errors"] = 0
+    out = {
+        "layouts": blocks,
+        "summary": summarize(blocks, [1, 32]),
+        "hits_identical": {"queries": 200, "blocks_compared": len(blocks) - 1, "differing": 0},
+        "machine": {"lscpu": {"L3 cache": l3}},
+    }
+    out.update(over)
+    return out
+
+
+def held(payload: dict) -> dict[str, bool]:
+    return {c["id"]: c["held"] for c in score_claims(payload)}
+
+
+def test_l3_size_is_read_in_mib() -> None:
+    assert l3_mib({"L3 cache": "32 MiB (1 instance)"}) == 32
+    assert l3_mib({"L3 cache": "0.5 GiB (2 instances)"}) == 512
+    assert l3_mib({"L3 cache": "512 KiB"}) == 0.5
+    assert l3_mib({}) is None
+    assert l3_mib({"L3 cache": "unknown"}) is None
+
+
+def test_score_holds_every_claim_on_a_clear_gain() -> None:
+    p = scored_payload([0.88, 0.90, 0.89], [0.89, 0.90, 0.88])
+    claims = score_claims(p)
+    assert [c["id"] for c in claims] == [
+        "identical",
+        "cpu_c32_each_order",
+        "cpu_c32_every_pair",
+        "cpu_c32_mean",
+        "qps_c32",
+        "cpu_c1",
+        "cache_reading",
+        "noise_floor",
+    ]
+    assert all(c["held"] for c in claims)
+    assert decide(claims) == "propose_default"
+    by = {c["id"]: c["value"] for c in claims}
+    assert by["cpu_c32_each_order"] == pytest.approx({BASE: 0.89, NEW: 0.89})
+    assert by["cpu_c32_every_pair"] == {"min": 0.88, "max": 0.90}
+    assert by["cpu_c1"] == pytest.approx(0.94)
+    assert by["cache_reading"]["l3_mib"] == 32
+
+
+def test_each_order_needs_both_orders_and_the_mean_does_not() -> None:
+    # plain first 0.90, new first 0.95: mean 0.925 passes 0.96, one order misses 0.93
+    p = scored_payload([0.90, 0.90, 0.90], [0.95, 0.95, 0.95], l3="480 MiB (1 instance)")
+    h = held(p)
+    assert not h["cpu_c32_each_order"]
+    assert h["cpu_c32_every_pair"] and h["cpu_c32_mean"] and h["cache_reading"]
+    assert decide(score_claims(p)) == "opt_in_lever_closed"
+    # the same split the other way round misses too
+    assert not held(scored_payload([0.95] * 3, [0.90] * 3))["cpu_c32_each_order"]
+    # exactly at the line holds
+    assert held(scored_payload([0.93] * 3, [0.93] * 3))["cpu_c32_each_order"]
+
+
+def test_one_slower_pair_fails_every_pair_and_decides_against_serving() -> None:
+    p = scored_payload([0.90, 0.90, 1.0], [0.90, 0.90, 0.90])
+    h = held(p)
+    assert not h["cpu_c32_every_pair"] and h["cpu_c32_mean"]
+    assert decide(score_claims(p)) == "not_worth_serving"
+
+
+def test_thresholds_of_the_mean_qps_and_one_client_claims() -> None:
+    assert held(scored_payload([0.96] * 3, [0.96] * 3))["cpu_c32_mean"]
+    assert not held(scored_payload([0.97] * 3, [0.97] * 3))["cpu_c32_mean"]
+    # QPS ratio is 1/r here: 1/0.96 = 1.0417 holds, 1/0.97 = 1.031 does not
+    assert held(scored_payload([0.96] * 3, [0.96] * 3))["qps_c32"]
+    assert not held(scored_payload([0.97] * 3, [0.97] * 3))["qps_c32"]
+    p = scored_payload([0.9] * 3, [0.9] * 3)
+    assert held(p)["cpu_c1"]
+    for b in p["layouts"]:
+        if b["arm"] == NEW:
+            b["load"][0]["server_cpu_ms_per_query"] = 0.96
+    p["summary"] = summarize(p["layouts"], [1, 32])
+    assert not held(p)["cpu_c1"]
+    assert held(p)["cpu_c32_mean"]
+
+
+def test_cache_reading_depends_on_the_l3_size() -> None:
+    small, large = "32 MiB (1 instance)", "480 MiB (1 instance)"
+    assert held(scored_payload([0.90] * 3, [0.90] * 3, l3=small))["cache_reading"]
+    assert not held(scored_payload([0.92] * 3, [0.92] * 3, l3=small))["cache_reading"]
+    assert held(scored_payload([0.92] * 3, [0.92] * 3, l3=large))["cache_reading"]
+    assert not held(scored_payload([0.88] * 3, [0.88] * 3, l3=large))["cache_reading"]
+    assert not held(scored_payload([0.98] * 3, [0.98] * 3, l3=large))["cache_reading"]
+    assert held(scored_payload([0.90] * 3, [0.90] * 3, l3="64 MiB"))["cache_reading"]
+    assert not held(scored_payload([0.90] * 3, [0.90] * 3, l3="unknown"))["cache_reading"]
+
+
+def test_identical_needs_no_differing_hit_and_no_generator_error() -> None:
+    p = scored_payload([0.9] * 3, [0.9] * 3)
+    p["hits_identical"]["differing"] = 1
+    assert not held(p)["identical"]
+    assert decide(score_claims(p)) == "opt_in_lever_closed"
+    p = scored_payload([0.9] * 3, [0.9] * 3)
+    p["layouts"][5]["load"][1]["errors"] = 2
+    c = score_claims(p)[0]
+    assert not c["held"] and c["value"] == {"differing": 0, "generator_errors": 2}
+
+
+def test_a_noisy_baseline_asks_for_a_repeat_first() -> None:
+    p = scored_payload([0.9] * 3, [0.9] * 3)
+    assert held(p)["noise_floor"]
+    # plain MaxScore's own blocks 1.06x apart at 32 clients
+    plain = [b for b in p["layouts"] if b["arm"] == BASE]
+    plain[0]["load"][1]["server_cpu_ms_per_query"] = 1.06
+    p["summary"] = summarize(p["layouts"], [1, 32])
+    claims = score_claims(p)
+    assert not {c["id"]: c["held"] for c in claims}["noise_floor"]
+    assert decide(claims) == "repeat"
+    plain[0]["load"][1]["server_cpu_ms_per_query"] = 1.05
+    p["summary"] = summarize(p["layouts"], [1, 32])
+    assert held(p)["noise_floor"]
+
+
+def test_a_run_without_cpu_counts_holds_no_cpu_claim() -> None:
+    blocks = []
+    for _ in range(2):
+        blocks += [block(BASE, {1: None, 32: None}, {1: 100.0, 32: 100.0})]
+        blocks += [block(NEW, {1: None, 32: None}, {1: 100.0, 32: 110.0})]
+    for b in blocks:
+        for row in b["load"]:
+            row["errors"] = 0
+    p = {
+        "layouts": blocks,
+        "summary": summarize(blocks, [1, 32]),
+        "hits_identical": {"differing": 0},
+        "machine": {},
+    }
+    h = held(p)
+    assert h["identical"] and h["qps_c32"]
+    assert not any(h[k] for k in h if k.startswith("cpu_") or k in ("cache_reading", "noise_floor"))
+    assert decide(score_claims(p)) == "repeat"
+
+
+def test_a_mean_above_the_line_with_every_pair_faster_is_outside_the_rule() -> None:
+    p = scored_payload([0.97] * 3, [0.98] * 3)
+    h = held(p)
+    assert h["cpu_c32_every_pair"] and not h["cpu_c32_mean"]
+    assert decide(score_claims(p)) == "outside_the_rule"

@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import shutil
 import statistics
 import sys
@@ -177,6 +178,75 @@ def describe(summary: dict) -> list[str]:
             f"QPS ratio mean {f(statistics.fmean(qps) if qps else None)}"
         )
     return out
+
+
+def l3_mib(lscpu: dict) -> float | None:
+    """The L3 cache size in MiB from ``lscpu``'s line (``32 MiB (1 instance)``),
+    or None when the line is missing or in another form."""
+    m = re.match(r"\s*([0-9.]+)\s*(KiB|MiB|GiB)", str((lscpu or {}).get("L3 cache", "")))
+    if not m:
+        return None
+    return float(m.group(1)) * {"KiB": 1 / 1024, "MiB": 1.0, "GiB": 1024.0}[m.group(2)]
+
+
+def score_claims(result: dict) -> list[dict]:
+    """The eight claims of ``results/served_ab_prediction.json``, scored from one
+    run's payload. A claim whose number is missing (no CPU count, no L3 line)
+    is not held, with ``value`` None."""
+    c32, c1 = result["summary"]["c32"], result["summary"]["c1"]
+    rows = [r for lay in result["layouts"] for r in lay["load"]]
+    errors = sum(r["errors"] for r in rows)
+    differing = result["hits_identical"]["differing"]
+    by = {arm: v["cpu_ratio_mean"] for arm, v in c32["by_first_arm"].items()}
+    ratios = [p["cpu_ratio"] for p in c32["pairs"]]
+    qps = [p["qps_ratio"] for p in c32["pairs"]]
+    qps_mean = statistics.fmean(qps) if qps and None not in qps else None
+    mean32, mean1 = c32["cpu_ratio_mean"], c1["cpu_ratio_mean"]
+    l3 = l3_mib(result["machine"].get("lscpu") or {})
+    spread = c32["arm_spread"][BASE]
+    if l3 is None or mean32 is None:
+        cache = False
+    elif l3 <= 64:
+        cache = mean32 <= 0.90
+    else:
+        cache = 0.90 <= mean32 <= 0.97
+
+    def claim(id_: str, held: bool, value: object) -> dict:
+        return {"id": id_, "held": bool(held), "value": value}
+
+    return [
+        claim(
+            "identical",
+            differing == 0 and errors == 0,
+            {"differing": differing, "generator_errors": errors},
+        ),
+        claim("cpu_c32_each_order", None not in by.values() and max(by.values()) <= 0.93, by),
+        claim(
+            "cpu_c32_every_pair",
+            bool(ratios) and None not in ratios and max(ratios) < 1.0,
+            {"min": c32["cpu_ratio_min"], "max": c32["cpu_ratio_max"]},
+        ),
+        claim("cpu_c32_mean", mean32 is not None and mean32 <= 0.96, mean32),
+        claim("qps_c32", qps_mean is not None and qps_mean >= 1.04, qps_mean),
+        claim("cpu_c1", mean1 is not None and mean1 <= 0.95, mean1),
+        claim("cache_reading", cache, {"l3_mib": l3, "cpu_ratio_mean": mean32}),
+        claim("noise_floor", spread is not None and spread <= 1.05, spread),
+    ]
+
+
+def decide(claims: list[dict]) -> str:
+    """The prediction's decision rule, applied in its own order: a missed noise
+    floor asks for a repeat before anything else is read."""
+    held = {c["id"]: c["held"] for c in claims}
+    if not held["noise_floor"]:
+        return "repeat"
+    if held["identical"] and held["cpu_c32_each_order"]:
+        return "propose_default"
+    if not held["cpu_c32_every_pair"]:
+        return "not_worth_serving"
+    if held["cpu_c32_mean"]:
+        return "opt_in_lever_closed"
+    return "outside_the_rule"
 
 
 def run_block(
