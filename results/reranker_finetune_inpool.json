@@ -6,6 +6,98 @@
   "note": "Each row comes from its own Kaggle CPU kernel (kaggle_kernel, commit). BM25, dense, RRF and the zero-shot rerank are recomputed in each kernel, so they are close to the README hybrid table (MPS) but not identical: the hardware differs, the HNSW build is not deterministic, and the rerank here scores pairs at 256 tokens where that table's uses 512 (this moves the zero-shot column only).",
   "results": [
     {
+      "dataset": "scifact",
+      "machine": {
+        "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
+        "python": "3.12.3",
+        "machine": "x86_64",
+        "loadavg_at_start": [
+          3.78173828125,
+          1.57666015625,
+          0.62353515625
+        ],
+        "rayon_threads": "all",
+        "extension_build": "release",
+        "cpu": "Intel(R) Xeon(R) CPU @ 2.20GHz",
+        "cores": 4,
+        "cpu_simd_flags": [
+          "sse4_2",
+          "avx",
+          "avx2",
+          "fma"
+        ],
+        "heavy_processes": []
+      },
+      "device": "cpu",
+      "train_queries": 809,
+      "train_groups": 886,
+      "positives_in_pool": true,
+      "positives_dropped_out_of_pool": 33,
+      "test_queries": 300,
+      "epochs": 2,
+      "negatives": 7,
+      "lr": 7e-06,
+      "train_seconds": 4005.142769604,
+      "train_steps": 444,
+      "steps_per_epoch": 222,
+      "groups_per_step": 4,
+      "stopped_early": false,
+      "max_train_seconds": 21600.0,
+      "ndcg@10": {
+        "bm25": 0.6776773829324201,
+        "dense": 0.7005040179184695,
+        "rrf": 0.7246951411965225,
+        "rrf+rerank_zero_shot": 0.6822301282121572,
+        "rrf+rerank_fine_tuned": 0.724756262285566
+      },
+      "delta_fine_tuned_over_bm25_points": 4.7078879353145915,
+      "loss_log": [
+        {
+          "epoch": 0,
+          "step": 50,
+          "loss": 2.3311784267425537
+        },
+        {
+          "epoch": 0,
+          "step": 100,
+          "loss": 0.9675368666648865
+        },
+        {
+          "epoch": 0,
+          "step": 150,
+          "loss": 0.04610683023929596
+        },
+        {
+          "epoch": 0,
+          "step": 200,
+          "loss": 0.7327125668525696
+        },
+        {
+          "epoch": 1,
+          "step": 250,
+          "loss": 0.09443150460720062
+        },
+        {
+          "epoch": 1,
+          "step": 300,
+          "loss": 0.5909478068351746
+        },
+        {
+          "epoch": 1,
+          "step": 350,
+          "loss": 2.2176778316497803
+        },
+        {
+          "epoch": 1,
+          "step": 400,
+          "loss": 0.9135942459106445
+        }
+      ],
+      "model_sha256": "69111074ef170568aa7acf896a85cf5bd9f8914f862a244b8d4200654cf7e2dc",
+      "commit": "dbddc68f148392be61dad54b5c2cbac7e50fa339",
+      "kaggle_kernel": "search-engine-reranker-scifact-pool"
+    },
+    {
       "dataset": "nfcorpus",
       "machine": {
         "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
