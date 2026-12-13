@@ -2457,6 +2457,13 @@ mod tests {
         };
         for q in &queries {
             let terms: Vec<(&str, f32)> = q.split(' ').map(|t| (t, 1.0)).collect();
+            // Cache the table for these parameters on the index's own average
+            // first, so only the average differs when the statistics come in:
+            // a key without it would reuse this table and fail below.
+            assert_eq!(
+                ix.search_weighted(&terms, 10, ms, None, None),
+                ix.search_weighted(&terms, 10, nt, None, None)
+            );
             assert_eq!(
                 ix.search_weighted(&terms, 10, ms, Some(&stats), None),
                 ix.search_weighted(&terms, 10, nt, Some(&stats), None)
