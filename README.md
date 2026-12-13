@@ -630,11 +630,11 @@ Since hybrid went live the public demo answers in hybrid mode, and its page send
 
 ### Demo latency at 32 clients: one process's throughput
 
-With closed-loop clients, each client sends its next query when its last one is answered, so the latency at 32 clients is about 32 divided by the server's QPS (Little's law): under 100 ms needs more than 320 QPS. Thirty-two closed-loop clients are a throughput target, not a latency one, and in hybrid mode one server process on this Mac does not reach it. Each lever below was measured on the demo's index under the bench lock, with the public demo stopped, in both run orders and with its prediction committed first. All are Mac-only (Apple M4) and are the two windows of each arm at 32 clients:
+With closed-loop clients, each client sends its next query when its last one is answered, so the latency at 32 clients is about 32 divided by the server's QPS (Little's law): under 100 ms needs more than 320 QPS. Thirty-two closed-loop clients are a throughput target, not a latency one, and in hybrid mode one server process on this Mac does not reach it. Each lever below had its prediction committed first and ran in both run orders. All but the handler cap were measured on this Mac (Apple M4) on the demo's index, under the bench lock with the public demo stopped; the numbers are the two windows of each arm at 32 clients:
 
 - One torch thread per encoding instead of four: 138 to 140 QPS against 135 to 136 (`results/demo_threads_ab_mac.json`).
 - The ONNX Runtime encoder on the CPU, which the demo now serves: 246 to 254 QPS against torch's 133 to 134, but a client p99 of 569 to 610 ms against 330 to 344 (`results/demo_onnx_ab_mac.json`).
-- At most eight handler threads at once (`SE_HANDLER_THREADS`, measured with torch): QPS unchanged, and the server's own p99 falls from 143 to 156 ms to 53 to 55 (`results/handler_cap_outcome.json`).
+- At most eight handler threads at once (`SE_HANDLER_THREADS`), measured on a 4-vCPU x86 GitHub runner, not this Mac, with the ONNX encoder on SciDocs' first 5,000 documents: QPS unchanged, and the server's own p99 falls from 143 to 156 ms to 53 to 55 (`results/handler_cap_runner.json`, `results/handler_cap_outcome.json`).
 - The encoder on CoreML (`SE_ONNX_PROVIDER=coreml`): a client p99 of 149 to 152 ms, but 233 to 236 QPS against 247 to 253 on the CPU, and 235 against 362 to 380 at eight clients (`results/coreml_ab_mac.json`).
 - CoreML when it is free and the CPU otherwise: 262 to 264 QPS against 245 to 249, with a client p99 of 551 to 562 ms (`results/hybrid_outcome.json`). The two paths compete inside one process instead of adding up, so this code is not merged.
 

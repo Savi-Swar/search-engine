@@ -4758,3 +4758,14 @@ reason = "the load level and the roadmap's 100 ms target, not results"
 near = "### Demo latency at 32 clients: one process's throughput"
 kind = "definition"
 reason = "the load level the section is about, a setting"
+
+[[n]]
+near = "measured on a 4-vCPU x86 GitHub runner, not this Mac"
+text = "4"
+expr = "J('handler_cap_runner')['machine']['cores']"
+
+[[n]]
+near = "the ONNX encoder on SciDocs' first 5,000 documents"
+text = "5,000"
+expr = "J('handler_cap_runner')['server_docs']"
+fmt = ","
