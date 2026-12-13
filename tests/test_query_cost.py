@@ -4,76 +4,50 @@ from __future__ import annotations
 
 from search_engine import InvertedIndex
 from search_engine.bench.query_cost import (
-    classify,
+    group_of,
     in_process,
-    read_pyspy_raw,
-    summarize_samples,
+    parse_perf_report,
+    summarize_perf,
 )
 
-STACKS = [
-    (
-        [
-            'process 1:"python"',
-            "thread (0x1)",
-            "_bootstrap (threading.py:1)",
-            "run (anyio/_backends/_asyncio.py:9)",
-            "search (search_engine/serve.py:701)",
-            "search (_core.abi3.so)",
-            "searchcore::inverted_index::InvertedIndex::search_with (inverted_index.rs)",
-            "searchcore::inverted_index::maxscore (inverted_index.rs)",
-        ],
-        30,
-    ),
-    (
-        [
-            "thread (0x1)",
-            "run (anyio/_backends/_asyncio.py:9)",
-            "search (search_engine/serve.py:701)",
-            "searchcore::analyzer::Analyzer::analyze (analyzer.rs)",
-        ],
-        5,
-    ),
-    (["thread (0x2)", "run (uvicorn/server.py:1)", "run_until_complete (asyncio/base.py:2)"], 10),
-    (
-        [
-            "thread (0x1)",
-            "serialize_response (fastapi/routing.py:3)",
-            "validate_python (pydantic/type_adapter.py:4)",
-        ],
-        4,
-    ),
-    (
-        [
-            "thread (0x1)",
-            "run (anyio/_backends/_asyncio.py:9)",
-            "search (search_engine/serve.py:705)",
-        ],
-        1,
-    ),
-]
-RAW = "\n".join(f"{';'.join(frames)} {n}" for frames, n in STACKS) + "\n"
+BY_DSO = """\
+# To display the perf.data header info, please use --header/--header-only options.
+#
+# Samples: 20K of event 'cpu-clock:ppp'
+# Overhead  Shared Object
+# ........  ....................................
+#
+    52.10%  _core.abi3.so
+    30.00%  python3.12
+     8.40%  [kernel.kallsyms]
+     5.00%  libc.so.6
+     3.00%  _pydantic_core.cpython-312-x86_64-linux-gnu.so
+     1.50%  _json.cpython-312-x86_64-linux-gnu.so
+"""
+
+BY_SYM = """\
+# Overhead  Shared Object      Symbol
+    40.00%  _core.abi3.so      [.] searchcore::inverted_index::InvertedIndex::search_with
+     9.00%  python3.12         [.] _PyEval_EvalFrameDefault
+"""
 
 
-def test_the_rust_evaluation_counts_before_the_python_frames_that_called_it() -> None:
-    samples = read_pyspy_raw(RAW)
-    assert [n for _, n in samples] == [30, 5, 10, 4, 1]
-    kinds = [classify(";".join(f)) for f, _ in samples]
-    assert kinds == [
-        "rust_evaluation",
-        "rust_analyzer",
-        "http_server",
-        "serialize_validate",
-        "handler",
+def test_perf_objects_are_grouped() -> None:
+    assert group_of("_core.abi3.so") == "rust_extension"
+    assert group_of("python3.12") == "python_interpreter"
+    assert group_of("[kernel.kallsyms]") == "kernel"
+    assert group_of("libc.so.6") == "libc"
+    assert group_of("_pydantic_core.cpython-312-x86_64-linux-gnu.so") == "pydantic_core"
+    assert group_of("_json.cpython-312-x86_64-linux-gnu.so") == "other"
+    assert [p for p, _ in parse_perf_report(BY_DSO)] == [52.1, 30.0, 8.4, 5.0, 3.0, 1.5]
+    s = summarize_perf(BY_DSO, BY_SYM)
+    assert s["groups"]["rust_extension"] == 0.521
+    assert s["groups"]["other"] == 0.015
+    assert abs(sum(s["groups"].values()) - 1) < 1e-9
+    assert s["top_symbols"][0] == [
+        0.4,
+        "_core.abi3.so [.] searchcore::inverted_index::InvertedIndex::search_with",
     ]
-    s = summarize_samples(samples)
-    assert s["samples"] == 50
-    assert s["buckets"]["rust_evaluation"] == 0.6
-    assert abs(sum(s["buckets"].values()) - 1) < 1e-9
-    assert s["top_rust_frames"][0] == [
-        "searchcore::inverted_index::maxscore (inverted_index.rs)",
-        30,
-    ]
-    assert s["top_leaf_frames"][0][1] == 30
 
 
 def test_in_process_times_every_stage_for_every_query() -> None:
