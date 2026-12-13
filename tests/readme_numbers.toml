@@ -5230,7 +5230,7 @@ expr = "min((1 - ab_design(n, 'rounds', 100)['ratio']) * 100 for n in ('nq_repea
 fmt = ".1f"
 
 [[n]]
-near = "to 9.4% less at k = 100. Only"
+near = "to 9.4% less at k = 100. At k = 10 only"
 text = "9.4"
 expr = "max((1 - ab_design(n, 'rounds', 100)['ratio']) * 100 for n in ('nq_repeat1', 'nq_repeat2', 'nq_both1', 'nq_both2'))"
 fmt = ".1f"
@@ -5242,19 +5242,19 @@ expr = "ab_design('nq_both2', 'rounds', 10)['plain_spread']"
 fmt = ".2f"
 
 [[n]]
-near = "each other: 6.7% less at k = 10"
+near = "each other: 6.7% less, on a Xeon"
 text = "6.7"
 expr = "(1 - ab_design('nq_both2', 'rounds', 10)['ratio']) * 100"
 fmt = ".1f"
 
 [[n]]
-near = "and 4.5% less at k = 100, on a Xeon"
+near = "that Xeon model: 4.5% and"
 text = "4.5"
 expr = "(1 - ab_design('nq_both2', 'rounds', 100)['ratio']) * 100"
 fmt = ".1f"
 
 [[n]]
-near = "with a 480 MiB L3 cache. In three"
+near = "with a 480 MiB L3 cache. At k = 100 two"
 text = "480"
 expr = "int(J('evaluator_ab_nq_both2')['machine']['lscpu']['L3 cache'].split()[0])"
 fmt = "d"
@@ -5426,17 +5426,23 @@ kind = "definition"
 reason = "cutoff"
 
 [[n]]
-near = "less at k = 100. Only one"
+near = "less at k = 100. At k = 10"
 kind = "definition"
 reason = "cutoff"
 
 [[n]]
-near = "less at k = 10 and 4.5"
+near = "At k = 10 only one of them"
 kind = "definition"
 reason = "cutoff"
 
 [[n]]
-near = "less at k = 100, on a Xeon"
+near = "and 5.6% less. In three"
+text = "5.6"
+expr = "(1 - ab_design('nq_repeat1', 'rounds', 100)['ratio']) * 100"
+fmt = ".1f"
+
+[[n]]
+near = "At k = 100 two were steady"
 kind = "definition"
 reason = "cutoff"
 

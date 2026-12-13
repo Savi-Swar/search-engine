@@ -104,7 +104,7 @@
   "every_round_faster": true,
   "result": "served per-node A/B on NQ, prediction first",
   "default": "unchanged in this change: plain MaxScore stays the default and the three switches stay opt-in. Per the addendum, the new arm is proposed as the default only if the served A/B also holds.",
-  "note": "nq_k10 held as it was defined and is not rescored, so the rule's next stage stands. Six unscored runs (unscored_runs) sized the quiet-machine NQ gain after this was scored: 6.7% at k=10 and 4.5% at k=100 with a steady baseline and a large cache, more under cache pressure."
+  "note": "nq_k10 held as it was defined and is not rescored, so the rule's next stage stands. Six unscored runs (unscored_runs) sized the quiet-machine NQ gain after this was scored: 6.7% at k=10 (one steady run) and 4.5% and 5.6% at k=100 (two) on a large-cache Xeon, more under cache pressure."
  },
  "new_arm": {
   "nq": {
@@ -331,7 +331,7 @@
   "the table is rebuilt when k1, b, the norm encoding or the average document length change; these runs use one index and one parameter set, so they say nothing about rebuilds on a live or sharded index",
   "x86-64 runners only; the aarch64 prefetch path is covered by tests for results, not timed"
  ],
- "revised": "2026-12-13, after review and before merge: the reading of the NQ number, the query-length reading and the prefetch limit were corrected; round_dependence was added from the raw times. No verdict changed. Later on 2026-12-13: unscored_runs added from six further runs noted in addenda 2 to 4; decision.note updated. No verdict changed.",
+ "revised": "2026-12-13, after review and before merge: the reading of the NQ number, the query-length reading and the prefetch limit were corrected; round_dependence was added from the raw times. No verdict changed. Later on 2026-12-13: unscored_runs added from six further runs noted in addenda 2 to 4; decision.note updated. No verdict changed. After the second review: steady runs counted per k (two at k=100), one inference labelled, notes added. No verdict or number changed.",
  "unscored_runs": {
   "note": "Six runs made after the scored ones to size the NQ gain. Each was noted in a dated addendum to the prediction before it ran (addenda 2, 3 and 4). None is scored and no verdict above changed. summary is computed from the committed run files by bench/evaluator_ab.run_summary; a test recomputes it.",
   "runs": {
@@ -346,7 +346,8 @@
    "rounds": "the scored design: each arm runs all the queries in turn, 8 rounds, the first arm rotating; ratio_median is the median round's ratio of the arm's time to plain MaxScore's on the held-out queries",
    "paired": "the arms alternate inside each query: plain, new, new, plain back to back, the leader swapping every query and every one of 4 passes; ratio_first_touch is the new arm's time over plain MaxScore's for each arm's first run of the four, ratio_repeat for its second",
    "ms_per_query": "means over every timed run of every held-out query, so the two designs compare like for like (mean_ms in the run files, and the README's first table, give the median round instead)",
-   "steady": "addendum 2's bar: plain MaxScore's held-out rounds spread under 1.10x"
+   "steady": "addendum 2's bar: plain MaxScore's held-out rounds spread under 1.10x",
+   "mismatches": "the round-by-round design compares every result of every round with exhaustive scoring; the interleaved design compares each query's four results on its first pass and only times the other three passes (the searches are deterministic)"
   },
   "summary": {
    "nq_repeat1": {
@@ -669,7 +670,7 @@
   "reading": [
    "Measured: every result in all six runs matched exhaustive scoring.",
    "Measured: round by round, NQ's median ratio at k=10 was 0.932, 0.924, 0.944 and 0.933 in the four further runs (scored run: 0.864), and at k=100 0.944, 0.931, 0.906 and 0.955 (scored: 0.902). Each query's fastest round gives 0.947, 0.943, 0.954 and 0.930 at k=10 (scored: 0.981).",
-   "Measured: only nq_both2 was steady at k=10 by addendum 2's bar (plain MaxScore's rounds spread 1.05x; nq_repeat1 1.12x, nq_repeat2 1.17x, nq_both1 1.35x). Its ratios are 0.933 at k=10 and 0.955 at k=100, on a Xeon 6973P-C with a 480 MiB L3 cache.",
+   "Measured: only nq_both2 was steady at k=10 by addendum 2's bar (plain MaxScore's rounds spread 1.05x; nq_repeat1 1.12x, nq_repeat2 1.17x, nq_both1 1.35x). Its ratios are 0.933 at k=10 and 0.955 at k=100, on a Xeon 6973P-C with a 480 MiB L3 cache. At k=100 two runs meet the bar, both on that Xeon model: nq_repeat1 (plain MaxScore's rounds spread 1.06x, ratio 0.944) and nq_both2 (1.04x, 0.955). In nq_both2 at k=10 the new arm's own rounds spread 1.14x, the widest of the five runs; its fastest-round ratio (0.930) agrees with the median.",
    "Measured: the new arm was slower than plain MaxScore in one k=10 round of nq_repeat1 (1.047), nq_repeat2 (1.003) and nq_both2 (1.017), and in one k=100 round of nq_both2 (1.004). every_round_faster held in the scored run as defined and is not rescored, but it does not repeat.",
    "Measured: in one process on one runner the two designs agree on the Xeon (nq_both2 at k=10: paired first touch 0.906, rounds 0.933; at k=100 0.941 and 0.955) and disagree on the EPYC 9V45 with a 32 MiB L3 cache (nq_both1 at k=10: 0.702 and 0.944; at k=100 0.797 and 0.906).",
    "Measured: on the EPYC the disagreement is in plain MaxScore's time, not the new arm's. nq_both1 at k=10, ms per query: plain MaxScore 2.93 first touch and 2.54 repeat when interleaved, 2.29 in its own rounds; the new arm 2.06, 1.91 and 2.04. On the Xeon (nq_both2) plain MaxScore took 2.39, 2.20 and 2.36, the new arm 2.17, 2.04 and 2.23.",
@@ -677,14 +678,18 @@
    "Measured: at k=10 the new arm's rounds spread 1.07x to 1.14x in all five round-by-round NQ runs. Plain MaxScore's spread 1.05x and 1.12x on the two Xeon runs and 1.40x (scored), 1.17x and 1.35x on the three EPYC 9V45 runs, where the ratio followed plain MaxScore's round time (correlation -0.98, -0.76 and -0.96).",
    "Inference, not measured: plain MaxScore's cost depends on how much of the per-document length array stays in the cache, and the new arm's prefetch hides that. Interleaved on a 32 MiB cache, the two arms evict each other's arrays (the length array and the norm table are each about 10.7 MB on NQ, beside the postings), so the interleaved EPYC ratios describe plain MaxScore under cache pressure, not either evaluator running alone; the slow plain-MaxScore rounds on the EPYC runners would be the same sensitivity to the host's other tenants. No run counted cache misses.",
    "Measured: on HotpotQA the interleaved run (EPYC 9V74, 32 MiB L3) gave 0.911 at k=10 and 0.950 at k=100, against the scored 0.944 and 0.956 round by round on a Xeon 8573C. Its queries of 17 or more terms were slower with the new arm (1.013 and 1.022).",
-   "Reading: the single-thread NQ gain is not one number. With a steady baseline and a large cache it is 4.5% (k=100) to 6.7% (k=10); it is larger whenever the length array is being evicted, up to the 25% of the scored run's slowest round and the 30% of the interleaved EPYC run."
+   "Reading: the single-thread NQ gain is not one number. In the steady runs, all on the Xeon 6973P-C with a 480 MiB L3 cache, it is 6.7% at k=10 (one run) and 4.5% and 5.6% at k=100 (two runs); it is larger whenever the length array is being evicted, up to the 25% of the scored run's slowest round and the 30% of the interleaved EPYC run."
   ],
   "against_my_expectations": [
    "Addendum 2 expected a steady repeat's k=10 ratio between 0.90 and 0.96 (p 0.6). Neither repeat was steady by its 1.10x bar; their medians (0.932, 0.924) and the one steady run's (0.933) are inside the range.",
    "Addendum 3 expected HotpotQA's paired first touch at k=10 between 0.93 and 0.97 (p 0.7): it was 0.911, below the range. It expected NQ's between 0.88 and 0.97 (p 0.7): it was 0.768, far below. NQ's below HotpotQA's (p 0.6) and repeats nearer 1 than first touch on both (p 0.8) held.",
-   "Addendum 4 expected the paired first touch at k=10 to be at least 0.04 below the per-round median on each machine (p 0.65): true on the EPYC (0.702 against 0.944), false on the Xeon (0.906 against 0.933). The design matters only where the cache is small."
+   "Addendum 4 expected the paired first touch at k=10 to be at least 0.04 below the per-round median on each machine (p 0.65): true on the EPYC (0.702 against 0.944), false on the Xeon (0.906 against 0.933). Inference from one runner per CPU model, where cache size and vendor change together: the design matters where the cache is small."
   ],
-  "stage_2": "Addendum 3's rule closes the lever if NQ's steady gain is under about 6%. The one steady run gives 6.7% at k=10 and 4.5% at k=100, and the four round-by-round runs gave 5.6% to 7.6% at k=10. That straddles the line instead of falling under it, so these runs do not close the lever, and the served per-node A/B goes ahead with its own prediction. What these runs change is the expectation: the profile put 86% of a serve process's CPU in the evaluation, so a 6.7% evaluator gain is about 6% of CPU per query, short of the 7% the served claim asks for, unless serving puts the length array under the cache pressure seen on the EPYC runners. The served A/B is the measurement of that."
+  "stage_2": "Addendum 3's rule closes the lever if NQ's steady gain is under about 6%. The rule names no k. The steady runs give 6.7% at k=10 (one run) and 4.5% and 5.6% at k=100 (two), and the four round-by-round runs gave 5.6% to 7.6% at k=10. That straddles the line instead of falling under it, so these runs do not close the lever, and the served per-node A/B goes ahead with its own prediction. What these runs change is the expectation: the profile put 86% of a serve process's CPU in the evaluation, so a 6.7% evaluator gain is about 6% of CPU per query, short of the 7% the served claim asks for, unless serving puts the length array under the cache pressure seen on the EPYC runners. The served A/B is the measurement of that.",
+  "notes": [
+   "Addendum 4 says NQ repeat 1 was still running, unread. Its runner job finished at 20:45:30Z, before the addendum's commit (20:46:11Z) and push (20:48:39Z); its files reached this machine at 20:47:47Z through the 5-minute poll and were read after the push. Only the first two times can be checked from outside; that it was unread cannot.",
+   "The interleaved by-query-length ratios come from each run's own summary: the raw files do not carry the term counts."
+  ]
  },
  "round_dependence": {
   "nq": {
