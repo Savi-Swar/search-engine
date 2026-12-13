@@ -4269,3 +4269,232 @@ near = "plus zsh's 5 for background jobs"
 text = "5"
 expr = "J('run_priority_note_2026_12_13')['priority']['zsh_bg_nice']"
 fmt = "d"
+
+[[n]]
+near = "### Answer layer v2: under 2% unsupported claims on 1,000 questions, not met"
+kind = "target"
+reason = "the roadmap's v2 target and the evaluation's size fixed in DESIGN.md"
+
+[[n]]
+near = "A verifier, the same 7B model,"
+kind = "definition"
+reason = "model size (the verifier field of answer_v2_1000_v2_single.json)"
+
+[[n]]
+near = "The roadmap target is under 2% unsupported claims"
+kind = "target"
+reason = "the roadmap's v2 target"
+
+[[n]]
+near = "(DESIGN.md, \"The 1,000-question unsupported-claim evaluation\""
+kind = "definition"
+reason = "a DESIGN.md section title"
+
+[[n]]
+near = "the existing 200 single-hop"
+text = "200"
+expr = "J('answer_v2_1000_outcome')['ablation_planner_off']['arms']['v2']['questions']"
+fmt = "d"
+
+[[n]]
+near = "400 new single-hop"
+text = "400"
+expr = "J('answer_v2_1000_outcome')['v2_by_hop']['single_hop']['questions'] - J('answer_v2_1000_outcome')['ablation_planner_off']['arms']['v2']['questions']"
+fmt = "d"
+
+[[n]]
+near = "250 multi-hop over two abstracts"
+text = "250"
+expr = "J('answer_v2_1000_outcome')['multihop']['v2']['questions']"
+fmt = "d"
+
+[[n]]
+near = "and 150 whose answer"
+text = "150"
+expr = "J('answer_v2_1000_outcome')['out_of_corpus']['v2']['questions']"
+fmt = "d"
+
+[[n]]
+near = "**The verifier's model disagrees with itself.** The 7B judge"
+kind = "definition"
+reason = "model size"
+
+[[n]]
+near = "rejects 3 of v2's"
+text = "3"
+expr = "J('answer_v2_1000_outcome')['decision']['qwen_flagged']"
+fmt = "d"
+
+[[n]]
+near = "of v2's 987 in-corpus"
+text = "987"
+expr = "J('answer_v2_1000_outcome')['headline']['qwen']['final_sentences']"
+fmt = "d"
+
+[[n]]
+near = "target.** llama3.1 8B"
+kind = "definition"
+reason = "model name and size (the judge field of answer_v2_1000_judged_llama8b.json)"
+
+[[n]]
+near = "flags 15 of 987 sentences"
+text = "15"
+expr = "J('answer_v2_1000_outcome')['headline']['llama']['flagged']"
+fmt = "d"
+
+[[n]]
+near = "of 987 sentences ("
+text = "987"
+expr = "J('answer_v2_1000_outcome')['headline']['llama']['final_sentences']"
+fmt = "d"
+
+[[n]]
+near = "sentences (1.52%)"
+text = "1.52%"
+expr = "J('answer_v2_1000_outcome')['headline']['llama']['f']"
+fmt = ".2%"
+
+[[n]]
+near = "rejection rate is 0.794"
+text = "0.794"
+expr = "J('answer_v2_1000_outcome')['headline']['llama']['sp']"
+fmt = ".3f"
+
+[[n]]
+near = "So the 95% upper end"
+kind = "definition"
+reason = "the confidence level of the plan's upper end (DESIGN.md)"
+
+[[n]]
+near = "unsupported rate is 3.78%"
+text = "3.78%"
+expr = "J('answer_v2_1000_outcome')['headline']['llama']['B']"
+fmt = ".2%"
+
+[[n]]
+near = "not under 2%. With no 7B flag"
+kind = "target"
+reason = "the roadmap's v2 target; model size"
+
+[[n]]
+near = "It answers 78.8% of the"
+text = "78.8%"
+expr = "J('answer_v2_1000_outcome')['answered_in_corpus']['v2']['answered_share']"
+fmt = ".1%"
+
+[[n]]
+near = "against v1's 84.7%"
+text = "84.7%"
+expr = "J('answer_v2_1000_outcome')['answered_in_corpus']['v1']['answered_share']"
+fmt = ".1%"
+
+[[n]]
+near = "On the existing 200 questions"
+text = "200"
+expr = "J('answer_v2_1000_outcome')['ablation_planner_off']['drafts_equal_to_v1']['questions']"
+fmt = "d"
+
+[[n]]
+near = "llama flags 17 of"
+text = "17"
+expr = "J('answer_v2_1000_outcome')['ablation_planner_off']['arms']['v1']['llama']['flagged']"
+fmt = "d"
+
+[[n]]
+near = "of v1's 260 sentences"
+text = "260"
+expr = "J('answer_v2_1000_outcome')['ablation_planner_off']['arms']['v1']['llama']['final_sentences']"
+fmt = "d"
+
+[[n]]
+near = ", 5 of 239 for v2"
+text = "5"
+expr = "J('answer_v2_1000_outcome')['ablation_planner_off']['arms']['v2_planner_off']['llama']['flagged']"
+fmt = "d"
+
+[[n]]
+near = "of 239 for v2 with"
+text = "239"
+expr = "J('answer_v2_1000_outcome')['ablation_planner_off']['arms']['v2_planner_off']['llama']['final_sentences']"
+fmt = "d"
+
+[[n]]
+near = "and 1 of 229"
+text = "1"
+expr = "J('answer_v2_1000_outcome')['ablation_planner_off']['arms']['v2']['llama']['flagged']"
+fmt = "d"
+
+[[n]]
+near = "of 229 for v2. With"
+text = "229"
+expr = "J('answer_v2_1000_outcome')['ablation_planner_off']['arms']['v2']['llama']['final_sentences']"
+fmt = "d"
+
+[[n]]
+near = "on only 159 of"
+text = "159"
+expr = "J('answer_v2_1000_outcome')['ablation_planner_off']['drafts_equal_to_v1']['equal']"
+fmt = "d"
+
+[[n]]
+near = "of 200 questions, although"
+text = "200"
+expr = "J('answer_v2_1000_outcome')['ablation_planner_off']['drafts_equal_to_v1']['questions']"
+fmt = "d"
+
+[[n]]
+near = "held on 6 of"
+text = "6"
+expr = "J('answer_v2_1000_outcome')['claims_held']"
+fmt = "d"
+
+[[n]]
+near = "of 12 claims"
+text = "12"
+expr = "len(J('answer_v2_1000_prediction')['claims'])"
+fmt = "d"
+
+[[n]]
+near = "expected condition 1 to fail alone, without the 7B flags"
+kind = "definition"
+reason = "the plan's condition number; model size"
+
+[[n]]
+near = "(22.4% against"
+text = "22.4%"
+expr = "J('answer_v2_1000_outcome')['multihop']['v2']['both_sources_cited']"
+fmt = ".1%"
+
+[[n]]
+near = "against 40.8%)"
+text = "40.8%"
+expr = "J('answer_v2_1000_outcome')['multihop']['v1']['both_sources_cited']"
+fmt = ".1%"
+
+[[n]]
+near = "refused all 150 out-of-corpus"
+text = "150"
+expr = "J('answer_v2_1000_outcome')['out_of_corpus']['v1']['questions']"
+fmt = "d"
+
+[[n]]
+near = "which started at 85%"
+text = "85%"
+expr = "J('answer_v2_1000_prediction')['claims'][5]['held_if']['v1'][0]"
+fmt = ".0%"
+
+[[n]]
+near = "- The 7B judge flags"
+kind = "definition"
+reason = "model size"
+
+[[n]]
+near = "flags 16.3% of v1's"
+text = "16.3%"
+expr = "J('answer_v2_1000_outcome')['v1_in_corpus']['qwen7b']"
+fmt = ".1%"
+
+[[n]]
+near = "| Answer layer v2 (later row) | under 2% unsupported claims, 1,000 questions |"
+kind = "target"
+reason = "the roadmap's v2 target and the evaluation's size"

@@ -407,6 +407,28 @@ If a judge rejects our truly unsupported pairs at its measured rejection rate sp
 
 Reading: **if the 7B judge misses real citation errors no more often than it accepts another paper's abstract, at least 0.896 of our 263 cited pairs are supported (95% interval 0.851 to 0.936).** That does not show the 90% target is met. The binding family for both judges is the question's own uncited retrieved passage: the 7B judge accepts 12 of those 263, and the Llama judge 63. The Llama judge's bound is higher only because it accepts more of our pairs; it is the more lenient judge on the retrieved and neighbour families (neither accepts a random abstract). The assumption is the weak point, and it leans optimistic: a real error usually cites the right paper for a claim it does not quite make, which is harder to reject than another paper, so the true rejection rate on our errors is probably lower and the bound too high. A retrieved negative that happens to support its sentence counts against the judge, which pushes the bound down. These are model judgments throughout, not human labels.
 
+### Answer layer v2: under 2% unsupported claims on 1,000 questions, not met
+
+Answer layer v2 (`answer_v2.py`) adds three steps to v1. A planner writes up to two sub-queries. A verifier, the same 7B model, checks each cited passage and keeps only the citations it accepts. When no sentence is left, the layer refuses. The roadmap target is under 2% unsupported claims. The plan, the decision rule and a prediction were committed before any question was generated (DESIGN.md, "The 1,000-question unsupported-claim evaluation", and `results/answer_v2_1000_prediction.json`). The questions are the existing 200 single-hop, 400 new single-hop, 250 multi-hop over two abstracts, and 150 whose answer is not in the corpus. All drafting and both judges ran on free Kaggle T4s at pinned model digests. A judge's flag rate becomes a bound through its rejection rate on constructed negatives: other papers' abstracts that cannot support the sentence, taken in the family where the judge rejects least. The bound holds only if the judge rejects a real unsupported sentence at least as often as such a negative.
+
+**The target is not met** (`results/answer_v2_1000_outcome.json`, from `bench/answer_v2_bound.py`):
+
+- **The verifier's model disagrees with itself.** The 7B judge rejects 3 of v2's 987 in-corpus final sentences. Each one rests on a citation that the same model, at the same digest and with the same prompt, had accepted as the verifier. The plan counts any such flag as a failure.
+- **The deciding judge's bound is above the target.** llama3.1 8B flags 15 of 987 sentences (1.52%). Its lowest rejection rate is 0.794, on the question's own uncited retrieved passage. So the 95% upper end of the unsupported rate is 3.78%, not under 2%. With no 7B flag, the result would read "not shown".
+- **v2 answers less.** It answers 78.8% of the in-corpus questions, against v1's 84.7%. That is within the plan's allowance, so the low rate is not reached by refusing.
+
+**Planner off.** On the existing 200 questions, llama flags 17 of v1's 260 sentences, 5 of 239 for v2 with the planner off, and 1 of 229 for v2. With the planner off, v2's draft equals v1's on only 159 of 200 questions, although the prompt and passages are the same. So temperature-0 drafts are not reproducible from run to run here, and part of the v1 to planner-off difference is drafting variance, not the verifier.
+
+**The prediction held on 6 of 12 claims.** The misses:
+
+- The prediction expected condition 1 to fail alone, without the 7B flags.
+- On multi-hop questions, v2 cites both sources less often than v1 (22.4% against 40.8%).
+- Both layers refused all 150 out-of-corpus questions.
+- v1's answered share fell just below the predicted band, which started at 85%.
+- The 7B judge flags 16.3% of v1's sentences.
+
+The first scored outcome counted abstentions by the record's flag instead of the plan's definition (refused, or no sentence left). The verifier caught it, and the fix moved one claim from held to missed. Every number here is model-judged.
+
 ### Query understanding: spelling correction and autocomplete
 
 Both are in the Rust core and work on surface words, not stems. The speller is SymSpell-style (symmetric deletes, Damerau-Levenshtein verification, maximum distance 2) over the vocabulary of the first 100,000 arXiv CS abstracts (110,979 words). Accuracy is measured on synthetic typos: vocabulary words with count of at least 5 and length of at least 4, each given one random edit (delete, insert, substitute or adjacent transpose) and, separately, two. Autocomplete is a sorted table over the 99,802 titles with the top 10 of every one- and two-character prefix precomputed. The strings looked up here are cut at a random position of real titles, so most of them are not the start of any title and match little or nothing; the demo measurement after the table times title starts and the largest ranges. Single thread; one-minute load average 3.4 at start.
@@ -633,6 +655,7 @@ From the roadmap. The first block is this quarter's scope; the rest are later ro
 | HNSW (no FAISS, no hnswlib in serving) | recall@10 ≥ 0.95 on 1M vectors at 5k QPS, p99 < 20 ms | brute force; hnswlib for build time and memory |
 | Hybrid fusion + reranker | +5 nDCG@10 over BM25 | our BM25 |
 | Answer layer with citations | 90% citation precision on 200 questions | model judge, itself measured against public human labels (none ours) |
+| Answer layer v2 (later row) | under 2% unsupported claims, 1,000 questions | two model judges and a bound from constructed negatives; not met |
 | arXiv demo, 2M documents | end-to-end p99 < 100 ms | load generator |
 | Query understanding (later row) | autocomplete p99 < 10 ms | none |
 | Live index (later row) | updates visible within 60 s | none |
