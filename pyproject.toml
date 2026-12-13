@@ -32,6 +32,8 @@ bench = [
     "psutil>=6",
     "pytrec-eval-terrier>=0.5",
     "tqdm>=4",
+    "onnxruntime>=1.20",
+    "onnx>=1.17",
 ]
 
 [tool.maturin]
