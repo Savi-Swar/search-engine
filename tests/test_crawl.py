@@ -291,6 +291,41 @@ def test_health_reports_the_last_error_and_backoff(tmp_path: Path) -> None:
     assert (tmp_path / "live" / "crawl_schedule.json").exists()
 
 
+def test_a_failure_is_reported_only_after_the_schedule_is_saved(tmp_path: Path) -> None:
+    """What an error observer sees at the moment it is told: the backoff, the
+    next poll time and the schedule file are already there. (The server counts
+    errors in ``on_error``; ``/health`` once showed the count before the rest.)"""
+    import json
+
+    from search_engine.crawl import Poller, RateLimited
+
+    live = LiveIndex.open(tmp_path / "live")
+    sched = tmp_path / "s.json"
+    clock = Clock()
+    seen: list[dict] = []
+
+    def on_error(exc: Exception) -> None:
+        saved = json.loads(sched.read_text()) if sched.exists() else None
+        seen.append({"saved": saved, **p.status()})
+
+    source = Scripted([RateLimited(429, None, "Rate exceeded."), OSError("boom")])
+    p = Poller(Crawler(live, source), 300.0, on_error, schedule=sched, clock=clock)
+    assert p.step() == 600.0
+    assert seen[0]["saved"] == {
+        "next_poll_at": clock.t + 600.0,
+        "delay_s": 600.0,
+        "refusals": 1,
+        "last_ok_at": None,
+    }
+    assert seen[0]["backoff_s"] == 600.0 and seen[0]["next_poll_at"] == clock.t + 600.0
+    assert seen[0]["last_error"] == "RateLimited: HTTP 429: Rate exceeded."
+    assert seen[0]["last_error_at"] == clock.t
+    clock.t += 5.0
+    assert p.step() == 300.0  # any other error waits one interval
+    assert seen[1]["saved"]["next_poll_at"] == clock.t + 300.0
+    assert seen[1]["last_error"] == "OSError: boom" and len(seen) == 2
+
+
 def test_a_long_run_of_refusals_stays_at_the_cap(tmp_path: Path) -> None:
     from search_engine.crawl import Poller, RateLimited
 

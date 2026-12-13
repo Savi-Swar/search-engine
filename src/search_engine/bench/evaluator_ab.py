@@ -188,6 +188,13 @@ def round_dependence(raw: dict, arm: str, k: int, part: str = "held_out") -> dic
     }
 
 
+def total_mismatches(runs: dict, paired: list[dict]) -> int:
+    """Every result that differed from exhaustive scoring: in the rounds, and
+    in the interleaved passes (which compare on their first pass only; the
+    later passes repeat the same deterministic searches for timing)."""
+    return sum(sum(r["mismatch"]) for r in runs.values()) + sum(p["mismatches"] for p in paired)
+
+
 def run_summary(result: dict, raw: dict, arm: str) -> dict:
     """One run's numbers for ``arm`` on the held-out queries, by timing design:
     ``rounds`` (the arms take turns over all queries) from the raw times, and
@@ -545,9 +552,7 @@ def run(args: argparse.Namespace) -> int:
         keep(out, payload, raw)
     set_arm(ix, "maxscore")
     payload["configs"] = summarize(runs, ref_work, labels, orders, args.k, arms) if runs else []
-    payload["mismatches"] = sum(sum(r["mismatch"]) for r in runs.values()) + sum(
-        p["mismatches"] for p in payload["paired"]
-    )
+    payload["mismatches"] = total_mismatches(runs, payload["paired"])
     payload["exhaustive_per_query"] = {
         str(k): {c: sum(w.get(c, 0) for w in ref_work[k]) / len(texts) for c in COUNTERS}
         for k in args.k

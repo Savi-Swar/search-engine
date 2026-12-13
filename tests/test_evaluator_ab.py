@@ -148,6 +148,16 @@ def test_outcome_round_dependence_follows_from_the_raw_times() -> None:
     assert out["hotpotqa"]["k10"]["plain_spread"] < 1.1
 
 
+def test_total_mismatches_counts_the_rounds_and_the_interleaved_passes():
+    from search_engine.bench.evaluator_ab import total_mismatches
+
+    runs = {("maxscore", 10): {"mismatch": [0, 1, 0]}, ("block_max", 10): {"mismatch": [2, 0, 0]}}
+    paired = [{"mismatches": 4}, {"mismatches": 0}]
+    assert total_mismatches(runs, paired) == 7
+    assert total_mismatches({}, paired) == 4  # a run with no rounds still counts its pairs
+    assert total_mismatches(runs, []) == 3
+
+
 def test_run_summary_reports_each_design_the_run_used():
     from search_engine.bench.evaluator_ab import run_summary
 
@@ -215,6 +225,11 @@ def test_outcome_unscored_runs_follow_from_the_committed_files() -> None:
         assert result["phase"] == "done" and result["machine"]["extension_build"] == "release"
         assert want == run_summary(result, raw, "maxscore+nt+pf8"), name
         assert want["mismatches"] == 0
+        # the interleaved rows carry their own count, whatever the total says
+        assert all(row["mismatches"] == 0 for row in result.get("paired", []))
+        assert result["mismatches"] == sum(c["mismatches"] for c in result["configs"]) + sum(
+            row["mismatches"] for row in result.get("paired", [])
+        )
     s = block["summary"]
     # the one steady round-by-round run, and what it gives
     steady = [
@@ -223,6 +238,14 @@ def test_outcome_unscored_runs_follow_from_the_committed_files() -> None:
         if "rounds" in r["k10"] and r["k10"]["rounds"]["plain_spread"] < 1.10
     ]
     assert steady == ["nq_both2"]
+    # at k=100 a second run meets the bar, on the same CPU model
+    steady100 = [
+        n
+        for n, r in s.items()
+        if "rounds" in r["k100"] and r["k100"]["rounds"]["plain_spread"] < 1.10
+    ]
+    assert steady100 == ["nq_repeat1", "nq_both2"]
+    assert s["nq_repeat1"]["cpu"] == s["nq_both2"]["cpu"]
     assert 0.92 < s["nq_both2"]["k10"]["rounds"]["ratio_median"] < 0.94
     # the two designs part on the small-cache runner only, and through plain MaxScore's time
     small, large = s["nq_both1"]["k10"], s["nq_both2"]["k10"]
@@ -290,6 +313,16 @@ def test_paired_summary_splits_first_touch_from_repeats():
     assert h["base_first_touch_ms_per_query"] == pytest.approx(100 / 1e6)
     assert h["base_repeat_ms_per_query"] == pytest.approx(60 / 1e6)
     assert s["all"]["ratio_by_block"] == [pytest.approx(140 / 160)] * 2
+    assert s["all"]["ratio_first_touch_by_block"] == [pytest.approx(0.8)] * 2
+    # blocks that differ: the second query's first touch gains more than the first's
+    two = {
+        "ns": [[[100, 80, 60, 60], [50, 100, 60, 60]]],  # base led; then the arm led
+        "base_first": [[True, False]],
+        "mismatches": 0,
+    }
+    b = paired_summary(two, ["held_out", "held_out"], [3, 3], blocks=2)["held_out"]
+    assert b["ratio_first_touch_by_block"] == [pytest.approx(0.8), pytest.approx(0.5)]
+    assert b["ratio_by_block"] == [pytest.approx(140 / 160), pytest.approx(110 / 160)]
     assert s["all"]["by_query_terms"]["3-4"]["ratio_first_touch"] == pytest.approx(0.8)
     assert s["tune"]["queries_faster_than_maxscore"] == 1
     # an arm that only looks faster when it runs second shows up by first arm
