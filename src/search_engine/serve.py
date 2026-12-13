@@ -20,7 +20,9 @@ updatable lexical index with ``POST /index``, ``POST /refresh`` and
 ``SE_LIVE_BASE`` (a saved ``InvertedIndex``) puts the live index on top of a
 prebuilt index, and ``SE_CRAWL_INTERVAL`` (seconds) starts the arXiv crawler
 (:mod:`search_engine.crawl`) feeding new papers into it; ``/health`` then
-reports the crawler's last poll.
+reports the crawler's last poll (and, since the backoff, ``last_ok_at``,
+``last_error``, ``last_error_at``, ``next_poll_at`` and ``backoff_s``, which
+is the current delay while arXiv is refusing and 0 otherwise).
 ``SE_CLICK_LOG`` (JSONL path) enables ``/search?interleave=bm25,hybrid`` and
 ``POST /click`` for team-draft interleaving experiments; ``SE_INTERLEAVE``
 (e.g. ``bm25,hybrid``) advertises one experiment in ``/health`` so the demo

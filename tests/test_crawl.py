@@ -3,6 +3,8 @@ from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
+import pytest
+
 from search_engine import InvertedIndex
 from search_engine.crawl import Crawler, ReplaySource, parse_atom
 from search_engine.live import LiveIndex
@@ -322,3 +324,103 @@ def test_start_waits_for_the_saved_schedule(tmp_path: Path) -> None:
     _wait_for(lambda: len(calls), bool)
     stop.set()
     assert calls
+
+
+def test_a_failed_save_is_logged_and_polling_goes_on(tmp_path: Path, caplog) -> None:
+    from search_engine.crawl import Poller
+
+    live = LiveIndex.open(tmp_path / "live")
+    calls: list[int] = []
+
+    class Counting:
+        def latest(self, n: int):
+            calls.append(n)
+            return []
+
+    sched = tmp_path / "missing" / "s.json"  # the directory does not exist
+    p = Poller(Crawler(live, Counting()), 0.01, schedule=sched)
+    with caplog.at_level("WARNING", logger="search_engine.crawl"):
+        assert p.step() == 0.01
+    assert "cannot save schedule" in caplog.text
+    stop = p.start()
+    _wait_for(lambda: len(calls), lambda n: n >= 4)
+    stop.set()
+    assert len(calls) >= 4
+
+
+def test_an_unexpected_error_in_a_step_never_ends_the_thread(tmp_path: Path) -> None:
+    from search_engine.crawl import Poller
+
+    live = LiveIndex.open(tmp_path / "live")
+    p = Poller(Crawler(live, Scripted([])), 0.01)
+    n = [0]
+
+    def flaky() -> float:
+        n[0] += 1
+        if n[0] < 3:
+            raise RuntimeError("bug")
+        return 0.01
+
+    p.step = flaky  # type: ignore[method-assign]
+    stop = p.start()
+    _wait_for(lambda: n[0], lambda k: k >= 5)
+    stop.set()
+    assert n[0] >= 5
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "null",
+        "[]",
+        "{}",
+        '"a string"',
+        "{not json",
+        '{"next_poll_at": "soon"}',
+        '{"next_poll_at": 1e999}',
+        '{"next_poll_at": 1, "delay_s": NaN}',
+        '{"next_poll_at": 1, "last_ok_at": []}',
+    ],
+)
+def test_any_unreadable_schedule_means_poll_now(tmp_path: Path, content: str) -> None:
+    from search_engine.crawl import Poller
+
+    live = LiveIndex.open(tmp_path / "live")
+    sched = tmp_path / "s.json"
+    sched.write_text(content)
+    p = Poller(Crawler(live, Scripted([])), 300.0, schedule=sched)
+    assert p.initial_wait() == 0.0 and p.refusals == 0 and p.last_ok_at is None
+
+
+def test_an_unreadable_schedule_file_means_poll_now(tmp_path: Path) -> None:
+    from search_engine.crawl import Poller
+
+    live = LiveIndex.open(tmp_path / "live")
+    sched = tmp_path / "dir_not_file"
+    sched.mkdir()  # reading a directory raises an OSError
+    p = Poller(Crawler(live, Scripted([])), 300.0, schedule=sched)
+    assert p.initial_wait() == 0.0
+
+
+def test_retry_after_and_the_saved_delay_are_bounded(tmp_path: Path) -> None:
+    from search_engine.crawl import Poller, RateLimited
+
+    live = LiveIndex.open(tmp_path / "live")
+    clock = Clock()
+    sched = tmp_path / "s.json"
+    p = Poller(
+        Crawler(live, Scripted([RateLimited(429, 999_999_999.0)])),
+        300.0,
+        schedule=sched,
+        max_backoff_s=3600.0,
+        max_retry_after_s=86400.0,
+        clock=clock,
+    )
+    assert p.step() == 86400.0  # a 31-year Retry-After is cut to a day
+    again = Poller(Crawler(live, Scripted([])), 300.0, schedule=sched, clock=clock)
+    assert again.initial_wait() == 86400.0
+    import json
+
+    sched.write_text(json.dumps({"next_poll_at": clock.t + 1e300, "delay_s": 1e300}))
+    far = Poller(Crawler(live, Scripted([])), 300.0, schedule=sched, clock=clock)
+    assert far.delay_s == 86400.0 and far.initial_wait() == 86400.0
