@@ -31,9 +31,10 @@
 #   KIND=answer-v2         answer layer v2's 1,000-question evaluation, one session
 #                          per PHASE (scripts/kaggle_answer_v2.py): PHASE=questions
 #                          generates and freezes the questions; PHASE=answers drafts
-#                          v1 and v2. Each output is committed before the next
-#                          phase is pushed; the negatives are built from the
-#                          committed answers on a GitHub runner, not on Kaggle.
+#                          v1 and v2; PHASE=judges drafts the planner-off ablation
+#                          and runs both judges. Each output is committed before
+#                          the next phase is pushed; the negatives are built from
+#                          the committed answers on a GitHub runner, not on Kaggle.
 #
 #   scripts/kaggle-answer-eval.sh push [SHA]   # SHA must be on GitHub; default origin/main
 #   CPU=1 scripts/kaggle-answer-eval.sh push   # a CPU machine instead of the T4
@@ -59,8 +60,8 @@ case "$KIND" in
   splade-eval) SLUG=search-engine-splade-eval SCRIPT=scripts/kaggle_splade_eval.py ;;
   rerank-ft) SLUG=search-engine-reranker SCRIPT=scripts/kaggle_reranker.py ;;
   answer-v2)
-    [[ ${PHASE:-} == questions || ${PHASE:-} == answers ]] ||
-      { echo "KIND=answer-v2 needs PHASE=questions or PHASE=answers" >&2; exit 2; }
+    [[ ${PHASE:-} == questions || ${PHASE:-} == answers || ${PHASE:-} == judges ]] ||
+      { echo "KIND=answer-v2 needs PHASE=questions, PHASE=answers or PHASE=judges" >&2; exit 2; }
     SLUG=search-engine-answer-v2-$PHASE SCRIPT=scripts/kaggle_answer_v2.py
     ;;
   *) echo "KIND must be answer, judge, judge2, judge3, splade, splade-ref, splade-eval, rerank-ft or answer-v2" >&2; exit 2 ;;
@@ -164,7 +165,9 @@ EOF
     done
     # By name: the kernel's output must never overwrite results/answer_v2_1000_prediction.json.
     for f in "$DIR"/out/answer_v2_1000_v2_single.json "$DIR"/out/answer_v2_1000_v2_rest.json \
-      "$DIR"/out/answer_v2_1000_v1.json; do
+      "$DIR"/out/answer_v2_1000_v1.json "$DIR"/out/answer_v2_1000_v2_noplan_single.json \
+      "$DIR"/out/answer_v2_1000_v2_noplan_drafts.json "$DIR"/out/answer_v2_1000_judged_qwen7b.json \
+      "$DIR"/out/answer_v2_1000_judged_llama8b.json; do
       [[ -f $f ]] && cp "$f" results/
     done
     for m in "$DIR"/out/reranker-*/; do

@@ -7,7 +7,8 @@ fix the plan: three sessions, each ending in a commit that freezes what the
 next one reads. The kernel clones this repository at a pinned commit, builds
 the package, downloads the arXiv shards pinned in ``search_engine.pins`` and
 checks their sha256, then runs one phase with Qwen2.5-7B-Instruct at its
-pinned digest (it refuses any other):
+pinned digest (it refuses any other; ``judges`` also pulls llama3.1 8B, pinned
+the same way):
 
 - ``questions`` (session 1): ``answer_eval_v2 --generate`` writes the 400
   new single-hop, 250 multi-hop and 150 out-of-corpus questions and the
@@ -23,8 +24,17 @@ pinned digest (it refuses any other):
   is the question itself must have returned the frozen top-5, or the session
   stops. The answers are committed; the negatives are then built from them on
   a GitHub runner (``answer_v2_negatives``), not here.
-- ``judges`` (session 3) is not written yet: it is written against the
-  committed answers and negatives.
+- ``judges`` (session 3): needs the three answer files and
+  ``eval/answer_v2/negatives.json.gz`` committed at this commit, and the
+  re-exported inputs equal to the committed ones. First the planner-off
+  ablation (DESIGN.md addendum "after session 2"): v2 with ``--max-hops 1`` on
+  the existing 200, unjudged. Every record's only query must be the question
+  and its search must have returned the frozen top-5, or the session stops.
+  ``answer_v2_1000_v2_noplan_drafts.json`` then records, per question, whether
+  its raw draft equals v1's. Then each judge, qwen2.5 7B first, judges every
+  cited pair of v1, v2 and the ablation and every negative
+  (``answer_v2_judge``), one results file per judge. Nothing here scores the
+  outcome: that runs from the committed verdicts.
 
 Everything lands in /kaggle/working/out for ``kaggle kernels output``; each
 result records the GPU, the commit and the model digest (``machine.run_env``).
@@ -46,6 +56,8 @@ SHA = "__SHA__"
 PHASE = "__V2_PHASE__"
 QWEN = "__QWEN__"
 QWEN_DIGEST = "__QWEN_DIGEST__"
+LLAMA = "__LLAMA__"
+LLAMA_DIGEST = "__LLAMA_DIGEST__"
 REPO_URL = "https://github.com/Savi-Swar/search-engine.git"
 REPO = "/tmp/search-engine"  # outside /kaggle/working: the output is only results
 OUT = "/kaggle/working/out"
@@ -62,6 +74,13 @@ GENERATION = "eval/answers/generation_answer_v2.json"
 PILOT = "answer_v2_1000_v2_single"
 REST = "answer_v2_1000_v2_rest"
 V1 = "answer_v2_1000_v1"
+NEGATIVES = "eval/answer_v2/negatives.json.gz"
+NOPLAN = "answer_v2_1000_v2_noplan_single"
+NOPLAN_DRAFTS = "answer_v2_1000_v2_noplan_drafts"
+JUDGED = {"qwen": "answer_v2_1000_judged_qwen7b", "llama": "answer_v2_1000_judged_llama8b"}
+# Every results file a phase writes, by name: never a glob, which once caught
+# the frozen prediction (results/answer_v2_1000_prediction.json).
+OUTPUTS = (PILOT, REST, V1, NOPLAN, NOPLAN_DRAFTS, *JUDGED.values())
 
 
 def sh(cmd: str, cwd: str | None = REPO, env: dict | None = None, check: bool = True) -> int:
@@ -141,7 +160,7 @@ def collect() -> None:
         *NEW_SETS,
         INPUTS,
         GENERATION,
-        *(f"results/{name}.json" for name in (PILOT, REST, V1)),  # never the frozen prediction
+        *(f"results/{name}.json" for name in OUTPUTS),  # never the frozen prediction
     ]
     for p in paths:
         src = p if p.startswith("/") else f"{REPO}/{p}"
@@ -161,15 +180,19 @@ def setup() -> dict[str, str]:
     sh("apt-get update -qq && apt-get install -y -qq zstd", cwd=None)
     sh("curl -fsSL https://ollama.com/install.sh | sh", cwd=None)
     ollama_serve()
-    sh(f"ollama pull {QWEN}", cwd=None)
-    digests = {QWEN: tags()[QWEN]}
-    check_digest(digests[QWEN])
+    pinned = {QWEN: QWEN_DIGEST, **({LLAMA: LLAMA_DIGEST} if PHASE == "judges" else {})}
+    for model in pinned:
+        sh(f"ollama pull {model}", cwd=None)
+    found = tags()
+    digests = {model: found[model] for model in pinned}
+    for model, digest in pinned.items():
+        check_digest(model, digests[model], digest)
     return digests
 
 
-def check_digest(found: str) -> None:
-    if found != QWEN_DIGEST:
-        raise SystemExit(f"{QWEN} digest {found} != pinned {QWEN_DIGEST}; not running")
+def check_digest(model: str, found: str, pinned: str) -> None:
+    if found != pinned:
+        raise SystemExit(f"{model} digest {found} != pinned {pinned}; not running")
 
 
 def pilot_ok(name: str) -> str | None:
@@ -222,6 +245,37 @@ def drafted(name: str) -> None:
     print(f"{name}: every search for the question returned the frozen top-k", flush=True)
 
 
+def planner_off(name: str) -> list[str]:
+    """The ablation's records must each have the question as their only query,
+    so the retrieval check covers every one of them (DESIGN.md addendum)."""
+    with open(f"{REPO}/results/{name}.json") as f:
+        payload = json.load(f)
+    bad = [] if payload.get("max_hops") == 1 else [f"max_hops {payload.get('max_hops')!r}, not 1"]
+    for kind, records in payload["answers"].items():
+        for r in records:
+            if r["queries"] != [r["question"]]:
+                bad.append(f"{kind}/{r['id']}: queries {r['queries']}")
+    return bad
+
+
+def draft_equality(noplan: str, v1: str) -> dict:
+    """Per question of the 200, in order, whether the planner-off v2 raw draft equals v1's."""
+    with open(f"{REPO}/results/{noplan}.json") as f:
+        a = json.load(f)["answers"]["single"]
+    with open(f"{REPO}/results/{v1}.json") as f:
+        b = json.load(f)["answers"]["single"]
+    if [r["id"] for r in a] != [r["id"] for r in b]:
+        raise SystemExit(f"{noplan} and {v1} answer different questions")
+    per = [{"id": x["id"], "equal": x["raw"] == y["raw"]} for x, y in zip(a, b, strict=True)]
+    return {
+        "what": "planner-off v2 raw draft == v1 raw draft, per question of the existing 200",
+        "files": [noplan, v1],
+        "questions": len(per),
+        "equal": sum(p["equal"] for p in per),
+        "per_question": per,
+    }
+
+
 def phase_questions(env: dict) -> None:
     done = [p for p in NEW_SETS if os.path.exists(f"{REPO}/{p}")]
     if done:
@@ -236,10 +290,7 @@ def phase_answers(env: dict) -> None:
     missing = [p for p in [*NEW_SETS, INPUTS] if not os.path.exists(f"{REPO}/{p}")]
     if missing:
         raise SystemExit(f"{SHA} lacks {missing}: run and commit PHASE=questions first")
-    sh(f"{PY}answer_eval_v2 --export-inputs /tmp/inputs_check.json.gz", env=env)
-    if not filecmp.cmp("/tmp/inputs_check.json.gz", f"{REPO}/{INPUTS}", shallow=False):
-        raise SystemExit("re-exported inputs differ from the committed ones; not drafting")
-    print("re-exported inputs equal the committed file", flush=True)
+    same_inputs(env)
     model = f"--model {QWEN} --judge none"
     sh(f"{PY}answer_eval_v2 --layer v2 {model} --sets single --out {PILOT}", env=env)
     drafted(PILOT)
@@ -253,17 +304,55 @@ def phase_answers(env: dict) -> None:
     drafted(V1)
 
 
+def same_inputs(env: dict) -> None:
+    sh(f"{PY}answer_eval_v2 --export-inputs /tmp/inputs_check.json.gz", env=env)
+    if not filecmp.cmp("/tmp/inputs_check.json.gz", f"{REPO}/{INPUTS}", shallow=False):
+        raise SystemExit("re-exported inputs differ from the committed ones; not drafting")
+    print("re-exported inputs equal the committed file", flush=True)
+
+
+def phase_judges(env: dict) -> None:
+    need = [INPUTS, NEGATIVES, *(f"results/{n}.json" for n in (PILOT, REST, V1))]
+    missing = [p for p in need if not os.path.exists(f"{REPO}/{p}")]
+    if missing:
+        raise SystemExit(f"{SHA} lacks {missing}: commit the answers and negatives first")
+    done = [n for n in (NOPLAN, *JUDGED.values()) if os.path.exists(f"{REPO}/results/{n}.json")]
+    if done:
+        raise SystemExit(f"{SHA} already has {done}; session 3 runs once")
+    same_inputs(env)
+    model = f"--model {QWEN} --judge none --max-hops 1"
+    sh(f"{PY}answer_eval_v2 --layer v2 {model} --sets single --out {NOPLAN}", env=env)
+    drafted(NOPLAN)
+    bad = planner_off(NOPLAN)
+    if bad:
+        raise SystemExit(f"{NOPLAN} is not planner-off: {bad[:3]}")
+    record = draft_equality(NOPLAN, V1)
+    with open(f"{REPO}/results/{NOPLAN_DRAFTS}.json", "w") as f:
+        f.write(json.dumps(record, indent=2) + "\n")
+    print(f"planner-off raw draft == v1's: {record['equal']} of {record['questions']}", flush=True)
+    collect()
+    answers = " ".join((V1, PILOT, REST, NOPLAN))
+    for judge, name in ((QWEN, JUDGED["qwen"]), (LLAMA, JUDGED["llama"])):
+        sh(f"{PY}answer_v2_judge --judge {judge} --answers {answers} --out {name}", env=env)
+        collect()
+        sh(f"ollama stop {judge}", cwd=None, check=False)
+
+
+PHASES = {"questions": "phase_questions", "answers": "phase_answers", "judges": "phase_judges"}
+
+
 def main() -> int:
-    if PHASE not in ("questions", "answers"):
-        raise SystemExit(f"PHASE {PHASE!r}: only questions and answers are written")
+    if PHASE not in PHASES:
+        raise SystemExit(f"PHASE {PHASE!r}: only {', '.join(PHASES)} are written")
     os.makedirs(OUT, exist_ok=True)
     digests = setup()
     env = dict(ENV, SE_LLM_BACKEND="ollama", SE_RUN_ENV=run_env(digests))
     try:
-        phase_questions(env) if PHASE == "questions" else phase_answers(env)
+        globals()[PHASES[PHASE]](env)
     finally:
         collect()
-        sh(f"ollama stop {QWEN}", cwd=None, check=False)
+        for model in digests:
+            sh(f"ollama stop {model}", cwd=None, check=False)
         with open(f"{OUT}/run_env.json", "w") as f:
             f.write(run_env(digests) + "\n")
     return 0
