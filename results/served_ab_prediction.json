@@ -1,0 +1,73 @@
+{
+  "written_at": "2026-12-13",
+  "written_before": "any NQ run of bench/served_ab.py. Two runs on SciFact (5,183 documents) checked the tool and are not results: a local one on macOS, where the server's CPU is not counted, and one on a runner (offload 49167880274 on 242e5db, AMD EPYC 7763 with a 32 MiB L3 cache, 4 blocks, 5 s rows). The runner smoke's numbers are not used, but were seen: the new arm's server CPU per query over plain MaxScore's was 0.976 and 1.006 at 1 client and 1.003 and 1.036 at 32 clients, no hit differed in 200 queries, no generator error, and plain MaxScore's two blocks were 1.05x apart at 1 client and 1.01x at 32. On an index that small the length array fits in the cache, so it says nothing about NQ. lscpu there showed CPUs 0 and 1 as one core's threads and CPUs 2 and 3 as the other's.",
+  "question": "What the norm table and prefetch (SE_NORM_TABLE=1, SE_PREFETCH=8) save a serve node on NQ (2,681,468 passages): server CPU per BM25 query with three uvicorn workers on three CPUs, against plain MaxScore on the same runner.",
+  "background": "results/evaluator_ab_outcome.json: one thread, timed inside Rust, the new arm takes 4.5% to 6.7% less time on NQ with a steady baseline and a large cache, and 20% to 30% less when plain MaxScore's per-document length array is under cache pressure (inferred from timings on runners with a 32 MiB L3 cache; cache misses were not counted). results/query_cost_outcome.json put 86% of a serve process's CPU in the evaluation. So a node gains about 4% to 6% if serving looks like the steady case and more if three workers on shared cores look like the pressured one. This run is the measurement of which.",
+  "command": "uv run python -m search_engine.bench.served_ab nq --server-cpus 0-2 --client-cpus 3 --workers 3 --clients 1 32 --blocks 12 --seconds 30 --warmup 5 --warm 10 --out served_ab_nq",
+  "where": "one GitHub Actions ubuntu-latest runner (4 vCPU as 2 cores of 2 threads) through ~/Projects/bin/offload -L; the CPU model and cache sizes are whatever GitHub assigns and are recorded in the run's machine.lscpu, so every claim compares numbers from this one run",
+  "design": "12 fresh server blocks on one index, in pairs of one block per arm: A B, B A, B A, A B, A B, B A (A is plain MaxScore, B the new arm), so each arm leads three pairs. A block waits for all three workers, confirms its arm from /health, runs 10 s of unmeasured load, then one closed-loop row at 1 client and one at 32 (5 s warm-up, 30 s measured) with the compiled generator pinned to CPU 3. Server CPU is the user and system time of the server's process tree over the row, from /proc.",
+  "definitions": {
+    "cpu_ratio(c)": "in one pair, the new arm's server CPU ms per query over plain MaxScore's, at c clients (summary.c<c>.pairs[].cpu_ratio)",
+    "by order": "the mean cpu_ratio of the pairs plain MaxScore led, and of the pairs the new arm led (summary.c<c>.by_first_arm)",
+    "arm_spread": "an arm's highest server CPU per query over its lowest across its own six blocks (summary.c<c>.arm_spread): the noise floor a pair's ratio has to clear",
+    "qps_ratio": "the new arm's QPS over plain MaxScore's in a pair"
+  },
+  "claims": [
+    {
+      "id": "identical",
+      "claim": "hits_identical.differing == 0 over the first 200 queries in all 12 blocks, and every row's generator error count is 0",
+      "p": 0.95
+    },
+    {
+      "id": "cpu_c32_each_order",
+      "claim": "at 32 clients the mean cpu_ratio is at most 0.93 in each order (control's primary claim)",
+      "p": 0.45
+    },
+    {
+      "id": "cpu_c32_every_pair",
+      "claim": "at 32 clients every pair's cpu_ratio is below 1.0",
+      "p": 0.8
+    },
+    {
+      "id": "cpu_c32_mean",
+      "claim": "at 32 clients the mean cpu_ratio over all six pairs is at most 0.96",
+      "p": 0.75
+    },
+    {
+      "id": "qps_c32",
+      "claim": "at 32 clients the mean qps_ratio over all six pairs is at least 1.04",
+      "p": 0.7
+    },
+    {
+      "id": "cpu_c1",
+      "claim": "at 1 client the mean cpu_ratio over all six pairs is at most 0.95",
+      "p": 0.5
+    },
+    {
+      "id": "cache_reading",
+      "claim": "if the runner's L3 cache is 64 MiB or less, the mean cpu_ratio at 32 clients is at most 0.90; if it is larger, the mean is between 0.90 and 0.97. This tests the reading that the gain grows with cache pressure.",
+      "p": 0.55
+    },
+    {
+      "id": "noise_floor",
+      "claim": "plain MaxScore's arm_spread at 32 clients is at most 1.05",
+      "p": 0.7
+    }
+  ],
+  "reported_not_scored": [
+    "each block's first search in ms (on a fresh worker of the new arm it includes building the table), and the table's size and build time measured in the bench process",
+    "the resident memory of the server processes after the load, by arm; each worker holds its own copy of the index, so the new arm should add about three tables",
+    "p50 and p99 latency at both client counts, and QPS at 1 client",
+    "how long the three workers took to load the index",
+    "rebuild on refresh: on a live or sharded index the table is rebuilt whenever the average document length changes, which is every refresh; the build time above is the cost per rebuild of an index this size. Reported, not claimed: this run serves one static index."
+  ],
+  "decision_rule": "The new arm is proposed as the default for a static index only if identical and cpu_c32_each_order both hold. If cpu_c32_each_order misses and cpu_c32_every_pair and cpu_c32_mean hold, the switches stay opt-in, the README gives the served gain as measured, and this lever is closed. If cpu_c32_every_pair misses, the README says the switches are not worth turning on for serving. If noise_floor misses, the run is repeated once before any of this is read.",
+  "what_decides_against_the_default": "as in results/evaluator_ab_prediction_addendum_2026_12_13.json: any differing hit; a gain that does not show in each order; the table's memory per worker and per segment; its rebuild on every refresh of a live or sharded index",
+  "limits": [
+    "one run on one shared runner of a CPU model not known in advance; the PR 97 runs differed by machine, so one runner cannot say what another would show",
+    "the server's three CPUs are not three cores: on the earlier runs of this runner type lscpu showed CPUs 0 and 1 as one core's two threads and CPU 2 sharing its core with CPU 3, where the generator runs. This run records its own topology in machine.cpu_topology",
+    "closed loop at 1 and 32 clients, BM25 only, k = 10, one static index; no open-loop sweep, no hybrid, no live index",
+    "each worker process loads its own copy of the index and builds its own table"
+  ],
+  "commit_of_the_tool": "242e5db (claude/served-ab); the NQ run is dispatched on the commit that adds this file"
+}
