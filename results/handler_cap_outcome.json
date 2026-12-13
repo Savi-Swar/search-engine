@@ -1,0 +1,93 @@
+{
+  "written_at": "2026-12-13",
+  "prediction": "results/handler_cap_prediction.json (commit 9b8e2f6, pushed before the run)",
+  "run": "offload 49104749623 at 9b8e2f6, results/handler_cap_runner.json, extension_build release",
+  "claims": [
+    {
+      "id": "t8_p99_32",
+      "held": false,
+      "value": {
+        "t8": [
+          248.50585700005468,
+          230.7332560000077
+        ],
+        "t40": [
+          298.08575100003054,
+          306.35055999994165
+        ],
+        "worst_ratio": 0.834,
+        "best_ratio": 0.753
+      }
+    },
+    {
+      "id": "t8_qps32",
+      "held": true,
+      "value": {
+        "t8": [
+          187.66300404051796,
+          181.11853725351295
+        ],
+        "t40": [
+          186.9703644339961,
+          184.14713533265288
+        ],
+        "ratio": 0.994
+      }
+    },
+    {
+      "id": "t8_server_p99_32",
+      "held": true,
+      "value": {
+        "t8": [
+          52.78397300003235,
+          54.50861099996018
+        ],
+        "t40": [
+          156.22851599994192,
+          143.2129890000624
+        ]
+      }
+    },
+    {
+      "id": "t4_qps32",
+      "held": true,
+      "value": {
+        "t4": [
+          195.7133415807159,
+          188.89232386999683
+        ],
+        "t8": [
+          187.66300404051796,
+          181.11853725351295
+        ],
+        "ratio": 1.043
+      }
+    },
+    {
+      "id": "c1_unchanged",
+      "held": true,
+      "value": {
+        "t8_ratio": 1.013,
+        "t4_ratio": 1.014
+      }
+    }
+  ],
+  "held": 4,
+  "of": 5,
+  "t4_client_p99_32": {
+    "t4": [
+      198.24508499993954,
+      250.20941699995092
+    ],
+    "t40": [
+      298.08575100003054,
+      306.35055999994165
+    ]
+  },
+  "notes": [
+    "A different runner from the tail test: Intel Xeon 6975P-C (AWS) here against AMD EPYC 7763 (Azure) there, so the t40 arm (the tail test's fp32 spin-off setting) reached 184-187 QPS at 32 clients here against 96-97 there. Compare arms within this file only.",
+    "On this runner's topology CPUs 0 and 2 are one physical core and 1 and 3 the other, so the server (0,1) and the load generator (2,3) are hyperthread siblings on the same two cores. Every arm shares that, so the comparison between arms stands, but the generator is not isolated.",
+    "The cap moves time from the handler to the queue in front of it: server p99 at 32 clients falls from 143-156 ms (t40) to 53-55 ms (t8) and 27-29 ms (t4), while throughput is flat (181-196 QPS in every arm).",
+    "The client side gains less: client p99 at 32 clients is 298-306 ms at t40, 231-249 ms at t8 (0.75-0.83x, claim missed) and 198-250 ms at t4. At 32 closed-loop clients and about 187 QPS, Little's law puts the mean wait at 32/187 = 171 ms, which matches every arm's client p50 (161-173 ms): the 32-client latency is set by throughput, and the cap only trims the spread above it. Under 100 ms at 32 clients needs more than 320 QPS on the box, whatever the cap."
+  ]
+}

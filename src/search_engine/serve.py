@@ -10,7 +10,9 @@ the kernel to read the mapped vectors in at startup), ``SE_DENSE_MODEL``
 (bi-encoder name) and ``SE_DENSE_DEVICE`` (torch device for it, e.g. ``cpu``;
 default: the Apple GPU when there is one), ``SE_DENSE_ONNX`` (a directory from
 ``search_engine.onnx_encoder``: encode queries with ONNX Runtime instead of
-torch, ``SE_DENSE_ONNX_VARIANT`` ``fp32`` or ``int8``), ``SE_DOCS`` (JSONL of
+torch, ``SE_DENSE_ONNX_VARIANT`` ``fp32`` or ``int8``), ``SE_HANDLER_THREADS``
+(at most this many requests run their handler at once; anyio's default is
+40), ``SE_DOCS`` (JSONL of
 ``{"_id", "title", "text"}`` for snippets), ``SE_LLM_BACKEND`` (``ollama`` default, ``anthropic``,
 ``claude-cli``) for ``/answer``, ``SE_SPELLER`` and ``SE_AUTOCOMPLETE`` (paths
 from ``Speller.save`` / ``Autocomplete.save``) for ``/correct`` and ``/suggest``,
@@ -397,6 +399,13 @@ def create_app(engine: Engine | None = None, public: PublicLimits | None = None)
         if engine is None and (p := os.environ.get("SE_LIVE_INDEX")):
             check_manifest(p)
             get_engine()
+        if n := os.environ.get("SE_HANDLER_THREADS"):
+            # Sync handlers run on anyio's worker threads (40 by default). Under
+            # load they and the event loop take turns on the GIL; fewer threads
+            # keep the extra requests waiting on the loop, which stays responsive.
+            import anyio.to_thread
+
+            anyio.to_thread.current_default_thread_limiter().total_tokens = int(n)
         yield
         # Shutdown: stop the crawler and hand the live directory back, so the
         # next server (or a tool) can open it without waiting for this

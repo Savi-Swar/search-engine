@@ -1,0 +1,20 @@
+{
+  "written_at": "2026-12-13",
+  "written_before": "any run with SE_HANDLER_THREADS; seen: results/onnx_tail_outcome.json (runner, pinned, fp32 spin off at 32 clients: 95.6-96.8 QPS, client p99 531-572 ms, server p99 318-329 ms) and results/demo_onnx_ab_mac.json (Mac: onnx at 32 clients 246-254 QPS, client p99 569-610 ms against server p99 59-65 ms; at 8 clients 366-375 QPS)",
+  "question": "with the ONNX fp32 encoder (spinning off), does capping how many requests run their handler at once (anyio's worker threads, 40 by default) shrink the 32-client client-side tail without losing throughput?",
+  "change": "one knob: SE_HANDLER_THREADS (the anyio default thread limiter's total tokens), at 40 (default), 8 and 4",
+  "where": "one offload runner (x86, 4 vCPU), the same layout as the tail test: server under taskset -c 0,1, load generator on CPUs 2,3 (the generator shares the box; onnxruntime's pool was seen to escape the pin); SciDocs first 5,000 documents; the page's interleaved request; 1, 8 and 32 clients, 15 s each after a 3 s warm-up",
+  "arms": {
+    "t40": "SE_DENSE_ONNX fp32, SE_ONNX_SPIN=0, no SE_HANDLER_THREADS",
+    "t8": "the same with SE_HANDLER_THREADS=8",
+    "t4": "the same with SE_HANDLER_THREADS=4"
+  },
+  "order": ["t40", "t8", "t4", "t4", "t8", "t40"],
+  "predictions": [
+    {"id": "t8_p99_32", "claim": "at 32 clients, each t8 window's client p99 is at most 0.75x each t40 window's", "p": 0.5},
+    {"id": "t8_qps32", "claim": "at 32 clients, t8's mean QPS is at least 0.95x t40's", "p": 0.7},
+    {"id": "t8_server_p99_32", "claim": "at 32 clients, each t8 window's server p99 is below each t40 window's", "p": 0.7},
+    {"id": "t4_qps32", "claim": "at 32 clients, t4's mean QPS is at least 0.9x t8's", "p": 0.6},
+    {"id": "c1_unchanged", "claim": "at 1 client, t8's and t4's mean client p50 are each within 10% of t40's", "p": 0.85}
+  ]
+}
