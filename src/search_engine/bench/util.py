@@ -44,6 +44,9 @@ def machine() -> dict[str, Any]:
     except (OSError, subprocess.CalledProcessError, ValueError):
         pass
     info.update(linux_cpu())
+    # Which logical CPUs share a core and how big the caches are: without it a
+    # result cannot say whether "4 CPUs" were 4 cores or 2 hyperthread pairs.
+    info.update(lscpu_topology())
     info.update(box())
     # The quiet gate this process last waited on (wait_for_quiet), so every
     # result written after the wait says whether its timing started quiet.
@@ -115,6 +118,49 @@ def cpu_busy(sample_s: float = 1.0) -> float | None:
         return busy_from_top(out, cores)
     except (OSError, subprocess.SubprocessError, ValueError):
         return None
+
+
+LSCPU_KEYS = (
+    "Model name",
+    "CPU(s)",
+    "Thread(s) per core",
+    "Core(s) per socket",
+    "Socket(s)",
+    "L1d cache",
+    "L1i cache",
+    "L2 cache",
+    "L3 cache",
+    "Hypervisor vendor",
+)
+
+
+def _lscpu(*args: str) -> str | None:
+    try:
+        out = subprocess.run(["lscpu", *args], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return out.stdout if out.returncode == 0 else None
+
+
+def lscpu_topology(summary: str | None = None, table: str | None = None) -> dict[str, Any]:
+    """The CPU layout ``lscpu`` reports on Linux: under ``lscpu`` the lines of
+    ``LSCPU_KEYS`` (threads per core, cores, cache sizes with their instance
+    counts), and under ``cpu_topology`` the ``lscpu -e`` table, one line per
+    logical CPU with its core. Empty where there is no ``lscpu`` (macOS)."""
+    if summary is None:
+        summary = _lscpu()
+        table = _lscpu("-e") if table is None else table
+    if not summary:
+        return {}
+    fields = {}
+    for line in summary.splitlines():
+        key, sep, value = line.partition(":")
+        if sep and key.strip() in LSCPU_KEYS:
+            fields.setdefault(key.strip(), value.strip())
+    out: dict[str, Any] = {"lscpu": fields}
+    if table:
+        out["cpu_topology"] = table.splitlines()
+    return out
 
 
 def linux_cpu(cpuinfo: str | None = None) -> dict[str, Any]:

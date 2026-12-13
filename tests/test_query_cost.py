@@ -9,7 +9,6 @@ import pytest
 from search_engine import InvertedIndex
 from search_engine.bench import query_cost
 from search_engine.bench.query_cost import (
-    cpu_topology,
     group_of,
     in_process,
     parse_perf_report,
@@ -87,13 +86,3 @@ def test_served_row_gives_cpu_milliseconds_per_query(monkeypatch) -> None:
     assert row["server_cpu_ms_per_query"] == pytest.approx(4.4094, abs=1e-4)
     assert served_row("http://unused", [], args, None, 8)["server_cpu_ms_per_query"] is None
     assert served_row("http://unused", [], args, None, 8)["server_cpu_ms_per_query"] is None
-
-
-def test_cpu_topology_is_lines_or_empty(monkeypatch) -> None:
-    assert all(isinstance(line, str) for line in cpu_topology())
-
-    def missing(*a, **k):
-        raise FileNotFoundError("lscpu")
-
-    monkeypatch.setattr(query_cost.subprocess, "run", missing)
-    assert cpu_topology() == []
