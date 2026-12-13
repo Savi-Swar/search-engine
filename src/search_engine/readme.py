@@ -791,6 +791,44 @@ def xproc_node() -> str:
     return "\n".join(rows)
 
 
+AB_NEW = "maxscore+nt+pf8"
+
+
+def ab_row(dataset: str, arm: str, k: int, part: str = "held_out") -> dict[str, Any]:
+    """One arm's row of results/evaluator_ab_<dataset>.json at one k."""
+    rows = J(f"evaluator_ab_{dataset}")["configs"]
+    return next(r for r in rows if r["arm"] == arm and r["k"] == k and r["part"] == part)
+
+
+def evaluator_ab() -> str:
+    """Four exact evaluators on the same held-out queries, one thread, timed
+    inside Rust (results/evaluator_ab_nq.json, evaluator_ab_hotpotqa.json)."""
+    rows = [
+        "| Dataset (runner CPU) | Documents | Held-out queries | Mean query terms | k "
+        "| Plain MaxScore, ms per query "
+        "| Norm table + prefetch: time relative to plain MaxScore, median of the rounds "
+        "(min to max) "
+        "| Held-out queries it was faster on "
+        "| Block-max MaxScore, relative time | Block-max WAND, relative time |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for dataset in ("nq", "hotpotqa"):
+        d = J(f"evaluator_ab_{dataset}")
+        for k in d["ks"]:
+            base, new = ab_row(dataset, "maxscore", k), ab_row(dataset, AB_NEW, k)
+            per_round = new["ratio_to_maxscore_per_round"]
+            rows.append(
+                f"| {dataset} ({d['machine']['cpu']}) | {d['docs']:,} | {new['queries']:,} "
+                f"| {base['per_query']['terms']:.1f} | {k} | {base['mean_ms']:.2f} "
+                f"| {new['ratio_to_maxscore_median']:.3f} "
+                f"({min(per_round):.3f} to {max(per_round):.3f}) "
+                f"| {new['queries_faster_than_maxscore']:,} "
+                f"| {ab_row(dataset, 'block_maxscore', k)['ratio_to_maxscore_median']:.2f} "
+                f"| {ab_row(dataset, 'block_max', k)['ratio_to_maxscore_median']:.2f} |"
+            )
+    return "\n".join(rows)
+
+
 def hnsw_storage() -> str:
     """The demo's HNSW index with its vectors stored as float32, float16 and int8."""
     demo, beir = J("hnsw_storage_demo"), J("beir_dense_storage")
@@ -886,6 +924,7 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "bm25_speed": bm25_speed,
     "xproc_scale": xproc_scale,
     "xproc_node": xproc_node,
+    "evaluator_ab": evaluator_ab,
     "xproc_faults": xproc_faults,
 }
 
@@ -994,6 +1033,8 @@ SAFE = {
     "lines": lines,
     "load1": load1,
     "node_layouts": node_layouts,
+    "ab_row": ab_row,
+    "AB_NEW": AB_NEW,
     "node_peak_row": node_peak_row,
     "node_p99_50": node_p99_50,
     "node_generator_max": node_generator_max,

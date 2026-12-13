@@ -1,0 +1,328 @@
+{
+ "written_at": "2026-12-13",
+ "prediction": "results/evaluator_ab_prediction.json (81e7cc9), addendum results/evaluator_ab_prediction_addendum_2026_12_13.json (bc43ecd)",
+ "runs": {
+  "nq": "results/evaluator_ab_nq.json: offload 49143090419 on 81e7cc9, GitHub Actions ubuntu-latest, AMD EPYC 9V45, 4 vCPU as 2 cores of 2 threads, L2 2 MiB (2 instances), L3 32 MiB (from the run's log; this JSON predates the lscpu field)",
+  "hotpotqa": "results/evaluator_ab_hotpotqa.json: offload 49143092240 on 81e7cc9, GitHub Actions ubuntu-latest, INTEL(R) XEON(R) PLATINUM 8573C, 4 vCPU as 2 cores of 2 threads, L2 4 MiB (2 instances), L3 260 MiB (from the run's log)"
+ },
+ "definitions": "ratio = an arm's time over plain MaxScore's on the held-out queries, per round, median of 8 rounds; new = maxscore+nt+pf8 (norm table, prefetch 8 postings ahead)",
+ "claims": [
+  {
+   "id": "exact",
+   "held": true,
+   "value": {
+    "nq": 0,
+    "hotpotqa": 0
+   }
+  },
+  {
+   "id": "nq_k10",
+   "held": true,
+   "value": 0.8638815975044756
+  },
+  {
+   "id": "nq_k100",
+   "held": true,
+   "value": 0.901651268570237
+  },
+  {
+   "id": "hotpotqa_k10",
+   "held": false,
+   "value": 0.9443791425753831
+  },
+  {
+   "id": "hotpotqa_k100",
+   "held": true,
+   "value": 0.9558599164831576
+  },
+  {
+   "id": "every_round_faster",
+   "held": true,
+   "value": {
+    "nq_k10": 0.9937120039032717,
+    "nq_k100": 0.9857878220120887,
+    "hotpotqa_k10": 0.9637651041035686,
+    "hotpotqa_k100": 0.9755073752536647
+   }
+  },
+  {
+   "id": "floor_k10",
+   "held": false,
+   "value": {
+    "nq": 0.8638815975044756,
+    "hotpotqa": 0.9443791425753831
+   }
+  },
+  {
+   "id": "block_max_wand_slower",
+   "held": true,
+   "value": {
+    "nq_k10": 1.821234626288839,
+    "nq_k100": 1.8120721531342416,
+    "hotpotqa_k10": 2.3267098120580885,
+    "hotpotqa_k100": 2.132168373163223
+   }
+  },
+  {
+   "id": "block_maxscore_slower",
+   "held": true,
+   "value": {
+    "nq_k10": 1.5277838608827774,
+    "nq_k100": 1.535587228473465,
+    "hotpotqa_k10": 1.8588127752616548,
+    "hotpotqa_k100": 1.859277816640983
+   }
+  },
+  {
+   "id": "table_size",
+   "held": true,
+   "value": {
+    "nq": {
+     "bytes": 10725872,
+     "docs": 2681468
+    },
+    "hotpotqa": {
+     "bytes": 20933316,
+     "docs": 5233329
+    }
+   }
+  },
+  {
+   "id": "table_build",
+   "held": true,
+   "value": {
+    "nq": 2.164125,
+    "hotpotqa": 3.397684
+   }
+  }
+ ],
+ "held": 9,
+ "of": 11,
+ "decision": {
+  "rule": "nq_k10 and every_round_faster hold: the next stage is a serve switch for the new arm and a per-node A/B on NQ with its own prediction",
+  "nq_k10": true,
+  "every_round_faster": true,
+  "result": "served per-node A/B on NQ, prediction first",
+  "default": "unchanged in this change: plain MaxScore stays the default and the three switches stay opt-in. Per the addendum, the new arm is proposed as the default only if the served A/B also holds."
+ },
+ "new_arm": {
+  "nq": {
+   "k10": {
+    "ratio_median": 0.8638815975044756,
+    "ratio_per_round": [
+     0.7904732181919369,
+     0.910461914411244,
+     0.940966294764719,
+     0.8173012805977072,
+     0.9391557333784859,
+     0.7496746496719425,
+     0.7791637127802575,
+     0.9937120039032717
+    ],
+    "ratio_by_first_arm": {
+     "block_max": 0.8782285069880966,
+     "block_maxscore": 0.8453204722183307,
+     "maxscore": 0.8920926110476044,
+     "maxscore+nt+pf8": 0.8448128135957508
+    },
+    "queries_faster": 2394,
+    "queries": 2416,
+    "ratio_by_query_terms": {
+     "1-2": 0.6578007425268879,
+     "3-4": 0.7985100936636101,
+     "5-8": 0.870611918632953,
+     "9-16": 0.9187894199895545
+    },
+    "plain_maxscore_seconds_per_round": [
+     6.237876756,
+     5.54635564,
+     5.381175817,
+     6.39815217,
+     5.412991943,
+     7.014241429,
+     6.554087221,
+     5.005056542
+    ]
+   },
+   "k100": {
+    "ratio_median": 0.901651268570237,
+    "ratio_per_round": [
+     0.9130184141256567,
+     0.9857878220120887,
+     0.9406651891082287,
+     0.8666289893304261,
+     0.8902841230148174,
+     0.8281207413181603,
+     0.8637407993647407,
+     0.9658581663297763
+    ],
+    "ratio_by_first_arm": {
+     "block_max": 0.8784565561726217,
+     "block_maxscore": 0.8843929652131945,
+     "maxscore": 0.9394382902277165,
+     "maxscore+nt+pf8": 0.9247643106884147
+    },
+    "queries_faster": 2400,
+    "queries": 2416,
+    "ratio_by_query_terms": {
+     "1-2": 0.6603672038150579,
+     "3-4": 0.8375115395027175,
+     "5-8": 0.9122912216341407,
+     "9-16": 0.9624538101857064
+    },
+    "plain_maxscore_seconds_per_round": [
+     9.302627135,
+     8.956676669,
+     9.29498262,
+     10.332678444,
+     9.597691309,
+     11.207432821,
+     10.163866664,
+     8.81366856
+    ]
+   }
+  },
+  "hotpotqa": {
+   "k10": {
+    "ratio_median": 0.9443791425753831,
+    "ratio_per_round": [
+     0.9637651041035686,
+     0.9505294646336222,
+     0.9512276667199171,
+     0.9560127742426608,
+     0.938228820517144,
+     0.9367828882358199,
+     0.9361582000357864,
+     0.9368866381049525
+    ],
+    "ratio_by_first_arm": {
+     "block_max": 0.9471207973799024,
+     "block_maxscore": 0.9440052774778684,
+     "maxscore": 0.9503258711042606,
+     "maxscore+nt+pf8": 0.9433438323347043
+    },
+    "queries_faster": 2795,
+    "queries": 2800,
+    "ratio_by_query_terms": {
+     "3-4": 0.8202050189178924,
+     "5-8": 0.9019055061512974,
+     "9-16": 0.9518495035252875,
+     "17+": 0.9697362397832093
+    },
+    "plain_maxscore_seconds_per_round": [
+     30.066673549,
+     31.175332783,
+     30.883586958,
+     31.352982923,
+     31.465320968,
+     31.560216978,
+     30.982607353,
+     32.292124311
+    ]
+   },
+   "k100": {
+    "ratio_median": 0.9558599164831576,
+    "ratio_per_round": [
+     0.9755073752536647,
+     0.9680868285997668,
+     0.9418887086052004,
+     0.9588611657549196,
+     0.9501648299315315,
+     0.956851312129453,
+     0.9548685208368624,
+     0.9432897343052966
+    ],
+    "ratio_by_first_arm": {
+     "block_max": 0.9545129978432256,
+     "block_maxscore": 0.9493700103673266,
+     "maxscore": 0.9593985547794807,
+     "maxscore+nt+pf8": 0.9614776747183146
+    },
+    "queries_faster": 2784,
+    "queries": 2800,
+    "ratio_by_query_terms": {
+     "3-4": 0.8505686839324532,
+     "5-8": 0.928288042186419,
+     "9-16": 0.9612685685223876,
+     "17+": 0.9729289055660184
+    },
+    "plain_maxscore_seconds_per_round": [
+     41.569685795,
+     42.572778116,
+     43.041175561,
+     43.177406205,
+     43.126908347,
+     43.783066467,
+     42.998808481,
+     44.694079228
+    ]
+   }
+  }
+ },
+ "negatives": {
+  "block_maxscore": {
+   "nq_k10": {
+    "ratio": 1.5277838608827774,
+    "steps_over_plain": 0.9955941593965832,
+    "range_skips_per_query": 43.779387417218544,
+    "doc_skips_per_query": 23055.34809602649
+   },
+   "nq_k100": {
+    "ratio": 1.535587228473465,
+    "steps_over_plain": 0.9970227755684488,
+    "range_skips_per_query": 71.05380794701986,
+    "doc_skips_per_query": 38141.17301324503
+   },
+   "hotpotqa_k10": {
+    "ratio": 1.8588127752616548,
+    "steps_over_plain": 0.9975047256077132,
+    "range_skips_per_query": 97.7175,
+    "doc_skips_per_query": 56225.78142857143
+   },
+   "hotpotqa_k100": {
+    "ratio": 1.859277816640983,
+    "steps_over_plain": 0.9974872064863705,
+    "range_skips_per_query": 130.31892857142856,
+    "doc_skips_per_query": 70307.76321428572
+   }
+  },
+  "block_max_wand": {
+   "nq_k10": {
+    "ratio": 1.821234626288839,
+    "steps_over_plain": 0.5324399935661903,
+    "time_per_step_over_plain": 3.4205443773870683
+   },
+   "nq_k100": {
+    "ratio": 1.8120721531342416,
+    "steps_over_plain": 0.6473115638505313,
+    "time_per_step_over_plain": 2.799381710957139
+   },
+   "hotpotqa_k10": {
+    "ratio": 2.3267098120580885,
+    "steps_over_plain": 0.5971034712886338,
+    "time_per_step_over_plain": 3.896661004225481
+   },
+   "hotpotqa_k100": {
+    "ratio": 2.132168373163223,
+    "steps_over_plain": 0.7042037354184052,
+    "time_per_step_over_plain": 3.027772029491419
+   }
+  },
+  "earlier_smoke_runs_of_block_maxscore": "not pre-registered and not committed as results: on runner smoke runs block-max MaxScore took about 1.5 times plain MaxScore's time on SciFact, 1.88 (k=10) and 1.60 (k=100) on Quora, and 1.40 and 1.43 on dbpedia-entity; the scored runs above are the record"
+ },
+ "reading": [
+  "Measured: the new arm does the same work as plain MaxScore (identical steps, seeks and scored documents per query in both files) and returns the same results, in less time: 13.6% less at k=10 and 9.8% less at k=100 on NQ, 5.6% and 4.4% less on HotpotQA.",
+  "Measured: the gain holds in every round and with every arm first, but on NQ only narrowly in the worst round (0.994 at k=10, 0.986 at k=100). That runner was noisy: plain MaxScore's own rounds took 5.0 to 7.0 s at k=10. HotpotQA's runner was steady (30.1 to 32.3 s) and its ratios span 0.936 to 0.976 over both k.",
+  "Measured: the gain shrinks as queries get longer, in both sets: on NQ at k=10 from 0.80 (3-4 terms) to 0.92 (9-16 terms), on HotpotQA from 0.82 (3-4) to 0.97 (17 or more). HotpotQA's queries average 10.7 terms against NQ's 6.3, which is the missed claim hotpotqa_k10 (0.944 against a bound of 0.93).",
+  "Inference, not measured here: with more terms, more of each step goes to choosing the next candidate among the lists (pivot_scan per step is 3.8 on NQ and 8.5 on HotpotQA), which the norm table does not touch, so the norm read is a smaller share. No profile of HotpotQA was taken to confirm it.",
+  "Measured: block-max WAND takes about half the steps of plain MaxScore (0.53 to 0.70 of them) and still 1.8 to 2.3 times the time, so each of its steps costs 2.8 to 3.9 times as much: block checks, seeks and a re-sort per step. Block-max MaxScore takes almost the same steps as plain MaxScore (under half a percent fewer); its range skip fires 44 to 130 times per query, and its per-candidate check costs more than the scoring it avoids.",
+  "Measured: the table is 4 bytes per document (10.7 MB on NQ, 20.9 MB on HotpotQA) and built in 2.2 and 3.4 ms on first use."
+ ],
+ "limits": [
+  "one run per set, each on one shared runner; the two sets ran on different CPU models (and cache sizes), so the difference between the sets mixes the query mix, the collection and the machine",
+  "one thread, one query at a time, timed inside Rust: no server, no concurrency. Under load several threads share the cache, which this does not measure; the served A/B is the test of that",
+  "the prefetch distance (8) was chosen on dbpedia-entity's tuning queries on one Xeon (results/evaluator_ab_diag2_dbpedia.json), where distances 4 and 16 were within 0.005 of 8 at both k; it was not re-tuned per CPU",
+  "the table is rebuilt when k1, b, the norm encoding or the average document length change; these runs use one index and one parameter set, so they say nothing about rebuilds on a live or sharded index",
+  "x86-64 runners only; the aarch64 prefetch path is covered by tests for results, not timed"
+ ]
+}

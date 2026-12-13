@@ -4958,3 +4958,217 @@ fmt = ".0f"
 near = "nodes (17 at the"
 text = "17"
 expr = "math.ceil(10000 / max(node_p99_50(l)['offered_qps'] for l in node_layouts()))"
+
+# -- A cheaper MaxScore step: norm table and prefetch (evaluator_ab) ------------
+
+[[n]]
+near = "put 86% of its CPU in the Rust evaluation"
+text = "86"
+expr = "[c for c in J('query_cost_outcome')['claims'] if c['id'] == 'rust_dominates_perf'][0]['value'] * 100"
+fmt = ".0f"
+
+[[n]]
+near = "MaxScore takes 81,152 steps per query"
+text = "81,152"
+expr = "J('query_cost_outcome')['evaluation_work_per_query']['steps']"
+fmt = ",.0f"
+
+[[n]]
+near = "turns away 98.8% of the candidates"
+text = "98.8"
+expr = "J('query_cost_outcome')['evaluation_work_per_query']['block_skips'] / J('query_cost_outcome')['evaluation_work_per_query']['steps'] * 100"
+fmt = ".1f"
+
+[[n]]
+near = "(4 bytes each, built on first use)"
+text = "4"
+expr = "J('evaluator_ab_nq')['norm_table']['bytes_per_doc']"
+fmt = ".0f"
+
+[[n]]
+near = "will offer 8 postings later"
+text = "8"
+expr = "int(AB_NEW.split('pf')[1])"
+fmt = "d"
+
+[[n]]
+near = "in 8 rounds that rotate"
+text = "8"
+expr = "J('evaluator_ab_nq')['rounds']"
+fmt = "d"
+
+[[n]]
+near = "scored on the 70% of queries held out"
+text = "70"
+expr = "(1 - J('evaluator_ab_nq')['tune_fraction']) * 100"
+fmt = ".0f"
+
+[[n]]
+near = "spends 13.6% less"
+text = "13.6"
+expr = "(1 - ab_row('nq', AB_NEW, 10)['ratio_to_maxscore_median']) * 100"
+fmt = ".1f"
+
+[[n]]
+near = "less time on NQ at k = 10 ("
+kind = "definition"
+reason = "cutoff"
+
+[[n]]
+near = "(9.8% less at k"
+text = "9.8"
+expr = "(1 - ab_row('nq', AB_NEW, 100)['ratio_to_maxscore_median']) * 100"
+fmt = ".1f"
+
+[[n]]
+near = "% less at k = 100) and"
+kind = "definition"
+reason = "cutoff"
+
+[[n]]
+near = "and 5.6% less on HotpotQA"
+text = "5.6"
+expr = "(1 - ab_row('hotpotqa', AB_NEW, 10)['ratio_to_maxscore_median']) * 100"
+fmt = ".1f"
+
+[[n]]
+near = "HotpotQA (4.4% less"
+text = "4.4"
+expr = "(1 - ab_row('hotpotqa', AB_NEW, 100)['ratio_to_maxscore_median']) * 100"
+fmt = ".1f"
+
+[[n]]
+near = "% less at k = 100). It"
+kind = "definition"
+reason = "cutoff"
+
+[[n]]
+near = "own rounds at k = 10 taking"
+kind = "definition"
+reason = "cutoff"
+
+[[n]]
+near = "taking between 5.0 and"
+text = "5.0"
+expr = "min(ab_row('nq', 'maxscore', 10)['seconds_per_round'])"
+fmt = ".1f"
+
+[[n]]
+near = "and 7.0 s. The gain"
+text = "7.0"
+expr = "max(ab_row('nq', 'maxscore', 10)['seconds_per_round'])"
+fmt = ".1f"
+
+[[n]]
+near = "On NQ at k = 10 the ratio"
+kind = "definition"
+reason = "cutoff"
+
+[[n]]
+near = "the ratio is 0.80 for queries"
+text = "0.80"
+expr = "ab_row('nq', AB_NEW, 10)['by_query_terms']['3-4']['ratio_to_maxscore']"
+fmt = ".2f"
+
+[[n]]
+near = "four terms and 0.92 for nine"
+text = "0.92"
+expr = "ab_row('nq', AB_NEW, 10)['by_query_terms']['9-16']['ratio_to_maxscore']"
+fmt = ".2f"
+
+[[n]]
+near = "it is 0.82 and"
+text = "0.82"
+expr = "ab_row('hotpotqa', AB_NEW, 10)['by_query_terms']['3-4']['ratio_to_maxscore']"
+fmt = ".2f"
+
+[[n]]
+near = "and 0.95 for the same lengths"
+text = "0.95"
+expr = "ab_row('hotpotqa', AB_NEW, 10)['by_query_terms']['9-16']['ratio_to_maxscore']"
+fmt = ".2f"
+
+[[n]]
+near = "The table is 10.7 MB on NQ"
+text = "10.7"
+expr = "J('evaluator_ab_nq')['norm_table']['bytes'] / 1e6"
+fmt = ".1f"
+
+[[n]]
+near = "and 20.9 MB on HotpotQA"
+text = "20.9"
+expr = "J('evaluator_ab_hotpotqa')['norm_table']['bytes'] / 1e6"
+fmt = ".1f"
+
+[[n]]
+near = "took 2.2 and"
+text = "2.2"
+expr = "J('evaluator_ab_nq')['norm_table']['build_ms']"
+fmt = ".1f"
+
+[[n]]
+near = "and 3.4 ms to build"
+text = "3.4"
+expr = "J('evaluator_ab_hotpotqa')['norm_table']['build_ms']"
+fmt = ".1f"
+
+[[n]]
+near = "where distances of 4 and 16 came"
+kind = "definition"
+reason = "prefetch distances of the arms in results/evaluator_ab_diag2_dbpedia.json (maxscore+pf4, +pf16)"
+
+[[n]]
+near = "within 0.005 of it at both cutoffs"
+text = "0.005"
+expr = "-(-max(abs(a['ratio_to_maxscore_median'] - b['ratio_to_maxscore_median']) for a in J('evaluator_ab_diag2_dbpedia')['configs'] for b in J('evaluator_ab_diag2_dbpedia')['configs'] if a['part'] == 'tune' and b['part'] == 'tune' and a['k'] == b['k'] and b['arm'] == 'maxscore+pf8' and a['arm'] in ('maxscore+pf4', 'maxscore+pf16')) * 200 // 1) / 200"
+fmt = ".3f"
+
+[[n]]
+near = "Block-max WAND takes 53% to"
+text = "53"
+expr = "min(ab_row(ds, 'block_max', k)['per_query']['steps'] / ab_row(ds, 'maxscore', k)['per_query']['steps'] for ds in ('nq', 'hotpotqa') for k in (10, 100)) * 100"
+fmt = ".0f"
+
+[[n]]
+near = "to 70% of plain MaxScore's steps"
+text = "70"
+expr = "max(ab_row(ds, 'block_max', k)['per_query']['steps'] / ab_row(ds, 'maxscore', k)['per_query']['steps'] for ds in ('nq', 'hotpotqa') for k in (10, 100)) * 100"
+fmt = ".0f"
+
+[[n]]
+near = "the range skip fires 44 times"
+text = "44"
+expr = "ab_row('nq', 'block_maxscore', 10)['per_query']['range_skips']"
+fmt = ".0f"
+
+[[n]]
+near = "per query on NQ at k = 10, the steps"
+kind = "definition"
+reason = "cutoff"
+
+[[n]]
+near = "Of 11 claims pre-registered"
+text = "11"
+expr = "J('evaluator_ab_outcome')['of']"
+fmt = "d"
+
+[[n]]
+near = "), 9 held (`results/evaluator_ab_outcome.json`)"
+text = "9"
+expr = "J('evaluator_ab_outcome')['held']"
+fmt = "d"
+
+[[n]]
+near = "Both misses are HotpotQA at k = 10: its ratio"
+kind = "definition"
+reason = "cutoff"
+
+[[n]]
+near = "predicted to be at most 0.93, and at most 0.90 on both datasets"
+kind = "definition"
+reason = "thresholds of claims hotpotqa_k10 and floor_k10 in results/evaluator_ab_prediction.json"
+
+[[n]]
+near = "x86-64 only"
+kind = "definition"
+reason = "architecture name"

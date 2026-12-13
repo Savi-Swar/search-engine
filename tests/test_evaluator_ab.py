@@ -142,3 +142,56 @@ def test_norm_table_cost_reports_size_and_build_time():
         t["first_query_ms"] - t["same_query_again_ms"]
     )
     assert not ix.norm_table and ix.prefetch == 0  # back on plain MaxScore
+
+
+def test_outcome_claims_follow_from_the_committed_runs() -> None:
+    """Every claim's value and verdict in the outcome is recomputed here from
+    the two committed result files and the prediction's thresholds."""
+    import json
+    from pathlib import Path
+
+    res = Path(__file__).parent.parent / "results"
+    runs = {
+        ds: json.loads((res / f"evaluator_ab_{ds}.json").read_text()) for ds in ("nq", "hotpotqa")
+    }
+    out = json.loads((res / "evaluator_ab_outcome.json").read_text())
+    pred = json.loads((res / "evaluator_ab_prediction.json").read_text())
+    new = "maxscore+nt+pf8"
+
+    def row(ds: str, arm: str, k: int) -> dict:
+        return next(
+            r
+            for r in runs[ds]["configs"]
+            if r["part"] == "held_out" and r["arm"] == arm and r["k"] == k
+        )
+
+    def ratio(ds: str, arm: str, k: int) -> float:
+        return row(ds, arm, k)["ratio_to_maxscore_median"]
+
+    cells = [(ds, k) for ds in ("nq", "hotpotqa") for k in (10, 100)]
+    expected = {
+        "exact": all(r["mismatches"] == 0 for r in runs.values()),
+        "nq_k10": ratio("nq", new, 10) <= 0.92,
+        "nq_k100": ratio("nq", new, 100) <= 0.95,
+        "hotpotqa_k10": ratio("hotpotqa", new, 10) <= 0.93,
+        "hotpotqa_k100": ratio("hotpotqa", new, 100) <= 0.96,
+        "every_round_faster": all(
+            row(ds, new, k)["ratio_to_maxscore_max"] < 1.0 for ds, k in cells
+        ),
+        "floor_k10": all(ratio(ds, new, 10) <= 0.90 for ds in runs),
+        "block_max_wand_slower": all(ratio(ds, "block_max", k) > 1.0 for ds, k in cells),
+        "block_maxscore_slower": all(ratio(ds, "block_maxscore", k) >= 1.2 for ds, k in cells),
+        "table_size": all(r["norm_table"]["bytes"] == 4 * r["docs"] for r in runs.values()),
+        "table_build": all(r["norm_table"]["build_ms"] <= 60 for r in runs.values()),
+    }
+    assert [c["id"] for c in pred["claims"]] == list(expected)
+    assert {c["id"]: c["held"] for c in out["claims"]} == expected
+    assert (out["held"], out["of"]) == (sum(expected.values()), len(expected))
+    by_id = {c["id"]: c["value"] for c in out["claims"]}
+    assert by_id["nq_k10"] == ratio("nq", new, 10)
+    assert by_id["hotpotqa_k10"] == ratio("hotpotqa", new, 10)
+    assert by_id["every_round_faster"]["nq_k10"] == row("nq", new, 10)["ratio_to_maxscore_max"]
+    # the runs are the pushed prediction's: same arms, rounds and both cutoffs
+    for r in runs.values():
+        assert r["arms"] == ["maxscore", new, "block_maxscore", "block_max"]
+        assert (r["rounds"], r["ks"], r["machine"]["extension_build"]) == (8, [10, 100], "release")
