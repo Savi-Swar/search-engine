@@ -27,6 +27,10 @@ def addendum() -> str:
 
 
 def test_the_multihop_label_split_is_140_and_110():
+    import hashlib
+
+    digest = hashlib.sha256((ANSWERS / "questions_multihop.jsonl").read_bytes()).hexdigest()
+    assert f"(sha256 `{digest}`, as committed in session 1)" in addendum()
     assert count(LABEL, "questions_multihop.jsonl") == 140
     assert len(questions("questions_multihop.jsonl")) == 250
     a = addendum()
