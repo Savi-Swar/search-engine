@@ -4231,3 +4231,41 @@ near = "On SciFact the in-pool model ties RRF too, 0.7248 against 0.7247: it rec
 text = "4.25"
 expr = "([r for r in J('reranker_finetune_inpool')['results'] if r['dataset'] == 'scifact'][0]['ndcg@10']['rrf'] - [r for r in J('reranker_finetune_inpool')['results'] if r['dataset'] == 'scifact'][0]['ndcg@10']['rrf+rerank_zero_shot']) * 100"
 fmt = ".2f"
+
+# -- Process priority of r3 and the storage speed runs (dated note, 2026-12-13) --
+
+[[n]]
+near = "The server and the load client of these windows ran at nice 15"
+text = "15"
+expr = "J('run_priority_note_2026_12_13')['priority']['nice']"
+fmt = "d"
+
+[[n]]
+near = "`guarded`'s nice 10 plus 5 from zsh's"
+text = "10"
+expr = "J('run_priority_note_2026_12_13')['priority']['guarded_nice']"
+fmt = "d"
+
+[[n]]
+near = "nice 10 plus 5 from zsh's"
+text = "5"
+expr = "J('run_priority_note_2026_12_13')['priority']['zsh_bg_nice']"
+fmt = "d"
+
+[[n]]
+near = "the one-thread bench, the server and the load client ran at nice 15"
+text = "15"
+expr = "J('run_priority_note_2026_12_13')['priority']['nice']"
+fmt = "d"
+
+[[n]]
+near = "`guarded`'s nice 10 plus zsh's 5"
+text = "10"
+expr = "J('run_priority_note_2026_12_13')['priority']['guarded_nice']"
+fmt = "d"
+
+[[n]]
+near = "plus zsh's 5 for background jobs"
+text = "5"
+expr = "J('run_priority_note_2026_12_13')['priority']['zsh_bg_nice']"
+fmt = "d"
