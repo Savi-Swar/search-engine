@@ -87,7 +87,10 @@ class OnnxEncoder:
 
     ``variant`` is ``"fp32"`` or ``"int8"``; ``threads`` is ONNX Runtime's
     intra-op thread count (0 or None: its default, one per physical core; the
-    environment variable ``SE_ONNX_THREADS`` overrides None)."""
+    environment variable ``SE_ONNX_THREADS`` overrides None); ``spin`` False
+    stops its idle intra-op threads from spin-waiting between calls, which
+    otherwise keeps cores busy that other threads of the process (the event
+    loop, other requests) could use (``SE_ONNX_SPIN=0`` sets it when None)."""
 
     def __init__(
         self,
@@ -96,6 +99,7 @@ class OnnxEncoder:
         model: str = DEFAULT_MODEL,
         max_seq_length: int = 256,
         threads: int | None = None,
+        spin: bool | None = None,
     ) -> None:
         import onnxruntime as ort
         from tokenizers import Tokenizer
@@ -110,6 +114,11 @@ class OnnxEncoder:
         if threads is None and os.environ.get("SE_ONNX_THREADS"):
             threads = int(os.environ["SE_ONNX_THREADS"])
         opts.intra_op_num_threads = threads or 0
+        if spin is None:
+            spin = os.environ.get("SE_ONNX_SPIN", "1") != "0"
+        self.spin = spin
+        if not spin:
+            opts.add_session_config_entry("session.intra_op.allow_spinning", "0")
         opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
         file = {"fp32": FP32, "int8": INT8}[variant]
         self.session = ort.InferenceSession(str(d / file), opts, providers=["CPUExecutionProvider"])

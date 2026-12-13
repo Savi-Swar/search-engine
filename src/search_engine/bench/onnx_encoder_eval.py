@@ -102,6 +102,18 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--concurrency", type=int, nargs="+", default=[1, 8, 32])
     ap.add_argument("--seconds", type=float, default=15)
     ap.add_argument("--threads", type=int, nargs="+", default=[1, 2, 4, 8, 32])
+    ap.add_argument(
+        "--arms",
+        nargs="+",
+        default=["torch=torch", "fp32=fp32", "int8=int8"],
+        help="speed: label=encoder[,ENV=VALUE...]; encoder is torch, fp32 or int8",
+    )
+    ap.add_argument(
+        "--order", nargs="+", help="speed: arm labels in run order (default: arms, then reversed)"
+    )
+    ap.add_argument("--server-cpus", help="speed: taskset list for the server, e.g. 0,1 (Linux)")
+    ap.add_argument("--client-cpus", help="speed: CPUs for this process, the load generator")
+    ap.add_argument("--skip-encode-bench", action="store_true")
     ap.add_argument("--out", default=None)
     args = ap.parse_args(argv)
 
@@ -182,43 +194,47 @@ def main(argv: list[str] | None = None) -> None:
     else:
         from search_engine.bench import load
 
-        n = len(all_queries)
-        single: dict[str, list[float]] = {k: [] for k in ENCODERS}
-        for name in ENCODERS:  # warm each
-            enc[name].encode(all_queries[:8], batch_size=1, query=True)  # type: ignore[attr-defined]
-        for i in range(min(n, 600)):
-            for name in ENCODERS if i % 2 == 0 else reversed(ENCODERS):
-                t0 = time.perf_counter()
-                enc[name].encode([all_queries[i]], batch_size=1, query=True)  # type: ignore[attr-defined]
-                single[name].append((time.perf_counter() - t0) * 1e3)
-        payload["encode_batch1_ms"] = {
-            k: {
-                "p50": statistics.median(v),
-                "p99": pct(v, 0.99),
-                "mean": statistics.fmean(v),
-                "n": len(v),
+        if not args.skip_encode_bench:
+            n = len(all_queries)
+            single: dict[str, list[float]] = {k: [] for k in ENCODERS}
+            for name in ENCODERS:  # warm each
+                enc[name].encode(all_queries[:8], batch_size=1, query=True)  # type: ignore[attr-defined]
+            for i in range(min(n, 600)):
+                for name in ENCODERS if i % 2 == 0 else reversed(ENCODERS):
+                    t0 = time.perf_counter()
+                    enc[name].encode([all_queries[i]], batch_size=1, query=True)  # type: ignore[attr-defined]
+                    single[name].append((time.perf_counter() - t0) * 1e3)
+            payload["encode_batch1_ms"] = {
+                k: {
+                    "p50": statistics.median(v),
+                    "p99": pct(v, 0.99),
+                    "mean": statistics.fmean(v),
+                    "n": len(v),
+                }
+                for k, v in single.items()
             }
-            for k, v in single.items()
-        }
-        print("batch1", json.dumps(payload["encode_batch1_ms"]), flush=True)
-        payload["encode_rate_by_threads"] = {
-            name: [
-                rate(
-                    lambda i, e=enc[name]: e.encode([all_queries[i]], batch_size=1, query=True),  # type: ignore[attr-defined]
-                    n,
-                    t,
-                    4.0,
+            print("batch1", json.dumps(payload["encode_batch1_ms"]), flush=True)
+            payload["encode_rate_by_threads"] = {
+                name: [
+                    rate(
+                        lambda i, e=enc[name]: e.encode([all_queries[i]], batch_size=1, query=True),  # type: ignore[attr-defined]
+                        n,
+                        t,
+                        4.0,
+                    )
+                    for t in args.threads
+                ]
+                for name in ENCODERS
+            }
+            for name, rows in payload["encode_rate_by_threads"].items():
+                print(
+                    name,
+                    [
+                        (r["threads"], round(r["calls_per_s"]), round(r["cores_busy"], 2))
+                        for r in rows
+                    ],
+                    flush=True,
                 )
-                for t in args.threads
-            ]
-            for name in ENCODERS
-        }
-        for name, rows in payload["encode_rate_by_threads"].items():
-            print(
-                name,
-                [(r["threads"], round(r["calls_per_s"]), round(r["cores_busy"], 2)) for r in rows],
-                flush=True,
-            )
 
         # The real server over a corpus subset, torch corpus vectors, one HNSW for all arms.
         lines = (d / "corpus.jsonl").read_text().splitlines()[: args.docs]
@@ -240,8 +256,28 @@ def main(argv: list[str] | None = None) -> None:
         del enc
         import httpx
 
+        arms: dict[str, tuple[str, dict[str, str]]] = {}
+        for spec in args.arms:
+            label, _, rest = spec.partition("=")
+            encoder, *kvs = rest.split(",")
+            assert encoder in ENCODERS, spec
+            arms[label] = (encoder, dict(kv.split("=", 1) for kv in kvs))
+        order = args.order or [*arms, *reversed(arms)]
+        if args.client_cpus:
+            os.sched_setaffinity(0, {int(c) for c in args.client_cpus.split(",")})
+        topology = subprocess.run(["lscpu", "-e"], capture_output=True, text=True).stdout
+        payload |= {
+            "arms": {k: {"encoder": e, "env": v} for k, (e, v) in arms.items()},
+            "order": order,
+            "server_cpus": args.server_cpus,
+            "client_cpus": args.client_cpus,
+            "cpu_topology": topology.splitlines(),
+        }
+        import psutil
+
         http = []
-        for i, arm in enumerate(("torch", "fp32", "int8", "int8", "fp32", "torch")):
+        for i, label in enumerate(order):
+            arm, arm_env = arms[label]
             port = free_port()
             env = {
                 **os.environ,
@@ -255,8 +291,11 @@ def main(argv: list[str] | None = None) -> None:
             }
             if arm != "torch":
                 env |= {"SE_DENSE_ONNX": str(onnx_dir), "SE_DENSE_ONNX_VARIANT": arm}
+            env |= arm_env
+            pin = ["taskset", "-c", args.server_cpus] if args.server_cpus else []
             server = subprocess.Popen(
                 [
+                    *pin,
                     *(sys.executable, "-m", "uvicorn", "search_engine.serve:app"),
                     *("--host", "127.0.0.1", "--port", str(port), "--log-level", "warning"),
                 ],
@@ -279,7 +318,9 @@ def main(argv: list[str] | None = None) -> None:
                     ).stdout.strip()
                     or 0
                 )
+                proc = psutil.Process(server.pid)
                 for c in args.concurrency:
+                    cpu0, w0 = sum(proc.cpu_times()[:2]), time.perf_counter()
                     r = asyncio.run(
                         load.run(
                             url,
@@ -292,10 +333,12 @@ def main(argv: list[str] | None = None) -> None:
                             interleave="bm25,hybrid",
                         )
                     )
+                    server_cores = (sum(proc.cpu_times()[:2]) - cpu0) / (time.perf_counter() - w0)
                     ext, srv = r["external_latency_ms"] or {}, r["server_took_ms"] or {}
                     row = {
                         "order": i,
-                        "arm": arm,
+                        "arm": label,
+                        "encoder": arm,
                         "concurrency": c,
                         "qps": r["qps"],
                         "p50_ms": ext.get("p50"),
@@ -303,6 +346,8 @@ def main(argv: list[str] | None = None) -> None:
                         "server_p99_ms": srv.get("p99"),
                         "errors": r["errors"],
                         "server_rss_mb_at_start": rss_kb / 1024,
+                        "server_cpu_cores": server_cores,
+                        "client_cpu_pct": r.get("client_cpu_pct"),
                     }
                     http.append(row)
                     print(json.dumps(row), flush=True)

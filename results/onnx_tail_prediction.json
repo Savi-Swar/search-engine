@@ -1,0 +1,21 @@
+{
+  "written_at": "2026-12-13",
+  "written_before": "any run of the pinned tail test; seen: results/onnx_encoder_outcome.json (unpinned, 4 vCPU shared by server and generator: fp32 at 32 clients client p99 1,536-1,549 ms against server p99 241-283 ms; torch client p99 981-991 ms; onnxruntime at 3.94 cores busy)",
+  "question": "is the fp32 ONNX server's 32-client client-side tail the load generator starved of CPU on the shared runner, and does stopping onnxruntime's spin-waiting, or one intra-op thread per call, change throughput or the tail?",
+  "where": "one offload runner (x86, 4 vCPU); the server pinned to CPUs 0,1 with taskset and the load generator (this process) to CPUs 2,3 with sched_setaffinity. GitHub-hosted runners cannot reach each other, so a generator on a separate runner was not possible: the generator shares the box, on its own CPUs, which may still share physical cores with the server's (lscpu -e is recorded)",
+  "arms": {
+    "torch": "the torch encoder",
+    "fp32": "ONNX fp32, onnxruntime defaults (spinning on, one thread per core)",
+    "fp32_nospin": "ONNX fp32, SE_ONNX_SPIN=0",
+    "fp32_t1": "ONNX fp32, SE_ONNX_THREADS=1 and SE_ONNX_SPIN=0"
+  },
+  "order": ["torch", "fp32", "fp32_nospin", "fp32_t1", "fp32_t1", "fp32_nospin", "fp32", "torch"],
+  "predictions": [
+    {"id": "tail_is_generator", "claim": "pinned, at 32 clients, each fp32 window's client p99 is at most 1.5x its server p99", "p": 0.6},
+    {"id": "fp32_vs_torch_qps32", "claim": "pinned, at 32 clients, each fp32 window's QPS is at least 1.8x each torch window's", "p": 0.6},
+    {"id": "fp32_vs_torch_p99_32", "claim": "pinned, at 32 clients, each fp32 window's client p99 is below each torch window's", "p": 0.6},
+    {"id": "nospin_tail", "claim": "at 32 clients, each fp32_nospin window's client p99 is at most each fp32 window's", "p": 0.55},
+    {"id": "nospin_qps", "claim": "at 32 clients, fp32_nospin's mean QPS is within 10% of fp32's", "p": 0.65},
+    {"id": "t1_qps", "claim": "at 32 clients, each fp32_t1 window's QPS is at least each fp32 window's", "p": 0.5}
+  ]
+}
