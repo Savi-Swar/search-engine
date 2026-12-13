@@ -1,0 +1,233 @@
+{
+  "prediction": "results/onnx_encoder_prediction.json (6dcdd8e, committed before any ONNX run)",
+  "runs": {
+    "quality": "offload run 49096225841 at c1297d3",
+    "speed": "offload run 49096259737 at c1297d3",
+    "runner": "x86, 4 vCPU, ubuntu-24.04, release extension"
+  },
+  "gates": {
+    "fp32_equivalence": {
+      "min_cosine": 0.9999994039535522,
+      "passed": true
+    },
+    "int8_quality": {
+      "delta_vs_torch": {
+        "dense_ndcg10": -0.012566976140074376,
+        "dense_recall100": -0.011233333333333484,
+        "hybrid_ndcg10": -0.002953869665306502,
+        "hybrid_recall100": -0.0036333333333330997
+      },
+      "passed": false,
+      "failed_on": [
+        "dense_ndcg10"
+      ]
+    }
+  },
+  "claims": [
+    {
+      "id": "fp32_equivalence",
+      "held": true,
+      "value": 0.9999994039535522
+    },
+    {
+      "id": "int8_cosine",
+      "held": false,
+      "value": 0.8955752849578857
+    },
+    {
+      "id": "int8_quality",
+      "held": false
+    },
+    {
+      "id": "fp32_batch1",
+      "held": false,
+      "value": {
+        "fp32_p50": 15.89777950002258,
+        "torch_p50": 58.97815000002993
+      }
+    },
+    {
+      "id": "int8_batch1",
+      "held": false,
+      "value": {
+        "int8_p50": 10.937679500003128,
+        "torch_p50": 58.97815000002993
+      }
+    },
+    {
+      "id": "int8_qps32",
+      "held": true,
+      "value": 2.898371535548186
+    },
+    {
+      "id": "int8_p99_32",
+      "held": false,
+      "value": {
+        "int8": [
+          1265.7369139999446,
+          1376.6741749999483
+        ],
+        "torch": [
+          980.5179370000587,
+          990.9052510001857
+        ]
+      }
+    },
+    {
+      "id": "rss",
+      "held": true,
+      "value": {
+        "torch": [
+          1116.609375,
+          1051.55078125
+        ],
+        "fp32": [
+          290.7265625,
+          288.5703125
+        ],
+        "int8": [
+          173.81640625,
+          173.0234375
+        ]
+      }
+    }
+  ],
+  "qps": {
+    "torch": {
+      "1": [
+        41.53440779246642,
+        41.70381738916501
+      ],
+      "8": [
+        37.01598146916512,
+        36.654898626956346
+      ],
+      "32": [
+        36.96106158129085,
+        36.88786337651266
+      ]
+    },
+    "fp32": {
+      "1": [
+        73.46675868527016,
+        72.36289066035603
+      ],
+      "8": [
+        95.4518422912302,
+        96.22229285869345
+      ],
+      "32": [
+        83.92744582833349,
+        86.84434554527611
+      ]
+    },
+    "int8": {
+      "1": [
+        96.23238562296795,
+        97.27368788593733
+      ],
+      "8": [
+        127.16923990269116,
+        126.61142560951717
+      ],
+      "32": [
+        108.559972769536,
+        105.48164925899573
+      ]
+    }
+  },
+  "client_p99_ms": {
+    "torch": {
+      "1": [
+        30.05306800002927,
+        31.87572799993177
+      ],
+      "8": [
+        245.43321999999534,
+        254.0036319999217
+      ],
+      "32": [
+        980.5179370000587,
+        990.9052510001857
+      ]
+    },
+    "fp32": {
+      "1": [
+        23.788824999996905,
+        26.93864399998347
+      ],
+      "8": [
+        136.145205000048,
+        137.0603720000645
+      ],
+      "32": [
+        1548.8547500000323,
+        1535.61761200001
+      ]
+    },
+    "int8": {
+      "1": [
+        20.397478999939267,
+        17.593379999993886
+      ],
+      "8": [
+        108.10807800010025,
+        108.83062599998539
+      ],
+      "32": [
+        1265.7369139999446,
+        1376.6741749999483
+      ]
+    }
+  },
+  "server_p99_ms": {
+    "torch": {
+      "1": [
+        26.784815000041817,
+        27.754632999858586
+      ],
+      "8": [
+        235.0937310000063,
+        241.7055480000272
+      ],
+      "32": [
+        939.1742819999536,
+        961.8916009999339
+      ]
+    },
+    "fp32": {
+      "1": [
+        18.74197700010427,
+        20.626849999985097
+      ],
+      "8": [
+        96.62796199995682,
+        99.05802500009031
+      ],
+      "32": [
+        283.26092899999367,
+        241.09653599998637
+      ]
+    },
+    "int8": {
+      "1": [
+        13.146453999979713,
+        12.986151000063728
+      ],
+      "8": [
+        73.0003520000082,
+        70.59691300003124
+      ],
+      "32": [
+        168.90828400005375,
+        179.83251099997233
+      ]
+    }
+  },
+  "notes": [
+    "batch-1 timings rotate the three encoders in one process; torch measured 59 ms p50 there against 14-18 ms in the earlier runner jobs, so the rotation slowed torch (onnxruntime's intra-op threads spin after each call, and torch's OpenMP threads too). The ratio halves of fp32_batch1 and int8_batch1 are not readable; their absolute halves (<= 9 ms, <= 6 ms) failed on their own: 15.9 and 10.9 ms.",
+    "at 32 clients the ONNX arms' client p99 (fp32 1,549/1,536 ms, int8 1,266/1,377 ms) is far above their server p99 (283/241, 169/180 ms) and above torch's client p99 (981/991 ms); the server's onnxruntime used 3.94 of the 4 vCPUs (encode_rate_by_threads) while the load generator shares those vCPUs, so the client-side tail is likely the generator and event loop starved of CPU, not request time. Not isolated.",
+    "int8 window order 3 at 32 clients had 5 errors."
+  ],
+  "reading": "fp32 ONNX is the same encoder (min cosine 0.9999994; SciDocs nDCG@10 and recall@100 identical to torch) and serves the page's request at 1.75x torch's QPS at 1 client, 2.6x at 8 and 2.3x at 32 on this runner, in both run orders, starting with about 770 MB less resident memory (no torch). int8 is faster still (2.9x at 32) but fails its quality gate on dense nDCG@10 (-0.0126), so it is not adopted. 3 of 8 claims held."
+}

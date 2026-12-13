@@ -1,0 +1,99 @@
+{
+  "torch_threads_default": 2,
+  "nproc": 4,
+  "query_tokens": {
+    "p50": 14.0,
+    "max": 60
+  },
+  "torch_threads_2": [
+    {
+      "batch": 1,
+      "ms_per_call_p50": 17.641371999999933,
+      "ms_per_query": 17.641371999999933,
+      "queries_per_s": 56.68493357546135
+    },
+    {
+      "batch": 2,
+      "ms_per_call_p50": 25.319599499994183,
+      "ms_per_query": 12.659799749997092,
+      "queries_per_s": 78.9901909783549
+    },
+    {
+      "batch": 4,
+      "ms_per_call_p50": 39.9881645000022,
+      "ms_per_query": 9.99704112500055,
+      "queries_per_s": 100.02959750752701
+    },
+    {
+      "batch": 8,
+      "ms_per_call_p50": 73.5808305000063,
+      "ms_per_query": 9.197603812500788,
+      "queries_per_s": 108.723969893209
+    },
+    {
+      "batch": 16,
+      "ms_per_call_p50": 141.4320405000069,
+      "ms_per_query": 8.839502531250432,
+      "queries_per_s": 113.12853822539044
+    },
+    {
+      "batch": 32,
+      "ms_per_call_p50": 333.15430150000225,
+      "ms_per_query": 10.41107192187507,
+      "queries_per_s": 96.05158887615258
+    },
+    {
+      "batch": 64,
+      "ms_per_call_p50": 777.035680499992,
+      "ms_per_query": 12.141182507812376,
+      "queries_per_s": 82.36430012945931
+    }
+  ],
+  "torch_threads_1": [
+    {
+      "batch": 1,
+      "ms_per_call_p50": 24.29811700000073,
+      "ms_per_query": 24.29811700000073,
+      "queries_per_s": 41.155452498643
+    },
+    {
+      "batch": 2,
+      "ms_per_call_p50": 37.52580999999111,
+      "ms_per_query": 18.762904999995555,
+      "queries_per_s": 53.29665102500049
+    },
+    {
+      "batch": 4,
+      "ms_per_call_p50": 66.257249500012,
+      "ms_per_query": 16.564312375003,
+      "queries_per_s": 60.37075233555048
+    },
+    {
+      "batch": 8,
+      "ms_per_call_p50": 127.39503350000803,
+      "ms_per_query": 15.924379187501003,
+      "queries_per_s": 62.79679654858363
+    },
+    {
+      "batch": 16,
+      "ms_per_call_p50": 244.25271499998757,
+      "ms_per_query": 15.265794687499223,
+      "queries_per_s": 65.50592487784962
+    },
+    {
+      "batch": 32,
+      "ms_per_call_p50": 530.097818999991,
+      "ms_per_query": 16.565556843749718,
+      "queries_per_s": 60.366217050971386
+    },
+    {
+      "batch": 64,
+      "ms_per_call_p50": 1303.39988099999,
+      "ms_per_query": 20.365623140624844,
+      "queries_per_s": 49.102352189029
+    }
+  ],
+  "tokenize_ms_per_query": 0.044137519531251,
+  "batch32_vs_single_min_cosine": 0.9999998807907104,
+  "batch32_vs_single_max_abs": 1.862645149230957e-07
+}

@@ -1,0 +1,18 @@
+{
+  "written_at": "2026-12-13",
+  "written_before": "any timed run of this A/B; the only numbers seen are results/demo_load_r3_*.json (Mac, interleaved c=8 142 QPS, c=32 134 QPS, client p99 329.3 ms) and the runner profile results/hybrid_profile_scidocs.json (2 physical cores: OMP_NUM_THREADS=1 gave 47 -> 50 QPS at c=32)",
+  "scope": "Mac only (Apple M4, 4 performance + 6 efficiency cores). A runner cannot show this effect, and the number says nothing about other machines.",
+  "question": "on the Mac, does running the demo server's torch encoder at one intra-op thread raise the page's interleaved bm25+hybrid throughput at 8 and 32 clients, against the thread count the demo is served with today?",
+  "arms": {
+    "served": "OMP_NUM_THREADS=4, which ~/Projects/bin/guarded sets for every guarded command, including the running public demo (read from its environment on 2026-12-13)",
+    "one": "OMP_NUM_THREADS=1"
+  },
+  "setup": "one API on 127.0.0.1:8011 with the demo's configuration (scripts/demo-tunnel.sh) except SE_PUBLIC unset, the crawler off and a scratch click log; the public demo stopped; HARD lock on AC power; arms in the order served, one, one, served; each arm starts its own server, runs an untimed 20 s pass at 8 clients, then bench.load interleave bm25,hybrid at 8 and 32 clients, 15 s each after a 3 s warm-up, BEIR SciDocs queries, k = 10",
+  "predictions": [
+    {"id": "qps32", "claim": "at 32 clients, the mean QPS over both 'one' windows is at least 1.5x the mean over both 'served' windows", "p": 0.45},
+    {"id": "qps32_any", "claim": "at 32 clients, each 'one' window's QPS exceeds each 'served' window's QPS (the gain holds in each run order)", "p": 0.65},
+    {"id": "p99_32", "claim": "at 32 clients, the mean client p99 of the 'one' windows is at least 25% below the 'served' mean", "p": 0.55},
+    {"id": "qps8", "claim": "at 8 clients, the mean QPS of 'one' is at least 1.2x the 'served' mean", "p": 0.5},
+    {"id": "target", "claim": "no window at 32 clients reaches client p99 under 100 ms", "p": 0.9}
+  ]
+}

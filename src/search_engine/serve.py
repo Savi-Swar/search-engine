@@ -8,7 +8,9 @@ Configuration by environment: ``SE_LEXICAL_INDEX`` (path from
 ``rowids.save_row_ids``, which is memory-mapped), ``SE_DENSE_WILLNEED=1`` (ask
 the kernel to read the mapped vectors in at startup), ``SE_DENSE_MODEL``
 (bi-encoder name) and ``SE_DENSE_DEVICE`` (torch device for it, e.g. ``cpu``;
-default: the Apple GPU when there is one), ``SE_DOCS`` (JSONL of
+default: the Apple GPU when there is one), ``SE_DENSE_ONNX`` (a directory from
+``search_engine.onnx_encoder``: encode queries with ONNX Runtime instead of
+torch, ``SE_DENSE_ONNX_VARIANT`` ``fp32`` or ``int8``), ``SE_DOCS`` (JSONL of
 ``{"_id", "title", "text"}`` for snippets), ``SE_LLM_BACKEND`` (``ollama`` default, ``anthropic``,
 ``claude-cli``) for ``/answer``, ``SE_SPELLER`` and ``SE_AUTOCOMPLETE`` (paths
 from ``Speller.save`` / ``Autocomplete.save``) for ``/correct`` and ``/suggest``,
@@ -116,12 +118,18 @@ class Engine:
             if os.environ.get("SE_DENSE_WILLNEED") == "1":
                 dense.will_need()
             ids = load_row_ids(os.environ["SE_DENSE_IDS"])
-            from search_engine.dense import Encoder
+            model = os.environ.get("SE_DENSE_MODEL", "BAAI/bge-small-en-v1.5")
+            if onnx := os.environ.get("SE_DENSE_ONNX"):
+                # The same model exported by search_engine.onnx_encoder; no torch.
+                from search_engine.onnx_encoder import OnnxEncoder
 
-            encoder = Encoder(
-                os.environ.get("SE_DENSE_MODEL", "BAAI/bge-small-en-v1.5"),
-                device=os.environ.get("SE_DENSE_DEVICE") or None,
-            )
+                encoder = OnnxEncoder(
+                    onnx, variant=os.environ.get("SE_DENSE_ONNX_VARIANT", "fp32"), model=model
+                )
+            else:
+                from search_engine.dense import Encoder
+
+                encoder = Encoder(model, device=os.environ.get("SE_DENSE_DEVICE") or None)
         if p := os.environ.get("SE_DOCS"):
             from search_engine.docstore import DocStore
 

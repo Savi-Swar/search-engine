@@ -1,0 +1,87 @@
+{
+  "generated_at": "2026-12-13T10:39:48+00:00",
+  "machine": {
+    "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+    "python": "3.12.3",
+    "machine": "x86_64",
+    "cpu_busy_at_start": 0.2,
+    "loadavg_at_start": [
+      1.9609375,
+      1.2333984375,
+      0.51953125
+    ],
+    "rayon_threads": "all",
+    "extension_build": "release",
+    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "cores": 4,
+    "cpu_simd_flags": [
+      "sse4_2",
+      "avx",
+      "avx2",
+      "fma",
+      "avx512f",
+      "avx512bw",
+      "avx512vl"
+    ],
+    "heavy_processes": []
+  },
+  "dataset": "scidocs",
+  "model": "BAAI/bge-small-en-v1.5",
+  "export_seconds": 14.013604365000006,
+  "onnx_files_bytes": {
+    "model.int8.onnx": 33745286,
+    "tokenizer.json": 711551,
+    "model.onnx": 133033736
+  },
+  "equivalence": {
+    "queries": 1000,
+    "fp32_vs_torch": {
+      "min": 0.9999994039535522,
+      "mean": 1.0,
+      "max_abs_diff": 3.2782554626464844e-07
+    },
+    "int8_vs_torch": {
+      "min": 0.8955752849578857,
+      "mean": 0.9795830845832825,
+      "max_abs_diff": 0.07699118554592133
+    }
+  },
+  "encode_corpus_torch_s": 1890.75369985,
+  "documents": 25657,
+  "judged_queries": 1000,
+  "metrics": {
+    "torch": {
+      "dense_ndcg10": 0.20252403387051815,
+      "dense_recall100": 0.45554999999999957,
+      "hybrid_ndcg10": 0.19127314546731333,
+      "hybrid_recall100": 0.44209999999999905
+    },
+    "fp32": {
+      "dense_ndcg10": 0.20252403387051815,
+      "dense_recall100": 0.45554999999999957,
+      "hybrid_ndcg10": 0.19127314546731333,
+      "hybrid_recall100": 0.44209999999999905
+    },
+    "int8": {
+      "dense_ndcg10": 0.18995705773044377,
+      "dense_recall100": 0.4443166666666661,
+      "hybrid_ndcg10": 0.18831927580200683,
+      "hybrid_recall100": 0.43846666666666595
+    }
+  },
+  "delta_vs_torch": {
+    "fp32": {
+      "dense_ndcg10": 0.0,
+      "dense_recall100": 0.0,
+      "hybrid_ndcg10": 0.0,
+      "hybrid_recall100": 0.0
+    },
+    "int8": {
+      "dense_ndcg10": -0.012566976140074376,
+      "dense_recall100": -0.011233333333333484,
+      "hybrid_ndcg10": -0.002953869665306502,
+      "hybrid_recall100": -0.0036333333333330997
+    }
+  },
+  "seconds_total": 2033.606556088
+}

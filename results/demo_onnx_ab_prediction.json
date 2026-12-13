@@ -1,0 +1,20 @@
+{
+  "written_at": "2026-12-13",
+  "written_before": "any timed run of this A/B; seen: the Mac thread A/B (results/demo_threads_ab_mac.json: torch as served 135-136 QPS at 32 clients, p99 291-342 ms; 144-145 at 8), r3 (interleaved c=1 p50 10.7 / p99 50.0 ms), the runner results (results/onnx_encoder_outcome.json, results/onnx_tail_outcome.json: fp32 2.3-3.4x torch's QPS at 32 clients, spinning off halves the client tail) and an untimed Mac check of this export: min cosine to torch 0.9999995 over 1,000 SciDocs queries",
+  "scope": "Mac only (Apple M4, 4 performance + 6 efficiency cores), the 2M-document demo; not a runner number",
+  "question": "on the Mac, with the demo's configuration and index, does the ONNX fp32 query encoder (spinning off) raise the page's interleaved bm25+hybrid throughput and cut its latency against the torch encoder as served, and does it reach the 100 ms p99 target at 32 clients?",
+  "arms": {
+    "torch": "the torch encoder as served (OMP_NUM_THREADS=4 from guarded)",
+    "onnx": "SE_DENSE_ONNX=data/demo/onnx/bge-small, SE_DENSE_ONNX_VARIANT=fp32, SE_ONNX_SPIN=0 (onnxruntime default thread count); OMP_NUM_THREADS=4 as in the torch arm"
+  },
+  "setup": "one API on 127.0.0.1:8011 from the claude/hybrid-profile worktree (release extension), the demo's configuration (scripts/demo-tunnel.sh) except SE_PUBLIC unset, the crawler off and a scratch click log; the public demo stopped; HARD lock on AC power, lid open; order torch, onnx, onnx, torch; each arm starts its own server, runs an untimed 20 s pass at 8 clients, then bench.load interleave bm25,hybrid at 1, 8 and 32 clients, 15 s each after a 3 s warm-up, BEIR SciDocs queries, k = 10",
+  "predictions": [
+    {"id": "qps32", "claim": "at 32 clients, each onnx window's QPS is at least 1.8x each torch window's", "p": 0.55},
+    {"id": "qps8", "claim": "at 8 clients, each onnx window's QPS is at least 1.5x each torch window's", "p": 0.6},
+    {"id": "p99_32", "claim": "at 32 clients, each onnx window's client p99 is below each torch window's", "p": 0.75},
+    {"id": "target32", "claim": "at 32 clients, both onnx windows have client p99 under 100 ms", "p": 0.2},
+    {"id": "c1_p50", "claim": "at 1 client, each onnx window's client p50 is at most each torch window's", "p": 0.7},
+    {"id": "c1_target", "claim": "at 1 client, both onnx windows have client p99 under 100 ms", "p": 0.9},
+    {"id": "rss", "claim": "each onnx server's resident memory after start is at least 500 MB below each torch server's", "p": 0.65}
+  ]
+}
