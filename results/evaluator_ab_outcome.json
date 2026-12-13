@@ -103,7 +103,8 @@
   "nq_k10": true,
   "every_round_faster": true,
   "result": "served per-node A/B on NQ, prediction first",
-  "default": "unchanged in this change: plain MaxScore stays the default and the three switches stay opt-in. Per the addendum, the new arm is proposed as the default only if the served A/B also holds."
+  "default": "unchanged in this change: plain MaxScore stays the default and the three switches stay opt-in. Per the addendum, the new arm is proposed as the default only if the served A/B also holds.",
+  "note": "nq_k10 held as it was defined and is not rescored, so the rule's next stage stands. The size of a quiet-machine gain on NQ is open, though: between about 2% (each query's fastest round) and 14% (the median of a disturbed run). Two unscored repeats of the NQ run (addendum 2) are read before the served stage's prediction is written."
  },
  "new_arm": {
   "nq": {
@@ -311,18 +312,240 @@
   "earlier_smoke_runs_of_block_maxscore": "not pre-registered and not committed as results: on runner smoke runs block-max MaxScore took about 1.5 times plain MaxScore's time on SciFact, 1.88 (k=10) and 1.60 (k=100) on Quora, and 1.40 and 1.43 on dbpedia-entity; the scored runs above are the record"
  },
  "reading": [
-  "Measured: the new arm does the same work as plain MaxScore (identical steps, seeks and scored documents per query in both files) and returns the same results, in less time: 13.6% less at k=10 and 9.8% less at k=100 on NQ, 5.6% and 4.4% less on HotpotQA.",
-  "Measured: the gain holds in every round and with every arm first, but on NQ only narrowly in the worst round (0.994 at k=10, 0.986 at k=100). That runner was noisy: plain MaxScore's own rounds took 5.0 to 7.0 s at k=10. HotpotQA's runner was steady (30.1 to 32.3 s) and its ratios span 0.936 to 0.976 over both k.",
-  "Measured: the gain shrinks as queries get longer, in both sets: on NQ at k=10 from 0.80 (3-4 terms) to 0.92 (9-16 terms), on HotpotQA from 0.82 (3-4) to 0.97 (17 or more). HotpotQA's queries average 10.7 terms against NQ's 6.3, which is the missed claim hotpotqa_k10 (0.944 against a bound of 0.93).",
+  "Measured: the new arm does the same work as plain MaxScore (identical steps, seeks and scored documents per query in both files) and returns the same results.",
+  "Measured: on HotpotQA it takes 5.6% less time at k=10 and 4.4% less at k=100, steadily: every round's ratio is between 0.936 and 0.976, both arms' rounds spread under 1.08x, and each query's fastest round gives 0.950 and 0.962.",
+  "Measured: on NQ the median ratio is 0.864 at k=10 and 0.902 at k=100, but it is not a steady gain. The new arm's rounds were steady (4.93 to 5.26 s at k=10, a spread of 1.07x) while plain MaxScore's were not (5.01 to 7.01 s, 1.40x), and the ratio followed plain MaxScore's round time (correlation -0.98 at k=10, -0.94 at k=100): from 0.750 in plain MaxScore's slowest round to 0.994 in its fastest. In plain MaxScore's three fastest rounds the ratio was 0.994, 0.941 and 0.939, each above nq_k10's bound of 0.92. Each query's fastest round gives 0.981 and 0.974. The median (13.6% less) is the middle of a disturbed run, not a quiet-machine figure.",
+  "Inference, not measured: whatever slowed plain MaxScore in some NQ rounds did not slow the new arm. Block-max MaxScore, which also reads every candidate's length without the table, spread 1.28x at k=10; block-max WAND, which reads lengths only for the documents it scores, spread 1.08x. That pattern would fit contention for the cache or memory from the host's other tenants, which a prefetched table read would hide, but no counter here measured it. On the steady dbpedia diagnostic (plain spread 1.05x) the median and the fastest-round ratio agree (0.864 and 0.882 at k=10).",
+  "Measured: the gain held with every arm first, in both sets.",
+  "Measured: within each dataset the ratio rises with query length. HotpotQA at k=10: 0.82 (3-4 terms), 0.90 (5-8), 0.95 (9-16), 0.97 (17 or more). NQ at k=10: 0.80, 0.87, 0.92, from per-query medians over its disturbed rounds.",
+  "Inference: HotpotQA's longer queries (10.7 terms on average against NQ's 6.3) are a likely part of why hotpotqa_k10 missed (0.944 against a bound of 0.93), but the gap between the two datasets cannot be split here into query length, collection, machine and NQ's disturbed runner: at equal length the sets still differ (5-8 terms: 0.902 on HotpotQA, 0.871 on NQ; 9-16 terms: 0.952 and 0.919), and on a quiet machine they may not differ much.",
   "Inference, not measured here: with more terms, more of each step goes to choosing the next candidate among the lists (pivot_scan per step is 3.8 on NQ and 8.5 on HotpotQA), which the norm table does not touch, so the norm read is a smaller share. No profile of HotpotQA was taken to confirm it.",
   "Measured: block-max WAND takes about half the steps of plain MaxScore (0.53 to 0.70 of them) and still 1.8 to 2.3 times the time, so each of its steps costs 2.8 to 3.9 times as much: block checks, seeks and a re-sort per step. Block-max MaxScore takes almost the same steps as plain MaxScore (under half a percent fewer); its range skip fires 44 to 130 times per query, and its per-candidate check costs more than the scoring it avoids.",
   "Measured: the table is 4 bytes per document (10.7 MB on NQ, 20.9 MB on HotpotQA) and built in 2.2 and 3.4 ms on first use."
  ],
  "limits": [
+  "NQ's runner was disturbed while plain MaxScore ran (see round_dependence), so NQ's ratios, per round, per first arm and per query-length bucket, carry that disturbance; HotpotQA's did not",
   "one run per set, each on one shared runner; the two sets ran on different CPU models (and cache sizes), so the difference between the sets mixes the query mix, the collection and the machine",
   "one thread, one query at a time, timed inside Rust: no server, no concurrency. Under load several threads share the cache, which this does not measure; the served A/B is the test of that",
-  "the prefetch distance (8) was chosen on dbpedia-entity's tuning queries on one Xeon (results/evaluator_ab_diag2_dbpedia.json), where distances 4 and 16 were within 0.005 of 8 at both k; it was not re-tuned per CPU",
+  "the prefetch distance (8) was chosen on dbpedia-entity's tuning queries on one Xeon (results/evaluator_ab_diag2_dbpedia.json). Distances 4, 8 and 16 were compared there without the norm table (4 and 16 within 0.005 of 8 at both k; at k=100, 16 was 0.002 better than 8); with the table only 8 was run. It was not re-tuned per CPU",
   "the table is rebuilt when k1, b, the norm encoding or the average document length change; these runs use one index and one parameter set, so they say nothing about rebuilds on a live or sharded index",
   "x86-64 runners only; the aarch64 prefetch path is covered by tests for results, not timed"
- ]
+ ],
+ "revised": "2026-12-13, after review and before merge: the reading of the NQ number, the query-length reading and the prefetch limit were corrected; round_dependence was added from the raw times. No verdict changed.",
+ "round_dependence": {
+  "nq": {
+   "k10": {
+    "plain_seconds_per_round": [
+     6.237876756,
+     5.54635564,
+     5.381175817,
+     6.39815217,
+     5.412991943,
+     7.014241429,
+     6.554087221,
+     5.005056542
+    ],
+    "arm_seconds_per_round": [
+     4.930874514,
+     5.049745574,
+     5.06350507,
+     5.229217962,
+     5.083642418,
+     5.258398986,
+     5.106706933,
+     4.973584766
+    ],
+    "plain_spread": 1.4014310068507514,
+    "arm_spread": 1.066423201618714,
+    "ratio_per_round": [
+     0.7904732181919369,
+     0.910461914411244,
+     0.940966294764719,
+     0.8173012805977072,
+     0.9391557333784859,
+     0.7496746496719425,
+     0.7791637127802575,
+     0.9937120039032717
+    ],
+    "ratio_min": 0.7496746496719425,
+    "ratio_max": 0.9937120039032717,
+    "ratio_in_plains_three_fastest_rounds": [
+     0.9937120039032717,
+     0.940966294764719,
+     0.9391557333784859
+    ],
+    "correlation_of_plain_seconds_and_ratio": -0.9813658470493031,
+    "ratio_of_query_minimums": 0.9807019894966955
+   },
+   "k100": {
+    "plain_seconds_per_round": [
+     9.302627135,
+     8.956676669,
+     9.29498262,
+     10.332678444,
+     9.597691309,
+     11.207432821,
+     10.163866664,
+     8.81366856
+    ],
+    "arm_seconds_per_round": [
+     8.493469874,
+     8.829382786,
+     8.743466584,
+     8.954598677,
+     8.54467219,
+     9.281107576,
+     8.778946317,
+     8.512753754
+    ],
+    "plain_spread": 1.2715968095128822,
+    "arm_spread": 1.0927345023511648,
+    "ratio_per_round": [
+     0.9130184141256567,
+     0.9857878220120887,
+     0.9406651891082287,
+     0.8666289893304261,
+     0.8902841230148174,
+     0.8281207413181603,
+     0.8637407993647407,
+     0.9658581663297763
+    ],
+    "ratio_min": 0.8281207413181603,
+    "ratio_max": 0.9857878220120887,
+    "ratio_in_plains_three_fastest_rounds": [
+     0.9658581663297763,
+     0.9857878220120887,
+     0.9406651891082287
+    ],
+    "correlation_of_plain_seconds_and_ratio": -0.9394176179140415,
+    "ratio_of_query_minimums": 0.9738506589881284
+   }
+  },
+  "hotpotqa": {
+   "k10": {
+    "plain_seconds_per_round": [
+     30.066673549,
+     31.175332783,
+     30.883586958,
+     31.352982923,
+     31.465320968,
+     31.560216978,
+     30.982607353,
+     32.292124311
+    ],
+    "arm_seconds_per_round": [
+     28.977210763,
+     29.63307238,
+     29.377322362,
+     29.973852185,
+     29.521670979,
+     29.565071214,
+     29.004621932,
+     30.254059783
+    ],
+    "plain_spread": 1.0740171924364417,
+    "arm_spread": 1.0440639035427925,
+    "ratio_per_round": [
+     0.9637651041035686,
+     0.9505294646336222,
+     0.9512276667199171,
+     0.9560127742426608,
+     0.938228820517144,
+     0.9367828882358199,
+     0.9361582000357864,
+     0.9368866381049525
+    ],
+    "ratio_min": 0.9361582000357864,
+    "ratio_max": 0.9637651041035686,
+    "ratio_in_plains_three_fastest_rounds": [
+     0.9637651041035686,
+     0.9512276667199171,
+     0.9361582000357864
+    ],
+    "correlation_of_plain_seconds_and_ratio": -0.7093546007863641,
+    "ratio_of_query_minimums": 0.9499032054211815
+   },
+   "k100": {
+    "plain_seconds_per_round": [
+     41.569685795,
+     42.572778116,
+     43.041175561,
+     43.177406205,
+     43.126908347,
+     43.783066467,
+     42.998808481,
+     44.694079228
+    ],
+    "arm_seconds_per_round": [
+     40.55153508,
+     41.214145751,
+     40.539997266,
+     41.401138048,
+     40.977671535,
+     41.893884598,
+     41.058208652,
+     42.15946612
+    ],
+    "plain_spread": 1.0751603812549337,
+    "arm_spread": 1.039947433725118,
+    "ratio_per_round": [
+     0.9755073752536647,
+     0.9680868285997668,
+     0.9418887086052004,
+     0.9588611657549196,
+     0.9501648299315315,
+     0.956851312129453,
+     0.9548685208368624,
+     0.9432897343052966
+    ],
+    "ratio_min": 0.9418887086052004,
+    "ratio_max": 0.9755073752536647,
+    "ratio_in_plains_three_fastest_rounds": [
+     0.9755073752536647,
+     0.9680868285997668,
+     0.9548685208368624
+    ],
+    "correlation_of_plain_seconds_and_ratio": -0.7575866562883826,
+    "ratio_of_query_minimums": 0.9618861051967593
+   }
+  },
+  "other_arms_spread": {
+   "nq": {
+    "k10": {
+     "block_maxscore": 1.2770626941025804,
+     "block_max": 1.077060131697073
+    },
+    "k100": {
+     "block_maxscore": 1.1946820113203247,
+     "block_max": 1.0492668700214147
+    }
+   },
+   "hotpotqa": {
+    "k10": {
+     "block_maxscore": 1.1049901898495966,
+     "block_max": 1.0482146833808574
+    },
+    "k100": {
+     "block_maxscore": 1.0852996287764385,
+     "block_max": 1.0691412236279267
+    }
+   }
+  },
+  "dbpedia_diagnostic_for_reference": {
+   "k10": {
+    "plain_spread": 1.045071637840602,
+    "arm_spread": 1.0138929759625896,
+    "ratio_min": 0.844759206969486,
+    "ratio_max": 0.8818545604442325,
+    "ratio_of_query_minimums": 0.8816709509065497
+   },
+   "k100": {
+    "plain_spread": 1.026349390868518,
+    "arm_spread": 1.0089973685035782,
+    "ratio_min": 0.8851308730567368,
+    "ratio_max": 0.908493744704267,
+    "ratio_of_query_minimums": 0.9091209346515564
+   }
+  }
+ }
 }

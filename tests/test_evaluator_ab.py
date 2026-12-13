@@ -95,6 +95,57 @@ def test_summarize_ratios_per_round_and_part():
         "block_maxscore": pytest.approx(3.0),
     }
     assert by[("block_maxscore", "held_out")]["per_query"]["range_skips"] >= 0
+    assert by[("block_maxscore", "held_out")]["ratio_of_query_minimums"] == 2.0
+
+
+def test_round_dependence_tells_a_steady_gain_from_a_disturbed_baseline():
+    from search_engine.bench.evaluator_ab import round_dependence
+
+    raw = {
+        "parts": ["tune", "held_out", "held_out"],
+        "ns": {
+            # plain MaxScore: rounds of 20, 40, 20 and 28 ns on the held-out queries
+            "maxscore k=10": [[9, 10, 10], [9, 20, 20], [9, 10, 10], [9, 14, 14]],
+            "maxscore+nt+pf8 k=10": [[9, 9, 9]] * 4,  # the arm: 18 ns every round
+        },
+    }
+    d = round_dependence(raw, "maxscore+nt+pf8", 10)
+    assert d["plain_seconds_per_round"] == [pytest.approx(x / 1e9) for x in (20, 40, 20, 28)]
+    assert (d["plain_spread"], d["arm_spread"]) == (2.0, 1.0)
+    assert d["ratio_per_round"] == [pytest.approx(x) for x in (0.9, 0.45, 0.9, 18 / 28)]
+    assert (d["ratio_min"], d["ratio_max"]) == (pytest.approx(0.45), pytest.approx(0.9))
+    assert d["ratio_in_plains_three_fastest_rounds"] == [
+        pytest.approx(x) for x in (0.9, 0.9, 18 / 28)
+    ]
+    # the median ratio (0.77) flatters the arm; the quietest rounds say 0.9
+    assert d["ratio_of_query_minimums"] == pytest.approx(0.9)
+    assert d["correlation_of_plain_seconds_and_ratio"] < -0.9
+    tune = round_dependence(raw, "maxscore+nt+pf8", 10, part="tune")
+    assert tune["ratio_per_round"] == [1.0] * 4 and tune["ratio_of_query_minimums"] == 1.0
+    assert tune["correlation_of_plain_seconds_and_ratio"] is None  # nothing varies
+
+
+def test_outcome_round_dependence_follows_from_the_raw_times() -> None:
+    import gzip
+    import json
+    from pathlib import Path
+
+    from search_engine.bench.evaluator_ab import round_dependence
+
+    res = Path(__file__).parent.parent / "results"
+    out = json.loads((res / "evaluator_ab_outcome.json").read_text())["round_dependence"]
+    for ds in ("nq", "hotpotqa"):
+        with gzip.open(res / f"evaluator_ab_{ds}_raw.json.gz") as f:
+            raw = json.load(f)
+        for k in (10, 100):
+            assert out[ds][f"k{k}"] == round_dependence(raw, "maxscore+nt+pf8", k)
+            for arm in ("block_maxscore", "block_max"):
+                want = round_dependence(raw, arm, k)["arm_spread"]
+                assert out["other_arms_spread"][ds][f"k{k}"][arm] == want
+    # NQ's ratio followed plain MaxScore's round time; HotpotQA's runner was steady
+    assert out["nq"]["k10"]["correlation_of_plain_seconds_and_ratio"] < -0.9
+    assert out["nq"]["k10"]["plain_spread"] > 1.3 > 1.1 > out["nq"]["k10"]["arm_spread"]
+    assert out["hotpotqa"]["k10"]["plain_spread"] < 1.1
 
 
 def test_hotspots_busy_loop_counts_queries_and_work():

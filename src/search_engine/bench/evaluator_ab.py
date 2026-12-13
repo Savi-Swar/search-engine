@@ -150,6 +150,44 @@ def _pct(xs: list[float], q: float) -> float:
     return s[min(len(s) - 1, int(q * len(s)))]
 
 
+def pearson(xs: list[float], ys: list[float]) -> float | None:
+    """Pearson's r in plain float arithmetic (the same bits on every Python
+    version, unlike ``statistics.correlation``); None when either is constant."""
+    n = len(xs)
+    mx, my = sum(xs) / n, sum(ys) / n
+    sxx = sum((x - mx) ** 2 for x in xs)
+    syy = sum((y - my) ** 2 for y in ys)
+    if sxx == 0 or syy == 0:
+        return None
+    return sum((x - mx) * (y - my) for x, y in zip(xs, ys, strict=True)) / (sxx * syy) ** 0.5
+
+
+def round_dependence(raw: dict, arm: str, k: int, part: str = "held_out") -> dict:
+    """From a run's raw per-query times: how steady plain MaxScore and ``arm``
+    were across rounds, and whether the arm's ratio followed plain MaxScore's
+    round time (a correlation near -1 means the ratio measured how much plain
+    MaxScore was slowed in a round, not a constant gain)."""
+    idx = [i for i, p in enumerate(raw["parts"]) if p == part]
+    plain, new = raw["ns"][f"{BASE} k={k}"], raw["ns"][f"{arm} k={k}"]
+    plain_s = [sum(ns[i] for i in idx) / 1e9 for ns in plain]
+    arm_s = [sum(ns[i] for i in idx) / 1e9 for ns in new]
+    ratio = [a / b for a, b in zip(arm_s, plain_s, strict=True)]
+    fastest = sorted(range(len(plain_s)), key=plain_s.__getitem__)[:3]
+    return {
+        "plain_seconds_per_round": plain_s,
+        "arm_seconds_per_round": arm_s,
+        "plain_spread": max(plain_s) / min(plain_s),
+        "arm_spread": max(arm_s) / min(arm_s),
+        "ratio_per_round": ratio,
+        "ratio_min": min(ratio),
+        "ratio_max": max(ratio),
+        "ratio_in_plains_three_fastest_rounds": [ratio[j] for j in fastest],
+        "correlation_of_plain_seconds_and_ratio": pearson(plain_s, ratio),
+        "ratio_of_query_minimums": sum(min(ns[i] for ns in new) for i in idx)
+        / sum(min(ns[i] for ns in plain) for i in idx),
+    }
+
+
 def summarize(
     runs: dict,
     ref_work: dict,
@@ -205,6 +243,13 @@ def summarize(
                         "ratio_to_maxscore_per_round": ratio,
                         "ratio_to_maxscore_median": statistics.median(ratio),
                         "ratio_to_maxscore_max": max(ratio),
+                        # Each query's fastest round, summed, over plain
+                        # MaxScore's: what the ratio would be if every query
+                        # had run in its quietest round. Far from the median
+                        # when one arm's rounds were disturbed and the
+                        # other's were not.
+                        "ratio_of_query_minimums": sum(min(ns[i] for ns in r["ns"]) for i in idx)
+                        / sum(min(ns[i] for ns in base["ns"]) for i in idx),
                         "ratio_to_maxscore_by_first_arm": {
                             a: statistics.median(v) for a, v in sorted(by_first.items())
                         },

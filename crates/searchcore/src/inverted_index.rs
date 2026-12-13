@@ -2388,7 +2388,17 @@ mod tests {
             *d = true;
         }
         assert_eq!(ix.norm_table_bytes(), 0);
-        for (k1, b, lucene_norms) in [(0.9, 0.4, false), (1.2, 0.75, true), (0.9, 0.4, false)] {
+        // Each set after the third differs from the one before it in exactly
+        // one of b, k1 and lucene_norms, so a table key that left any one of
+        // them out would serve the previous set's norms and fail here.
+        for (k1, b, lucene_norms) in [
+            (0.9, 0.4, false),
+            (1.2, 0.75, true),
+            (0.9, 0.4, false),
+            (0.9, 0.75, false),
+            (1.2, 0.75, false),
+            (1.2, 0.75, true),
+        ] {
             let ex = Bm25Params {
                 k1,
                 b,

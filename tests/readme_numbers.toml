@@ -5004,88 +5004,129 @@ expr = "(1 - J('evaluator_ab_nq')['tune_fraction']) * 100"
 fmt = ".0f"
 
 [[n]]
-near = "spends 13.6% less"
-text = "13.6"
-expr = "(1 - ab_row('nq', AB_NEW, 10)['ratio_to_maxscore_median']) * 100"
-fmt = ".1f"
-
-[[n]]
-near = "less time on NQ at k = 10 ("
-kind = "definition"
-reason = "cutoff"
-
-[[n]]
-near = "(9.8% less at k"
-text = "9.8"
-expr = "(1 - ab_row('nq', AB_NEW, 100)['ratio_to_maxscore_median']) * 100"
-fmt = ".1f"
-
-[[n]]
-near = "% less at k = 100) and"
-kind = "definition"
-reason = "cutoff"
-
-[[n]]
-near = "and 5.6% less on HotpotQA"
+near = "it spends 5.6% less time"
 text = "5.6"
 expr = "(1 - ab_row('hotpotqa', AB_NEW, 10)['ratio_to_maxscore_median']) * 100"
 fmt = ".1f"
 
 [[n]]
-near = "HotpotQA (4.4% less"
+near = "and 4.4% less at k = 100, steadily"
 text = "4.4"
 expr = "(1 - ab_row('hotpotqa', AB_NEW, 100)['ratio_to_maxscore_median']) * 100"
 fmt = ".1f"
 
 [[n]]
-near = "% less at k = 100). It"
-kind = "definition"
-reason = "cutoff"
+near = "is between 0.936 and"
+text = "0.936"
+expr = "min(x for k in (10, 100) for x in ab_row('hotpotqa', AB_NEW, k)['ratio_to_maxscore_per_round'])"
+fmt = ".3f"
 
 [[n]]
-near = "own rounds at k = 10 taking"
-kind = "definition"
-reason = "cutoff"
+near = "and 0.976. On NQ"
+text = "0.976"
+expr = "max(x for k in (10, 100) for x in ab_row('hotpotqa', AB_NEW, k)['ratio_to_maxscore_per_round'])"
+fmt = ".3f"
 
 [[n]]
-near = "taking between 5.0 and"
+near = "the median is 13.6% less"
+text = "13.6"
+expr = "(1 - ab_row('nq', AB_NEW, 10)['ratio_to_maxscore_median']) * 100"
+fmt = ".1f"
+
+[[n]]
+near = "and 9.8% less at k = 100, but"
+text = "9.8"
+expr = "(1 - ab_row('nq', AB_NEW, 100)['ratio_to_maxscore_median']) * 100"
+fmt = ".1f"
+
+[[n]]
+near = "took 4.9 to"
+text = "4.9"
+expr = "min(J('evaluator_ab_outcome')['round_dependence']['nq']['k10']['arm_seconds_per_round'])"
+fmt = ".1f"
+
+[[n]]
+near = "to 5.3 s while"
+text = "5.3"
+expr = "max(J('evaluator_ab_outcome')['round_dependence']['nq']['k10']['arm_seconds_per_round'])"
+fmt = ".1f"
+
+[[n]]
+near = "MaxScore's took 5.0 to"
 text = "5.0"
-expr = "min(ab_row('nq', 'maxscore', 10)['seconds_per_round'])"
+expr = "min(J('evaluator_ab_outcome')['round_dependence']['nq']['k10']['plain_seconds_per_round'])"
 fmt = ".1f"
 
 [[n]]
-near = "and 7.0 s. The gain"
+near = "to 7.0 s, and the ratio"
 text = "7.0"
-expr = "max(ab_row('nq', 'maxscore', 10)['seconds_per_round'])"
+expr = "max(J('evaluator_ab_outcome')['round_dependence']['nq']['k10']['plain_seconds_per_round'])"
 fmt = ".1f"
 
 [[n]]
-near = "On NQ at k = 10 the ratio"
-kind = "definition"
-reason = "cutoff"
-
-[[n]]
-near = "the ratio is 0.80 for queries"
-text = "0.80"
-expr = "ab_row('nq', AB_NEW, 10)['by_query_terms']['3-4']['ratio_to_maxscore']"
+near = "(correlation -0.98)"
+text = "-0.98"
+expr = "J('evaluator_ab_outcome')['round_dependence']['nq']['k10']['correlation_of_plain_seconds_and_ratio']"
 fmt = ".2f"
 
 [[n]]
-near = "four terms and 0.92 for nine"
-text = "0.92"
-expr = "ab_row('nq', AB_NEW, 10)['by_query_terms']['9-16']['ratio_to_maxscore']"
-fmt = ".2f"
+near = "from 25% less in its slowest"
+text = "25"
+expr = "(1 - J('evaluator_ab_outcome')['round_dependence']['nq']['k10']['ratio_min']) * 100"
+fmt = ".0f"
 
 [[n]]
-near = "it is 0.82 and"
+near = "to 0.6% less in its fastest"
+text = "0.6"
+expr = "(1 - J('evaluator_ab_outcome')['round_dependence']['nq']['k10']['ratio_max']) * 100"
+fmt = ".1f"
+
+[[n]]
+near = "gives 1.9% less on NQ"
+text = "1.9"
+expr = "(1 - J('evaluator_ab_outcome')['round_dependence']['nq']['k10']['ratio_of_query_minimums']) * 100"
+fmt = ".1f"
+
+[[n]]
+near = "and 5.0% less on HotpotQA"
+text = "5.0"
+expr = "(1 - J('evaluator_ab_outcome')['round_dependence']['hotpotqa']['k10']['ratio_of_query_minimums']) * 100"
+fmt = ".1f"
+
+[[n]]
+near = "it is 0.82 for queries of three"
 text = "0.82"
 expr = "ab_row('hotpotqa', AB_NEW, 10)['by_query_terms']['3-4']['ratio_to_maxscore']"
 fmt = ".2f"
 
 [[n]]
-near = "and 0.95 for the same lengths"
+near = "0.90 for five to eight"
+text = "0.90"
+expr = "ab_row('hotpotqa', AB_NEW, 10)['by_query_terms']['5-8']['ratio_to_maxscore']"
+fmt = ".2f"
+
+[[n]]
+near = "and 0.95 for nine to sixteen"
 text = "0.95"
 expr = "ab_row('hotpotqa', AB_NEW, 10)['by_query_terms']['9-16']['ratio_to_maxscore']"
+fmt = ".2f"
+
+[[n]]
+near = "disturbed rounds, 0.80,"
+text = "0.80"
+expr = "ab_row('nq', AB_NEW, 10)['by_query_terms']['3-4']['ratio_to_maxscore']"
+fmt = ".2f"
+
+[[n]]
+near = "0.80, 0.87 and"
+text = "0.87"
+expr = "ab_row('nq', AB_NEW, 10)['by_query_terms']['5-8']['ratio_to_maxscore']"
+fmt = ".2f"
+
+[[n]]
+near = "0.87 and 0.92. HotpotQA"
+text = "0.92"
+expr = "ab_row('nq', AB_NEW, 10)['by_query_terms']['9-16']['ratio_to_maxscore']"
 fmt = ".2f"
 
 [[n]]
@@ -5113,7 +5154,7 @@ expr = "J('evaluator_ab_hotpotqa')['norm_table']['build_ms']"
 fmt = ".1f"
 
 [[n]]
-near = "where distances of 4 and 16 came"
+near = "distances of 4 and 16 came"
 kind = "definition"
 reason = "prefetch distances of the arms in results/evaluator_ab_diag2_dbpedia.json (maxscore+pf4, +pf16)"
 
@@ -5174,30 +5215,31 @@ kind = "definition"
 reason = "architecture name"
 
 [[n]]
-near = "about 14% less time at"
-text = "14"
-expr = "(1 - ab_row('nq', AB_NEW, 10)['ratio_to_maxscore_median']) * 100"
-fmt = ".0f"
-
-[[n]]
-near = "less time at k = 10 on queries of NQ's length"
+near = "less time at k = 10 and"
 kind = "definition"
 reason = "cutoff"
 
 [[n]]
-near = "length (6 terms on average)"
-text = "6"
-expr = "ab_row('nq', 'maxscore', 10)['per_query']['terms']"
-fmt = ".0f"
+near = "at k = 100, steadily"
+kind = "definition"
+reason = "cutoff"
 
 [[n]]
-near = "and about 6% on HotpotQA's"
-text = "6"
-expr = "(1 - ab_row('hotpotqa', AB_NEW, 10)['ratio_to_maxscore_median']) * 100"
-fmt = ".0f"
+near = "less at k = 10, and"
+kind = "definition"
+reason = "cutoff"
 
 [[n]]
-near = "HotpotQA's (11 terms)"
-text = "11"
-expr = "ab_row('hotpotqa', 'maxscore', 10)['per_query']['terms']"
-fmt = ".0f"
+near = "at k = 100, but"
+kind = "definition"
+reason = "cutoff"
+
+[[n]]
+near = "rounds at k = 10 took"
+kind = "definition"
+reason = "cutoff"
+
+[[n]]
+near = "On HotpotQA at k = 10 it is"
+kind = "definition"
+reason = "cutoff"
