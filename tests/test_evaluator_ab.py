@@ -148,6 +148,75 @@ def test_outcome_round_dependence_follows_from_the_raw_times() -> None:
     assert out["hotpotqa"]["k10"]["plain_spread"] < 1.1
 
 
+def test_paired_summary_splits_first_touch_from_repeats():
+    from search_engine.bench.evaluator_ab import paired_summary
+
+    # two queries, two passes; who leads swaps per query and per pass.
+    # base: 100 on first touch, 60 on the repeat; arm: 80 and 60.
+    base_led, arm_led = [100, 80, 60, 60], [80, 100, 60, 60]
+    pt = {
+        "ns": [[base_led, arm_led], [arm_led, base_led]],
+        "base_first": [[True, False], [False, True]],
+        "mismatches": 0,
+    }
+    s = paired_summary(pt, ["tune", "held_out"], [3, 6], blocks=2)
+    h = s["held_out"]
+    assert (h["queries"], h["passes"]) == (1, 2)
+    assert h["ratio_first_touch"] == pytest.approx(0.8)  # the cold-cache gain
+    assert h["ratio_repeat"] == pytest.approx(1.0)  # nothing left once warm
+    assert h["ratio_total"] == pytest.approx(140 / 160)
+    assert h["ratio_by_first_arm"] == {
+        "base_first": pytest.approx(140 / 160),
+        "arm_first": pytest.approx(140 / 160),
+    }
+    assert h["base_first_touch_ms_per_query"] == pytest.approx(100 / 1e6)
+    assert h["base_repeat_ms_per_query"] == pytest.approx(60 / 1e6)
+    assert s["all"]["ratio_by_block"] == [pytest.approx(140 / 160)] * 2
+    assert s["all"]["by_query_terms"]["3-4"]["ratio_first_touch"] == pytest.approx(0.8)
+    assert s["tune"]["queries_faster_than_maxscore"] == 1
+    # an arm that only looks faster when it runs second shows up by first arm
+    pt["ns"] = [[[100, 50, 50, 100], [100, 100, 100, 100]]]
+    pt["base_first"] = [[True, False]]
+    skew = paired_summary(pt, ["held_out", "held_out"], [3, 3])["held_out"]
+    assert skew["ratio_by_first_arm"] == {"base_first": 0.5, "arm_first": 1.0}
+
+
+def test_paired_times_interleaves_inside_each_query_and_stays_exact():
+    from search_engine.bench.evaluator_ab import paired_times
+
+    ix, rng = _index(n=600)
+    qs = [" ".join(f"w{rng.randrange(60)}x" for _ in range(1 + rng.randrange(4))) for _ in range(9)]
+    set_arm(ix, "exhaustive")
+    ref = [r[0] for r in ix.profile_batch(qs, k=10)]
+    seen: list[tuple[str, bool, int]] = []
+    real = type(ix).profile_batch
+
+    class Spy:
+        def __getattr__(self, name):
+            return getattr(ix, name)
+
+        def __setattr__(self, name, value):
+            setattr(ix, name, value)
+
+        def profile_batch(self, texts, k):
+            seen.append((texts[0], ix.norm_table, ix.prefetch))
+            return real(ix, texts, k=k)
+
+    pt = paired_times(Spy(), qs, 10, "maxscore+nt+pf8", 2, ref)
+    assert pt["mismatches"] == 0
+    assert len(pt["ns"]) == 2 and all(len(four) == 4 for p in pt["ns"] for four in p)
+    assert pt["base_first"][0][:3] == [True, False, True]
+    assert pt["base_first"][1][:3] == [False, True, False]
+    # the first query of pass 0: base, arm, arm, base, all on the same query
+    assert seen[:4] == [(qs[0], False, 0), (qs[0], True, 8), (qs[0], True, 8), (qs[0], False, 0)]
+    # the second query: arm, base, base, arm
+    assert [(t, pf) for _, t, pf in seen[4:8]] == [(True, 8), (False, 0), (False, 0), (True, 8)]
+    assert (ix.norm_table, ix.prefetch, ix.maxscore) == (False, 0, True)  # left on plain MaxScore
+    # a wrong reference is counted, once per run of the first pass
+    bad = paired_times(ix, qs[:1], 10, "maxscore+nt+pf8", 1, [[]])
+    assert bad["mismatches"] == 4
+
+
 def test_hotspots_busy_loop_counts_queries_and_work():
     import time
 

@@ -188,6 +188,122 @@ def round_dependence(raw: dict, arm: str, k: int, part: str = "held_out") -> dic
     }
 
 
+def paired_times(
+    ix: InvertedIndex, texts: list[str], k: int, arm: str, passes: int, ref_top: list
+) -> dict:
+    """Time ``arm`` against plain MaxScore inside each query: base, arm, arm,
+    base back to back (arm, base, base, arm for every other query, and the
+    two swap on every pass), so anything that drifts on the machine hits both
+    arms of a pair alike. Returns, per pass and query, the four times in the
+    order they ran, whether the base led, and the mismatches against
+    ``ref_top``.
+
+    Running one query four times in a row warms the cache for the later runs:
+    the second run of each arm finds its postings, and the per-document
+    lengths or norms it reads, already loaded. A change that removes cache
+    misses therefore shows in the first two runs (each arm's first touch) and
+    much less in the last two; ``paired_summary`` reports them apart."""
+    out: dict = {"ns": [], "base_first": [], "mismatches": 0}
+    for p in range(passes):
+        ns_pass, first = [], []
+        for j, q in enumerate(texts):
+            base_leads = (j + p) % 2 == 0
+            seq = (BASE, arm, arm, BASE) if base_leads else (arm, BASE, BASE, arm)
+            four = []
+            for a in seq:
+                set_arm(ix, a)
+                top, ns, _ = ix.profile_batch([q], k=k)[0]
+                four.append(ns)
+                if p == 0 and top != ref_top[j]:
+                    out["mismatches"] += 1
+            ns_pass.append(four)
+            first.append(base_leads)
+        out["ns"].append(ns_pass)
+        out["base_first"].append(first)
+    set_arm(ix, BASE)
+    return out
+
+
+def paired_summary(pt: dict, labels: list[str], terms: list[int], blocks: int = 8) -> dict:
+    """Per query part: the paired ratio (arm time over plain MaxScore's, each
+    query timed in interleaved pairs): over all four runs, over each arm's
+    first touch only (the first two runs) and over the repeats (the last
+    two); per query; by which arm led; by consecutive blocks of the run
+    (drift over time); and by query length."""
+    n = len(labels)
+    base, arm = [0] * n, [0] * n  # all four runs
+    base1, arm1, base2, arm2 = [0] * n, [0] * n, [0] * n, [0] * n  # first touch, repeat
+    led = {True: [[0, 0] for _ in range(n)], False: [[0, 0] for _ in range(n)]}
+    for ns_pass, first in zip(pt["ns"], pt["base_first"], strict=True):
+        for i, (four, lead) in enumerate(zip(ns_pass, first, strict=True)):
+            # base, arm, arm, base when the base led; arm, base, base, arm otherwise
+            b_first, a_first, a_rep, b_rep = four if lead else (four[1], four[0], four[3], four[2])
+            base[i] += b_first + b_rep
+            arm[i] += a_first + a_rep
+            base1[i] += b_first
+            arm1[i] += a_first
+            base2[i] += b_rep
+            arm2[i] += a_rep
+            led[lead][i][0] += a_first + a_rep
+            led[lead][i][1] += b_first + b_rep
+
+    def total(a: list[int], b: list[int], idx: list[int]) -> float:
+        return sum(a[i] for i in idx) / sum(b[i] for i in idx)
+
+    out = {}
+    for part in ("all", "tune", "held_out"):
+        idx = [i for i in range(n) if part == "all" or labels[i] == part]
+        if not idx:
+            continue
+        per_query = sorted(arm[i] / base[i] for i in idx)
+        size = -(-len(idx) // blocks)
+        chunks = [idx[c : c + size] for c in range(0, len(idx), size)]
+        by: dict[str, list[int]] = {}
+        for i in idx:
+            b = by.setdefault(bucket_of(terms[i]), [0, 0, 0, 0, 0])
+            b[0] += 1
+            b[1] += arm[i]
+            b[2] += base[i]
+            b[3] += arm1[i]
+            b[4] += base1[i]
+        by_first = {}
+        for name, lead in (("base_first", True), ("arm_first", False)):
+            a = sum(led[lead][i][0] for i in idx)
+            b = sum(led[lead][i][1] for i in idx)
+            if b:
+                by_first[name] = a / b
+        out[part] = {
+            "queries": len(idx),
+            "passes": len(pt["ns"]),
+            "ratio_total": total(arm, base, idx),
+            "ratio_first_touch": total(arm1, base1, idx),
+            "ratio_repeat": total(arm2, base2, idx),
+            "ratio_per_query_median": statistics.median(per_query),
+            "ratio_per_query_p25": _pct(per_query, 0.25),
+            "ratio_per_query_p75": _pct(per_query, 0.75),
+            "queries_faster_than_maxscore": sum(r < 1 for r in per_query),
+            "ratio_by_first_arm": by_first,
+            "ratio_by_block": [total(arm, base, c) for c in chunks],
+            "ratio_first_touch_by_block": [total(arm1, base1, c) for c in chunks],
+            "base_first_touch_ms_per_query": sum(base1[i] for i in idx)
+            / len(idx)
+            / len(pt["ns"])
+            / 1e6,
+            "base_repeat_ms_per_query": sum(base2[i] for i in idx) / len(idx) / len(pt["ns"]) / 1e6,
+            "by_query_terms": {
+                name: {
+                    "queries": q,
+                    "ratio_to_maxscore": a / b,
+                    "ratio_first_touch": a1 / b1,
+                }
+                for name, (q, a, b, a1, b1) in sorted(
+                    by.items(), key=lambda kv: int(kv[0].split("-")[0].rstrip("+"))
+                )
+            },
+        }
+    return out
+
+
 def summarize(
     runs: dict,
     ref_work: dict,
@@ -329,6 +445,27 @@ def run(args: argparse.Namespace) -> int:
     raw: dict = {"qids": qids, "parts": labels, "orders": [], "ns": {}}
     payload["phase"] = "reference"
     keep(out, payload)
+    paired_raw: dict = {}
+    payload["paired"] = []
+    for arm in args.paired_arms:
+        for k in args.k:
+            pt = paired_times(ix, texts, k, arm, args.paired_passes, ref_top[k])
+            paired_raw[f"{arm} k={k}"] = pt
+            terms = [w["terms"] for w in ref_work[k]]
+            row = {"arm": arm, "k": k, "mismatches": pt["mismatches"]}
+            row.update(paired_summary(pt, labels, terms))
+            payload["paired"].append(row)
+            h = row["held_out"]
+            print(
+                f"{name} paired {arm} k={k} held-out: first touch {h['ratio_first_touch']:.3f}, "
+                f"repeat {h['ratio_repeat']:.3f}, all four {h['ratio_total']:.3f} "
+                f"(first touch by block {min(h['ratio_first_touch_by_block']):.3f} to "
+                f"{max(h['ratio_first_touch_by_block']):.3f}), mismatches {pt['mismatches']}",
+                flush=True,
+            )
+            raw["paired"] = paired_raw
+            payload["phase"] = f"paired {arm} k={k}"
+            keep(out, payload, raw)
     for rnd, order in enumerate(orders):
         for arm in order:
             set_arm(ix, arm)
@@ -354,8 +491,10 @@ def run(args: argparse.Namespace) -> int:
         payload.update(phase=f"round {rnd}", orders=raw["orders"])
         keep(out, payload, raw)
     set_arm(ix, "maxscore")
-    payload["configs"] = summarize(runs, ref_work, labels, orders, args.k, arms)
-    payload["mismatches"] = sum(sum(r["mismatch"]) for r in runs.values())
+    payload["configs"] = summarize(runs, ref_work, labels, orders, args.k, arms) if runs else []
+    payload["mismatches"] = sum(sum(r["mismatch"]) for r in runs.values()) + sum(
+        p["mismatches"] for p in payload["paired"]
+    )
     payload["exhaustive_per_query"] = {
         str(k): {c: sum(w.get(c, 0) for w in ref_work[k]) / len(texts) for c in COUNTERS}
         for k in args.k
@@ -387,6 +526,13 @@ def main() -> None:
     ap.add_argument("--max-queries", type=int, default=4000)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--tune-fraction", type=float, default=0.3)
+    ap.add_argument(
+        "--paired-arms",
+        nargs="*",
+        default=[],
+        help="arms also timed against maxscore inside each query (base, arm, arm, base)",
+    )
+    ap.add_argument("--paired-passes", type=int, default=4)
     ap.add_argument("--out")
     raise SystemExit(run(ap.parse_args()))
 
