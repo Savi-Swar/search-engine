@@ -150,6 +150,27 @@ async def run(
         wall = time.perf_counter() - t_start - warmup
     cpu1 = os.times()
     cpu = (cpu1.user - cpu0.user) + (cpu1.system - cpu0.system)
+    return closed_summary(
+        mode, k, concurrency, seconds, warmup, external, internal, errors, wall, cpu, interleave
+    )
+
+
+def closed_summary(
+    mode: str,
+    k: int,
+    concurrency: int,
+    seconds: float,
+    warmup: float,
+    external: list[float],
+    internal: list[float],
+    errors: int,
+    wall: float,
+    cpu_s: float,
+    interleave: str | None = None,
+) -> dict:
+    """A closed-loop row from its raw samples; shared by both generators.
+    ``wall`` is from the end of the warm-up; ``cpu_s`` is the generator's CPU
+    over the whole run, its warm-up included."""
     return {
         "mode": mode,
         "interleave": interleave,
@@ -161,7 +182,7 @@ async def run(
         "qps": len(external) / wall if wall > 0 else 0.0,
         "external_latency_ms": percentiles(external) if external else None,
         "server_took_ms": percentiles(internal) if internal else None,
-        "client_cpu_pct": 100 * cpu / (wall + warmup) if wall > 0 else None,
+        "client_cpu_pct": 100 * cpu_s / (wall + warmup) if wall > 0 else None,
     }
 
 
@@ -311,6 +332,34 @@ async def run_open(
         wall = time.perf_counter() - t_start
     cpu1 = os.times()
     cpu = (cpu1.user - cpu0.user) + (cpu1.system - cpu0.system)
+    out = open_summary(
+        mode, k, rate, seconds, seed, max_in_flight, records, finished_at, lag, internal, wall, cpu
+    )
+    out["events"] = fired
+    if with_timeline:
+        out["timeline"] = timeline(records, seconds)
+    return out
+
+
+def open_summary(
+    mode: str,
+    k: int,
+    rate: float,
+    seconds: float,
+    seed: int,
+    max_in_flight: int,
+    records: Sequence[tuple[float, float | None, int]],
+    finished_at: list[float],
+    lag: list[float],
+    internal: list[float],
+    wall: float,
+    cpu_s: float,
+) -> dict:
+    """An open-loop row from its raw samples; shared by both generators.
+    ``records`` are ``(scheduled offset in the window, latency ms, status)``
+    for every request scheduled in the window; ``finished_at`` the completion
+    offset of each 200 among them; ``wall`` from the start to the end of the
+    drain."""
     offered = len(records)
     ok = [lat for _, lat, status in records if status == 200 and lat is not None]
     failed: dict[str, int] = {}
@@ -336,11 +385,8 @@ async def run_open(
         "server_took_ms": percentiles(internal) if internal else None,
         "send_lag_ms": percentiles(lag) if lag else None,
         "max_in_flight": max_in_flight,
-        "client_cpu_pct": 100 * cpu / wall if wall > 0 else None,
-        "events": fired,
+        "client_cpu_pct": 100 * cpu_s / wall if wall > 0 else None,
     }
-    if with_timeline:
-        out["timeline"] = timeline(records, seconds)
     return out
 
 

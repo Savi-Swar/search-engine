@@ -12,7 +12,9 @@ default: the Apple GPU when there is one), ``SE_DENSE_ONNX`` (a directory from
 ``search_engine.onnx_encoder``: encode queries with ONNX Runtime instead of
 torch, ``SE_DENSE_ONNX_VARIANT`` ``fp32`` or ``int8``), ``SE_HANDLER_THREADS``
 (at most this many requests run their handler at once; anyio's default is
-40), ``SE_DOCS`` (JSONL of
+40), ``SE_EAGER_ENGINE=1`` (build the engine before serving, for several
+uvicorn workers; with ``SE_READY_DIR`` each process then touches
+``ready.<pid>`` there), ``SE_DOCS`` (JSONL of
 ``{"_id", "title", "text"}`` for snippets), ``SE_LLM_BACKEND`` (``ollama`` default, ``anthropic``,
 ``claude-cli``) for ``/answer``, ``SE_SPELLER`` and ``SE_AUTOCOMPLETE`` (paths
 from ``Speller.save`` / ``Autocomplete.save``) for ``/correct`` and ``/suggest``,
@@ -49,6 +51,7 @@ import threading
 import time
 from collections import deque
 from collections.abc import AsyncIterator, Sequence
+from pathlib import Path
 from typing import Any, Literal
 
 import numpy as np
@@ -399,6 +402,14 @@ def create_app(engine: Engine | None = None, public: PublicLimits | None = None)
         if engine is None and (p := os.environ.get("SE_LIVE_INDEX")):
             check_manifest(p)
             get_engine()
+        if engine is None and os.environ.get("SE_EAGER_ENGINE") == "1":
+            # Build before serving, so under several uvicorn workers none takes
+            # requests with its index still loading. SE_READY_DIR gets one
+            # ready.<pid> file per process that has built it (benchmarks wait
+            # for all of them).
+            get_engine()
+            if d := os.environ.get("SE_READY_DIR"):
+                Path(d, f"ready.{os.getpid()}").touch()
         if n := os.environ.get("SE_HANDLER_THREADS"):
             # Sync handlers run on anyio's worker threads (40 by default). Under
             # load they and the event loop take turns on the GIL; fewer threads

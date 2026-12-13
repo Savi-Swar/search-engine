@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 import pytest
@@ -399,3 +400,21 @@ def test_handler_threads_caps_the_worker_pool(beir_tiny: Path, monkeypatch) -> N
     monkeypatch.delenv("SE_HANDLER_THREADS")
     with TestClient(create_app(Engine(lexical=ix))) as c:
         assert _handler_tokens(c) == 40  # anyio's default, untouched
+
+
+def test_eager_engine_is_built_before_the_first_request(tmp_path: Path, monkeypatch) -> None:
+    ix = InvertedIndex()
+    ix.add("d1", "hello world")
+    ix.build()
+    ix.save(str(tmp_path / "x.idx"))
+    ready = tmp_path / "ready"
+    ready.mkdir()
+    monkeypatch.setenv("SE_LEXICAL_INDEX", str(tmp_path / "x.idx"))
+    monkeypatch.setenv("SE_READY_DIR", str(ready))
+    monkeypatch.delenv("SE_EAGER_ENGINE", raising=False)
+    with TestClient(create_app()):
+        assert list(ready.iterdir()) == []  # lazy by default
+    monkeypatch.setenv("SE_EAGER_ENGINE", "1")
+    with TestClient(create_app()) as c:
+        assert [p.name for p in ready.iterdir()] == [f"ready.{os.getpid()}"]
+        assert c.get("/search", params={"q": "hello"}).json()["hits"][0]["doc_id"] == "d1"

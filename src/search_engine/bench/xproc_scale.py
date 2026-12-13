@@ -52,6 +52,24 @@ timeline:
 
 Every process, and the load generator, share this one machine's cores: this
 is single-machine, multi-process scaling, not a cluster.
+
+Generator and cores. ``--generator rust`` drives every closed- and open-loop
+row with the compiled generator (``bench/loadgen.py``, ``crates/loadgen``)
+instead of the Python one; the fault test always uses the Python one (it
+needs its in-loop events). ``--server-cpus`` and ``--client-cpus`` pin every
+server process and the generator (and this driver) to separate cores with
+taskset. Every row records the generator, its cores and ``client_cpu_pct``
+(``generator_core_share`` is that over its cores), and the CPU every server
+process and its children used over the row (``server_cpu_cores``, from
+``/proc``, Linux only), so a row where the generator ran out of core is seen
+as such. ``--workers 1 3 3 1`` measures the single index once per entry, in
+that order, with that many uvicorn workers (``SE_EAGER_ENGINE=1``: each builds
+its engine before it serves, and the run waits for all of them).
+``--parity-clients`` runs both generators against the first single layout,
+python, rust, rust, python; ``--check-rates`` offers those open-loop rates
+of ``/health`` to the generator's null server and to that layout, the
+generator's own ceiling. ``--shards`` with no values measures the single
+index only.
 """
 
 from __future__ import annotations
@@ -65,12 +83,14 @@ import socket
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import httpx
 
 from search_engine import InvertedIndex
 from search_engine.beir import download, iter_corpus, load_queries
+from search_engine.bench import loadgen
 from search_engine.bench.load import run as load_run
 from search_engine.bench.load import run_open
 from search_engine.bench.util import machine, save
@@ -117,19 +137,36 @@ def build_indexes(docs: list[tuple[str, str]], shard_counts: list[int], out: Pat
 class Procs:
     """Child processes of one layout, by URL; all stopped on exit."""
 
-    def __init__(self) -> None:
+    def __init__(self, cpus: str | None = None) -> None:
+        self.cpus = cpus  # the default taskset list of every process started
         self.procs: dict[str, subprocess.Popen] = {}
         self.spec: dict[str, tuple[str, dict[str, str], int]] = {}
 
-    def start(self, app: str, env: dict[str, str], port: int | None = None) -> str:
+    def start(
+        self,
+        app: str,
+        env: dict[str, str],
+        port: int | None = None,
+        workers: int = 1,
+        cpus: str | None = None,
+    ) -> str:
+        """Start ``app`` under uvicorn, with ``workers`` processes (uvicorn's
+        own supervisor shares one listening socket between them), pinned to
+        the ``cpus`` taskset list when given."""
         port = port or free_port()
         url = f"http://127.0.0.1:{port}"
+        cmd = [sys.executable, "-m", "uvicorn", app, "--port", str(port), "--log-level", "warning"]
+        if workers > 1:
+            cmd += ["--workers", str(workers)]
+        cpus = cpus or self.cpus
         self.procs[url] = subprocess.Popen(
-            [sys.executable, "-m", "uvicorn", app, "--port", str(port), "--log-level", "warning"],
-            env={**os.environ, **env},
+            [*loadgen.pin_command(cpus), *cmd], env={**os.environ, **env}
         )
-        self.spec[url] = (app, env, port)
+        self.spec[url] = (app, env, port, workers, cpus)
         return url
+
+    def pids(self) -> list[int]:
+        return [p.pid for p in self.procs.values() if p.poll() is None]
 
     def kill(self, url: str) -> None:
         """SIGKILL: the process gets no chance to finish what it is answering."""
@@ -140,8 +177,8 @@ class Procs:
     def restart(self, url: str) -> None:
         """Start the process of ``url`` again on the same port (does not wait
         for it to be ready)."""
-        app, env, port = self.spec[url]
-        self.start(app, env, port)
+        app, env, port, workers, cpus = self.spec[url]
+        self.start(app, env, port, workers, cpus)
 
     def __enter__(self) -> Procs:
         return self
@@ -155,6 +192,135 @@ class Procs:
                 p.wait(timeout=30)
             except subprocess.TimeoutExpired:
                 p.kill()
+
+
+def proc_cpu_s(pids: list[int]) -> float | None:
+    """CPU seconds (user + system) used so far by ``pids`` and all their
+    descendants, from ``/proc``; None off Linux. Children that have exited
+    are not counted, so take it around a window in which none exits."""
+    proc = Path("/proc")
+    if not (proc / "self" / "stat").exists():
+        return None
+    tick = os.sysconf("SC_CLK_TCK")
+    parent: dict[int, int] = {}
+    ticks: dict[int, int] = {}
+    for d in proc.iterdir():
+        if not d.name.isdigit():
+            continue
+        try:
+            stat = (d / "stat").read_text()
+        except OSError:
+            continue
+        # The command name is in parentheses and may contain spaces.
+        fields = stat[stat.rindex(")") + 2 :].split()
+        pid = int(d.name)
+        parent[pid] = int(fields[1])
+        ticks[pid] = int(fields[11]) + int(fields[12])
+    wanted = set(pids)
+    total = 0
+    for pid, t in ticks.items():
+        p = pid
+        while p and p not in wanted:
+            p = parent.get(p, 0)
+        if p:
+            total += t
+    return total / tick
+
+
+def with_server_cpu(procs: Procs, fn: Callable[[], dict]) -> dict:
+    """Run one load row and add the CPU the servers of ``procs`` used over it:
+    ``server_cpu_s`` and ``server_cpu_cores`` (seconds per second of the row,
+    its warm-up included)."""
+    pids = procs.pids()
+    c0, t0 = proc_cpu_s(pids), time.perf_counter()
+    row = fn()
+    c1, wall = proc_cpu_s(pids), time.perf_counter() - t0
+    row["server_cpu_s"] = None if c0 is None or c1 is None else c1 - c0
+    row["server_cpu_cores"] = None if row["server_cpu_s"] is None else row["server_cpu_s"] / wall
+    return row
+
+
+def python_fields(row: dict, cpus: str | None) -> dict:
+    """The generator fields of a ``bench.load`` row, as ``loadgen`` adds them."""
+    n = loadgen.cpu_count(cpus)
+    pct = row.get("client_cpu_pct")
+    row["generator"] = "python"
+    row["generator_cpus"] = cpus
+    row["generator_threads"] = 1
+    row["generator_core_share"] = pct / 100 / n if pct is not None and n else None
+    return row
+
+
+def closed_row(
+    url: str,
+    queries: list[str],
+    args: argparse.Namespace,
+    procs: Procs,
+    clients: int,
+    generator: str | None = None,
+) -> dict:
+    generator = generator or args.generator
+    if generator == "rust":
+        fn = lambda: loadgen.run_closed(  # noqa: E731
+            url,
+            queries,
+            "bm25",
+            args.k,
+            clients,
+            args.seconds,
+            args.warmup,
+            cpus=args.client_cpus,
+            threads=args.gen_threads,
+        )
+    else:
+        fn = lambda: python_fields(  # noqa: E731
+            asyncio.run(load_run(url, queries, "bm25", args.k, clients, args.seconds, args.warmup)),
+            args.client_cpus,
+        )
+    return with_server_cpu(procs, fn)
+
+
+def open_row(
+    url: str,
+    queries: list[str],
+    args: argparse.Namespace,
+    procs: Procs,
+    rate: float,
+    seconds: float,
+    paths: list[str] | None = None,
+) -> dict:
+    if args.generator == "rust":
+        fn = lambda: loadgen.run_open(  # noqa: E731
+            url,
+            queries,
+            "bm25",
+            args.k,
+            rate,
+            seconds,
+            args.warmup,
+            cpus=args.client_cpus,
+            threads=args.gen_threads,
+            paths=paths,
+        )
+    else:
+        if paths is not None:
+            raise ValueError("other paths need the rust generator")
+        fn = lambda: python_fields(  # noqa: E731
+            asyncio.run(run_open(url, queries, "bm25", args.k, rate, seconds, args.warmup)),
+            args.client_cpus,
+        )
+    return with_server_cpu(procs, fn)
+
+
+def wait_ready_files(ready_dir: Path, workers: int, timeout: float = 900) -> float:
+    """Wait until ``workers`` server processes have built their engine (each
+    touches ``ready.<pid>`` in ``ready_dir``)."""
+    t0 = time.perf_counter()
+    while len(list(ready_dir.glob("ready.*"))) < workers:
+        if time.perf_counter() - t0 > timeout:
+            raise TimeoutError(f"{workers} workers not ready after {timeout:.0f}s")
+        time.sleep(0.5)
+    return time.perf_counter() - t0
 
 
 def wait_healthy(url: str, timeout: float = 900) -> float:
@@ -219,17 +385,64 @@ def check(ref: str, url: str, queries: list[str], k: int) -> dict:
     }
 
 
-def measure(url: str, queries: list[str], args: argparse.Namespace) -> list[dict]:
+def describe(r: dict) -> str:
+    share = r.get("generator_core_share")
+    cores = r.get("server_cpu_cores")
+    return (
+        f"{r['generator']} generator at {'?' if share is None else f'{share:.0%}'} of its cores, "
+        f"servers on {'?' if cores is None else f'{cores:.2f}'} cores"
+    )
+
+
+def measure(url: str, queries: list[str], args: argparse.Namespace, procs: Procs) -> list[dict]:
     rows = []
     for c in args.concurrency:
-        r = asyncio.run(load_run(url, queries, "bm25", args.k, c, args.seconds, args.warmup))
+        r = closed_row(url, queries, args, procs, c)
+        lat = r["external_latency_ms"]
         print(
-            f"  c={c}: {r['qps']:.0f} qps, p99 {r['external_latency_ms']['p99']:.1f} ms, "
-            f"errors {r['errors']}",
+            f"  c={c}: {r['qps']:.0f} qps, p99 {lat['p99'] if lat else float('nan'):.1f} ms, "
+            f"errors {r['errors']}; {describe(r)}",
             flush=True,
         )
         rows.append(r)
     return rows
+
+
+def parity(url: str, queries: list[str], args: argparse.Namespace, procs: Procs) -> list[dict]:
+    """The two generators against one server at ``--parity-clients``, in the
+    order python, rust, rust, python."""
+    rows = []
+    for c in args.parity_clients:
+        for gen in ("python", "rust", "rust", "python"):
+            r = closed_row(url, queries, args, procs, c, generator=gen)
+            print(f"  parity c={c} {gen}: {r['qps']:.0f} qps; {describe(r)}", flush=True)
+            rows.append(r)
+    return rows
+
+
+def generator_check(url: str, queries: list[str], args: argparse.Namespace, procs: Procs) -> dict:
+    """The compiled generator's own ceiling: open-loop ``--check-rates``
+    against its null server (pinned to the server cores) and against the
+    search server's ``/health``."""
+    out: dict[str, list[dict]] = {"null_server": [], "health": []}
+    with Procs() as nulls:
+        port = free_port()
+        nulls.procs[f"http://127.0.0.1:{port}"] = loadgen.null_server(
+            port, args.server_cpus, loadgen.cpu_count(args.server_cpus) or 1
+        )
+        null = f"http://127.0.0.1:{port}"
+        wait_healthy(null, timeout=30)
+        for target, key, p in ((null, "null_server", nulls), (url, "health", procs)):
+            for rate in args.check_rates:
+                r = open_row(target, queries, args, p, rate, args.check_seconds, ["/health"])
+                lag = r["send_lag_ms"]
+                print(
+                    f"  check {key} {rate:.0f}/s: sustained {r['sustained_share']:.3f}, "
+                    f"send lag p99 {lag['p99'] if lag else float('nan'):.2f} ms; {describe(r)}",
+                    flush=True,
+                )
+                out[key].append(r)
+    return out
 
 
 SUSTAINED = 0.95
@@ -288,18 +501,19 @@ def peak_qps(load: list[dict]) -> float:
     return max(r["qps"] for r in load)
 
 
-def sweep(url: str, queries: list[str], args: argparse.Namespace, peak: float) -> dict:
+def sweep(
+    url: str, queries: list[str], args: argparse.Namespace, peak: float, procs: Procs
+) -> dict:
     rows = []
     for f in args.load_fractions:
-        r = asyncio.run(
-            run_open(url, queries, "bm25", args.k, f * peak, args.sweep_seconds, args.warmup)
-        )
+        r = open_row(url, queries, args, procs, f * peak, args.sweep_seconds)
         r["fraction_of_closed_loop_peak"] = f
         lat = r["latency_ms"]
         print(
             f"  offered {r['offered_qps']:.0f}/s ({f:.2f} of peak): achieved "
             f"{r['achieved_qps']:.0f}/s, sustained share {r['sustained_share']:.3f}, "
-            f"p99 {lat['p99'] if lat else float('nan'):.1f} ms, failed {r['failed']}",
+            f"p99 {lat['p99'] if lat else float('nan'):.1f} ms, failed {r['failed']}; "
+            f"{describe(r)}",
             flush=True,
         )
         rows.append(r)
@@ -399,7 +613,7 @@ def faults(ref: str, work: Path, queries: list[str], args: argparse.Namespace, p
         return procs.start("search_engine.serve:app", env)
 
     print(f"fault, replicated: {s} shards x 2 replicas", flush=True)
-    with Procs() as procs:
+    with Procs(args.server_cpus) as procs:
         groups = [[serve(procs, n), serve(procs, n)] for n in names]
         for u in [u for g in groups for u in g]:
             wait_healthy(u)
@@ -416,7 +630,7 @@ def faults(ref: str, work: Path, queries: list[str], args: argparse.Namespace, p
         out["replicated"] = {"replicas_per_shard": 2, **run}
 
     print(f"fault, unreplicated: {s} shards x 1 replica", flush=True)
-    with Procs() as procs:
+    with Procs(args.server_cpus) as procs:
         urls = [serve(procs, n) for n in names]
         for u in urls:
             wait_healthy(u)
@@ -433,7 +647,7 @@ def faults(ref: str, work: Path, queries: list[str], args: argparse.Namespace, p
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("dataset", nargs="?", default="nq")
-    ap.add_argument("--shards", type=int, nargs="+", default=[2, 4])
+    ap.add_argument("--shards", type=int, nargs="*", default=[2, 4], help="none: single only")
     ap.add_argument("--concurrency", type=int, nargs="+", default=[1, 8, 32])
     ap.add_argument("--seconds", type=float, default=30)
     ap.add_argument("--warmup", type=float, default=3)
@@ -452,9 +666,47 @@ def main() -> None:
     ap.add_argument("--fault-seconds", type=float, default=60)
     ap.add_argument("--work-dir", type=Path, default=DATA)
     ap.add_argument("--keep", action="store_true", help="keep the built indexes")
+    ap.add_argument("--out", help="results name (default xproc_scale_<dataset>)")
+    ap.add_argument(
+        "--generator",
+        choices=["python", "rust"],
+        default="python",
+        help="rust: the compiled generator (cargo build --release -p loadgen)",
+    )
+    ap.add_argument("--gen-threads", type=int, default=1, help="rust generator runtime threads")
+    ap.add_argument("--server-cpus", help="taskset list for every server process, e.g. 0-2")
+    ap.add_argument("--client-cpus", help="taskset list for the generator (and this driver)")
+    ap.add_argument(
+        "--workers",
+        type=int,
+        nargs="+",
+        default=[1],
+        help="one single-index layout per entry, in this order, with that many server processes",
+    )
+    ap.add_argument(
+        "--parity-clients",
+        type=int,
+        nargs="*",
+        default=[],
+        help="closed-loop clients at which both generators run against the first single layout",
+    )
+    ap.add_argument(
+        "--check-rates",
+        type=float,
+        nargs="*",
+        default=[],
+        help="open-loop rates of the generator check (rust only), against its null server "
+        "and the first single layout's /health",
+    )
+    ap.add_argument("--check-seconds", type=float, default=10)
     args = ap.parse_args()
+    if (args.parity_clients or args.check_rates) and args.generator != "rust":
+        ap.error("--parity-clients and --check-rates compare against the rust generator")
     if args.fault_shards and args.fault_shards not in args.shards:
         ap.error(f"--fault-shards {args.fault_shards} is not one of --shards {args.shards}")
+    if args.client_cpus:
+        # This driver is the Python generator: keep it, and what it starts, off the servers.
+        os.sched_setaffinity(0, set(range(os.cpu_count() or 1)) & loadgen.cpu_set(args.client_cpus))
 
     d = download(args.dataset)
     t0 = time.perf_counter()
@@ -466,6 +718,8 @@ def main() -> None:
     del docs
 
     layouts: list[dict] = []
+    checks: dict[str, object] = {}
+    out_name = args.out or f"xproc_scale_{args.dataset}"
 
     def payload(fault: dict | None) -> dict:
         return {
@@ -491,32 +745,66 @@ def main() -> None:
                 "warmup_s": args.warmup,
                 "fractions_of_closed_loop_peak": args.load_fractions,
             },
+            "generator": args.generator,
+            "generator_threads": args.gen_threads if args.generator == "rust" else 1,
+            "server_cpus": args.server_cpus,
+            "client_cpus": args.client_cpus,
+            "workers": args.workers,
             "builds": builds,
+            "generator_check": checks.get("generator_check"),
+            "parity": checks.get("parity"),
             "layouts": layouts,
             "faults": fault,
             "faults_done": fault is not None or not args.fault_shards,
         }
 
-    with Procs() as ref_procs:
+    for order, w in enumerate(args.workers):
+        name = "single" if w == 1 else f"single, {w} workers"
+        with Procs(args.server_cpus) as procs:
+            ready_dir = work / f"ready-{order}"
+            shutil.rmtree(ready_dir, ignore_errors=True)
+            ready_dir.mkdir()
+            env = {
+                "SE_LEXICAL_INDEX": str(work / "whole.idx"),
+                "SE_EAGER_ENGINE": "1",
+                "SE_READY_DIR": str(ready_dir),
+            }
+            url = procs.start("search_engine.serve:app", env, workers=w)
+            wait_healthy(url)
+            ready = wait_ready_files(ready_dir, w)
+            print(f"{name}: all ready in {ready:.0f}s", flush=True)
+            if order == 0 and args.parity_clients:
+                checks["parity"] = parity(url, queries, args, procs)
+            if order == 0 and args.check_rates:
+                checks["generator_check"] = generator_check(url, queries, args, procs)
+            load = measure(url, queries, args, procs)
+            layouts.append(
+                {
+                    "layout": name,
+                    "shards": 0,
+                    "workers": w,
+                    "order": order,
+                    "ready_s": ready,
+                    "load": load,
+                    "sweep": sweep(url, queries, args, peak_qps(load), procs),
+                }
+            )
+        save(out_name, payload(None))
+    if not args.shards:
+        if not args.keep:
+            shutil.rmtree(work, ignore_errors=True)
+        print(f"wrote {save(out_name, payload(None))}")
+        return
+
+    with Procs(args.server_cpus) as ref_procs:
         ref = ref_procs.start(
             "search_engine.serve:app", {"SE_LEXICAL_INDEX": str(work / "whole.idx")}
         )
-        ready = wait_healthy(ref)
-        print(f"single: ready in {ready:.0f}s", flush=True)
-        load = measure(ref, queries, args)
-        layouts.append(
-            {
-                "layout": "single",
-                "shards": 0,
-                "ready_s": ready,
-                "load": load,
-                "sweep": sweep(ref, queries, args, peak_qps(load)),
-            }
-        )
+        wait_healthy(ref)
         peaks: dict[int, float] = {}
         for s in [1, *args.shards]:
             names = ["whole"] if s == 1 else [f"s{s}_{j}" for j in range(s)]
-            with Procs() as procs:
+            with Procs(args.server_cpus) as procs:
                 urls = [
                     procs.start(
                         "search_engine.serve:app", {"SE_LEXICAL_INDEX": str(work / f"{n}.idx")}
@@ -529,7 +817,7 @@ def main() -> None:
                 print(f"coordinator x {s}: ready in {ready:.0f}s", flush=True)
                 agree = check(ref, coord, queries[: args.check], args.k)
                 print(f"  check: {agree}", flush=True)
-                load = measure(coord, queries, args)
+                load = measure(coord, queries, args, procs)
                 peaks[s] = peak_qps(load)
                 layouts.append(
                     {
@@ -538,12 +826,12 @@ def main() -> None:
                         "ready_s": ready,
                         "check": agree,
                         "load": load,
-                        "sweep": sweep(coord, queries, args, peaks[s]),
+                        "sweep": sweep(coord, queries, args, peaks[s], procs),
                     }
                 )
         # The layouts are written before the fault test starts, so a failure
         # there does not lose them.
-        save(f"xproc_scale_{args.dataset}", payload(None))
+        save(out_name, payload(None))
         fault = (
             faults(ref, work, queries, args, peaks[args.fault_shards])
             if args.fault_shards
@@ -551,7 +839,7 @@ def main() -> None:
         )
     if not args.keep:
         shutil.rmtree(work, ignore_errors=True)
-    path = save(f"xproc_scale_{args.dataset}", payload(fault))
+    path = save(out_name, payload(fault))
     print(f"wrote {path}")
 
 
