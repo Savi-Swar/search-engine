@@ -4544,3 +4544,146 @@ near = "; it flagged 3."
 text = "3"
 expr = "J('answer_v2_1000_outcome')['claims'][4]['observed']"
 fmt = "d"
+
+# -- Per node, compiled load generator (bench/xproc_scale.py --generator rust, GitHub runner) --
+
+[[n]]
+near = "The 267 QPS above was the Python generator's limit"
+text = "267"
+expr = "[l for l in J('xproc_scale_nq')['layouts'] if l['layout'] == 'single'][0]['sweep']['saturation']['highest_sustained_qps']"
+fmt = ".0f"
+
+[[n]]
+near = "it sent 20,000 requests/s at 26% of its core"
+text = "20,000"
+expr = "max(r['offered_qps'] for r in J('xproc_node_nq')['generator_check']['null_server'] if r['sustained_share'] >= 0.99)"
+fmt = ",.0f"
+
+[[n]]
+near = "requests/s at 26% of its core with every one"
+text = "26"
+expr = "100 * max(r['generator_core_share'] for r in J('xproc_node_nq')['generator_check']['null_server'])"
+fmt = ".0f"
+
+[[n]]
+near = "with 8 clients its QPS came within"
+text = "8"
+expr = "max(r['concurrency'] for r in J('xproc_node_nq')['parity'])"
+
+[[n]]
+near = "came within 13% of the Python"
+text = "13"
+expr = "100 * max(abs(r['qps'] / statistics.mean(p['qps'] for p in J('xproc_node_nq')['parity'] if p['generator'] == 'python' and p['concurrency'] == 8) - 1) for r in J('xproc_node_nq')['parity'] if r['generator'] == 'rust' and r['concurrency'] == 8)"
+fmt = ".0f"
+
+[[n]]
+near = "own time per query within 3%."
+text = "3"
+expr = "math.ceil(100 * max(abs(r['server_took_ms']['p50'] / statistics.mean(p['server_took_ms']['p50'] for p in J('xproc_node_nq')['parity'] if p['generator'] == 'python' and p['concurrency'] == 8) - 1) for r in J('xproc_node_nq')['parity'] if r['generator'] == 'rust' and r['concurrency'] == 8))"
+
+[[n]]
+near = "it reads 17% to"
+text = "17"
+expr = "100 * min(r['qps'] / statistics.mean(p['qps'] for p in J('xproc_node_nq')['parity'] if p['generator'] == 'python' and p['concurrency'] == 1) - 1 for r in J('xproc_node_nq')['parity'] if r['generator'] == 'rust' and r['concurrency'] == 1)"
+fmt = ".0f"
+
+[[n]]
+near = "to 20% more QPS"
+text = "20"
+expr = "100 * max(r['qps'] / statistics.mean(p['qps'] for p in J('xproc_node_nq')['parity'] if p['generator'] == 'python' and p['concurrency'] == 1) - 1 for r in J('xproc_node_nq')['parity'] if r['generator'] == 'rust' and r['concurrency'] == 1)"
+fmt = ".0f"
+
+[[n]]
+near = "about 0.6 ms less in the client"
+text = "0.6"
+expr = "statistics.mean(r['external_latency_ms']['p50'] for r in J('xproc_node_nq')['parity'] if r['generator'] == 'python' and r['concurrency'] == 1) - statistics.mean(r['external_latency_ms']['p50'] for r in J('xproc_node_nq')['parity'] if r['generator'] == 'rust' and r['concurrency'] == 1)"
+fmt = ".1f"
+
+[[n]]
+near = "keeps 2.8 of its"
+text = "2.8"
+expr = "min(node_peak_row(l)['server_cpu_cores'] for l in node_layouts() if l['workers'] == 1)"
+fmt = ".1f"
+
+[[n]]
+near = "of its 3 cores busy"
+text = "3"
+expr = "int(J('xproc_node_nq')['server_cpus'].split('-')[1]) - int(J('xproc_node_nq')['server_cpus'].split('-')[0]) + 1"
+
+[[n]]
+near = "about 3.7 ms of CPU per query"
+text = "3.7"
+expr = "statistics.mean(1000 * node_peak_row(l)['server_cpu_cores'] / node_peak_row(l)['qps'] for l in node_layouts() if l['workers'] == 1)"
+fmt = ".1f"
+
+[[n]]
+near = "processes add 4% to the peak"
+text = "4"
+expr = "100 * (statistics.mean(node_peak_row(l)['qps'] for l in node_layouts() if l['workers'] == 3) / statistics.mean(node_peak_row(l)['qps'] for l in node_layouts() if l['workers'] == 1) - 1)"
+fmt = ".0f"
+
+[[n]]
+near = "at most 5% of its core in any row"
+text = "5"
+expr = "100 * max(node_generator_max(l) for l in node_layouts())"
+fmt = ".0f"
+
+[[n]]
+near = "with a p99 under 50 ms is"
+kind = "target"
+reason = "the latency target of the distributed-index row, restated"
+
+[[n]]
+near = "50 ms is 592 QPS on one node"
+text = "592"
+expr = "max(node_p99_50(l)['offered_qps'] for l in node_layouts())"
+fmt = ".0f"
+
+[[n]]
+near = "One process held 569 in its second run"
+text = "569"
+expr = "node_p99_50(node_layouts()[3])['offered_qps']"
+fmt = ".0f"
+
+[[n]]
+near = "but only 379 in its first"
+text = "379"
+expr = "node_p99_50(node_layouts()[0])['offered_qps']"
+fmt = ".0f"
+
+[[n]]
+near = "where the 569 row's"
+text = "569"
+expr = "min((r for r in node_layouts()[0]['sweep']['rows'] if r['offered_qps'] > node_p99_50(node_layouts()[0])['offered_qps']), key=lambda r: r['offered_qps'])['offered_qps']"
+fmt = ".0f"
+
+[[n]]
+near = "row's p99 was 60.1 ms"
+text = "60.1"
+expr = "min((r for r in node_layouts()[0]['sweep']['rows'] if r['offered_qps'] > node_p99_50(node_layouts()[0])['offered_qps']), key=lambda r: r['offered_qps'])['latency_ms']['p99']"
+fmt = ".1f"
+
+[[n]]
+near = "the 10k QPS target"
+kind = "target"
+reason = "the distributed-index row's throughput target, restated"
+
+[[n]]
+near = "would take 17 such nodes"
+text = "17"
+expr = "J('xproc_node_outcome')['per_node']['runners_for_10000_qps_at_that_rate']"
+
+[[n]]
+near = "Of the 11 claims"
+text = "11"
+expr = "len(J('xproc_node_prediction')['claims'])"
+
+[[n]]
+near = "), 8 held ("
+text = "8"
+expr = "J('xproc_node_outcome')['held']"
+
+[[n]]
+near = "three processes holding 800 QPS"
+kind = "definition"
+reason = "the threshold of the prediction's claim three_workers_800, which missed"

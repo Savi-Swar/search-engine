@@ -736,6 +736,61 @@ def xproc_faults() -> str:
     return "\n".join(rows)
 
 
+def node_layouts() -> list[dict]:
+    """The per-node sweep's layouts in run order (results/xproc_node_nq.json)."""
+    return sorted(J("xproc_node_nq")["layouts"], key=lambda lay: lay["order"])
+
+
+def node_peak_row(lay: dict) -> dict:
+    """A layout's closed-loop row with the highest QPS."""
+    return max(lay["load"], key=lambda r: r["qps"])
+
+
+def node_p99_50(lay: dict) -> dict | None:
+    """A layout's highest offered rate that was sustained (>= 95% answered
+    200 in the window, none failed) with a latency p99 under 50 ms: the
+    prediction's ``sustained_p99_50``."""
+    ok = [
+        r
+        for r in lay["sweep"]["rows"]
+        if r["sustained_share"] >= 0.95
+        and not r["failed"]
+        and r["latency_ms"]
+        and r["latency_ms"]["p99"] < 50
+    ]
+    return max(ok, key=lambda r: r["offered_qps"]) if ok else None
+
+
+def node_generator_max(lay: dict) -> float:
+    return max(r["generator_core_share"] for r in [*lay["load"], *lay["sweep"]["rows"]])
+
+
+def xproc_node() -> str:
+    """One serve process with 1 or 3 uvicorn workers on 3 pinned cores, the
+    compiled generator on the fourth (results/xproc_node_nq.json)."""
+    rows = [
+        "| Run order | Serve worker processes (cores 0-2) "
+        "| Closed-loop QPS at 1 / 8 / 32 / 64 clients | Closed-loop p99 ms at 1 / 8 / 32 / 64 "
+        "| Server cores busy at the peak "
+        "| Highest offered QPS sustained with p99 under 50 ms (p99 ms there) "
+        "| Generator's share of its core, highest row |",
+        "|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for lay in node_layouts():
+        load = lay["load"]
+        best = node_p99_50(lay)
+        held = f"{best['offered_qps']:,.0f} ({best['latency_ms']['p99']:.1f})" if best else "none"
+        rows.append(
+            f"| {lay['order'] + 1} | {lay['workers']} "
+            f"| {' / '.join(f'{r["qps"]:,.0f}' for r in load)} "
+            f"| {' / '.join(f'{r["external_latency_ms"]["p99"]:.1f}' for r in load)} "
+            f"| {node_peak_row(lay)['server_cpu_cores']:.2f} "
+            f"| {held} "
+            f"| {node_generator_max(lay):.0%} |"
+        )
+    return "\n".join(rows)
+
+
 def hnsw_storage() -> str:
     """The demo's HNSW index with its vectors stored as float32, float16 and int8."""
     demo, beir = J("hnsw_storage_demo"), J("beir_dense_storage")
@@ -830,6 +885,7 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "wand_profile": wand_profile,
     "bm25_speed": bm25_speed,
     "xproc_scale": xproc_scale,
+    "xproc_node": xproc_node,
     "xproc_faults": xproc_faults,
 }
 
@@ -937,6 +993,10 @@ SAFE = {
     "nums": nums,
     "lines": lines,
     "load1": load1,
+    "node_layouts": node_layouts,
+    "node_peak_row": node_peak_row,
+    "node_p99_50": node_p99_50,
+    "node_generator_max": node_generator_max,
     "parroting": parroting,
     "statistics": statistics,
     "math": math,

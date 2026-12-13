@@ -512,6 +512,19 @@ The fault test kills one serve process of the first shard (SIGKILL) 20 s into a 
 
 With a second replica no request failed: the coordinator skipped the dead replica, and with that replica killed again after the timed run, all checked queries returned one process's results up to the order of ties. With one replica, every request in the outage failed with `503`, as designed, and the run was clean again within 1 s of the restart command.
 
+**Per node, with a compiled load generator.** The 267 QPS above was the Python generator's limit. `crates/loadgen` is a compiled closed- and open-loop generator (tokio and hyper) that takes the same seeded schedule as the Python one and hands its raw samples to the same summaries in `bench/load.py`, so its rows compare directly. The rerun of one serve process over NQ (`results/xproc_node_nq.json`, one run on a GitHub `ubuntu-latest` runner, `AMD EPYC 9V74`, `--server-cpus 0-2 --client-cpus 3 --workers 1 3 3 1`) pins the server processes and the generator to separate cores and records the generator's share of its core on every row. The generator was checked before its rows were trusted: against a null server it sent 20,000 requests/s at 26% of its core with every one answered in its window; with 8 clients its QPS came within 13% of the Python generator's and the server's own time per query within 3%. With one client it reads 17% to 20% more QPS, since each request spends about 0.6 ms less in the client.
+
+<!-- BEGIN GENERATED: xproc_node -->
+| Run order | Serve worker processes (cores 0-2) | Closed-loop QPS at 1 / 8 / 32 / 64 clients | Closed-loop p99 ms at 1 / 8 / 32 / 64 | Server cores busy at the peak | Highest offered QPS sustained with p99 under 50 ms (p99 ms there) | Generator's share of its core, highest row |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 1 | 312 / 747 / 759 / 739 | 11.2 / 29.1 / 84.4 / 138.5 | 2.82 | 379 (22.5) | 5% |
+| 2 | 3 | 284 / 772 / 787 / 783 | 11.1 / 35.0 / 122.6 / 238.4 | 2.98 | 590 (46.2) | 5% |
+| 3 | 3 | 317 / 780 / 790 / 783 | 11.0 / 35.1 / 126.1 / 242.0 | 2.98 | 592 (45.8) | 5% |
+| 4 | 1 | 319 / 756 / 759 / 756 | 11.0 / 29.0 / 84.5 / 137.6 | 2.82 | 569 (47.3) | 4% |
+<!-- END GENERATED: xproc_node -->
+
+One serve process already keeps 2.8 of its 3 cores busy at its peak, about 3.7 ms of CPU per query, because the Rust search runs on the handler threads in parallel; three worker processes add 4% to the peak and use all of their cores. The search is the limit, not the generator (at most 5% of its core in any row of the four runs) and not the process count. The highest rate held with a p99 under 50 ms is 592 QPS on one node. One process held 569 in its second run but only 379 in its first, where the 569 row's p99 was 60.1 ms: the boundary moves by a step between repeats. At that rate, the 10k QPS target would take 17 such nodes if a cluster scaled linearly, which one machine cannot show and the sharded rows above argue against. Of the 11 claims written before the run (`results/xproc_node_prediction.json`), 8 held (`results/xproc_node_outcome.json`); the misses were three processes adding half again to the peak, three processes holding 800 QPS, and the parity check with one client. A first run had transport errors from the generator's stale pooled connections in every open-loop row; a dated addendum records it, and these numbers come from the rerun on the fixed generator.
+
 ### Click logging and interleaving
 
 Online evaluation infrastructure for the learning-to-rank row: `/search?interleave=bm25,hybrid` merges two rankers' lists by team draft and tags each result with its team, `POST /click` records clicks against the returned `query_id`, and `/interleaving` reports wins per ranker with a 95% confidence interval (`SE_CLICK_LOG` turns it on; the log is JSONL with no user identifiers). Before any real traffic exists, the harness is checked with simulated users on SciFact: ranker A is our BM25, ranker B is the same index with length normalisation off (`b = 0`), a known worse ranker (nDCG@10 0.6777 against 0.6655, a gap of 1.22 points). Users follow a cascade click model over the qrels: click a relevant result with probability 0.7, stop after a click with probability 0.5, never click a non-relevant one. Impressions and clicks go through the same `ClickLog` the server writes.
@@ -663,7 +676,7 @@ From the roadmap. The first block is this quarter's scope; the rest are later ro
 | Live index (later row) | updates visible within 60 s | none |
 | Learned sparse retrieval (later row) | +4 nDCG@10 over BM25 on 13 BEIR datasets | our BM25 |
 | Interleaving (later row) | a click-trained ranker wins ≥ 55% of comparisons | the offline ranker |
-| Distributed index (later row) | 50M documents, 10k QPS, p99 < 50 ms | needs a cluster; not claimed here |
+| Distributed index (later row) | 50M documents, 10k QPS, p99 < 50 ms | needs a cluster; not claimed here (per-node rate under Distributed index) |
 
 ## How to run
 
