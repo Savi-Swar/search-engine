@@ -412,7 +412,9 @@ echo "rc=$rc mode=$MODE url=${{URL:-}} tunnel_alive=$alive pid=${{TUNNEL_PID:-}}
 def test_a_funnel_that_answers_replaces_the_quick_tunnel(tmp_path: Path):
     env = {"FAKE_LOG": "/dev/null", "FAKE_STAY": "1", "FAKE_HEALTH": "ok"}
     run = script_functions(tmp_path, FUNNEL_AFTER_TUNNEL.format(), env)
-    assert f"rc=0 mode=funnel url={FUNNEL} tunnel_alive=no pid=" in run.stdout, run.stderr
+    # the whole line: the quick tunnel's pid is cleared, so stop() cannot signal a reused one
+    line = f"rc=0 mode=funnel url={FUNNEL} tunnel_alive=no pid="
+    assert line in run.stdout.splitlines(), (run.stdout, run.stderr)
     assert (tmp_path / "front").read_text() == "funnel\n"
     assert json.loads((tmp_path / "docs" / "api.json").read_text()) == {"api": FUNNEL}
     assert (tmp_path / "published.txt").read_text().startswith("point the Pages frontend")
