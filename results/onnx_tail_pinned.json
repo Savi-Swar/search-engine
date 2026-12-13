@@ -1,0 +1,428 @@
+{
+  "generated_at": "2026-12-13T11:11:13+00:00",
+  "machine": {
+    "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+    "python": "3.12.3",
+    "machine": "x86_64",
+    "cpu_busy_at_start": 0.2,
+    "loadavg_at_start": [
+      2.56591796875,
+      0.9970703125,
+      0.41357421875
+    ],
+    "rayon_threads": "all",
+    "extension_build": "release",
+    "cpu": "AMD EPYC 7763 64-Core Processor",
+    "cores": 4,
+    "cpu_simd_flags": [
+      "sse4_2",
+      "avx",
+      "avx2",
+      "fma"
+    ],
+    "heavy_processes": []
+  },
+  "dataset": "scidocs",
+  "model": "BAAI/bge-small-en-v1.5",
+  "export_seconds": 15.118569974000025,
+  "onnx_files_bytes": {
+    "model.int8.onnx": 33745286,
+    "tokenizer.json": 711551,
+    "model.onnx": 133033736
+  },
+  "equivalence": {
+    "queries": 1000,
+    "fp32_vs_torch": {
+      "min": 0.9999995231628418,
+      "mean": 1.0,
+      "max_abs_diff": 3.2223761081695557e-07
+    },
+    "int8_vs_torch": {
+      "min": 0.8948186635971069,
+      "mean": 0.9796444177627563,
+      "max_abs_diff": 0.07619646191596985
+    }
+  },
+  "arms": {
+    "torch": {
+      "encoder": "torch",
+      "env": {}
+    },
+    "fp32": {
+      "encoder": "fp32",
+      "env": {}
+    },
+    "fp32_nospin": {
+      "encoder": "fp32",
+      "env": {
+        "SE_ONNX_SPIN": "0"
+      }
+    },
+    "fp32_t1": {
+      "encoder": "fp32",
+      "env": {
+        "SE_ONNX_THREADS": "1",
+        "SE_ONNX_SPIN": "0"
+      }
+    }
+  },
+  "order": [
+    "torch",
+    "fp32",
+    "fp32_nospin",
+    "fp32_t1",
+    "fp32_t1",
+    "fp32_nospin",
+    "fp32",
+    "torch"
+  ],
+  "server_cpus": "0,1",
+  "client_cpus": "2,3",
+  "cpu_topology": [
+    "CPU NODE SOCKET CORE L1d:L1i:L2:L3 ONLINE",
+    "  0    0      0    0 0:0:0:0          yes",
+    "  1    0      0    0 0:0:0:0          yes",
+    "  2    0      0    1 1:1:1:0          yes",
+    "  3    0      0    1 1:1:1:0          yes"
+  ],
+  "server_docs": 5000,
+  "http": [
+    {
+      "order": 0,
+      "arm": "torch",
+      "encoder": "torch",
+      "concurrency": 1,
+      "qps": 29.39564202356111,
+      "p50_ms": 33.21607599991694,
+      "p99_ms": 42.79618600003232,
+      "server_p99_ms": 39.59986899985779,
+      "errors": 0,
+      "server_rss_mb_at_start": 1122.49609375,
+      "server_cpu_cores": 1.9516543222139908,
+      "client_cpu_pct": 4.221700657609102
+    },
+    {
+      "order": 0,
+      "arm": "torch",
+      "encoder": "torch",
+      "concurrency": 8,
+      "qps": 30.874430383054083,
+      "p50_ms": 256.7037729997992,
+      "p99_ms": 303.5725409999941,
+      "server_p99_ms": 288.3599790000062,
+      "errors": 0,
+      "server_rss_mb_at_start": 1122.49609375,
+      "server_cpu_cores": 1.8589146671460108,
+      "client_cpu_pct": 4.405729247497685
+    },
+    {
+      "order": 0,
+      "arm": "torch",
+      "encoder": "torch",
+      "concurrency": 32,
+      "qps": 26.674147647915838,
+      "p50_ms": 1153.81432900017,
+      "p99_ms": 1383.1354799999644,
+      "server_p99_ms": 1309.3560100001014,
+      "errors": 0,
+      "server_rss_mb_at_start": 1122.49609375,
+      "server_cpu_cores": 1.8384692251002068,
+      "client_cpu_pct": 4.017009879652156
+    },
+    {
+      "order": 1,
+      "arm": "fp32",
+      "encoder": "fp32",
+      "concurrency": 1,
+      "qps": 72.2480012204047,
+      "p50_ms": 12.949079000009078,
+      "p99_ms": 26.087324999934935,
+      "server_p99_ms": 19.15308799993909,
+      "errors": 0,
+      "server_rss_mb_at_start": 292.9609375,
+      "server_cpu_cores": 3.732187420928857,
+      "client_cpu_pct": 9.616435371828453
+    },
+    {
+      "order": 1,
+      "arm": "fp32",
+      "encoder": "fp32",
+      "concurrency": 8,
+      "qps": 93.3002826420984,
+      "p50_ms": 85.44099499999902,
+      "p99_ms": 139.48258300001726,
+      "server_p99_ms": 99.11024899997756,
+      "errors": 0,
+      "server_rss_mb_at_start": 292.9609375,
+      "server_cpu_cores": 3.7633522635225036,
+      "client_cpu_pct": 13.543493057759905
+    },
+    {
+      "order": 1,
+      "arm": "fp32",
+      "encoder": "fp32",
+      "concurrency": 32,
+      "qps": 91.89456103474004,
+      "p50_ms": 303.2376099999965,
+      "p99_ms": 1278.8394060000883,
+      "server_p99_ms": 270.6015969999953,
+      "errors": 0,
+      "server_rss_mb_at_start": 292.9609375,
+      "server_cpu_cores": 3.599363890598132,
+      "client_cpu_pct": 31.978980739091863
+    },
+    {
+      "order": 2,
+      "arm": "fp32_nospin",
+      "encoder": "fp32",
+      "concurrency": 1,
+      "qps": 70.93000971409379,
+      "p50_ms": 13.81626299985328,
+      "p99_ms": 19.904591999875265,
+      "server_p99_ms": 16.87655000000632,
+      "errors": 0,
+      "server_rss_mb_at_start": 293.00390625,
+      "server_cpu_cores": 2.30661475971965,
+      "client_cpu_pct": 8.450733451640373
+    },
+    {
+      "order": 2,
+      "arm": "fp32_nospin",
+      "encoder": "fp32",
+      "concurrency": 8,
+      "qps": 98.83226375523512,
+      "p50_ms": 81.73107499987964,
+      "p99_ms": 125.55239299990717,
+      "server_p99_ms": 97.39076999994722,
+      "errors": 0,
+      "server_rss_mb_at_start": 293.00390625,
+      "server_cpu_cores": 2.9349006452278843,
+      "client_cpu_pct": 13.940400637035824
+    },
+    {
+      "order": 2,
+      "arm": "fp32_nospin",
+      "encoder": "fp32",
+      "concurrency": 32,
+      "qps": 96.78232580358659,
+      "p50_ms": 327.9462610000792,
+      "p99_ms": 530.5512499999168,
+      "server_p99_ms": 317.947704000062,
+      "errors": 0,
+      "server_rss_mb_at_start": 293.00390625,
+      "server_cpu_cores": 2.8843895717724033,
+      "client_cpu_pct": 17.101817021050945
+    },
+    {
+      "order": 3,
+      "arm": "fp32_t1",
+      "encoder": "fp32",
+      "concurrency": 1,
+      "qps": 56.48836754297886,
+      "p50_ms": 17.018249000102514,
+      "p99_ms": 25.66312899989498,
+      "server_p99_ms": 22.95077600001605,
+      "errors": 0,
+      "server_rss_mb_at_start": 295.12890625,
+      "server_cpu_cores": 0.944360423194294,
+      "client_cpu_pct": 6.835521642421475
+    },
+    {
+      "order": 3,
+      "arm": "fp32_t1",
+      "encoder": "fp32",
+      "concurrency": 8,
+      "qps": 73.84013073521754,
+      "p50_ms": 108.90918800009786,
+      "p99_ms": 158.71244300001308,
+      "server_p99_ms": 143.18702199989275,
+      "errors": 0,
+      "server_rss_mb_at_start": 295.12890625,
+      "server_cpu_cores": 1.9814240743481712,
+      "client_cpu_pct": 9.379023551502943
+    },
+    {
+      "order": 3,
+      "arm": "fp32_t1",
+      "encoder": "fp32",
+      "concurrency": 32,
+      "qps": 71.95399911298642,
+      "p50_ms": 440.48721599983764,
+      "p99_ms": 677.912243000037,
+      "server_p99_ms": 464.27723500005413,
+      "errors": 0,
+      "server_rss_mb_at_start": 295.12890625,
+      "server_cpu_cores": 1.9767082829279834,
+      "client_cpu_pct": 10.31156620184197
+    },
+    {
+      "order": 4,
+      "arm": "fp32_t1",
+      "encoder": "fp32",
+      "concurrency": 1,
+      "qps": 55.65304379164573,
+      "p50_ms": 16.998116000195296,
+      "p99_ms": 25.692748999972537,
+      "server_p99_ms": 22.801874999913707,
+      "errors": 0,
+      "server_rss_mb_at_start": 288.25,
+      "server_cpu_cores": 0.9331610851204882,
+      "client_cpu_pct": 8.006359155731774
+    },
+    {
+      "order": 4,
+      "arm": "fp32_t1",
+      "encoder": "fp32",
+      "concurrency": 8,
+      "qps": 73.43186568199825,
+      "p50_ms": 107.93568899998718,
+      "p99_ms": 167.06913200005147,
+      "server_p99_ms": 141.20001600008436,
+      "errors": 0,
+      "server_rss_mb_at_start": 288.25,
+      "server_cpu_cores": 1.9805325625214727,
+      "client_cpu_pct": 8.969314432603742
+    },
+    {
+      "order": 4,
+      "arm": "fp32_t1",
+      "encoder": "fp32",
+      "concurrency": 32,
+      "qps": 71.29701150941442,
+      "p50_ms": 447.32559199997013,
+      "p99_ms": 720.1396540001497,
+      "server_p99_ms": 461.95296099995176,
+      "errors": 0,
+      "server_rss_mb_at_start": 288.25,
+      "server_cpu_cores": 1.975704685878477,
+      "client_cpu_pct": 10.328169299845522
+    },
+    {
+      "order": 5,
+      "arm": "fp32_nospin",
+      "encoder": "fp32",
+      "concurrency": 1,
+      "qps": 69.49496049277344,
+      "p50_ms": 14.114967999830696,
+      "p99_ms": 20.425323999916145,
+      "server_p99_ms": 16.767050999987987,
+      "errors": 0,
+      "server_rss_mb_at_start": 290.6875,
+      "server_cpu_cores": 2.2918010489028373,
+      "client_cpu_pct": 8.447310440422278
+    },
+    {
+      "order": 5,
+      "arm": "fp32_nospin",
+      "encoder": "fp32",
+      "concurrency": 8,
+      "qps": 97.75297721057024,
+      "p50_ms": 82.89676000003965,
+      "p99_ms": 126.78038299986838,
+      "server_p99_ms": 98.58137099990927,
+      "errors": 0,
+      "server_rss_mb_at_start": 290.6875,
+      "server_cpu_cores": 2.916916851103648,
+      "client_cpu_pct": 13.708935658110246
+    },
+    {
+      "order": 5,
+      "arm": "fp32_nospin",
+      "encoder": "fp32",
+      "concurrency": 32,
+      "qps": 95.59926666171708,
+      "p50_ms": 324.43078599999353,
+      "p99_ms": 572.4017420000109,
+      "server_p99_ms": 329.3102889999773,
+      "errors": 0,
+      "server_rss_mb_at_start": 290.6875,
+      "server_cpu_cores": 2.853205148269977,
+      "client_cpu_pct": 16.78823886814744
+    },
+    {
+      "order": 6,
+      "arm": "fp32",
+      "encoder": "fp32",
+      "concurrency": 1,
+      "qps": 72.84662741188244,
+      "p50_ms": 12.931883999954152,
+      "p99_ms": 25.966568000058032,
+      "server_p99_ms": 19.171919999962483,
+      "errors": 0,
+      "server_rss_mb_at_start": 288.55859375,
+      "server_cpu_cores": 3.7331883967037167,
+      "client_cpu_pct": 9.5050699763382
+    },
+    {
+      "order": 6,
+      "arm": "fp32",
+      "encoder": "fp32",
+      "concurrency": 8,
+      "qps": 93.86088794604387,
+      "p50_ms": 85.13414300000477,
+      "p99_ms": 137.49779099998705,
+      "server_p99_ms": 96.38711999991756,
+      "errors": 0,
+      "server_rss_mb_at_start": 288.55859375,
+      "server_cpu_cores": 3.762063012222374,
+      "client_cpu_pct": 13.626542888560321
+    },
+    {
+      "order": 6,
+      "arm": "fp32",
+      "encoder": "fp32",
+      "concurrency": 32,
+      "qps": 93.02900085758671,
+      "p50_ms": 301.9630070000403,
+      "p99_ms": 1068.9648449999822,
+      "server_p99_ms": 287.65333100000134,
+      "errors": 0,
+      "server_rss_mb_at_start": 288.55859375,
+      "server_cpu_cores": 3.6285954928888984,
+      "client_cpu_pct": 28.54712214849377
+    },
+    {
+      "order": 7,
+      "arm": "torch",
+      "encoder": "torch",
+      "concurrency": 1,
+      "qps": 29.96422344329044,
+      "p50_ms": 32.81135900010668,
+      "p99_ms": 42.663884999910806,
+      "server_p99_ms": 38.98190099994281,
+      "errors": 0,
+      "server_rss_mb_at_start": 1056.14453125,
+      "server_cpu_cores": 1.9486533599206328,
+      "client_cpu_pct": 4.3370592276677025
+    },
+    {
+      "order": 7,
+      "arm": "torch",
+      "encoder": "torch",
+      "concurrency": 8,
+      "qps": 31.872587767384374,
+      "p50_ms": 248.99832899996,
+      "p99_ms": 308.6642630000824,
+      "server_p99_ms": 293.97775899997214,
+      "errors": 0,
+      "server_rss_mb_at_start": 1056.14453125,
+      "server_cpu_cores": 1.8582765416422096,
+      "client_cpu_pct": 4.753656100182586
+    },
+    {
+      "order": 7,
+      "arm": "torch",
+      "encoder": "torch",
+      "concurrency": 32,
+      "qps": 27.285872429129395,
+      "p50_ms": 1139.9206199998844,
+      "p99_ms": 1327.7187789999516,
+      "server_p99_ms": 1245.939953000061,
+      "errors": 0,
+      "server_rss_mb_at_start": 1056.14453125,
+      "server_cpu_cores": 1.8378668105441247,
+      "client_cpu_pct": 4.053500159471406
+    }
+  ],
+  "seconds_total": 919.03472646
+}

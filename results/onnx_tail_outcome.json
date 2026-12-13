@@ -1,0 +1,89 @@
+{
+  "prediction": "results/onnx_tail_prediction.json (14d43d7, pushed before the run)",
+  "run": "offload run 49100834294 at 14d43d7 (x86, 4 vCPU: CPUs 0,1 are one physical core and 2,3 the other); a first attempt, run 49100353221, stopped before any measurement when the BEIR download was refused",
+  "claims": [
+    {
+      "id": "tail_is_generator",
+      "held": false,
+      "value": [
+        4.7259122642949905,
+        3.7161566712397196
+      ]
+    },
+    {
+      "id": "fp32_vs_torch_qps32",
+      "held": true,
+      "value": 3.427047685087757
+    },
+    {
+      "id": "fp32_vs_torch_p99_32",
+      "held": true,
+      "value": {
+        "fp32": [
+          1278.8394060000883,
+          1068.9648449999822
+        ],
+        "torch": [
+          1383.1354799999644,
+          1327.7187789999516
+        ]
+      }
+    },
+    {
+      "id": "nospin_tail",
+      "held": true,
+      "value": {
+        "fp32_nospin": [
+          530.5512499999168,
+          572.4017420000109
+        ],
+        "fp32": [
+          1278.8394060000883,
+          1068.9648449999822
+        ]
+      }
+    },
+    {
+      "id": "nospin_qps",
+      "held": true,
+      "value": 1.0403303424218024
+    },
+    {
+      "id": "t1_qps",
+      "held": false,
+      "value": {
+        "fp32_t1": [
+          71.95399911298642,
+          71.29701150941442
+        ],
+        "fp32": [
+          91.89456103474004,
+          93.02900085758671
+        ]
+      }
+    }
+  ],
+  "server_cpu_cores_32": {
+    "torch": [
+      1.8384692251002068,
+      1.8378668105441247
+    ],
+    "fp32": [
+      3.599363890598132,
+      3.6285954928888984
+    ],
+    "fp32_nospin": [
+      2.8843895717724033,
+      2.853205148269977
+    ],
+    "fp32_t1": [
+      1.9767082829279834,
+      1.975704685878477
+    ]
+  },
+  "notes": [
+    "The pinning did not hold for onnxruntime's default thread pool: the fp32 server, started under taskset -c 0,1, used 3.6 to 3.7 cores and fp32_nospin 2.3 to 2.9 (more than its 2 CPUs), which fits onnxruntime setting its own thread affinity. So the generator was not isolated from the fp32 arms, and the 'tail_is_generator' claim does not test what it meant to; torch and fp32_t1 stayed within 2 cores.",
+    "Pinned to one physical core, torch serves 27 QPS at 32 clients against 37 unpinned in the earlier run."
+  ],
+  "reading": "Turning off onnxruntime's spin-waiting halves the fp32 server's 32-client client p99 (1,069-1,279 ms to 531-572 ms) and keeps its throughput (+4%), with the server using fewer cores (2.9 against 3.6): the spinning threads were taking CPU from the rest of the box. One intra-op thread per call loses 22% of the throughput. fp32 with spinning off is the setting for the Mac run. 4 of 6 claims held."
+}
