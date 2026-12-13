@@ -1,0 +1,597 @@
+{
+  "generated_at": "2026-12-13T09:41:49+00:00",
+  "machine": {
+    "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+    "python": "3.12.3",
+    "machine": "x86_64",
+    "cpu_busy_at_start": 0.0,
+    "loadavg_at_start": [
+      3.57763671875,
+      3.3994140625,
+      2.470703125
+    ],
+    "rayon_threads": "all",
+    "extension_build": "release",
+    "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+    "cores": 4,
+    "cpu_simd_flags": [
+      "sse4_2",
+      "avx",
+      "avx2",
+      "fma",
+      "avx512f",
+      "avx512bw",
+      "avx512vl"
+    ],
+    "heavy_processes": []
+  },
+  "dataset": "scidocs",
+  "documents": 25657,
+  "queries": 1000,
+  "model": "BAAI/bge-small-en-v1.5",
+  "torch_threads_default": 2,
+  "encode_corpus_s": 1334.7160709759999,
+  "build_hnsw_s": 2.9369156889999886,
+  "stages_one_thread": {
+    "bm25_k10": {
+      "wall_ms_p50": 0.13527549992886634,
+      "wall_ms_p99": 0.503197999933036,
+      "wall_ms_mean": 0.1537163599990284,
+      "cpu_ms_mean": 0.154430036653442
+    },
+    "bm25_depth100": {
+      "wall_ms_p50": 0.28992200009270164,
+      "wall_ms_p99": 0.9302640000896645,
+      "wall_ms_mean": 0.31459083000527244,
+      "cpu_ms_mean": 0.3153343533313091
+    },
+    "encode": {
+      "wall_ms_p50": 14.18147150002369,
+      "wall_ms_p99": 18.616922000092018,
+      "wall_ms_mean": 14.36013543333047,
+      "cpu_ms_mean": 28.729516106656472
+    },
+    "hnsw_depth100": {
+      "wall_ms_p50": 0.2583364999964033,
+      "wall_ms_p99": 0.4321320000144624,
+      "wall_ms_mean": 0.2613358733287896,
+      "cpu_ms_mean": 0.27710399665465957
+    },
+    "rrf": {
+      "wall_ms_p50": 0.05793399998310633,
+      "wall_ms_p99": 0.07008900001892471,
+      "wall_ms_mean": 0.05824809333186446,
+      "cpu_ms_mean": 0.058978756674150645
+    },
+    "team_draft": {
+      "wall_ms_p50": 0.01235300010193896,
+      "wall_ms_p99": 0.021453000044857617,
+      "wall_ms_mean": 0.012667519998406837,
+      "cpu_ms_mean": 0.0133302966772438
+    },
+    "click_log": {
+      "wall_ms_p50": 0.017705000004752947,
+      "wall_ms_p99": 0.029764999908366008,
+      "wall_ms_mean": 0.018363190002522362,
+      "cpu_ms_mean": 0.0190359300010338
+    },
+    "response": {
+      "wall_ms_p50": 0.44632999993154954,
+      "wall_ms_p99": 2.0151839999016374,
+      "wall_ms_mean": 0.5312149600088863,
+      "cpu_ms_mean": 0.5321859200194012
+    },
+    "whole_request": {
+      "wall_ms_p50": 15.932721000012862,
+      "wall_ms_p99": 20.569021000028442,
+      "wall_ms_mean": 16.18740841332965,
+      "cpu_ms_mean": 32.314328956670884
+    }
+  },
+  "stages_one_thread_torch_1": {
+    "encode": {
+      "wall_ms_p50": 21.772217499915314,
+      "wall_ms_p99": 29.18336199991245,
+      "wall_ms_mean": 22.066304043330547,
+      "cpu_ms_mean": 22.070362286658565
+    },
+    "whole_request": {
+      "wall_ms_p50": 23.62454649994561,
+      "wall_ms_p99": 31.57028900000114,
+      "wall_ms_mean": 24.062364939998133,
+      "cpu_ms_mean": 24.065072603320914
+    }
+  },
+  "concurrency_in_process": {
+    "bm25_depth100": [
+      {
+        "threads": 1,
+        "calls_per_s": 3241.502214708365,
+        "cores_busy": 1.000633108354175
+      },
+      {
+        "threads": 2,
+        "calls_per_s": 6370.209817355442,
+        "cores_busy": 1.9966327602861071
+      },
+      {
+        "threads": 4,
+        "calls_per_s": 8917.797475140695,
+        "cores_busy": 3.9368217543021746
+      },
+      {
+        "threads": 8,
+        "calls_per_s": 8312.227680722808,
+        "cores_busy": 3.6754871591894838
+      },
+      {
+        "threads": 32,
+        "calls_per_s": 8038.246302243619,
+        "cores_busy": 3.5809901730837193
+      }
+    ],
+    "encode": [
+      {
+        "threads": 1,
+        "calls_per_s": 72.34848516165478,
+        "cores_busy": 1.998818805201313
+      },
+      {
+        "threads": 2,
+        "calls_per_s": 69.9179779461207,
+        "cores_busy": 3.7754748256406234
+      },
+      {
+        "threads": 4,
+        "calls_per_s": 68.03923378420109,
+        "cores_busy": 2.7317160435439223
+      },
+      {
+        "threads": 8,
+        "calls_per_s": 55.08047775801701,
+        "cores_busy": 2.4777960055425514
+      },
+      {
+        "threads": 32,
+        "calls_per_s": 58.87386073642262,
+        "cores_busy": 2.7162675551774726
+      }
+    ],
+    "hnsw_depth100": [
+      {
+        "threads": 1,
+        "calls_per_s": 4098.1644340997345,
+        "cores_busy": 1.0000036124540839
+      },
+      {
+        "threads": 2,
+        "calls_per_s": 8424.866648012516,
+        "cores_busy": 1.994122631839952
+      },
+      {
+        "threads": 4,
+        "calls_per_s": 11900.494658111673,
+        "cores_busy": 3.9057547004985973
+      },
+      {
+        "threads": 8,
+        "calls_per_s": 10424.24054716558,
+        "cores_busy": 3.4088528161297114
+      },
+      {
+        "threads": 32,
+        "calls_per_s": 10271.514274983198,
+        "cores_busy": 3.4826283057307186
+      }
+    ],
+    "whole_request": [
+      {
+        "threads": 1,
+        "calls_per_s": 60.98310118627153,
+        "cores_busy": 1.9952440179136126
+      },
+      {
+        "threads": 2,
+        "calls_per_s": 63.907250779309436,
+        "cores_busy": 3.69095270217999
+      },
+      {
+        "threads": 4,
+        "calls_per_s": 58.392501021724364,
+        "cores_busy": 2.6456392794811094
+      },
+      {
+        "threads": 8,
+        "calls_per_s": 48.54698075854929,
+        "cores_busy": 2.4227827720284343
+      },
+      {
+        "threads": 32,
+        "calls_per_s": 51.04742769789681,
+        "cores_busy": 2.6341085468626844
+      }
+    ],
+    "encode_torch_1_thread": [
+      {
+        "threads": 1,
+        "calls_per_s": 46.46885444780026,
+        "cores_busy": 0.9998031144617524
+      },
+      {
+        "threads": 2,
+        "calls_per_s": 82.36424930340392,
+        "cores_busy": 1.8059621932319687
+      },
+      {
+        "threads": 4,
+        "calls_per_s": 84.4260912716677,
+        "cores_busy": 2.9146965882965405
+      },
+      {
+        "threads": 8,
+        "calls_per_s": 58.83110470925916,
+        "cores_busy": 2.2367835107265233
+      },
+      {
+        "threads": 32,
+        "calls_per_s": 61.63187500365247,
+        "cores_busy": 2.437734209513221
+      }
+    ],
+    "whole_request_torch_1_thread": [
+      {
+        "threads": 1,
+        "calls_per_s": 42.13176922881357,
+        "cores_busy": 1.0000013965808634
+      },
+      {
+        "threads": 2,
+        "calls_per_s": 70.61554607010405,
+        "cores_busy": 1.7715123953568324
+      },
+      {
+        "threads": 4,
+        "calls_per_s": 71.38222188258672,
+        "cores_busy": 2.7724611161817014
+      },
+      {
+        "threads": 8,
+        "calls_per_s": 52.07809219485063,
+        "cores_busy": 2.210514697255001
+      },
+      {
+        "threads": 32,
+        "calls_per_s": 54.427563138647315,
+        "cores_busy": 2.4008290378847987
+      }
+    ]
+  },
+  "http": {
+    "torch_default": [
+      {
+        "concurrency": 1,
+        "mode": "hybrid",
+        "interleave": "bm25,hybrid",
+        "k": 10,
+        "seconds": 20,
+        "requests": 1074,
+        "errors": 0,
+        "qps": 53.69854449826627,
+        "external_latency_ms": {
+          "p50": 18.385295000143742,
+          "p90": 20.235934000083944,
+          "p99": 23.385275000009642,
+          "max": 27.5583939999251,
+          "n": 1074
+        },
+        "server_took_ms": {
+          "p50": 15.84189699997296,
+          "p90": 17.45840900002804,
+          "p99": 20.674476999829494,
+          "max": 24.659468999971068,
+          "n": 1074
+        },
+        "client_cpu_pct": 6.825926072114196
+      },
+      {
+        "concurrency": 8,
+        "mode": "hybrid",
+        "interleave": "bm25,hybrid",
+        "k": 10,
+        "seconds": 20,
+        "requests": 901,
+        "errors": 0,
+        "qps": 44.92840484409769,
+        "external_latency_ms": {
+          "p50": 177.0303949999743,
+          "p90": 191.06371399993805,
+          "p99": 203.28363199996602,
+          "max": 207.78822400006902,
+          "n": 901
+        },
+        "server_took_ms": {
+          "p50": 169.16056700006266,
+          "p90": 182.67851499990684,
+          "p99": 194.5837380001194,
+          "max": 201.8576010000288,
+          "n": 901
+        },
+        "client_cpu_pct": 7.330574246593996
+      },
+      {
+        "concurrency": 32,
+        "mode": "hybrid",
+        "interleave": "bm25,hybrid",
+        "k": 10,
+        "seconds": 20,
+        "requests": 951,
+        "errors": 0,
+        "qps": 46.84769778150414,
+        "external_latency_ms": {
+          "p50": 670.6147390000297,
+          "p90": 730.3026720001071,
+          "p99": 778.9736209999774,
+          "max": 822.6839900000869,
+          "n": 951
+        },
+        "server_took_ms": {
+          "p50": 644.6208299998943,
+          "p90": 705.7717499999399,
+          "p99": 752.2956409998187,
+          "max": 786.7772229999446,
+          "n": 951
+        },
+        "client_cpu_pct": 7.811217942948337
+      }
+    ],
+    "omp_1_thread": [
+      {
+        "concurrency": 1,
+        "mode": "hybrid",
+        "interleave": "bm25,hybrid",
+        "k": 10,
+        "seconds": 20,
+        "requests": 833,
+        "errors": 0,
+        "qps": 41.679419987522294,
+        "external_latency_ms": {
+          "p50": 23.7235290001081,
+          "p90": 26.226255999972636,
+          "p99": 29.17456399995899,
+          "max": 35.22484500012979,
+          "n": 833
+        },
+        "server_took_ms": {
+          "p50": 21.243027999844344,
+          "p90": 23.692387999972198,
+          "p99": 26.65775099990242,
+          "max": 32.70351199989818,
+          "n": 833
+        },
+        "client_cpu_pct": 4.959565893290003
+      },
+      {
+        "concurrency": 8,
+        "mode": "hybrid",
+        "interleave": "bm25,hybrid",
+        "k": 10,
+        "seconds": 20,
+        "requests": 985,
+        "errors": 0,
+        "qps": 49.13704301127196,
+        "external_latency_ms": {
+          "p50": 162.26961600000323,
+          "p90": 175.28426199987734,
+          "p99": 185.2335020000737,
+          "max": 199.57914099995833,
+          "n": 985
+        },
+        "server_took_ms": {
+          "p50": 154.6295350001401,
+          "p90": 167.79479699994226,
+          "p99": 177.53373099981218,
+          "max": 185.2333809999891,
+          "n": 985
+        },
+        "client_cpu_pct": 7.767082531698192
+      },
+      {
+        "concurrency": 32,
+        "mode": "hybrid",
+        "interleave": "bm25,hybrid",
+        "k": 10,
+        "seconds": 20,
+        "requests": 1023,
+        "errors": 0,
+        "qps": 50.43928019028256,
+        "external_latency_ms": {
+          "p50": 622.2873970000364,
+          "p90": 682.086690999995,
+          "p99": 740.8241590001126,
+          "max": 796.0143520001566,
+          "n": 1023
+        },
+        "server_took_ms": {
+          "p50": 599.841078000054,
+          "p90": 657.1861669999635,
+          "p99": 719.098102000089,
+          "max": 775.6416380000246,
+          "n": 1023
+        },
+        "client_cpu_pct": 8.160876812954621
+      }
+    ]
+  },
+  "pyspy_highest_concurrency": {
+    "all": {
+      "samples": 8860,
+      "share_by_stage": {
+        "encode": 0.9141083521444695,
+        "http_and_loop": 0.03318284424379232,
+        "docstore": 0.024492099322799096,
+        "click_log": 0.016478555304740405,
+        "hnsw": 0.005417607223476298,
+        "bm25": 0.004966139954853273,
+        "handler": 0.0009029345372460496,
+        "response": 0.0002257336343115124,
+        "other": 0.0001128668171557562,
+        "team_draft": 0.0001128668171557562
+      },
+      "top_leaves": [
+        [
+          "Linear.forward (torch/nn/modules/linear.py:134)",
+          0.2695259593679458
+        ],
+        [
+          "layer_norm (torch/nn/functional.py:2993)",
+          0.07302483069977427
+        ],
+        [
+          "BertOutput.forward (transformers/models/bert/modeling_bert.py:352)",
+          0.055079006772009026
+        ],
+        [
+          "BertSelfAttention.forward (transformers/models/bert/modeling_bert.py:178)",
+          0.04435665914221219
+        ],
+        [
+          "BertSelfAttention.forward (transformers/models/bert/modeling_bert.py:177)",
+          0.043002257336343115
+        ],
+        [
+          "BertSelfOutput.forward (transformers/models/bert/modeling_bert.py:293)",
+          0.041873589164785556
+        ],
+        [
+          "BertSelfAttention.forward (transformers/models/bert/modeling_bert.py:179)",
+          0.041196388261851014
+        ],
+        [
+          "GELUActivation.forward (transformers/activations.py:89)",
+          0.03984198645598194
+        ],
+        [
+          "sdpa_attention_forward (transformers/integrations/sdpa_attention.py:183)",
+          0.036568848758465014
+        ],
+        [
+          "deprecate_kwarg.<locals>.wrapper.<locals>.wrapped_func (transformers/utils/deprecation.py:178)",
+          0.03374717832957111
+        ],
+        [
+          "sdpa_attention_forward (transformers/integrations/sdpa_attention.py:195)",
+          0.030474040632054177
+        ],
+        [
+          "_wrapfunc (numpy/_core/fromnumeric.py:54)",
+          0.022799097065462754
+        ],
+        [
+          "dropout (torch/nn/functional.py:1497)",
+          0.02076749435665914
+        ],
+        [
+          "Runner.run (asyncio/runners.py:118)",
+          0.01963882618510158
+        ],
+        [
+          "sdpa_attention_forward (transformers/integrations/sdpa_attention.py:196)",
+          0.01817155756207675
+        ]
+      ],
+      "load": {
+        "qps": 37.18430843758678,
+        "p50_ms": 826.650281999946,
+        "p99_ms": 1141.1068520001209,
+        "server_p99_ms": 1068.246025999997,
+        "errors": 0
+      }
+    },
+    "gil": {
+      "samples": 824,
+      "share_by_stage": {
+        "encode": 0.7366504854368932,
+        "http_and_loop": 0.0970873786407767,
+        "docstore": 0.07645631067961164,
+        "other": 0.027912621359223302,
+        "rrf": 0.01820388349514563,
+        "hnsw": 0.012135922330097087,
+        "click_log": 0.009708737864077669,
+        "handler": 0.00849514563106796,
+        "response": 0.006067961165048544,
+        "bm25": 0.006067961165048544,
+        "team_draft": 0.0012135922330097086
+      },
+      "top_leaves": [
+        [
+          "Linear.forward (torch/nn/modules/linear.py:134)",
+          0.11286407766990292
+        ],
+        [
+          "sdpa_attention_forward (transformers/integrations/sdpa_attention.py:183)",
+          0.03398058252427184
+        ],
+        [
+          "layer_norm (torch/nn/functional.py:2993)",
+          0.03155339805825243
+        ],
+        [
+          "BertOutput.forward (transformers/models/bert/modeling_bert.py:352)",
+          0.03155339805825243
+        ],
+        [
+          "BertSelfOutput.forward (transformers/models/bert/modeling_bert.py:293)",
+          0.025485436893203883
+        ],
+        [
+          "Module._call_impl (torch/nn/modules/module.py:1798)",
+          0.024271844660194174
+        ],
+        [
+          "JSONDecoder.raw_decode (json/decoder.py:353)",
+          0.024271844660194174
+        ],
+        [
+          "Runner.run (asyncio/runners.py:118)",
+          0.024271844660194174
+        ],
+        [
+          "BertSelfAttention.forward (transformers/models/bert/modeling_bert.py:177)",
+          0.023058252427184466
+        ],
+        [
+          "Module.named_modules (torch/nn/modules/module.py:2894)",
+          0.021844660194174758
+        ],
+        [
+          "BertSelfAttention.forward (transformers/models/bert/modeling_bert.py:179)",
+          0.01820388349514563
+        ],
+        [
+          "Module.named_modules (torch/nn/modules/module.py:2890)",
+          0.01699029126213592
+        ],
+        [
+          "_wrapfunc (numpy/_core/fromnumeric.py:54)",
+          0.01699029126213592
+        ],
+        [
+          "deprecate_kwarg.<locals>.wrapper.<locals>.wrapped_func (transformers/utils/deprecation.py:178)",
+          0.01699029126213592
+        ],
+        [
+          "GELUActivation.forward (transformers/activations.py:89)",
+          0.01699029126213592
+        ]
+      ],
+      "load": {
+        "qps": 47.78248743868801,
+        "p50_ms": 655.6616640000357,
+        "p99_ms": 787.9628970001704,
+        "server_p99_ms": 744.962545999897,
+        "errors": 0
+      }
+    }
+  },
+  "seconds_total": 1724.176157915
+}
