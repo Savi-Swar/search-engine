@@ -1,0 +1,19 @@
+{
+  "written_at": "2026-12-13",
+  "addendum_to": "results/evaluator_ab_prediction.json (81e7cc9) and its addenda 1 to 3, all unchanged",
+  "written_after": "reading two of the four unscored runs of addenda 2 and 3: NQ repeat 2 (offload 49159211141, AMD EPYC 9V45, per-round) and the paired NQ run (offload 49159958201, AMD EPYC 9V74). NQ repeat 1 and the paired HotpotQA run were still running, unread.",
+  "what_was_seen": {
+    "nq_repeat2_per_round": "held-out median ratio 0.924 at k=10 (rounds 0.873 to 1.003) and 0.931 at k=100; each query's fastest round 0.943 and 0.954; plain MaxScore's rounds spread 1.17x, so not steady by addendum 2's 1.10x bar",
+    "nq_paired": "held-out first touch 0.768 at k=10 and 0.884 at k=100; repeat 0.829 and 0.913; all four 0.796 and 0.898; first touch by block 0.758 to 0.779 at k=10; base first 0.761, arm first 0.834",
+    "against_my_expectations": "Addendum 3 expected NQ's paired first touch at k=10 between 0.88 and 0.97; it came out at 0.768, outside the range. Addendum 2 expected a steady repeat between 0.90 and 0.96; repeat 2 (not steady) gave 0.924."
+  },
+  "problem": "The per-round repeat and the paired run disagree (0.924 against 0.768 at k=10) and ran on different CPU models, so the difference could be the timing design, the machine, or both. Nothing so far separates them.",
+  "what_runs": "Two unscored runs of one command, each doing both designs in one process on one runner: uv run python -m search_engine.bench.evaluator_ab nq --rounds 8 --arms maxscore maxscore+nt+pf8 block_maxscore block_max --paired-arms maxscore+nt+pf8 --paired-passes 4 --out evaluator_ab_nq_both1 (and _both2). The paired passes run first, then the 8 rounds of the scored design.",
+  "what_it_can_show": "If, on the same machine, the paired first-touch ratio is again far below the per-round median, the design matters: alternating the two arms inside a query makes plain MaxScore's reads of the length array miss the cache more than they do in a round of 2,400 queries on one arm, which would mean the gain grows with cache pressure. If the two agree on each machine, the earlier disagreement was the machine.",
+  "expectation_not_a_claim": "On each machine the paired first-touch ratio at k=10 is at least 0.04 below the per-round median (probability 0.65): I now think the design matters.",
+  "rules": [
+    "unscored; no claim is rescored and the outcome's verdicts stand",
+    "both runs are committed and reported whatever they show",
+    "which single-thread number is 'the' gain is not decided by picking the best one: the write-up reports the range by run and design, and the served A/B, with its own prediction, is the measurement of what a node gains"
+  ]
+}
