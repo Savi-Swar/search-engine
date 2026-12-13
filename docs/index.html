@@ -481,7 +481,12 @@
           else {
             try {
               const r = await fetch("api.json", { cache: "no-store" });
-              if (r.ok) API = (await r.json()).api || "";
+              if (r.ok) {
+                const j = await r.json();
+                API = j.api || "";
+                if (!API && j.status === "down")
+                  return offline(`the demo is temporarily down and reconnecting${j.since ? ` (since ${j.since})` : ""}`);
+              }
             } catch {}
           }
           API = API.replace(/\/$/, "");

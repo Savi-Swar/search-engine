@@ -10,9 +10,14 @@
 # start), and writes the tunnel URL into docs/api.json so the GitHub Pages
 # frontend finds it. With --publish it pushes a commit that changes only
 # docs/api.json, made on top of origin/main without touching the checkout.
-# If cloudflared exits, a new tunnel is opened and the new URL published;
-# on Ctrl-C docs/api.json is reset to empty (and published), so the page says
-# the live demo is offline. Nothing here costs money.
+# If cloudflared exits or its URL stops answering, docs/api.json is first
+# published as {"api": "", "status": "down", "since": ...}, so the page says the
+# demo is temporarily down instead of waiting on a dead URL; then a new tunnel
+# is opened and its URL published. On Ctrl-C docs/api.json is reset to empty
+# (and published), so the page says the live demo is offline. Every tunnel
+# event (down, each failed attempt with cloudflared's HTTP status, up) is
+# appended to $DIR/tunnel-events.log (TUNNEL_EVENT_LOG), so it is visible how
+# often the quick-tunnel rate limit (429) bites. Nothing here costs money.
 set -euo pipefail
 
 DIR=data/demo
@@ -66,6 +71,7 @@ export SE_CLICK_LOG="${SE_CLICK_LOG:-$DIR/clicks.jsonl}"
 export SE_PUBLIC=1
 
 LOGS=$(mktemp -d -t demo-tunnel)
+EVENTS="${TUNNEL_EVENT_LOG:-$DIR/tunnel-events.log}"
 
 stop() {
   kill "${API_PID:-}" "${TUNNEL_PID:-}" 2>/dev/null || true
@@ -108,11 +114,29 @@ publish() {
   timeout 120 git push --no-verify -q origin "$commit:refs/heads/main" && echo "published docs/api.json ($commit)"
 }
 
+# One line per tunnel event, with a UTC time, in a log that outlives this run.
+event() {
+  echo "$(date -u +%FT%TZ) $*" >>"$EVENTS"
+}
+
+# Tell the page the demo is down until a new tunnel answers: an empty api with
+# status "down" (the page shows its offline notice with that reason).
+mark_down() {
+  printf '{"api": "", "status": "down", "since": "%s"}\n' "$(date -u +%FT%TZ)" >docs/api.json
+  event "down: $1"
+  PUBLISHED_URL=""
+  publish "demo temporarily down; reconnecting" || true
+}
+
 # Quick tunnels are rate-limited (HTTP 429 from trycloudflare.com when many
-# are requested); retry with backoff: 30 s, 1, 2, 4 and 8 minutes.
+# are requested). Retry with a doubling wait from 30 s, capped at
+# TUNNEL_BACKOFF_CAP_S (10 minutes), for TUNNEL_TRIES attempts (12: about 75
+# minutes) before giving up.
 start_tunnel() {
   URL=""
-  for wait_s in 30 60 120 240 480 0; do
+  local wait_s=30 try status
+  local tries=${TUNNEL_TRIES:-12} cap=${TUNNEL_BACKOFF_CAP_S:-600}
+  for ((try = 1; try <= tries; try++)); do
     cloudflared tunnel --no-autoupdate --url "http://127.0.0.1:$PORT" >"$LOGS/tunnel.log" 2>&1 &
     TUNNEL_PID=$!
     for _ in $(seq 1 60); do
@@ -127,10 +151,19 @@ start_tunnel() {
     [[ -n "$URL" ]] && echo "tunnel $URL never answered /health" >&2
     URL=""
     kill "$TUNNEL_PID" 2>/dev/null || true
-    echo "tunnel not up ($(grep -Eo 'status [0-9]+' "$LOGS/tunnel.log" | tail -1 || echo no URL)); retrying in ${wait_s}s" >&2
-    if ((wait_s > 0)); then sleep "$wait_s"; fi
+    status=$(grep -Eo 'status [0-9]+' "$LOGS/tunnel.log" | tail -1 || true)
+    status=${status:-no URL}
+    if ((try == tries)); then
+      event "attempt $try/$tries failed ($status); giving up"
+      break
+    fi
+    event "attempt $try/$tries failed ($status); retrying in ${wait_s}s"
+    echo "tunnel not up ($status); retrying in ${wait_s}s" >&2
+    sleep "$wait_s"
+    wait_s=$((wait_s * 2 > cap ? cap : wait_s * 2))
   done
   [[ -n "$URL" ]] || { echo "tunnel did not come up:" >&2; cat "$LOGS/tunnel.log" >&2; return 1; }
+  event "up: $URL"
   printf '{"api": "%s"}\n' "$URL" >docs/api.json
   echo "tunnel: $URL ($(date -u +%FT%TZ))"
   echo "page:   https://saviturswarup.com/search-engine/?api=$URL"
@@ -164,6 +197,7 @@ while true; do
   kill -0 "$API_PID" 2>/dev/null || { echo "API exited; stopping" >&2; exit 1; }
   if ! kill -0 "$TUNNEL_PID" 2>/dev/null; then
     echo "tunnel exited ($(date -u +%FT%TZ)); opening a new one" >&2
+    mark_down "cloudflared exited"
   elif url_answers_health "$URL"; then
     misses=0
     republish_if_needed
@@ -174,6 +208,7 @@ while true; do
     echo "$URL failed $misses health probes ($(date -u +%FT%TZ)); opening a new tunnel" >&2
     kill "$TUNNEL_PID" 2>/dev/null || true
     wait "$TUNNEL_PID" 2>/dev/null || true
+    mark_down "$URL failed $misses health probes"
   fi
   misses=0
   start_tunnel || exit 1

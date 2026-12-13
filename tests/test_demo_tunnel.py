@@ -176,13 +176,13 @@ def script_functions(tmp_path: Path, body: str, env: dict) -> subprocess.Complet
     (tmp_path / "logs").mkdir(exist_ok=True)
     cut = "\n".join(
         f'eval "$(sed -n \'/^{f}() {{/,/^}}/p\' "{SCRIPT}")"'
-        for f in ("publish", "start_tunnel", "republish_if_needed")
+        for f in ("publish", "start_tunnel", "republish_if_needed", "event", "mark_down")
     )
     harness = f"""set -euo pipefail
 source "{LIB}"
 {cut}
 sleep() {{ command sleep 0.02; }}
-PORT=8000 LOGS="{tmp_path}/logs" PUBLISH="${{PUBLISH:-0}}"
+PORT=8000 LOGS="{tmp_path}/logs" PUBLISH="${{PUBLISH:-0}}" EVENTS="{tmp_path}/events.log"
 {body}
 """
     return subprocess.run(
@@ -223,7 +223,7 @@ def test_start_tunnel_rejects_a_url_that_never_answers_health(tmp_path: Path):
     env = {"FAKE_LOG": str(log), "FAKE_STAY": "1", "FAKE_HEALTH": "html"}
     run = script_functions(tmp_path, START.format(), env)
     assert "rc=1 url=" in run.stdout and "rc=1 url=https" not in run.stdout, run.stderr
-    assert run.stderr.count("never answered /health") == 6
+    assert run.stderr.count("never answered /health") == 12  # TUNNEL_TRIES default
     assert not (tmp_path / "docs" / "api.json").exists()
     assert not (tmp_path / "published.txt").exists()
 
@@ -305,3 +305,81 @@ republish_if_needed; echo "published=${{PUBLISHED_URL:-none}}"
     assert "published=none" in run.stdout
     calls = (tmp_path / "git.log").read_text().splitlines()
     assert calls[-1].startswith(last_git_call)
+
+
+# A rate-limited request, as far as this script reads it: the line carries
+# "status 429" (synthetic; the script only greps for 'status [0-9]+').
+RATE_LIMITED_LOG = (
+    "2026-12-13T01:49:10Z INF Requesting new quick Tunnel on trycloudflare.com...\n"
+    "2026-12-13T01:49:11Z ERR failed to request quick Tunnel: status 429\n"
+)
+
+
+def events(tmp_path: Path) -> list[str]:
+    return [x.split(" ", 1)[1] for x in (tmp_path / "events.log").read_text().splitlines()]
+
+
+def test_backoff_doubles_to_a_ten_minute_cap_and_every_429_is_logged(tmp_path: Path):
+    log = tmp_path / "cf.log"
+    log.write_text(RATE_LIMITED_LOG)
+    run = script_functions(tmp_path, START.format(), {"FAKE_LOG": str(log), "TUNNEL_TRIES": "9"})
+    assert "rc=1 url=" in run.stdout, run.stderr
+    waits = [30, 60, 120, 240, 480, 600, 600, 600]
+    assert events(tmp_path) == [
+        f"attempt {i}/9 failed (status 429); retrying in {w}s" for i, w in enumerate(waits, 1)
+    ] + ["attempt 9/9 failed (status 429); giving up"]
+    assert not (tmp_path / "docs" / "api.json").exists()
+
+
+def test_the_cap_and_the_tries_can_be_set(tmp_path: Path):
+    log = tmp_path / "cf.log"
+    log.write_text(FAILED_LOG)
+    env = {"FAKE_LOG": str(log), "TUNNEL_TRIES": "4", "TUNNEL_BACKOFF_CAP_S": "45"}
+    script_functions(tmp_path, START.format(), env)
+    assert [e.rsplit(" ", 1)[-1] for e in events(tmp_path)] == ["30s", "45s", "45s", "up"]
+
+
+def test_a_tunnel_that_comes_up_is_logged_with_its_url(tmp_path: Path):
+    log = tmp_path / "cf.log"
+    log.write_text(GOOD_LOG)
+    env = {"FAKE_LOG": str(log), "FAKE_STAY": "1", "FAKE_HEALTH": "ok"}
+    run = script_functions(tmp_path, START.format(), env)
+    assert "rc=0" in run.stdout, run.stderr
+    assert events(tmp_path) == ["up: https://iso-plc-yard-lesson.trycloudflare.com"]
+
+
+def test_mark_down_publishes_a_down_status_and_forgets_the_published_url(tmp_path: Path):
+    body = """publish() { echo "$1" >> published.txt; }
+PUBLISHED_URL=https://old.trycloudflare.com
+mark_down "probes failed"; echo "published=${PUBLISHED_URL:-none}"
+"""
+    run = script_functions(tmp_path, body, {})
+    assert "published=none" in run.stdout, run.stderr
+    api = json.loads((tmp_path / "docs" / "api.json").read_text())
+    assert api["api"] == "" and api["status"] == "down" and api["since"].endswith("Z")
+    assert (tmp_path / "published.txt").read_text() == "demo temporarily down; reconnecting\n"
+    assert events(tmp_path) == ["down: probes failed"]
+
+
+def test_the_down_status_passes_the_publish_gate(tmp_path: Path):
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "api.json").write_text(
+        json.dumps({"api": "", "status": "down", "since": "2026-12-13T01:48:39Z"}) + "\n"
+    )
+    run = script_functions(tmp_path, 'rc=0; publish test || rc=$?; echo "rc=$rc"', {"PUBLISH": "1"})
+    assert "rc=0" in run.stdout, run.stderr
+    assert (tmp_path / "git.log").read_text().startswith("fetch -q origin main")
+
+
+def test_the_keep_alive_loop_marks_the_demo_down_before_each_new_tunnel():
+    loop = SCRIPT.read_text().split("# Keep the demo reachable", 1)[1]
+    exited, failed = loop.split("elif url_answers_health", 1)
+    assert 'mark_down "cloudflared exited"' in exited
+    assert failed.index("mark_down") < failed.index("start_tunnel || exit 1")
+    assert 'mark_down "$URL failed $misses health probes"' in failed
+
+
+def test_the_page_shows_the_down_status_as_its_offline_reason():
+    page = (SCRIPT.parent.parent / "docs" / "index.html").read_text()
+    assert 'j.status === "down"' in page
+    assert "temporarily down and reconnecting" in page
