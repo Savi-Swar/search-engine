@@ -414,7 +414,8 @@ Answer layer v2 (`answer_v2.py`) adds three steps to v1. A planner writes up to 
 **The target is not met** (`results/answer_v2_1000_outcome.json`, from `bench/answer_v2_bound.py`):
 
 - **The verifier's model disagrees with itself.** The 7B judge rejects 3 of v2's 987 in-corpus final sentences. Each one rests on a citation that the same model, at the same digest and with the same prompt, had accepted as the verifier. The plan counts any such flag as a failure.
-- **The deciding judge's bound is above the target.** llama3.1 8B flags 15 of 987 sentences (1.52%). Its lowest rejection rate is 0.794, on the question's own uncited retrieved passage. So the 95% upper end of the unsupported rate is 3.78%, not under 2%. With no 7B flag, the result would read "not shown".
+- **The deciding judge's bound is above the target.** llama3.1 8B flags 15 of 987 sentences (1.52%). Its lowest rejection rate is 0.794, on the question's own uncited retrieved passage. If the judge rejects a real unsupported sentence at least as often as such a negative, the 95% upper end of the unsupported rate is 3.78%, not under 2%. With no 7B flag, the result would read "not shown".
+- **The 7B judge's bound clears, but it does not decide.** It is the verifier's own model, so it is not an independent check. It flags 3 of 987 sentences (0.30%), its lowest rejection rate is 0.960 (also on the retrieved passage), and its bound, under the same "if", is 1.25%.
 - **v2 answers less.** It answers 78.8% of the in-corpus questions, against v1's 84.7%. That is within the plan's allowance, so the low rate is not reached by refusing.
 
 **Planner off.** On the existing 200 questions, llama flags 17 of v1's 260 sentences, 5 of 239 for v2 with the planner off, and 1 of 229 for v2. With the planner off, v2's draft equals v1's on only 159 of 200 questions, although the prompt and passages are the same. So temperature-0 drafts are not reproducible from run to run here, and part of the v1 to planner-off difference is drafting variance, not the verifier.
@@ -422,6 +423,7 @@ Answer layer v2 (`answer_v2.py`) adds three steps to v1. A planner writes up to 
 **The prediction held on 6 of 12 claims.** The misses:
 
 - The prediction expected condition 1 to fail alone, without the 7B flags.
+- The 7B judge was predicted to flag no v2 sentence; it flagged 3.
 - On multi-hop questions, v2 cites both sources less often than v1 (22.4% against 40.8%).
 - Both layers refused all 150 out-of-corpus questions.
 - v1's answered share fell just below the predicted band, which started at 85%.

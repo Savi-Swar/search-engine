@@ -4343,7 +4343,7 @@ expr = "J('answer_v2_1000_outcome')['headline']['llama']['flagged']"
 fmt = "d"
 
 [[n]]
-near = "of 987 sentences ("
+near = "of 987 sentences (1.52%)"
 text = "987"
 expr = "J('answer_v2_1000_outcome')['headline']['llama']['final_sentences']"
 fmt = "d"
@@ -4361,7 +4361,7 @@ expr = "J('answer_v2_1000_outcome')['headline']['llama']['sp']"
 fmt = ".3f"
 
 [[n]]
-near = "So the 95% upper end"
+near = "negative, the 95% upper end"
 kind = "definition"
 reason = "the confidence level of the plan's upper end (DESIGN.md)"
 
@@ -4498,3 +4498,49 @@ fmt = ".1%"
 near = "| Answer layer v2 (later row) | under 2% unsupported claims, 1,000 questions |"
 kind = "target"
 reason = "the roadmap's v2 target and the evaluation's size"
+
+[[n]]
+near = "**The 7B judge's bound clears"
+kind = "definition"
+reason = "model size"
+
+[[n]]
+near = "check. It flags 3 of"
+text = "3"
+expr = "J('answer_v2_1000_outcome')['headline']['qwen']['flagged']"
+fmt = "d"
+
+[[n]]
+near = "of 987 sentences (0.30%)"
+text = "987"
+expr = "J('answer_v2_1000_outcome')['headline']['qwen']['final_sentences']"
+fmt = "d"
+
+[[n]]
+near = "sentences (0.30%)"
+text = "0.30%"
+expr = "J('answer_v2_1000_outcome')['headline']['qwen']['f']"
+fmt = ".2%"
+
+[[n]]
+near = "rejection rate is 0.960 (also"
+text = "0.960"
+expr = "J('answer_v2_1000_outcome')['headline']['qwen']['sp']"
+fmt = ".3f"
+
+[[n]]
+near = "the same \"if\", is 1.25%"
+text = "1.25%"
+expr = "J('answer_v2_1000_outcome')['headline']['qwen']['B']"
+fmt = ".2%"
+
+[[n]]
+near = "- The 7B judge was predicted"
+kind = "definition"
+reason = "model size"
+
+[[n]]
+near = "; it flagged 3."
+text = "3"
+expr = "J('answer_v2_1000_outcome')['claims'][4]['observed']"
+fmt = "d"
