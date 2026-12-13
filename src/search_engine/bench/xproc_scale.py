@@ -644,6 +644,57 @@ def faults(ref: str, work: Path, queries: list[str], args: argparse.Namespace, p
     return out
 
 
+def error_counts(payload: dict) -> dict:
+    """The generator's failures in every row of ``payload``, by part: closed
+    loop errors (non-200 or transport, warm-up included) and open-loop
+    failures by kind (``transport_error``, ``shed``, ``unfinished``, or an
+    HTTP status)."""
+
+    def add(acc: dict, row: dict) -> None:
+        acc["rows"] += 1
+        acc["closed_errors"] += row.get("errors", 0) or 0
+        for kind, n in (row.get("failed") or {}).items():
+            acc["open_failed"][kind] = acc["open_failed"].get(kind, 0) + n
+
+    def new() -> dict:
+        return {"rows": 0, "closed_errors": 0, "open_failed": {}}
+
+    out: dict[str, dict] = {}
+    for key in ("parity",):
+        if payload.get(key):
+            out[key] = new()
+            for row in payload[key]:
+                add(out[key], row)
+    for key, rows in (payload.get("generator_check") or {}).items():
+        out[f"generator_check {key}"] = new()
+        for row in rows:
+            add(out[f"generator_check {key}"], row)
+    for lay in payload.get("layouts", []):
+        name = f"{lay['layout']} (order {lay.get('order', 0)})"
+        out[name] = new()
+        for row in [*lay.get("load", []), *(lay.get("sweep") or {}).get("rows", [])]:
+            add(out[name], row)
+    return out
+
+
+def persist(name: str, payload: dict) -> Path:
+    """Save ``payload`` with its generator error counts, copy it to
+    ``SE_KEEP_DIR`` (or ``OUT``, the folder the offload runner uploads) when
+    set, and print the counts, so every run, a failed or invalid one too,
+    leaves its raw rows behind. Called after every phase and on an abort,
+    before anything judges the rows."""
+    payload = {**payload, "generator_errors": error_counts(payload)}
+    path = save(name, payload)
+    keep = os.environ.get("SE_KEEP_DIR") or os.environ.get("OUT")
+    if keep:
+        Path(keep).mkdir(parents=True, exist_ok=True)
+        shutil.copy2(path, Path(keep) / path.name)
+    print(f"saved {path}{f' (kept in {keep})' if keep else ''}; generator errors:", flush=True)
+    for part, c in payload["generator_errors"].items():
+        print(f"  {part}: {c}", flush=True)
+    return path
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("dataset", nargs="?", default="nq")
@@ -758,89 +809,97 @@ def main() -> None:
             "faults_done": fault is not None or not args.fault_shards,
         }
 
-    for order, w in enumerate(args.workers):
-        name = "single" if w == 1 else f"single, {w} workers"
-        with Procs(args.server_cpus) as procs:
-            ready_dir = work / f"ready-{order}"
-            shutil.rmtree(ready_dir, ignore_errors=True)
-            ready_dir.mkdir()
-            env = {
-                "SE_LEXICAL_INDEX": str(work / "whole.idx"),
-                "SE_EAGER_ENGINE": "1",
-                "SE_READY_DIR": str(ready_dir),
-            }
-            url = procs.start("search_engine.serve:app", env, workers=w)
-            wait_healthy(url)
-            ready = wait_ready_files(ready_dir, w)
-            print(f"{name}: all ready in {ready:.0f}s", flush=True)
-            if order == 0 and args.parity_clients:
-                checks["parity"] = parity(url, queries, args, procs)
-            if order == 0 and args.check_rates:
-                checks["generator_check"] = generator_check(url, queries, args, procs)
-            load = measure(url, queries, args, procs)
-            layouts.append(
-                {
+    try:
+        for order, w in enumerate(args.workers):
+            name = "single" if w == 1 else f"single, {w} workers"
+            with Procs(args.server_cpus) as procs:
+                ready_dir = work / f"ready-{order}"
+                shutil.rmtree(ready_dir, ignore_errors=True)
+                ready_dir.mkdir()
+                env = {
+                    "SE_LEXICAL_INDEX": str(work / "whole.idx"),
+                    "SE_EAGER_ENGINE": "1",
+                    "SE_READY_DIR": str(ready_dir),
+                }
+                url = procs.start("search_engine.serve:app", env, workers=w)
+                wait_healthy(url)
+                ready = wait_ready_files(ready_dir, w)
+                print(f"{name}: all ready in {ready:.0f}s", flush=True)
+                if order == 0 and args.parity_clients:
+                    checks["parity"] = parity(url, queries, args, procs)
+                    persist(out_name, payload(None))
+                if order == 0 and args.check_rates:
+                    checks["generator_check"] = generator_check(url, queries, args, procs)
+                    persist(out_name, payload(None))
+                layout: dict = {
                     "layout": name,
                     "shards": 0,
                     "workers": w,
                     "order": order,
                     "ready_s": ready,
-                    "load": load,
-                    "sweep": sweep(url, queries, args, peak_qps(load), procs),
                 }
+                layouts.append(layout)
+                layout["load"] = measure(url, queries, args, procs)
+                persist(out_name, payload(None))
+                layout["sweep"] = sweep(url, queries, args, peak_qps(layout["load"]), procs)
+                persist(out_name, payload(None))
+        if not args.shards:
+            if not args.keep:
+                shutil.rmtree(work, ignore_errors=True)
+            print(f"wrote {persist(out_name, payload(None))}")
+            return
+
+        with Procs(args.server_cpus) as ref_procs:
+            ref = ref_procs.start(
+                "search_engine.serve:app", {"SE_LEXICAL_INDEX": str(work / "whole.idx")}
             )
-        save(out_name, payload(None))
-    if not args.shards:
+            wait_healthy(ref)
+            peaks: dict[int, float] = {}
+            for s in [1, *args.shards]:
+                names = ["whole"] if s == 1 else [f"s{s}_{j}" for j in range(s)]
+                with Procs(args.server_cpus) as procs:
+                    urls = [
+                        procs.start(
+                            "search_engine.serve:app", {"SE_LEXICAL_INDEX": str(work / f"{n}.idx")}
+                        )
+                        for n in names
+                    ]
+                    ready = max(wait_healthy(u) for u in urls)
+                    coord = procs.start(
+                        "search_engine.coordinator:app", {"SE_SHARDS": ";".join(urls)}
+                    )
+                    wait_healthy(coord)
+                    print(f"coordinator x {s}: ready in {ready:.0f}s", flush=True)
+                    agree = check(ref, coord, queries[: args.check], args.k)
+                    print(f"  check: {agree}", flush=True)
+                    load = measure(coord, queries, args, procs)
+                    peaks[s] = peak_qps(load)
+                    layouts.append(
+                        {
+                            "layout": f"coordinator x {s}",
+                            "shards": s,
+                            "ready_s": ready,
+                            "check": agree,
+                            "load": load,
+                            "sweep": sweep(coord, queries, args, peaks[s], procs),
+                        }
+                    )
+            # The layouts are written before the fault test starts, so a failure
+            # there does not lose them.
+            persist(out_name, payload(None))
+            fault = (
+                faults(ref, work, queries, args, peaks[args.fault_shards])
+                if args.fault_shards
+                else None
+            )
         if not args.keep:
             shutil.rmtree(work, ignore_errors=True)
-        print(f"wrote {save(out_name, payload(None))}")
-        return
-
-    with Procs(args.server_cpus) as ref_procs:
-        ref = ref_procs.start(
-            "search_engine.serve:app", {"SE_LEXICAL_INDEX": str(work / "whole.idx")}
-        )
-        wait_healthy(ref)
-        peaks: dict[int, float] = {}
-        for s in [1, *args.shards]:
-            names = ["whole"] if s == 1 else [f"s{s}_{j}" for j in range(s)]
-            with Procs(args.server_cpus) as procs:
-                urls = [
-                    procs.start(
-                        "search_engine.serve:app", {"SE_LEXICAL_INDEX": str(work / f"{n}.idx")}
-                    )
-                    for n in names
-                ]
-                ready = max(wait_healthy(u) for u in urls)
-                coord = procs.start("search_engine.coordinator:app", {"SE_SHARDS": ";".join(urls)})
-                wait_healthy(coord)
-                print(f"coordinator x {s}: ready in {ready:.0f}s", flush=True)
-                agree = check(ref, coord, queries[: args.check], args.k)
-                print(f"  check: {agree}", flush=True)
-                load = measure(coord, queries, args, procs)
-                peaks[s] = peak_qps(load)
-                layouts.append(
-                    {
-                        "layout": f"coordinator x {s}",
-                        "shards": s,
-                        "ready_s": ready,
-                        "check": agree,
-                        "load": load,
-                        "sweep": sweep(coord, queries, args, peaks[s], procs),
-                    }
-                )
-        # The layouts are written before the fault test starts, so a failure
-        # there does not lose them.
-        save(out_name, payload(None))
-        fault = (
-            faults(ref, work, queries, args, peaks[args.fault_shards])
-            if args.fault_shards
-            else None
-        )
-    if not args.keep:
-        shutil.rmtree(work, ignore_errors=True)
-    path = save(out_name, payload(fault))
-    print(f"wrote {path}")
+        path = persist(out_name, payload(fault))
+        print(f"wrote {path}")
+    except BaseException as exc:
+        # Whatever ran is kept, with why it stopped, before the error goes up.
+        persist(out_name, {**payload(None), "aborted": repr(exc)})
+        raise
 
 
 if __name__ == "__main__":

@@ -17,6 +17,7 @@ from search_engine.bench.xproc_scale import (
     faults,
     generator_limited,
     outage_summary,
+    persist,
     proc_cpu_s,
     python_fields,
     same_results,
@@ -254,3 +255,51 @@ def test_python_rows_get_the_same_generator_fields() -> None:
     assert row["generator"] == "python" and row["generator_cpus"] == "2-3"
     assert row["generator_core_share"] == 0.75
     assert python_fields({"client_cpu_pct": 50.0}, None)["generator_core_share"] is None
+
+
+def test_every_save_keeps_the_rows_and_counts_the_generators_errors(
+    tmp_path: Path, monkeypatch
+) -> None:
+    import json
+
+    from search_engine.bench import xproc_scale
+
+    def fake_save(name: str, payload: dict) -> Path:
+        path = tmp_path / f"{name}.json"
+        path.write_text(json.dumps(payload))
+        return path
+
+    monkeypatch.setattr(xproc_scale, "save", fake_save)
+    monkeypatch.delenv("OUT", raising=False)
+    monkeypatch.setenv("SE_KEEP_DIR", str(tmp_path / "keep"))
+    payload = {
+        "parity": [{"errors": 1}, {"errors": 0}],
+        "generator_check": {"null_server": [{"failed": {"shed": 2}}], "health": []},
+        "layouts": [
+            {
+                "layout": "single",
+                "order": 0,
+                "load": [{"errors": 0}, {"errors": 3}],
+                "sweep": {"rows": [{"failed": {"transport_error": 2}}, {"failed": {}}]},
+            },
+            # An aborted layout: no rows yet.
+            {"layout": "single, 3 workers", "order": 1},
+        ],
+    }
+    path = persist("xproc_test", payload)
+    kept = json.loads((tmp_path / "keep" / "xproc_test.json").read_text())
+    assert kept == json.loads(path.read_text())
+    counts = kept["generator_errors"]
+    assert counts["parity"] == {"rows": 2, "closed_errors": 1, "open_failed": {}}
+    assert counts["generator_check null_server"]["open_failed"] == {"shed": 2}
+    assert counts["single (order 0)"] == {
+        "rows": 4,
+        "closed_errors": 3,
+        "open_failed": {"transport_error": 2},
+    }
+    assert counts["single, 3 workers (order 1)"]["rows"] == 0
+    # The runner's own upload folder is the fallback.
+    monkeypatch.delenv("SE_KEEP_DIR")
+    monkeypatch.setenv("OUT", str(tmp_path / "out"))
+    persist("xproc_test", payload)
+    assert (tmp_path / "out" / "xproc_test.json").is_file()
