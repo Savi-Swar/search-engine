@@ -13,12 +13,14 @@ from search_engine.bench.served_ab import (
     BASE,
     EVALUATOR,
     NEW,
+    arm_blocks,
     block_order,
     decide,
     describe,
     l3_mib,
     rss_bytes,
     run_block,
+    run_stats,
     score_claims,
     summarize,
 )
@@ -341,3 +343,56 @@ def test_a_mean_above_the_line_with_every_pair_faster_is_outside_the_rule() -> N
     h = held(p)
     assert h["cpu_c32_every_pair"] and not h["cpu_c32_mean"]
     assert decide(score_claims(p)) == "outside_the_rule"
+
+
+def test_run_stats_reads_one_client_count_and_can_set_the_first_pairs_aside() -> None:
+    # pair 0 (plain first) is the outlier: 0.80; the others 0.90 (new first) and 0.95, 0.94
+    p = scored_payload([0.80, 0.95], [0.90, 0.94])
+    # blocks are ordered plain-first pairs, then new-first pairs
+    for i, b in enumerate(p["layouts"]):
+        for row in b["load"]:
+            row["external_latency_ms"] = {"p50": 10.0 + i, "p99": 100.0 + i}
+    s = run_stats(p, 32)
+    assert s["pairs"] == 4 and s["pairs_by_first"] == {BASE: 2, NEW: 2}
+    assert s["cpu_ratio_mean"] == pytest.approx((0.80 + 0.95 + 0.90 + 0.94) / 4)
+    assert (s["cpu_ratio_min"], s["cpu_ratio_max"]) == (0.80, 0.95)
+    assert s["cpu_ratio_by_first"] == pytest.approx({BASE: 0.875, NEW: 0.92})
+    assert s["qps_ratio_mean"] == pytest.approx((1 / 0.80 + 1 / 0.95 + 1 / 0.90 + 1 / 0.94) / 4)
+    assert s["arms"][BASE]["cpu_ms_per_query"] == pytest.approx(1.0)
+    assert s["arms"][NEW]["cpu_ms_per_query"] == pytest.approx((0.80 + 0.95 + 0.90 + 0.94) / 4)
+    assert s["arms"][NEW]["qps"] == pytest.approx(
+        100 * (1 / 0.8 + 1 / 0.95 + 1 / 0.9 + 1 / 0.94) / 4
+    )
+    # plain MaxScore's blocks are 0, 2, 5, 7; the new arm's 1, 3, 4, 6
+    assert s["arms"][BASE]["p50_ms"] == pytest.approx(10 + (0 + 2 + 5 + 7) / 4)
+    assert s["arms"][NEW]["p99_ms"] == pytest.approx(100 + (1 + 3 + 4 + 6) / 4)
+    assert s["arm_spread"][NEW] == pytest.approx(0.95 / 0.80)
+    # without the first pair
+    w = run_stats(p, 32, skip_pairs=1)
+    assert w["pairs"] == 3 and w["pairs_by_first"] == {BASE: 1, NEW: 2}
+    assert w["cpu_ratio_by_first"] == pytest.approx({BASE: 0.95, NEW: 0.92})
+    assert w["cpu_ratio_min"] == 0.90
+    assert w["arms"][BASE]["blocks"] == 3
+    assert w["arm_spread"][NEW] == pytest.approx(0.95 / 0.90)
+    # the other client count reads its own rows
+    one = run_stats(p, 1)
+    assert one["cpu_ratio_mean"] == pytest.approx(0.94)
+    assert one["arms"][NEW]["qps"] == pytest.approx(100.0)
+
+
+def test_arm_blocks_gives_memory_and_first_search_by_arm() -> None:
+    p = scored_payload([0.9, 0.9], [0.9])
+    plain = [b for b in p["layouts"] if b["arm"] == BASE]
+    new = [b for b in p["layouts"] if b["arm"] == NEW]
+    for i, b in enumerate(plain):
+        b["server_rss_bytes"], b["first_search_ms"] = 1000 + i, 11.0 + i
+    for i, b in enumerate(new):
+        b["server_rss_bytes"], b["first_search_ms"] = 2000 + 10 * i, [17.0, 30.0, 15.0][i]
+    a = arm_blocks(p)
+    assert a[BASE] == {
+        "blocks": 3,
+        "rss_bytes_mean": 1001,
+        "first_search_ms": {"min": 11.0, "median": 12.0, "max": 13.0},
+    }
+    assert a[NEW]["rss_bytes_mean"] == 2010
+    assert a[NEW]["first_search_ms"] == {"min": 15.0, "median": 17.0, "max": 30.0}

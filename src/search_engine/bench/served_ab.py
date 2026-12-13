@@ -180,6 +180,64 @@ def describe(summary: dict) -> list[str]:
     return out
 
 
+def run_stats(result: dict, clients: int, skip_pairs: int = 0) -> dict:
+    """One run at one client count, from its blocks: the pairs' CPU ratios
+    (mean, lowest, highest, and the mean by which arm led), the mean QPS
+    ratio, each arm's spread, and each arm's means over its own blocks.
+    ``skip_pairs`` sets the first pairs aside, to show what the run's first
+    blocks contribute."""
+    blocks = result["layouts"][2 * skip_pairs :]
+    s = summarize(blocks, [clients])[f"c{clients}"]
+    qps = [p["qps_ratio"] for p in s["pairs"] if p["qps_ratio"] is not None]
+    arms = {}
+    for arm in (BASE, NEW):
+        rows = [
+            next(r for r in b["load"] if r["concurrency"] == clients)
+            for b in blocks
+            if b["arm"] == arm
+        ]
+        cpu = [r["server_cpu_ms_per_query"] for r in rows if r["server_cpu_ms_per_query"]]
+        lat = [r["external_latency_ms"] for r in rows if r.get("external_latency_ms")]
+        arms[arm] = {
+            "blocks": len(rows),
+            "qps": statistics.fmean(r["qps"] for r in rows),
+            "cpu_ms_per_query": statistics.fmean(cpu) if cpu else None,
+            "p50_ms": statistics.fmean(x["p50"] for x in lat) if lat else None,
+            "p99_ms": statistics.fmean(x["p99"] for x in lat) if lat else None,
+        }
+    return {
+        "pairs": len(s["pairs"]),
+        "cpu_ratio_mean": s["cpu_ratio_mean"],
+        "cpu_ratio_min": s["cpu_ratio_min"],
+        "cpu_ratio_max": s["cpu_ratio_max"],
+        "cpu_ratio_by_first": {a: v["cpu_ratio_mean"] for a, v in s["by_first_arm"].items()},
+        "pairs_by_first": {a: v["pairs"] for a, v in s["by_first_arm"].items()},
+        "qps_ratio_mean": statistics.fmean(qps) if qps else None,
+        "arm_spread": s["arm_spread"],
+        "arms": arms,
+    }
+
+
+def arm_blocks(result: dict) -> dict:
+    """What a block records once, by arm: the server processes' resident
+    memory after the load (mean over the arm's blocks) and the first search
+    on the fresh server (lowest, median, highest)."""
+    out = {}
+    for arm in (BASE, NEW):
+        mine = [b for b in result["layouts"] if b["arm"] == arm]
+        first = [b["first_search_ms"] for b in mine]
+        out[arm] = {
+            "blocks": len(mine),
+            "rss_bytes_mean": statistics.fmean(b["server_rss_bytes"] for b in mine),
+            "first_search_ms": {
+                "min": min(first),
+                "median": statistics.median(first),
+                "max": max(first),
+            },
+        }
+    return out
+
+
 def l3_mib(lscpu: dict) -> float | None:
     """The L3 cache size in MiB from ``lscpu``'s line (``32 MiB (1 instance)``),
     or None when the line is missing or in another form."""
