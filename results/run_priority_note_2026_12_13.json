@@ -1,0 +1,45 @@
+{
+  "written_at": "2026-12-13T06:59:22+00:00",
+  "what": "Dated note, 2026-12-13: the process priority of two committed timing runs, found while auditing ~/Projects/bin/guarded (the shared machine's step wrapper). No number in any results file changes.",
+  "priority": {
+    "nice": 15,
+    "guarded_nice": 10,
+    "zsh_bg_nice": 5,
+    "how": "guarded started the command as `nice -n 10 <cmd> &` in zsh, and zsh's BG_NICE option adds 5 to background jobs. guarded chooses this branch only when no lock file exists at launch; otherwise it would have used taskpolicy -b (background QoS). Neither run was in background QoS."
+  },
+  "machine": "pregated quiet machine: AC power, no bench lock, and (r3) 5 min with at most 1.5 cores busy and no swap-outs, or (quantisation) a wait for no foreign busy process before each HARD lock",
+  "runs": [
+    {
+      "name": "demo latency as served now, r3 (PR 69)",
+      "results": [
+        "demo_load_r3_interleave",
+        "demo_load_r3_hybrid",
+        "demo_load_r3_bm25"
+      ],
+      "launched": "2026-12-12T16:27:29Z",
+      "processes": "the API server and the load client",
+      "no_lock_at_launch": "a check 13 s before launch printed 'lock absent', and one 3 s before found no lock (it would have exited); the run script exits if any lock file exists, and it went on to write its own lock"
+    },
+    {
+      "name": "vector storage speed, float32 / float16 / int8 (PR 64)",
+      "results": [
+        "hnsw_storage_speed_1m",
+        "demo_quant_f32_cold",
+        "demo_quant_f32_hybrid",
+        "demo_quant_f32_interleave",
+        "demo_quant_f16_cold",
+        "demo_quant_f16_hybrid",
+        "demo_quant_f16_interleave",
+        "demo_quant_i8_cold",
+        "demo_quant_i8_hybrid",
+        "demo_quant_i8_interleave",
+        "demo_quant_f16_willneed_cold"
+      ],
+      "launched": "2026-12-10T17:47:42Z",
+      "processes": "the one-thread speed bench, the API server and the load client",
+      "no_lock_at_launch": "the run script exits if any lock file exists, and it wrote its own lock at 17:47:43Z"
+    }
+  ],
+  "effect": "not measured. nice orders these processes after any at normal priority; the machine was otherwise quiet, so the effect is expected to be small, but it is not zero by construction.",
+  "since": "guarded sets NO_BG_NICE from about 2026-12-13T07:00Z, so a step it starts now runs at nice 10"
+}
