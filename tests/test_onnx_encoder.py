@@ -263,3 +263,16 @@ def test_make_static_fixes_every_input(tmp_path):
     m = onnx.load(str(path))
     for i in m.graph.input:
         assert [d.dim_value for d in i.type.tensor_type.shape.dim] == [1, 16]
+
+
+def test_coreml_rows_keep_their_place_across_batches():
+    e = encoder()
+    e.coreml = FakeSession()
+    e.coreml_inputs = ["input_ids", "attention_mask", "token_type_ids"]
+    e.static_len = 5
+    # Batches of 2: [a, bb] [ccc, dddd] [e]; "dddd" is 6 tokens, over the static length.
+    texts = ["a", "bb", "ccc", "dddd", "e"]
+    out = e.encode(texts, batch_size=2)
+    assert out[:, 0].tolist() == [len(t) + 2 for t in texts]
+    assert out[:, 1].tolist() == [ord(t[0]) for t in texts]
+    assert len(e.coreml.calls) == 4 and len(e.session.calls) == 1
