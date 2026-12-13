@@ -399,3 +399,14 @@ def test_handler_threads_caps_the_worker_pool(beir_tiny: Path, monkeypatch) -> N
     monkeypatch.delenv("SE_HANDLER_THREADS")
     with TestClient(create_app(Engine(lexical=ix))) as c:
         assert _handler_tokens(c) == 40  # anyio's default, untouched
+
+
+def test_health_reports_encoder_calls_when_the_encoder_counts(beir_tiny: Path) -> None:
+    ix = InvertedIndex()
+    ix.add("d1", "hello world")
+    ix.build()
+    engine = Engine(lexical=ix)
+    assert "encoder_calls" not in TestClient(create_app(engine)).get("/health").json()
+    engine.encoder = type("E", (), {"counts": {"coreml": 3, "cpu": 1}})()
+    h = TestClient(create_app(engine)).get("/health").json()
+    assert h["encoder_calls"] == {"coreml": 3, "cpu": 1}

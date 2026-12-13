@@ -476,6 +476,7 @@ def create_app(engine: Engine | None = None, public: PublicLimits | None = None)
         return {
             "status": "ok",
             "modes": e.modes(),
+            **({"encoder_calls": dict(c)} if (c := getattr(e.encoder, "counts", None)) else {}),
             "answers": public is None or public.answers,
             "lexical_docs": e.lexical.num_docs if e.lexical else 0,
             "dense_vectors": len(e.dense) if e.dense else 0,

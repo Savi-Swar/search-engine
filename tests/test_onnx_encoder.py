@@ -263,3 +263,63 @@ def test_make_static_fixes_every_input(tmp_path):
     m = onnx.load(str(path))
     for i in m.graph.input:
         assert [d.dim_value for d in i.type.tensor_type.shape.dim] == [1, 16]
+
+
+def hybrid_encoder():
+    import threading
+
+    e = encoder()
+    e.coreml = FakeSession()
+    e.coreml_inputs = ["input_ids", "attention_mask", "token_type_ids"]
+    e.static_len = 5
+    e._coreml_slot = threading.Lock()
+    e.counts = {"coreml": 0, "cpu": 0}
+    e._counts_lock = threading.Lock()
+    return e
+
+
+def test_hybrid_uses_coreml_when_its_slot_is_free():
+    e = hybrid_encoder()
+    out = e.encode(["abc", "x"])
+    assert out[:, 0].tolist() == [5, 3]
+    assert len(e.coreml.calls) == 2 and e.session.calls == []
+    assert e.counts == {"coreml": 2, "cpu": 0}
+    assert not e._coreml_slot.locked()  # released after each call
+
+
+def test_hybrid_sends_to_the_cpu_while_coreml_is_busy():
+    e = hybrid_encoder()
+    e._coreml_slot.acquire()  # another request holds CoreML
+    out = e.encode(["abc"])
+    assert out[:, 0].tolist() == [5]
+    assert e.coreml.calls == [] and e.session.calls[0]["input_ids"].shape == (1, 5)
+    assert e.counts == {"coreml": 0, "cpu": 1}
+    e._coreml_slot.release()
+
+
+def test_hybrid_releases_the_slot_when_coreml_fails():
+    e = hybrid_encoder()
+
+    class Broken(FakeSession):
+        def run(self, outputs, feeds):
+            raise RuntimeError("coreml failed")
+
+    e.coreml = Broken()
+    with pytest.raises(RuntimeError):
+        e.encode(["abc"])
+    assert not e._coreml_slot.locked()
+
+
+def test_hybrid_long_texts_always_take_the_cpu():
+    e = hybrid_encoder()
+    e.encode(["abcdefg"])
+    assert e.coreml.calls == [] and e.counts == {"coreml": 0, "cpu": 1}
+
+
+def test_hybrid_provider_builds_both_sessions_and_a_slot(fake_runtime, tmp_path):
+    e = OnnxEncoder(tmp_path, provider="hybrid", coreml_units="ALL")
+    assert e.coreml.path == str(tmp_path / "model.static64.onnx")
+    assert e.session.path == str(tmp_path / "model.onnx")
+    assert e._coreml_slot is not None and not e._coreml_slot.locked()
+    assert OnnxEncoder(tmp_path, provider="coreml")._coreml_slot is None
+    assert OnnxEncoder(tmp_path)._coreml_slot is None

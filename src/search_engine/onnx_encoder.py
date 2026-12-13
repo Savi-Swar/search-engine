@@ -16,6 +16,10 @@ that copy through ONNX Runtime's CoreML provider (the GPU and Neural Engine,
 ``coreml_units`` / ``SE_ONNX_COREML_UNITS``: ``ALL``, ``CPUAndGPU``,
 ``CPUAndNeuralEngine`` or ``CPUOnly``) for each text of at most ``length``
 tokens, padded with a zero attention mask; longer texts go to the CPU session.
+CoreML runs one call at a time, so ``provider="hybrid"`` (``SE_ONNX_PROVIDER=hybrid``)
+sends a short text to CoreML only when no other call is using it and to the
+CPU session otherwise: the two run side by side. ``counts`` records how many
+texts took each path.
 A static shape matters: on the dynamic graph CoreML takes the nodes in about
 30 pieces with CPU work between them, on the static one in 4.
 
@@ -27,6 +31,7 @@ numpy.
 from __future__ import annotations
 
 import os
+import threading
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -159,7 +164,11 @@ class OnnxEncoder:
         self.coreml: Any = None
         self.coreml_inputs: list[str] = []
         self.static_len = static_len or int(os.environ.get("SE_ONNX_STATIC_LEN", "64"))
-        if self.provider == "coreml":
+        self.counts = {"coreml": 0, "cpu": 0}
+        self._counts_lock = threading.Lock()
+        # Hybrid: at most one call holds CoreML; the rest go to the CPU.
+        self._coreml_slot = threading.Lock() if self.provider == "hybrid" else None
+        if self.provider in ("coreml", "hybrid"):
             units = coreml_units or os.environ.get("SE_ONNX_COREML_UNITS", "ALL")
             if units not in COREML_UNITS:
                 raise ValueError(f"coreml_units must be one of {COREML_UNITS}, not {units!r}")
@@ -177,7 +186,7 @@ class OnnxEncoder:
             )
             self.coreml_inputs = [i.name for i in self.coreml.get_inputs()]
         elif self.provider != "cpu":
-            raise ValueError(f"provider must be cpu or coreml, not {self.provider!r}")
+            raise ValueError(f"provider must be cpu, coreml or hybrid, not {self.provider!r}")
 
     def encode(
         self, texts: Sequence[str], batch_size: int = 128, query: bool = False
@@ -186,14 +195,27 @@ class OnnxEncoder:
         texts = [prefix + t for t in texts]
         rows: list[Any] = [None] * len(texts)
         coreml = getattr(self, "coreml", None)
+        slot = getattr(self, "_coreml_slot", None)
+        counts = getattr(self, "counts", None)
         for i in range(0, len(texts), batch_size):
             enc = self.tokenizer.encode_batch(texts[i : i + batch_size])
             rest = []
             for j, e in enumerate(enc):
-                if coreml is not None and len(e.ids) <= self.static_len:
-                    rows[i + j] = _run(coreml, self.coreml_inputs, [e], self.static_len)[0]
-                else:
+                if coreml is None or len(e.ids) > self.static_len:
                     rest.append(j)
+                elif slot is None:
+                    rows[i + j] = _run(coreml, self.coreml_inputs, [e], self.static_len)[0]
+                elif slot.acquire(blocking=False):
+                    try:
+                        rows[i + j] = _run(coreml, self.coreml_inputs, [e], self.static_len)[0]
+                    finally:
+                        slot.release()
+                else:
+                    rest.append(j)  # CoreML is busy: the CPU takes it
+            if counts is not None:
+                with self._counts_lock:
+                    counts["coreml"] += len(enc) - len(rest)
+                    counts["cpu"] += len(rest)
             if rest:
                 emb = _run(self.session, self.inputs, [enc[j] for j in rest])
                 for k, j in enumerate(rest):
