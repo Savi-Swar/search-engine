@@ -134,3 +134,165 @@ def test_crawler_merges_small_segments(tmp_path: Path) -> None:
         c.poll()
     crawled = [s for s in live.segments if s is not live.base]
     assert len(crawled) <= 2 and live.num_docs == 2 + 5
+
+
+# --- rate limits, backoff and the persisted schedule ------------------------
+
+
+class Clock:
+    def __init__(self, t: float = 1_000_000.0) -> None:
+        self.t = t
+
+    def __call__(self) -> float:
+        return self.t
+
+
+class Scripted:
+    """A source that raises or returns, one outcome per call."""
+
+    def __init__(self, outcomes: list) -> None:
+        self.outcomes = list(outcomes)
+
+    def latest(self, n: int):
+        o = self.outcomes.pop(0)
+        if isinstance(o, Exception):
+            raise o
+        return o
+
+
+def test_parse_retry_after() -> None:
+    from search_engine.crawl import parse_retry_after
+
+    assert parse_retry_after("120") == 120.0
+    assert parse_retry_after(None) is None and parse_retry_after("") is None
+    assert parse_retry_after("soon") is None
+    now = 1_765_000_000.0  # 2025-12-06T05:46:40Z
+    assert parse_retry_after("Sat, 06 Dec 2025 05:56:40 GMT", now=now) == 600.0
+    assert parse_retry_after("Sat, 06 Dec 2025 05:36:40 GMT", now=now) == 0.0
+
+
+def test_arxiv_source_raises_rate_limited_with_retry_after(monkeypatch) -> None:
+    import httpx
+    import pytest
+
+    from search_engine.crawl import ArxivSource, RateLimited
+
+    def fake_get(url, **kw):
+        return httpx.Response(429, text="Rate exceeded.", headers={"Retry-After": "90"})
+
+    monkeypatch.setattr(httpx, "get", fake_get)
+    with pytest.raises(RateLimited) as e:
+        ArxivSource(min_interval_s=0).latest(5)
+    assert e.value.status == 429 and e.value.retry_after_s == 90.0
+    assert "HTTP 429" in str(e.value) and "Rate exceeded." in str(e.value)
+
+    monkeypatch.setattr(httpx, "get", lambda url, **kw: httpx.Response(503, text=""))
+    with pytest.raises(RateLimited) as e:
+        ArxivSource(min_interval_s=0).latest(5)
+    assert e.value.status == 503 and e.value.retry_after_s is None
+
+
+def test_backoff_doubles_on_refusals_honours_retry_after_and_resets(tmp_path: Path) -> None:
+    from search_engine.crawl import Poller, RateLimited
+
+    live = LiveIndex.open(tmp_path / "live")
+    errors: list[Exception] = []
+    src = Scripted(
+        [
+            RateLimited(429, None),
+            RateLimited(429, None),
+            RateLimited(429, 5000.0),  # longer than the cap: honoured
+            RateLimited(429, None),
+            RateLimited(429, None),
+            [],  # a successful empty poll
+            RuntimeError("network down"),
+            RateLimited(429, None),
+        ]
+    )
+    clock = Clock()
+    p = Poller(Crawler(live, src), 300.0, errors.append, max_backoff_s=3600.0, clock=clock)
+    delays = [p.step() for _ in range(8)]
+    assert delays == [600.0, 1200.0, 5000.0, 3600.0, 3600.0, 300.0, 300.0, 600.0]
+    assert len(errors) == 7
+    assert p.last_error == "RateLimited: HTTP 429"
+    assert p.status()["backoff_s"] == 600.0
+    assert p.status()["last_ok_at"] == clock.t
+    assert p.status()["next_poll_at"] == clock.t + 600.0
+
+
+def test_errors_are_logged(tmp_path: Path, caplog) -> None:
+    from search_engine.crawl import Poller
+
+    live = LiveIndex.open(tmp_path / "live")
+    p = Poller(Crawler(live, Scripted([RuntimeError("network down")])), 300.0)
+    with caplog.at_level("WARNING", logger="search_engine.crawl"):
+        p.step()
+    assert "RuntimeError: network down" in caplog.text and "next poll in 300 s" in caplog.text
+    assert p.status()["last_error"] == "RuntimeError: network down"
+    assert p.status()["backoff_s"] == 0.0  # not a rate limit
+
+
+def test_a_restart_waits_out_the_saved_delay(tmp_path: Path) -> None:
+    from search_engine.crawl import Poller, RateLimited
+
+    live = LiveIndex.open(tmp_path / "live")
+    sched = tmp_path / "live" / "crawl_schedule.json"
+    clock = Clock()
+    p = Poller(
+        Crawler(live, Scripted([RateLimited(429, None)])), 300.0, schedule=sched, clock=clock
+    )
+    assert p.initial_wait() == 0.0  # no schedule yet: poll now
+    assert p.step() == 600.0
+    clock.t += 100.0
+    again = Poller(Crawler(live, Scripted([])), 300.0, schedule=sched, clock=clock)
+    assert again.initial_wait() == 500.0
+    assert again.refusals == 1  # the next refusal keeps doubling
+    clock.t += 1000.0
+    assert again.initial_wait() == 0.0
+    clock.t -= 10_000.0  # a clock that went back never waits past the delay
+    assert again.initial_wait() == 600.0
+    sched.write_text("{not json")
+    assert Poller(Crawler(live, Scripted([])), 300.0, schedule=sched).initial_wait() == 0.0
+
+
+def test_a_successful_poll_also_delays_the_next_start(tmp_path: Path) -> None:
+    from search_engine.crawl import Poller
+
+    live = LiveIndex.open(tmp_path / "live")
+    sched = tmp_path / "s.json"
+    clock = Clock()
+    Poller(Crawler(live, Scripted([[]])), 300.0, schedule=sched, clock=clock).step()
+    clock.t += 30.0
+    p = Poller(Crawler(live, Scripted([])), 300.0, schedule=sched, clock=clock)
+    assert p.initial_wait() == 270.0 and p.status()["last_ok_at"] == clock.t - 30.0
+
+
+def test_health_reports_the_last_error_and_backoff(tmp_path: Path) -> None:
+    from fastapi.testclient import TestClient
+
+    from search_engine.crawl import RateLimited
+    from search_engine.serve import Engine, create_app, start_crawler
+
+    class Refusing:
+        def latest(self, n: int):
+            raise RateLimited(429, None, "Rate exceeded.")
+
+    live = LiveIndex.open(tmp_path / "live", base=_base(tmp_path))
+    engine = Engine(lexical=live, docs={})
+    start_crawler(engine, 0.01, source=Refusing())
+    client = TestClient(create_app(engine))
+    status = _wait_for(lambda: client.get("/health").json()["crawler"], lambda st: st["errors"] > 0)
+    engine.crawler_stop.set()
+    assert status["last_error"] == "RateLimited: HTTP 429: Rate exceeded."
+    assert status["last_error_at"] is not None and status["last_ok_at"] is None
+    assert status["backoff_s"] > 0 and status["next_poll_at"] is not None
+    assert (tmp_path / "live" / "crawl_schedule.json").exists()
+
+
+def test_a_long_run_of_refusals_stays_at_the_cap(tmp_path: Path) -> None:
+    from search_engine.crawl import Poller, RateLimited
+
+    live = LiveIndex.open(tmp_path / "live")
+    p = Poller(Crawler(live, Scripted([RateLimited(429, None)])), 300.0)
+    p.refusals = 5000
+    assert p.step() == 3600.0

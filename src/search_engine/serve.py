@@ -94,6 +94,7 @@ class Engine:
         self.crawler: Any | None = None
         self.crawler_stop: threading.Event | None = None
         self.crawl_errors = 0
+        self.crawl_poller: Any | None = None
 
     @property
     def llm(self) -> Any:
@@ -351,7 +352,7 @@ class PublicLimits:
 
 def start_crawler(e: Engine, interval_s: float, source: Any = None) -> None:
     """Poll arXiv (or ``source``) every ``interval_s`` seconds into the live index."""
-    from search_engine.crawl import ArxivSource, Crawler, run_in_background
+    from search_engine.crawl import ArxivSource, Crawler, Poller
 
     assert e.live is not None
     state = e.live.directory / "crawl_seen.json"
@@ -360,7 +361,12 @@ def start_crawler(e: Engine, interval_s: float, source: Any = None) -> None:
     def on_error(exc: Exception) -> None:
         e.crawl_errors += 1
 
-    e.crawler_stop = run_in_background(e.crawler, interval_s, on_error)
+    # The schedule survives restarts, so restarting the server does not poll
+    # arXiv again before the interval (or a backoff) is over.
+    e.crawl_poller = Poller(
+        e.crawler, interval_s, on_error, schedule=e.live.directory / "crawl_schedule.json"
+    )
+    e.crawler_stop = e.crawl_poller.start()
 
 
 def crawler_status(e: Engine) -> dict[str, Any] | None:
@@ -373,6 +379,7 @@ def crawler_status(e: Engine) -> dict[str, Any] | None:
         "added": sum(s.new + s.revised for s in e.crawler.history),
         "last_poll_at": last.visible_at if last else None,
         "last_fetch_to_visible_s": last.fetch_to_visible_s if last else None,
+        **(e.crawl_poller.status() if e.crawl_poller is not None else {}),
     }
 
 
