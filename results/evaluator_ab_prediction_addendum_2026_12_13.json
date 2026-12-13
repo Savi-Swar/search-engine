@@ -1,0 +1,14 @@
+{
+  "written_at": "2026-12-13",
+  "addendum_to": "results/evaluator_ab_prediction.json (pushed at 81e7cc9, unchanged)",
+  "written_before": "either scored run was read: offload runs of the two commands were dispatched on 81e7cc9 and were still in flight; no line of their output had been looked at",
+  "what_changes": "The decision rule said plain MaxScore stays the default evaluator either way. After review that is narrowed: if this stage holds (nq_k10 and every_round_faster) and the served per-node A/B of the second stage also holds under its own prediction, the write-up proposes making MaxScore with the norm table and prefetch the default evaluator, with plain MaxScore still selectable and the published one-thread speedup still tied to plain MaxScore. No claim, threshold or probability changes.",
+  "what_would_decide_against_the_default": [
+    "any mismatch against exhaustive scoring, in these runs or the equality sweep",
+    "the served A/B not holding: the one-thread gain not showing as lower server CPU per query or a higher sustained rate in each run order",
+    "the table's cost in serving: it is rebuilt when k1, b, lucene_norms or the average document length change, and a sharded or live index takes the average from collection statistics that change at every refresh, so each segment would rebuild its table (one pass over its documents) after every refresh; if that shows in refresh or first-query latency, the default stays plain MaxScore",
+    "memory: 4 bytes per document on the heap per index or segment, which a memory-mapped index otherwise does not spend; if that moves a deployment past its memory budget it stays opt-in",
+    "two parameter sets used alternately on one index, which would rebuild the single cached table on every switch"
+  ],
+  "also_added": "From now on every benchmark's JSON records the machine's lscpu topology (threads per core, cache sizes and instances) through the shared harness; the two scored runs were dispatched before that change, and print lscpu to their logs instead."
+}

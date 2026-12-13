@@ -53,6 +53,12 @@ struct PyInvertedIndex {
     /// MaxScore (the default; same results); wins over block_max. With both
     /// off every posting is scored.
     maxscore: AtomicBool,
+    /// with maxscore: skip candidate ranges on block bounds (same results)
+    block_maxscore: AtomicBool,
+    /// with maxscore: postings ahead to prefetch document lengths (0 = off)
+    prefetch: std::sync::atomic::AtomicU8,
+    /// with maxscore: per-document norm table instead of computing each norm
+    norm_table: AtomicBool,
     tombstones: RwLock<Tombstones>,
 }
 
@@ -82,6 +88,9 @@ impl PyInvertedIndex {
             lucene_norms: self.lucene_norms.load(AtomicOrdering::Relaxed),
             block_max: self.block_max.load(AtomicOrdering::Relaxed),
             maxscore: self.maxscore.load(AtomicOrdering::Relaxed),
+            block_maxscore: self.block_maxscore.load(AtomicOrdering::Relaxed),
+            prefetch: self.prefetch.load(AtomicOrdering::Relaxed),
+            norm_table: self.norm_table.load(AtomicOrdering::Relaxed),
         }
     }
 
@@ -110,6 +119,9 @@ impl PyInvertedIndex {
             lucene_norms: AtomicBool::new(lucene_norms),
             block_max: AtomicBool::new(false),
             maxscore: AtomicBool::new(true),
+            block_maxscore: AtomicBool::new(false),
+            prefetch: std::sync::atomic::AtomicU8::new(0),
+            norm_table: AtomicBool::new(false),
             tombstones: RwLock::default(),
         }
     }
@@ -146,6 +158,43 @@ impl PyInvertedIndex {
     #[getter]
     fn get_maxscore(&self) -> bool {
         self.maxscore.load(AtomicOrdering::Relaxed)
+    }
+
+    /// Block-max MaxScore: with maxscore on, skip ranges of candidates on the
+    /// essential lists' block bounds (same top-k and scores). Off by default.
+    #[setter]
+    fn set_block_maxscore(&self, on: bool) {
+        self.block_maxscore.store(on, AtomicOrdering::Relaxed);
+    }
+
+    #[getter]
+    fn get_block_maxscore(&self) -> bool {
+        self.block_maxscore.load(AtomicOrdering::Relaxed)
+    }
+
+    /// With maxscore: prefetch the length (or cached norm) of the document
+    /// each essential list offers this many postings ahead; 0 is off. Same
+    /// results.
+    #[setter]
+    fn set_prefetch(&self, ahead: u8) {
+        self.prefetch.store(ahead, AtomicOrdering::Relaxed);
+    }
+
+    #[getter]
+    fn get_prefetch(&self) -> u8 {
+        self.prefetch.load(AtomicOrdering::Relaxed)
+    }
+
+    /// With maxscore: read norms from a per-document table (4 bytes per
+    /// document, built on first use) instead of computing each. Same results.
+    #[setter]
+    fn set_norm_table(&self, on: bool) {
+        self.norm_table.store(on, AtomicOrdering::Relaxed);
+    }
+
+    #[getter]
+    fn get_norm_table(&self) -> bool {
+        self.norm_table.load(AtomicOrdering::Relaxed)
     }
 
     fn add(&mut self, doc_id: &str, text: &str) -> PyResult<()> {
@@ -209,6 +258,9 @@ impl PyInvertedIndex {
             lucene_norms: AtomicBool::new(lucene_norms),
             block_max: AtomicBool::new(false),
             maxscore: AtomicBool::new(true),
+            block_maxscore: AtomicBool::new(false),
+            prefetch: std::sync::atomic::AtomicU8::new(0),
+            norm_table: AtomicBool::new(false),
             tombstones: RwLock::default(),
         })
     }
@@ -226,6 +278,9 @@ impl PyInvertedIndex {
             lucene_norms: AtomicBool::new(lucene_norms),
             block_max: AtomicBool::new(false),
             maxscore: AtomicBool::new(true),
+            block_maxscore: AtomicBool::new(false),
+            prefetch: std::sync::atomic::AtomicU8::new(0),
+            norm_table: AtomicBool::new(false),
             tombstones: RwLock::default(),
         })
     }
@@ -241,6 +296,13 @@ impl PyInvertedIndex {
     #[getter]
     fn heap_bytes(&self) -> PyResult<usize> {
         Ok(self.built()?.heap_bytes())
+    }
+
+    /// Bytes of the cached per-document norm table (0 until a search runs
+    /// with `norm_table` on); included in `heap_bytes`.
+    #[getter]
+    fn norm_table_bytes(&self) -> PyResult<usize> {
+        Ok(self.built()?.norm_table_bytes())
     }
 
     /// Sum of analyzed document lengths; with `num_docs` the global average.
@@ -413,6 +475,8 @@ impl PyInvertedIndex {
                     ("sort_len", w.sort_len),
                     ("block_checks", w.block_checks),
                     ("block_skips", w.block_skips),
+                    ("range_skips", w.range_skips),
+                    ("doc_skips", w.doc_skips),
                     ("seeks", w.seeks),
                     ("postings_skipped", w.postings_skipped),
                     ("heap_pushes", w.heap_pushes),

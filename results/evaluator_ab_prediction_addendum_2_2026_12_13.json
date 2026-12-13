@@ -1,0 +1,14 @@
+{
+  "written_at": "2026-12-13",
+  "addendum_to": "results/evaluator_ab_prediction.json (pushed at 81e7cc9, unchanged) and its first addendum (bc43ecd, unchanged)",
+  "written_after": "both scored runs were read and all 11 claims were scored (9 held); this is not blind",
+  "why": "Review of the NQ run's raw times showed that its ratio is not a steady gain. The new arm's held-out rounds at k=10 took 4.93 to 5.26 s while plain MaxScore's took 5.01 to 7.01 s, the per-round ratio followed plain MaxScore's round time (correlation -0.98), and each query's fastest round gives a ratio of 0.981 against the median's 0.864. On HotpotQA and on the dbpedia diagnostic both arms were steady and the two estimates agree.",
+  "what_runs": "Two unscored repeats of the prediction's NQ command (same arms, 8 rounds, same seed and queries) on the commit that carries this addendum, each on whatever ubuntu-latest runner GitHub assigns: --out evaluator_ab_nq_repeat1 and evaluator_ab_nq_repeat2. The evaluator code is the scored runs'; the summary only gains fields (ratio_of_query_minimums, lscpu topology).",
+  "what_it_can_show": "Whether NQ's gain on a steady runner is near the scored median (13.6% less at k=10) or near the fastest-round estimate (1.9% less). A repeat counts as steady if plain MaxScore's held-out rounds spread under 1.10x at that k. If a repeat is also disturbed, it shows whether plain MaxScore is again the arm that varies while the new arm does not.",
+  "expectation_not_a_claim": "If a repeat is steady, its k=10 ratio lands between 0.90 and 0.96 (my probability 0.6): below the fastest-round estimate because that estimate also takes the new arm's best rounds, above the median because the median is inflated by plain MaxScore's slow rounds.",
+  "rules": [
+    "no claim of the prediction is rescored; the outcome's verdicts stand as scored on the first runs",
+    "both repeats are committed and reported whatever they show, including a failed or disturbed one",
+    "the served per-node A/B's prediction is written after these are read, and will say so"
+  ]
+}

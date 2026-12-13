@@ -1,0 +1,94 @@
+{
+  "written_at": "2026-12-13",
+  "written_before": "any run of bench/evaluator_ab.py on NQ or HotpotQA. Runs of these evaluators seen before writing, none on a claim set and none of them results: (1) local release smoke runs on this Mac: SciFact (block-max MaxScore 1.5x the time of plain MaxScore, block-max WAND 2.4x, at k=10) and Quora (block-max MaxScore 1.88x at k=10 and 1.60x at k=100, 8.6 range skips per query against 11,789 steps; prefetch 4 and 16 postings ahead 1.017x and 1.018x, norm table 0.971x, norm table with prefetch 8 0.983x, at k=10); (2) offload 49136750459 on 7da164b, dbpedia-entity, Xeon 8573C: block-max MaxScore 1.402x (worst round 1.441x) at k=10 and 1.434x (1.456x) at k=100, block-max WAND 2.063x (2.132x) and 1.922x (1.961x), and a source-line profile of plain MaxScore with about 30% of its cycles on reading a candidate's length and computing its norm; that run's upload failed, so only its log is kept (results/evaluator_ab_diag1_dbpedia_log.txt); (3) offload 49138996250 on ea7997b, dbpedia-entity, Xeon 8573C, 12 rounds (results/evaluator_ab_diag2_dbpedia.json): on the 280 held-out queries prefetch 4 / 8 / 16 gave 0.912 / 0.908 / 0.912 at k=10 and 0.944 / 0.941 / 0.938 at k=100, the norm table 0.933 and 0.938, and the norm table with prefetch 8 0.864 (0.845 to 0.882 over rounds) and 0.902 (0.885 to 0.908). Also seen: plain MaxScore on NQ in results/query_cost_nq.json (3.08 ms per query in process, 81,152 steps per query) and results/wand_profile_*.json (plain MaxScore and block-max WAND against exhaustive on both claim sets). No run of block-max MaxScore, the norm table or prefetch on NQ or HotpotQA exists.",
+  "question": "Does reading each MaxScore candidate's BM25 norm from a per-document table, with the table entry of each essential list's upcoming document prefetched 8 postings ahead (arm maxscore+nt+pf8), cut the Rust evaluation time per query on NQ (2,681,468 passages) and HotpotQA (5,233,329 passages), at k=10 and k=100, with bit-identical results? And how do block-max MaxScore and block-max WAND compare with plain MaxScore on the same runner?",
+  "commands": [
+    "uv run python -m search_engine.bench.evaluator_ab nq --rounds 8 --arms maxscore maxscore+nt+pf8 block_maxscore block_max --out evaluator_ab_nq",
+    "uv run python -m search_engine.bench.evaluator_ab hotpotqa --rounds 8 --arms maxscore maxscore+nt+pf8 block_maxscore block_max --out evaluator_ab_hotpotqa"
+  ],
+  "where": "one GitHub Actions ubuntu-latest runner (4 vCPU) per dataset through ~/Projects/bin/offload -L, a plain release build (uv sync --frozen); the CPU model is whatever GitHub assigns, so every claim is a ratio within one run",
+  "setup": {
+    "k": [
+      10,
+      100
+    ],
+    "queries": "judged test queries, a seeded sample of at most 4,000 (NQ has 3,452; HotpotQA 7,405), split once by a seeded shuffle into 30% tuning and 70% held-out",
+    "rounds": "8, the four arms in every rotation and every rotation of the reversed order, so each arm runs in every position twice",
+    "timing": "one thread, one query at a time, the evaluation timed inside Rust (profile_batch); every top-k checked against exhaustive scoring at the same k (document ids and score bits)",
+    "tunables": "one, the prefetch distance. It was fixed at 8 on dbpedia-entity's tuning queries (0.932 at k=10 against 0.936 for 4 and 0.934 for 16: no measurable difference), before any run on a claim set. The block size stays at the index default of 128. Nothing is tuned on NQ or HotpotQA; their tuning part is reported, not used."
+  },
+  "definitions": {
+    "ratio(arm, k)": "configs[arm, k, part=held_out].ratio_to_maxscore_median: the arm's total evaluation time over plain MaxScore's in the same round, median over the 8 rounds; below 1 is faster",
+    "worst_round(arm, k)": "configs[arm, k, part=held_out].ratio_to_maxscore_max",
+    "new": "the arm maxscore+nt+pf8"
+  },
+  "claims": [
+    {
+      "id": "exact",
+      "claim": "mismatches is 0 in both files: every arm returns exhaustive scoring's documents and score bits at both k",
+      "p": 0.97
+    },
+    {
+      "id": "nq_k10",
+      "claim": "ratio(new, 10) <= 0.92 on NQ",
+      "p": 0.7
+    },
+    {
+      "id": "nq_k100",
+      "claim": "ratio(new, 100) <= 0.95 on NQ",
+      "p": 0.65
+    },
+    {
+      "id": "hotpotqa_k10",
+      "claim": "ratio(new, 10) <= 0.93 on HotpotQA",
+      "p": 0.65
+    },
+    {
+      "id": "hotpotqa_k100",
+      "claim": "ratio(new, 100) <= 0.96 on HotpotQA",
+      "p": 0.6
+    },
+    {
+      "id": "every_round_faster",
+      "claim": "worst_round(new, k) < 1.0 on both datasets at both k: the gain holds in every round, whichever arm ran first",
+      "p": 0.8
+    },
+    {
+      "id": "floor_k10",
+      "claim": "ratio(new, 10) <= 0.90 on both datasets: at least 10% less evaluation time at k=10",
+      "p": 0.45
+    },
+    {
+      "id": "block_max_wand_slower",
+      "claim": "ratio(block_max, k) > 1.0 on both datasets at both k",
+      "p": 0.85
+    },
+    {
+      "id": "block_maxscore_slower",
+      "claim": "ratio(block_maxscore, k) >= 1.2 on both datasets at both k",
+      "p": 0.8
+    },
+    {
+      "id": "table_size",
+      "claim": "norm_table.bytes == 4 * docs in both files",
+      "p": 0.97
+    },
+    {
+      "id": "table_build",
+      "claim": "norm_table.build_ms <= 60 in both files",
+      "p": 0.7
+    }
+  ],
+  "reported_not_scored": [
+    "the tuning part's ratios, the ratios by query length (by_query_terms) and by which arm ran first",
+    "p50 and p99 per query, and queries faster than plain MaxScore, per arm",
+    "the exact work counters per arm (steps, documents scored, range and document skips for block-max MaxScore)",
+    "the norm table's bytes against the index's heap bytes"
+  ],
+  "decision_rule": "If nq_k10 and every_round_faster hold, the next stage is a serve switch for the new arm and a per-node A/B on NQ (the sweep of results/xproc_node_nq.json with the switch off and on in one run), with its own prediction pushed first. If nq_k10 fails, the evaluator is reported as near its floor for this design and no served A/B is run. Either way plain MaxScore stays the default evaluator, the published one-thread speedup stays tied to it, block-max MaxScore is written up as a negative result, and the switches stay opt-in.",
+  "limits": [
+    "one run per dataset on one shared runner; the runner type seen so far reports 2 threads per core, so a neighbour on the sibling thread can move a round, which is why every ratio is within a round and the worst round is scored",
+    "one thread in process; the served node adds contention this does not measure",
+    "the norm table is built for one (k1, b, average length, lucene_norms) and costs 4 bytes per document; a workload that alternates parameter sets or whose collection statistics change per query would rebuild it each time, and this benchmark does not exercise that"
+  ]
+}

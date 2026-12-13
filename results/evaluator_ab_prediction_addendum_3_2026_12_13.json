@@ -1,0 +1,19 @@
+{
+  "written_at": "2026-12-13",
+  "addendum_to": "results/evaluator_ab_prediction.json (81e7cc9) and its addenda (bc43ecd, 3c33a29), all unchanged",
+  "written_after": "both scored runs were read and scored; the two unscored NQ repeats of addendum 2 were dispatched and still running, their output unread",
+  "why": "The per-round design let a disturbed baseline pass for a gain on NQ. Timing the two arms inside each query removes that: drift hits both arms of a pair alike.",
+  "what_runs": [
+    "uv run python -m search_engine.bench.evaluator_ab nq --rounds 0 --paired-arms maxscore+nt+pf8 --paired-passes 4 --out evaluator_ab_nq_paired",
+    "uv run python -m search_engine.bench.evaluator_ab hotpotqa --rounds 0 --paired-arms maxscore+nt+pf8 --paired-passes 4 --out evaluator_ab_hotpotqa_paired"
+  ],
+  "design": "Each query runs plain MaxScore, the new arm, the new arm, plain MaxScore back to back; every other query the new arm leads, and the leader swaps on each of the 4 passes. Same queries, seed and split as the scored runs; ratios on the held-out queries.",
+  "known_bias": "Four runs of one query in a row warm the cache: the second run of each arm finds its postings and the per-document lengths or norms it reads already loaded, and the change being measured is one that removes cache misses. So the paired ratio is reported three ways: first touch (each arm's first run of the pair), repeat (its second) and all four. First touch is the one closest to serving a query once; it is still not the per-round condition, because whichever arm leads also loads the postings for the other, which the alternation balances but does not remove.",
+  "calibration": "HotpotQA's per-round ratios were steady (0.944 at k=10, 0.956 at k=100, fastest-round estimates 0.950 and 0.962), so its paired first-touch ratio shows how this design reads a known gain. NQ's paired numbers are read against that.",
+  "expectation_not_a_claim": "HotpotQA first touch at k=10 between 0.93 and 0.97 (probability 0.7). NQ first touch at k=10 between 0.88 and 0.97 (0.7), and below HotpotQA's (0.6). Repeat ratios nearer 1 than first touch on both (0.8).",
+  "rules": [
+    "unscored: no claim of the prediction is rescored and the outcome's verdicts stand",
+    "both runs are committed and reported whatever they show",
+    "these and the two repeats are read before any served A/B is proposed; if NQ's steady gain is under about 6%, the lever is written up as closed and no served A/B is run"
+  ]
+}
