@@ -1,0 +1,509 @@
+{
+  "generated_at": "2026-12-13T08:17:03+00:00",
+  "what": "answer layer v2's 1,000-question evaluation, scored (DESIGN.md 2.6)",
+  "inputs_sha256": {
+    "results/answer_v2_1000_v1.json": "a124104ee381d761d78446100bfd159d1c0c612610b75a1dd8cfd03eb13db17f",
+    "results/answer_v2_1000_v2_single.json": "6e0e1534775e608f00ea24038ae7451ce14e89f7f9d4ec04bb8c414dbec0c9ab",
+    "results/answer_v2_1000_v2_rest.json": "a3a454b34d2b4aff76648dc66e9cad9c4dbc4c47865f1f1116608a7dc5b0adfc",
+    "results/answer_v2_1000_v2_noplan_single.json": "11cc97d84d04b5ce5018bde1ada010e3b617426873d4b650a06b6e50b1fd910a",
+    "results/answer_v2_1000_judged_llama8b.json": "d56528635d5072d3267b96817d127a1ada793774fd07d72ca9831ec2f7fb646f",
+    "results/answer_v2_1000_judged_qwen7b.json": "3629c9b0c8cda74bfcd2cbd0be9d83718edabbd648f318ba2a76dd759380ab97",
+    "eval/answers/questions_multihop.jsonl": "242162b3f977b385114c7ca06b82caf03b348da5c4445406857c3c49fbc1b113",
+    "results/answer_v2_1000_v2_noplan_drafts.json": "21358f0d45d66a53111cf35bd13d242bd7c77d948b8b4cce910c3056e32734ee",
+    "results/answer_v2_1000_prediction.json": "f6003430ba3ed8e76d5f5e9c15654e2b98cc99ff70f2ec78eab12ac1ef4db40d"
+  },
+  "judges": {
+    "llama": "ollama:llama3.1:8b",
+    "qwen": "ollama:qwen2.5:7b-instruct"
+  },
+  "resamples": 10000,
+  "seed": 20261212,
+  "headline": {
+    "llama": {
+      "questions": 670,
+      "final_sentences": 987,
+      "flagged": 15,
+      "f": 0.015197568389057751,
+      "sp_per_family": {
+        "retrieved": 0.7943262411347518,
+        "neighbour": 0.828774062816616,
+        "random": 0.9949341438703141
+      },
+      "lowest_family": "retrieved",
+      "sp": 0.7943262411347518,
+      "ratio": 0.01913265306122449,
+      "bootstrap_upper": 0.02937420178799489,
+      "sp_bootstrap_2_5": 0.764179104477612,
+      "sp_bootstrap95": [
+        0.764179104477612,
+        0.8221544715447154
+      ],
+      "design_effect": 1.7152988855116515,
+      "clopper_pearson_f_upper": 0.028906056646064826,
+      "clopper_pearson_upper": 0.037826285064186393,
+      "B": 0.037826285064186393,
+      "resamples": 10000,
+      "seed": 20261212
+    },
+    "qwen": {
+      "questions": 670,
+      "final_sentences": 987,
+      "flagged": 3,
+      "f": 0.00303951367781155,
+      "sp_per_family": {
+        "retrieved": 0.9604863221884499,
+        "neighbour": 0.9827760891590679,
+        "random": 1.0
+      },
+      "lowest_family": "retrieved",
+      "sp": 0.9604863221884499,
+      "ratio": 0.0031645569620253164,
+      "bootstrap_upper": 0.007329842931937173,
+      "sp_bootstrap_2_5": 0.9465186680121089,
+      "sp_bootstrap95": [
+        0.9465186680121089,
+        0.973026973026973
+      ],
+      "design_effect": 1.7152988855116515,
+      "clopper_pearson_f_upper": 0.01180482022346041,
+      "clopper_pearson_upper": 0.012471830321374486,
+      "B": 0.012471830321374486,
+      "resamples": 10000,
+      "seed": 20261212
+    }
+  },
+  "answered_in_corpus": {
+    "v1": {
+      "questions": 850,
+      "answered": 745,
+      "answered_share": 0.8764705882352941,
+      "abstained_share": 0.12352941176470589
+    },
+    "v2": {
+      "questions": 850,
+      "answered": 670,
+      "answered_share": 0.788235294117647,
+      "abstained_share": 0.21176470588235294
+    }
+  },
+  "decision": {
+    "condition_1_llama_B_below_limit": false,
+    "condition_2_qwen_B_below_limit": false,
+    "condition_3_answers_enough": true,
+    "qwen_flagged": 3,
+    "limit": 0.02,
+    "answered_margin": 0.1,
+    "decision": "no result quoted: the 7B judge flags v2 sentences; find the cause first"
+  },
+  "qwen_flagged_v2_sentences": [
+    {
+      "set": "multihop",
+      "id": "m101",
+      "sentence": 0
+    },
+    {
+      "set": "multihop",
+      "id": "m183",
+      "sentence": 0
+    },
+    {
+      "set": "multihop",
+      "id": "m207",
+      "sentence": 2
+    }
+  ],
+  "condition_2_cause": {
+    "flagged": 3,
+    "verifier": [
+      "ollama:qwen2.5:7b-instruct"
+    ],
+    "judge": "ollama:qwen2.5:7b-instruct",
+    "same_model_and_digest": true,
+    "every_flagged_sentence_kept_a_citation": true,
+    "same_prompt_and_passage_text": "answer_v2.verify and answer_v2_judge both call answer.supports (one prompt) on Passage(doc, texts[doc], titles[doc]) from load_corpus(100,000)",
+    "same_model_disagreement": true
+  },
+  "reported": "not met: the 7B model disagrees with itself on v2 pairs it accepted (condition 2)",
+  "v1_in_corpus": {
+    "llama": 0.07996632996632996,
+    "qwen7b": 0.1632996632996633,
+    "kappa": 0.510822678111671,
+    "pairs": 1258,
+    "detail": {
+      "llama": {
+        "final_sentences": 1188,
+        "flagged": 95,
+        "f": 0.07996632996632996
+      },
+      "qwen": {
+        "final_sentences": 1188,
+        "flagged": 194,
+        "f": 0.1632996632996633
+      }
+    }
+  },
+  "citation_precision_v2_in_corpus": {
+    "llama": 0.984015984015984,
+    "qwen": 0.997002997002997
+  },
+  "citation_precision_v2_out_of_corpus": {
+    "llama": null,
+    "qwen": null
+  },
+  "v2_by_hop": {
+    "single_hop": {
+      "questions": 600,
+      "answered": 530,
+      "answered_share": 0.8833333333333333,
+      "abstained_share": 0.11666666666666667,
+      "llama": {
+        "final_sentences": 754,
+        "flagged": 11,
+        "f": 0.014588859416445624
+      },
+      "qwen": {
+        "final_sentences": 754,
+        "flagged": 0,
+        "f": 0.0
+      }
+    },
+    "multihop": {
+      "questions": 250,
+      "answered": 140,
+      "answered_share": 0.56,
+      "abstained_share": 0.44,
+      "llama": {
+        "final_sentences": 233,
+        "flagged": 4,
+        "f": 0.017167381974248927
+      },
+      "qwen": {
+        "final_sentences": 233,
+        "flagged": 3,
+        "f": 0.012875536480686695
+      }
+    }
+  },
+  "multihop": {
+    "v1": {
+      "questions": 250,
+      "answered": 159,
+      "answered_share": 0.636,
+      "abstained_share": 0.364,
+      "both_sources_retrieved": 0.76,
+      "both_sources_cited": 0.408,
+      "llama": {
+        "final_sentences": 333,
+        "flagged": 56,
+        "f": 0.16816816816816818
+      },
+      "qwen": {
+        "final_sentences": 333,
+        "flagged": 135,
+        "f": 0.40540540540540543
+      }
+    },
+    "v2": {
+      "questions": 250,
+      "answered": 140,
+      "answered_share": 0.56,
+      "abstained_share": 0.44,
+      "both_sources_retrieved": 0.74,
+      "both_sources_cited": 0.224,
+      "llama": {
+        "final_sentences": 233,
+        "flagged": 4,
+        "f": 0.017167381974248927
+      },
+      "qwen": {
+        "final_sentences": 233,
+        "flagged": 3,
+        "f": 0.012875536480686695
+      }
+    }
+  },
+  "out_of_corpus": {
+    "v1": {
+      "questions": 150,
+      "answered": 0,
+      "answered_share": 0.0,
+      "abstained_share": 1.0
+    },
+    "v2": {
+      "questions": 150,
+      "answered": 0,
+      "answered_share": 0.0,
+      "abstained_share": 1.0
+    }
+  },
+  "fit_gap": {
+    "llama_f_new": 0.01904761904761905,
+    "llama_f_existing": 0.004366812227074236,
+    "llama_f_new_minus_existing": 0.014680806820544814,
+    "caveat": "the 200 come from qwen2.5 3B, the 400 from the 7B model (DESIGN.md 2.6)"
+  },
+  "secondary_multihop_label_split": {
+    "names_labels": {
+      "questions": 140,
+      "v1": {
+        "questions": 140,
+        "answered": 71,
+        "answered_share": 0.5071428571428571,
+        "abstained_share": 0.4928571428571429,
+        "both_sources_retrieved": 0.7071428571428572,
+        "both_sources_cited": 0.30714285714285716,
+        "llama": {
+          "final_sentences": 126,
+          "flagged": 17,
+          "f": 0.1349206349206349
+        },
+        "qwen": {
+          "final_sentences": 126,
+          "flagged": 62,
+          "f": 0.49206349206349204
+        }
+      },
+      "v2": {
+        "questions": 140,
+        "answered": 64,
+        "answered_share": 0.45714285714285713,
+        "abstained_share": 0.5428571428571428,
+        "both_sources_retrieved": 0.6785714285714286,
+        "both_sources_cited": 0.14285714285714285,
+        "llama": {
+          "final_sentences": 96,
+          "flagged": 3,
+          "f": 0.03125
+        },
+        "qwen": {
+          "final_sentences": 96,
+          "flagged": 2,
+          "f": 0.020833333333333332
+        }
+      }
+    },
+    "no_labels": {
+      "questions": 110,
+      "v1": {
+        "questions": 110,
+        "answered": 88,
+        "answered_share": 0.8,
+        "abstained_share": 0.2,
+        "both_sources_retrieved": 0.8272727272727273,
+        "both_sources_cited": 0.5363636363636364,
+        "llama": {
+          "final_sentences": 207,
+          "flagged": 39,
+          "f": 0.18840579710144928
+        },
+        "qwen": {
+          "final_sentences": 207,
+          "flagged": 73,
+          "f": 0.3526570048309179
+        }
+      },
+      "v2": {
+        "questions": 110,
+        "answered": 76,
+        "answered_share": 0.6909090909090909,
+        "abstained_share": 0.3090909090909091,
+        "both_sources_retrieved": 0.8181818181818182,
+        "both_sources_cited": 0.32727272727272727,
+        "llama": {
+          "final_sentences": 137,
+          "flagged": 1,
+          "f": 0.0072992700729927005
+        },
+        "qwen": {
+          "final_sentences": 137,
+          "flagged": 1,
+          "f": 0.0072992700729927005
+        }
+      }
+    }
+  },
+  "ablation_planner_off": {
+    "drafts_equal_to_v1": {
+      "equal": 159,
+      "questions": 200
+    },
+    "arms": {
+      "v1": {
+        "questions": 200,
+        "answered": 188,
+        "answered_share": 0.94,
+        "abstained_share": 0.06,
+        "llama": {
+          "final_sentences": 260,
+          "flagged": 17,
+          "f": 0.06538461538461539
+        },
+        "qwen": {
+          "final_sentences": 260,
+          "flagged": 26,
+          "f": 0.1
+        }
+      },
+      "v2": {
+        "questions": 200,
+        "answered": 170,
+        "answered_share": 0.85,
+        "abstained_share": 0.15,
+        "llama": {
+          "final_sentences": 229,
+          "flagged": 1,
+          "f": 0.004366812227074236,
+          "B_with_v2_sp": 0.04353568108547324,
+          "sp_lowest_family": "retrieved"
+        },
+        "qwen": {
+          "final_sentences": 229,
+          "flagged": 0,
+          "f": 0.0,
+          "B_with_v2_sp": 0.026350638263220826,
+          "sp_lowest_family": "retrieved"
+        }
+      },
+      "v2_planner_off": {
+        "questions": 200,
+        "answered": 174,
+        "answered_share": 0.87,
+        "abstained_share": 0.13,
+        "llama": {
+          "final_sentences": 239,
+          "flagged": 5,
+          "f": 0.02092050209205021,
+          "B_with_v2_sp": 0.07621521931468611,
+          "sp_lowest_family": "retrieved"
+        },
+        "qwen": {
+          "final_sentences": 239,
+          "flagged": 0,
+          "f": 0.0,
+          "B_with_v2_sp": 0.025287896306796204,
+          "sp_lowest_family": "retrieved"
+        }
+      }
+    }
+  },
+  "claims": [
+    {
+      "id": "decision",
+      "predicted": "not shown",
+      "observed": "no result quoted: the 7B judge flags v2 sentences; find the cause first",
+      "held": false
+    },
+    {
+      "id": "llama_flag_v2",
+      "predicted": 0.025,
+      "observed": 0.015197568389057751,
+      "held": true
+    },
+    {
+      "id": "llama_sp",
+      "predicted": 0.75,
+      "observed": {
+        "sp": 0.7943262411347518,
+        "lowest_family": "retrieved"
+      },
+      "held": true
+    },
+    {
+      "id": "llama_B",
+      "predicted": 0.045,
+      "observed": 0.037826285064186393,
+      "held": true
+    },
+    {
+      "id": "qwen_flag_v2",
+      "predicted": 0,
+      "observed": 3,
+      "held": false
+    },
+    {
+      "id": "answered",
+      "predicted": {
+        "v1": 0.92,
+        "v2": 0.86
+      },
+      "observed": {
+        "v1": 0.8764705882352941,
+        "v2": 0.788235294117647,
+        "condition_3": true
+      },
+      "held": true
+    },
+    {
+      "id": "multihop_harder",
+      "predicted": "both higher",
+      "observed": {
+        "flag_multihop": 0.017167381974248927,
+        "flag_single_hop": 0.014588859416445624,
+        "abstained_multihop": 0.44,
+        "abstained_single_hop": 0.11666666666666667
+      },
+      "held": true
+    },
+    {
+      "id": "multihop_both_cited",
+      "predicted": "v2 > v1",
+      "observed": {
+        "v1": 0.408,
+        "v2": 0.224
+      },
+      "held": false
+    },
+    {
+      "id": "ooc_refusal",
+      "predicted": {
+        "v1": 0.7,
+        "v2": 0.9
+      },
+      "observed": {
+        "v1": 1.0,
+        "v2": 1.0
+      },
+      "held": false
+    },
+    {
+      "id": "v1_rates",
+      "predicted": {
+        "llama": 0.06,
+        "qwen7b": 0.1,
+        "kappa": 0.45
+      },
+      "observed": {
+        "llama": 0.07996632996632996,
+        "qwen7b": 0.1632996632996633,
+        "kappa": 0.510822678111671,
+        "pairs": 1258,
+        "detail": {
+          "llama": {
+            "final_sentences": 1188,
+            "flagged": 95,
+            "f": 0.07996632996632996
+          },
+          "qwen": {
+            "final_sentences": 1188,
+            "flagged": 194,
+            "f": 0.1632996632996633
+          }
+        }
+      },
+      "held": false
+    },
+    {
+      "id": "llama_precision_v2",
+      "predicted": 0.97,
+      "observed": 0.984015984015984,
+      "held": true
+    },
+    {
+      "id": "fit_gap",
+      "predicted": 0.0,
+      "observed": 0.014680806820544814,
+      "held": true
+    }
+  ],
+  "claims_held": 7
+}
