@@ -648,16 +648,17 @@ def error_counts(payload: dict) -> dict:
     """The generator's failures in every row of ``payload``, by part: closed
     loop errors (non-200 or transport, warm-up included) and open-loop
     failures by kind (``transport_error``, ``shed``, ``unfinished``, or an
-    HTTP status)."""
+    HTTP status), and the compiled generator's retries on a new connection."""
 
     def add(acc: dict, row: dict) -> None:
         acc["rows"] += 1
         acc["closed_errors"] += row.get("errors", 0) or 0
+        acc["retries"] += row.get("generator_retries", 0) or 0
         for kind, n in (row.get("failed") or {}).items():
             acc["open_failed"][kind] = acc["open_failed"].get(kind, 0) + n
 
     def new() -> dict:
-        return {"rows": 0, "closed_errors": 0, "open_failed": {}}
+        return {"rows": 0, "closed_errors": 0, "open_failed": {}, "retries": 0}
 
     out: dict[str, dict] = {}
     for key in ("parity",):

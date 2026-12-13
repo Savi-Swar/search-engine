@@ -95,13 +95,18 @@ def execute(spec: dict, cpus: str | None = None, threads: int = 1) -> tuple[dict
         os.unlink(path)
 
 
-def generator_fields(row: dict, cpus: str | None, threads: int) -> dict:
+def generator_fields(row: dict, cpus: str | None, threads: int, retries: int | None = None) -> dict:
+    """The generator's own columns. ``generator_retries`` counts requests the
+    binary sent a second time on a new connection after the first failed on a
+    reused one (warm-up included), so a server dropping kept-alive connections
+    under load shows up even when the retry saves every request."""
     n = cpu_count(cpus)
     pct = row.get("client_cpu_pct")
     row["generator"] = "rust"
     row["generator_cpus"] = cpus
     row["generator_threads"] = threads
     row["generator_core_share"] = pct / 100 / n if pct is not None and n else None
+    row["generator_retries"] = retries
     return row
 
 
@@ -144,7 +149,7 @@ def run_closed(
         out["wall_s"],
         cpu,
     )
-    return generator_fields(row, cpus, threads)
+    return generator_fields(row, cpus, threads, out.get("retries"))
 
 
 def run_open(
@@ -200,7 +205,7 @@ def run_open(
         out["wall_s"],
         cpu,
     )
-    return generator_fields(row, cpus, threads)
+    return generator_fields(row, cpus, threads, out.get("retries"))
 
 
 def null_server(port: int, cpus: str | None = None, threads: int = 1) -> subprocess.Popen:

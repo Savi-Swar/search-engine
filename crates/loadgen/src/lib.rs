@@ -27,7 +27,7 @@
 //! on a new one; only a failure on a new connection is a transport error.
 
 use std::convert::Infallible;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -84,6 +84,9 @@ pub struct ClosedOut {
     pub took_ms: Vec<f64>,
     /// Every non-200 answer or transport failure, warm-up included.
     pub errors: u64,
+    /// Requests sent a second time on a new connection after the first
+    /// failed on the old one, warm-up included.
+    pub retries: u64,
     /// Seconds from the end of the warm-up to the last client's stop.
     pub wall_s: f64,
 }
@@ -99,6 +102,9 @@ pub struct OpenOut {
     pub send_lag_ms: Vec<f64>,
     /// The server's `took_ms` of each window 200.
     pub took_ms: Vec<f64>,
+    /// Requests sent a second time on a new connection after failing on a
+    /// pooled one, warm-up included.
+    pub retries: u64,
     /// Seconds from the start to the end of the drain.
     pub wall_s: f64,
 }
@@ -181,6 +187,7 @@ pub async fn closed(
                 let mut result = get(tx.as_mut().expect("connected"), &addr, path).await;
                 if result.is_err() {
                     // A kept-alive connection the server had closed: once more on a new one.
+                    out.retries += 1;
                     tx = connect(&addr).await;
                     result = match tx.as_mut() {
                         Some(t) => get(t, &addr, path).await,
@@ -213,6 +220,7 @@ pub async fn closed(
         out.external_ms.extend(r.external_ms);
         out.took_ms.extend(r.took_ms);
         out.errors += r.errors;
+        out.retries += r.retries;
     }
     out.wall_s = t0.elapsed().as_secs_f64() - warmup;
     out
@@ -233,6 +241,7 @@ pub async fn open(
     let t0 = Instant::now();
     let pool: Arc<Mutex<Vec<(Sender, Instant)>>> = Arc::new(Mutex::new(Vec::new()));
     let in_flight = Arc::new(AtomicUsize::new(0));
+    let retries = Arc::new(AtomicU64::new(0));
     let paths: Arc<Vec<String>> = Arc::new(paths.to_vec());
     let mut out = OpenOut::default();
     // (scheduled offset, handle) of every request sent inside the window.
@@ -250,11 +259,12 @@ pub async fn open(
             out.send_lag_ms.push((now - off) * 1e3);
         }
         in_flight.fetch_add(1, Ordering::Relaxed);
-        let (addr, paths, pool, in_flight) = (
+        let (addr, paths, pool, in_flight, retries) = (
             addr.to_string(),
             paths.clone(),
             pool.clone(),
             in_flight.clone(),
+            retries.clone(),
         );
         let handle = tokio::spawn(async move {
             let pooled = take_pooled(&pool);
@@ -268,6 +278,7 @@ pub async fn open(
                 None => Err(()),
             };
             if result.is_err() && reused {
+                retries.fetch_add(1, Ordering::Relaxed);
                 tx = connect(&addr).await;
                 result = match tx.as_mut() {
                     Some(t) => get(t, &addr, &paths[pick]).await,
@@ -311,6 +322,7 @@ pub async fn open(
         }
     }
     out.records.sort_by(|a, b| a.0.total_cmp(&b.0));
+    out.retries = retries.load(Ordering::Relaxed);
     out.wall_s = t0.elapsed().as_secs_f64();
     out
 }
@@ -422,9 +434,121 @@ mod tests {
         let out = closed(&addr, &paths(), &[0, 1], 4, 0.1, 0.2).await;
         assert!(!out.external_ms.is_empty());
         assert_eq!(out.errors, 0);
+        assert_eq!(out.retries, 0);
         assert_eq!(out.took_ms.len(), out.external_ms.len());
         assert!(out.took_ms.iter().all(|&t| t == 0.0));
         assert!(out.wall_s >= 0.2 && out.wall_s < 1.0, "{}", out.wall_s);
+    }
+
+    #[tokio::test]
+    async fn closed_loop_drops_the_warmups_answers() {
+        // 20 ms per answer, 2 clients: the 0.2 s window holds at most
+        // 2 * (0.2 / 0.02) + 2 = 22 answers; counting the 0.2 s warm-up too
+        // would give about 40.
+        let addr = server(20).await;
+        let out = closed(&addr, &paths(), &[0], 2, 0.2, 0.2).await;
+        assert!(!out.external_ms.is_empty());
+        assert!(out.external_ms.len() <= 22, "{}", out.external_ms.len());
+    }
+
+    /// A pooled-looking sender: a live connection to a keep-alive server.
+    async fn open_sender() -> Sender {
+        connect(&server(0).await).await.expect("connect")
+    }
+
+    /// A sender whose connection the server has closed after one answer.
+    async fn closed_sender() -> Sender {
+        let addr = closing_server().await;
+        let mut tx = connect(&addr).await.expect("connect");
+        get(&mut tx, &addr, "/").await.expect("one answer");
+        for _ in 0..200 {
+            if tx.is_closed() {
+                return tx;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        panic!("the server did not close the connection");
+    }
+
+    #[tokio::test]
+    async fn a_pooled_connection_idle_past_max_idle_is_dropped() {
+        let since = Instant::now().checked_sub(MAX_IDLE).expect("clock");
+        let pool = Mutex::new(vec![(open_sender().await, since)]);
+        assert!(take_pooled(&pool).is_none());
+        assert!(pool.lock().unwrap().is_empty());
+        let pool = Mutex::new(vec![(open_sender().await, Instant::now())]);
+        assert!(take_pooled(&pool).is_some());
+    }
+
+    #[tokio::test]
+    async fn a_closed_pooled_connection_is_skipped_for_the_open_one_beneath() {
+        let now = Instant::now();
+        // The newest (last) entry is closed; the one beneath it is open.
+        let pool = Mutex::new(vec![
+            (open_sender().await, now),
+            (closed_sender().await, now),
+        ]);
+        let tx = take_pooled(&pool).expect("the open one");
+        assert!(!tx.is_closed());
+        assert!(pool.lock().unwrap().is_empty());
+    }
+
+    /// Answers the first request on each connection, then reads the second
+    /// and closes without answering: the connection is still open when the
+    /// generator takes it from the pool, so only a retry saves the request.
+    async fn one_answer_server() -> String {
+        let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = l.local_addr().unwrap().to_string();
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut stream, _)) = l.accept().await else {
+                    continue;
+                };
+                tokio::spawn(async move {
+                    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+                    let mut buf = Vec::new();
+                    for answered in [true, false] {
+                        while !buf.windows(4).any(|w| w == b"\r\n\r\n") {
+                            let mut chunk = [0u8; 1024];
+                            match stream.read(&mut chunk).await {
+                                Ok(0) | Err(_) => return,
+                                Ok(n) => buf.extend_from_slice(&chunk[..n]),
+                            }
+                        }
+                        buf.clear();
+                        if !answered {
+                            return; // dropped: closes without an answer
+                        }
+                        let body = b"{\"took_ms\": 0.0}";
+                        let head = format!(
+                            "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n",
+                            body.len()
+                        );
+                        let _ = stream.write_all(head.as_bytes()).await;
+                        let _ = stream.write_all(body).await;
+                    }
+                });
+            }
+        });
+        addr
+    }
+
+    #[tokio::test]
+    async fn open_loop_retries_a_request_dropped_on_an_open_pooled_connection() {
+        let addr = one_answer_server().await;
+        let offsets: Vec<f64> = (0..10).map(|i| i as f64 * 0.02).collect();
+        let out = open(&addr, &paths(), &offsets, &[0; 10], 0.0, 0.25, 8, 1.0).await;
+        assert!(out.records.iter().all(|r| r.2 == 200), "{:?}", out.records);
+        assert!(out.retries >= 1, "{}", out.retries);
+    }
+
+    #[tokio::test]
+    async fn closed_loop_retries_a_request_dropped_on_its_connection() {
+        let addr = one_answer_server().await;
+        let out = closed(&addr, &paths(), &[0], 1, 0.0, 0.1).await;
+        assert_eq!(out.errors, 0);
+        assert!(out.retries >= 1, "{}", out.retries);
+        assert!(out.external_ms.len() > 5);
     }
 
     #[tokio::test]

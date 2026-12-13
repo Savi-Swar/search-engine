@@ -63,13 +63,20 @@ def test_open_loop_sends_the_python_generators_schedule(monkeypatch) -> None:
 
 def test_rows_are_summarised_by_the_shared_code(monkeypatch) -> None:
     captured: dict = {}
-    closed_out = {"external_ms": [1.0, 2.0, 3.0], "took_ms": [0.5, 0.5], "errors": 1, "wall_s": 2.0}
+    closed_out = {
+        "external_ms": [1.0, 2.0, 3.0],
+        "took_ms": [0.5, 0.5],
+        "errors": 1,
+        "retries": 2,
+        "wall_s": 2.0,
+    }
     monkeypatch.setattr(loadgen, "execute", fake_execute(captured, closed_out, cpu=3.0))
     row = loadgen.run_closed("http://h:1", QUERIES, "bm25", 10, 8, 2.0, 1.0, cpus="2-3")
     expect = closed_summary("bm25", 10, 8, 2.0, 1.0, [1.0, 2.0, 3.0], [0.5, 0.5], 1, 2.0, 3.0)
     assert {k: row[k] for k in expect} == expect
     assert row["client_cpu_pct"] == 100.0  # 3 CPU s over 3 s
     assert row["generator"] == "rust" and row["generator_core_share"] == 0.5
+    assert row["generator_retries"] == 2
     assert captured["cpus"] == "2-3"
     assert len(captured["spec"]["sequence"]) == loadgen.SEQUENCE_LEN
 
@@ -78,6 +85,7 @@ def test_rows_are_summarised_by_the_shared_code(monkeypatch) -> None:
         "finished_at": [0.2],
         "send_lag_ms": [0.1, 0.2],
         "took_ms": [1.0],
+        "retries": 0,
         "wall_s": 5.0,
     }
     monkeypatch.setattr(loadgen, "execute", fake_execute(captured, open_out, cpu=1.0))
@@ -98,6 +106,7 @@ def test_rows_are_summarised_by_the_shared_code(monkeypatch) -> None:
     )
     assert {k: row[k] for k in expect} == expect
     assert row["failed"] == {"shed": 1, "unfinished": 1}
+    assert row["generator_retries"] == 0
 
 
 def test_other_paths_are_sent_as_given(monkeypatch) -> None:
@@ -129,6 +138,7 @@ def test_against_the_null_server() -> None:
         wait_healthy(url, timeout=30)
         row = loadgen.run_closed(url, QUERIES, "bm25", 10, 4, 0.5, 0.2)
         assert row["errors"] == 0 and row["requests"] > 50
+        assert row["generator_retries"] == 0
         assert row["server_took_ms"]["p50"] == 0.0
         assert row["client_cpu_pct"] > 0
         row = loadgen.run_open(url, QUERIES, "bm25", 10, 200.0, 1.0, 0.2)

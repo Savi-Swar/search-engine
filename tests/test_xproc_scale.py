@@ -279,7 +279,7 @@ def test_every_save_keeps_the_rows_and_counts_the_generators_errors(
             {
                 "layout": "single",
                 "order": 0,
-                "load": [{"errors": 0}, {"errors": 3}],
+                "load": [{"errors": 0}, {"errors": 3, "generator_retries": 2}],
                 "sweep": {"rows": [{"failed": {"transport_error": 2}}, {"failed": {}}]},
             },
             # An aborted layout: no rows yet.
@@ -290,12 +290,13 @@ def test_every_save_keeps_the_rows_and_counts_the_generators_errors(
     kept = json.loads((tmp_path / "keep" / "xproc_test.json").read_text())
     assert kept == json.loads(path.read_text())
     counts = kept["generator_errors"]
-    assert counts["parity"] == {"rows": 2, "closed_errors": 1, "open_failed": {}}
+    assert counts["parity"] == {"rows": 2, "closed_errors": 1, "open_failed": {}, "retries": 0}
     assert counts["generator_check null_server"]["open_failed"] == {"shed": 2}
     assert counts["single (order 0)"] == {
         "rows": 4,
         "closed_errors": 3,
         "open_failed": {"transport_error": 2},
+        "retries": 2,
     }
     assert counts["single, 3 workers (order 1)"]["rows"] == 0
     # The runner's own upload folder is the fallback.
