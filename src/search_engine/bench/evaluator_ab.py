@@ -12,11 +12,16 @@ evaluation alone, timed inside Rust) through three arms at every k:
   block bounds and skips the whole range when they cannot beat the k-th score;
 * ``block_max``: block-max WAND.
 
+``--arms`` replaces that list (the first must be ``maxscore``); the two
+MaxScore evaluators take ``+pfN`` (prefetch the length of the document each
+essential list offers N postings ahead) and ``+nt`` (a per-document norm
+table), as in ``maxscore+nt+pf8``.
+
 Every top-k is checked against exhaustive scoring at the same k (same
 documents, bit-identical scores) before any ratio is reported. Rounds run the
-arms in rotating order, every permutation of the three once per six rounds,
-so each arm runs first, second and last equally often; a ratio is reported per
-round and by which arm ran first.
+arms in rotating order (every rotation, then every rotation reversed: for
+three arms, all six orders), so each arm runs in every position equally
+often; a ratio is reported per round and by which arm ran first.
 
 The queries are split once, by a seeded shuffle, into a tuning part
 (``--tune-fraction``) and a held-out part. Block-max MaxScore has no tunable
@@ -33,7 +38,6 @@ from __future__ import annotations
 
 import argparse
 import gzip
-import itertools
 import json
 import os
 import random
@@ -52,11 +56,33 @@ BASE = "maxscore"
 EXTRA_COUNTERS = ("range_skips", "doc_skips")
 
 
+def parse_arm(arm: str) -> dict:
+    """``exhaustive``, ``maxscore``, ``block_maxscore`` or ``block_max``, with
+    optional ``+pfN`` (prefetch N postings ahead) and ``+nt`` (norm table) on
+    the two MaxScore evaluators: ``maxscore+nt+pf8``."""
+    base, *mods = arm.split("+")
+    if base not in ("exhaustive", *ARMS):
+        raise ValueError(f"unknown evaluator in arm {arm!r}")
+    out = {"base": base, "prefetch": 0, "norm_table": False}
+    for m in mods:
+        if m == "nt":
+            out["norm_table"] = True
+        elif m.startswith("pf") and m[2:].isdigit() and 0 < int(m[2:]) < 256:
+            out["prefetch"] = int(m[2:])
+        else:
+            raise ValueError(f"unknown modifier {m!r} in arm {arm!r}")
+    if mods and base not in ("maxscore", "block_maxscore"):
+        raise ValueError(f"{arm!r}: modifiers apply to the MaxScore evaluators only")
+    return out
+
+
 def set_arm(ix: InvertedIndex, arm: str) -> None:
-    """``exhaustive`` or one of ``ARMS``."""
-    ix.maxscore = arm in ("maxscore", "block_maxscore")
-    ix.block_maxscore = arm == "block_maxscore"
-    ix.block_max = arm == "block_max"
+    a = parse_arm(arm)
+    ix.maxscore = a["base"] in ("maxscore", "block_maxscore")
+    ix.block_maxscore = a["base"] == "block_maxscore"
+    ix.block_max = a["base"] == "block_max"
+    ix.prefetch = a["prefetch"]
+    ix.norm_table = a["norm_table"]
 
 
 def split_queries(qids: list[str], seed: int, tune_fraction: float) -> dict[str, str]:
@@ -67,9 +93,14 @@ def split_queries(qids: list[str], seed: int, tune_fraction: float) -> dict[str,
     return {q: ("tune" if i < n_tune else "held_out") for i, q in enumerate(order)}
 
 
-def round_orders(rounds: int) -> list[tuple[str, ...]]:
-    perms = list(itertools.permutations(ARMS))
-    return [perms[r % len(perms)] for r in range(rounds)]
+def round_orders(rounds: int, arms: tuple[str, ...] = ARMS) -> list[tuple[str, ...]]:
+    """Every rotation of the arms, then every rotation of them reversed (for
+    three arms, all six orders): over ``2 * len(arms)`` rounds each arm runs in
+    every position twice, and each ordered pair of arms appears both ways."""
+    n = len(arms)
+    rev = arms[::-1]
+    orders = [arms[i:] + arms[:i] for i in range(n)] + [rev[i:] + rev[:i] for i in range(n)]
+    return [orders[r % len(orders)] for r in range(rounds)]
 
 
 def keep(name: str, payload: dict, raw: dict | None = None) -> Path:
@@ -97,7 +128,12 @@ def _pct(xs: list[float], q: float) -> float:
 
 
 def summarize(
-    runs: dict, ref_work: dict, labels: list[str], orders: list[tuple[str, ...]], ks: list[int]
+    runs: dict,
+    ref_work: dict,
+    labels: list[str],
+    orders: list[tuple[str, ...]],
+    ks: list[int],
+    arms: tuple[str, ...] = ARMS,
 ) -> list[dict]:
     """Per arm, k and query part (all, tune, held_out): times, exact counters
     and ratios to plain MaxScore, per round and pooled."""
@@ -109,7 +145,7 @@ def summarize(
     out = []
     for k in ks:
         base = runs[(BASE, k)]
-        for arm in ARMS:
+        for arm in arms:
             r = runs[(arm, k)]
             for part, idx in parts.items():
                 if not idx:
@@ -215,7 +251,11 @@ def run(args: argparse.Namespace) -> int:
         rows = ix.profile_batch(texts, k=k)
         ref_top[k] = [top for top, _, _ in rows]
         ref_work[k] = [w for _, _, w in rows]
-    orders = round_orders(args.rounds)
+    arms = tuple(args.arms)
+    if arms[0] != BASE:
+        raise SystemExit(f"the first arm must be {BASE}, the one ratios are taken to")
+    payload["arms"] = list(arms)
+    orders = round_orders(args.rounds, arms)
     runs: dict = {}
     raw: dict = {"qids": qids, "parts": labels, "orders": [], "ns": {}}
     payload["phase"] = "reference"
@@ -245,7 +285,7 @@ def run(args: argparse.Namespace) -> int:
         payload.update(phase=f"round {rnd}", orders=raw["orders"])
         keep(out, payload, raw)
     set_arm(ix, "maxscore")
-    payload["configs"] = summarize(runs, ref_work, labels, orders, args.k)
+    payload["configs"] = summarize(runs, ref_work, labels, orders, args.k, arms)
     payload["mismatches"] = sum(sum(r["mismatch"]) for r in runs.values())
     payload["exhaustive_per_query"] = {
         str(k): {c: sum(w.get(c, 0) for w in ref_work[k]) / len(texts) for c in COUNTERS}
@@ -253,6 +293,8 @@ def run(args: argparse.Namespace) -> int:
     }
     payload["phase"] = "done"
     keep(out, payload, raw)
+    for row in payload["configs"]:
+        print("CONFIG " + json.dumps({k: v for k, v in row.items() if k != "by_query_terms"}))
     for row in payload["configs"]:
         if row["part"] == "held_out":
             print(
@@ -268,6 +310,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("dataset")
     ap.add_argument("--k", type=int, nargs="+", default=[10, 100])
+    ap.add_argument("--arms", nargs="+", default=list(ARMS), help="first must be maxscore")
     ap.add_argument("--rounds", type=int, default=6)
     ap.add_argument("--max-queries", type=int, default=4000)
     ap.add_argument("--seed", type=int, default=0)

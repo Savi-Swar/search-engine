@@ -55,6 +55,10 @@ struct PyInvertedIndex {
     maxscore: AtomicBool,
     /// with maxscore: skip candidate ranges on block bounds (same results)
     block_maxscore: AtomicBool,
+    /// with maxscore: postings ahead to prefetch document lengths (0 = off)
+    prefetch: std::sync::atomic::AtomicU8,
+    /// with maxscore: per-document norm table instead of computing each norm
+    norm_table: AtomicBool,
     tombstones: RwLock<Tombstones>,
 }
 
@@ -85,6 +89,8 @@ impl PyInvertedIndex {
             block_max: self.block_max.load(AtomicOrdering::Relaxed),
             maxscore: self.maxscore.load(AtomicOrdering::Relaxed),
             block_maxscore: self.block_maxscore.load(AtomicOrdering::Relaxed),
+            prefetch: self.prefetch.load(AtomicOrdering::Relaxed),
+            norm_table: self.norm_table.load(AtomicOrdering::Relaxed),
         }
     }
 
@@ -114,6 +120,8 @@ impl PyInvertedIndex {
             block_max: AtomicBool::new(false),
             maxscore: AtomicBool::new(true),
             block_maxscore: AtomicBool::new(false),
+            prefetch: std::sync::atomic::AtomicU8::new(0),
+            norm_table: AtomicBool::new(false),
             tombstones: RwLock::default(),
         }
     }
@@ -162,6 +170,31 @@ impl PyInvertedIndex {
     #[getter]
     fn get_block_maxscore(&self) -> bool {
         self.block_maxscore.load(AtomicOrdering::Relaxed)
+    }
+
+    /// With maxscore: prefetch the length (or cached norm) of the document
+    /// each essential list offers this many postings ahead; 0 is off. Same
+    /// results.
+    #[setter]
+    fn set_prefetch(&self, ahead: u8) {
+        self.prefetch.store(ahead, AtomicOrdering::Relaxed);
+    }
+
+    #[getter]
+    fn get_prefetch(&self) -> u8 {
+        self.prefetch.load(AtomicOrdering::Relaxed)
+    }
+
+    /// With maxscore: read norms from a per-document table (4 bytes per
+    /// document, built on first use) instead of computing each. Same results.
+    #[setter]
+    fn set_norm_table(&self, on: bool) {
+        self.norm_table.store(on, AtomicOrdering::Relaxed);
+    }
+
+    #[getter]
+    fn get_norm_table(&self) -> bool {
+        self.norm_table.load(AtomicOrdering::Relaxed)
     }
 
     fn add(&mut self, doc_id: &str, text: &str) -> PyResult<()> {
@@ -226,6 +259,8 @@ impl PyInvertedIndex {
             block_max: AtomicBool::new(false),
             maxscore: AtomicBool::new(true),
             block_maxscore: AtomicBool::new(false),
+            prefetch: std::sync::atomic::AtomicU8::new(0),
+            norm_table: AtomicBool::new(false),
             tombstones: RwLock::default(),
         })
     }
@@ -244,6 +279,8 @@ impl PyInvertedIndex {
             block_max: AtomicBool::new(false),
             maxscore: AtomicBool::new(true),
             block_maxscore: AtomicBool::new(false),
+            prefetch: std::sync::atomic::AtomicU8::new(0),
+            norm_table: AtomicBool::new(false),
             tombstones: RwLock::default(),
         })
     }

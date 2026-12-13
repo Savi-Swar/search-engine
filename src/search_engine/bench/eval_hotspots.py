@@ -22,6 +22,7 @@ import json
 import os
 import random
 import subprocess
+import tempfile
 import time
 from pathlib import Path
 
@@ -66,10 +67,13 @@ def run(args: argparse.Namespace) -> None:
     sudo = ["sudo", "-n"] if args.perf_sudo else []
     for arm in args.arms:
         set_arm(ix, arm)
+        tag = arm.replace("+", "_")
         busy(ix, texts, args.k, time.monotonic() + 2)  # warm
         row: dict = {}
         if args.perf:
-            data = out / f"{arm}.data"
+            # perf writes its data as root; kept out of ``out``, which a runner
+            # uploads and cannot read root's files from
+            data = Path(tempfile.mkdtemp(prefix="hotspots-")) / "perf.data"
             rec = subprocess.Popen(
                 [*sudo, args.perf, "record", "-F", str(args.rate), "-p", pid, "-o", str(data),
                  "--", "sleep", str(args.seconds)]
@@ -81,7 +85,7 @@ def run(args: argparse.Namespace) -> None:
                      "--sort", sort, "--percent-limit", "0.3"],
                     capture_output=True, text=True,
                 )  # fmt: skip
-                with gzip.open(out / f"{arm}_{name}.txt.gz", "wt") as f:
+                with gzip.open(out / f"{tag}_{name}.txt.gz", "wt") as f:
                     f.write(rep.stdout + rep.stderr)
                 print(f"--- {arm} {name}\n" + "\n".join(rep.stdout.splitlines()[:60]), flush=True)
             stat = subprocess.Popen(
@@ -91,7 +95,7 @@ def run(args: argparse.Namespace) -> None:
             )  # fmt: skip
             row["counted"] = busy(ix, texts, args.k, stat)
             text = stat.communicate()[1]
-            (out / f"{arm}_stat.txt").write_text(text)
+            (out / f"{tag}_stat.txt").write_text(text)
             print(f"--- {arm} perf stat\n{text}", flush=True)
         else:
             row["timed"] = busy(ix, texts, args.k, time.monotonic() + args.seconds)

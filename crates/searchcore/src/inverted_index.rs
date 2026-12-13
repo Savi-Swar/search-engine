@@ -25,7 +25,7 @@ use std::collections::{BinaryHeap, HashMap};
 use std::fs::File;
 use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 const MAGIC: &[u8; 4] = b"SEII";
 /// Version 1: length-prefixed strings and arrays back to back, read into the
@@ -63,6 +63,16 @@ pub struct Bm25Params {
     /// is read. Same top-k and scores. Off by default: plain MaxScore stays
     /// the default path.
     pub block_maxscore: bool,
+    /// With `maxscore`: how many postings ahead to prefetch the length (or
+    /// cached norm) of each essential list's upcoming documents; 0 is off.
+    /// Changes no result, only when memory is fetched.
+    pub prefetch: u8,
+    /// With `maxscore`: read each candidate's BM25 norm from a per-document
+    /// table instead of computing it from the length. The table holds the
+    /// values `norm` returns, so scores are bit-identical; it is built on
+    /// first use (4 bytes per document) and rebuilt when k1, b, the average
+    /// length or `lucene_norms` change.
+    pub norm_table: bool,
 }
 
 impl Default for Bm25Params {
@@ -77,6 +87,8 @@ impl Default for Bm25Params {
             block_max: false,
             maxscore: true,
             block_maxscore: false,
+            prefetch: 0,
+            norm_table: false,
         }
     }
 }
@@ -284,6 +296,7 @@ impl IndexBuilder {
             ext_order: sorted_order(&self.ext_ids).into(),
             ext_ids: StrTable::from_strings(&self.ext_ids),
             blocks,
+            norm_cache: RwLock::default(),
         }
     }
 }
@@ -306,6 +319,36 @@ pub struct InvertedIndex {
     ext_order: Arr<u32>,
     /// block-max metadata
     blocks: Blocks,
+    /// the per-document norms of `Bm25Params::norm_table`, for one parameter set
+    norm_cache: RwLock<Option<Arc<NormTable>>>,
+}
+
+/// `InvertedIndex::norm` of every document for one (k1, b, average length,
+/// lucene_norms).
+struct NormTable {
+    key: (u32, u32, u32, bool),
+    norms: Vec<f32>,
+}
+
+/// Ask the CPU to start loading `xs[i]`. A hint: it reads nothing and cannot
+/// fault, and an index past the end is ignored.
+#[inline(always)]
+fn prefetch_read<T>(xs: &[T], i: usize) {
+    if i < xs.len() {
+        let p = xs.as_ptr().wrapping_add(i);
+        #[cfg(target_arch = "x86_64")]
+        #[allow(unused_unsafe)]
+        unsafe {
+            use core::arch::x86_64::{_MM_HINT_T0, _mm_prefetch};
+            _mm_prefetch::<{ _MM_HINT_T0 }>(p as *const i8);
+        }
+        #[cfg(target_arch = "aarch64")]
+        unsafe {
+            core::arch::asm!("prfm pldl1keep, [{p}]", p = in(reg) p, options(nostack, preserves_flags, readonly));
+        }
+        #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+        let _ = p;
+    }
 }
 
 /// Work counters of query evaluation, for profiling the two evaluators.
@@ -543,6 +586,7 @@ impl InvertedIndex {
             ext_ids,
             ext_order,
             blocks,
+            norm_cache: RwLock::default(),
         })
     }
 
@@ -585,6 +629,7 @@ impl InvertedIndex {
             ext_order: sorted_order(&ext_ids).into(),
             ext_ids: StrTable::from_strings(&ext_ids),
             blocks,
+            norm_cache: RwLock::default(),
         })
     }
 
@@ -607,6 +652,38 @@ impl InvertedIndex {
             + heap(&self.blocks.last_doc)
             + heap(&self.blocks.max_tf)
             + heap(&self.blocks.min_len)
+            + self.norm_table_bytes()
+    }
+
+    /// Bytes held by the cached norm table (0 until `norm_table` is used).
+    pub fn norm_table_bytes(&self) -> usize {
+        let cache = self.norm_cache.read().unwrap_or_else(|e| e.into_inner());
+        cache.as_ref().map_or(0, |t| t.norms.len() * 4)
+    }
+
+    /// The norm table for these parameters, built (and kept, replacing one
+    /// for other parameters) when it is not the cached one.
+    fn norm_table(&self, params: Bm25Params, avg: f32) -> Arc<NormTable> {
+        let key = (
+            params.k1.to_bits(),
+            params.b.to_bits(),
+            avg.to_bits(),
+            params.lucene_norms,
+        );
+        {
+            let cache = self.norm_cache.read().unwrap_or_else(|e| e.into_inner());
+            if let Some(t) = cache.as_ref().filter(|t| t.key == key) {
+                return Arc::clone(t);
+            }
+        }
+        let norms = self
+            .doc_len
+            .iter()
+            .map(|&len| self.norm(len, params, avg))
+            .collect();
+        let table = Arc::new(NormTable { key, norms });
+        *self.norm_cache.write().unwrap_or_else(|e| e.into_inner()) = Some(Arc::clone(&table));
+        table
     }
 
     pub fn num_docs(&self) -> usize {
@@ -802,7 +879,9 @@ impl InvertedIndex {
         work.postings_total += cursors.iter().map(|c| c.docs.len() as u64).sum::<u64>();
         let avg = avg.max(f32::MIN_POSITIVE);
         let heap = if params.maxscore {
-            self.maxscore(&mut cursors, k, params, avg, deleted, work)
+            let table = params.norm_table.then(|| self.norm_table(params, avg));
+            let norms = table.as_ref().map(|t| t.norms.as_slice());
+            self.maxscore(&mut cursors, k, params, avg, deleted, norms, work)
         } else if params.block_max {
             self.block_max_wand(&mut cursors, k, params, avg, deleted, work)
         } else {
@@ -946,6 +1025,7 @@ impl InvertedIndex {
     /// document that could enter the heap is fully scored, in increasing doc
     /// order, with the same summation order as `exhaustive`, so the heap ends
     /// up identical.
+    #[allow(clippy::too_many_arguments)]
     fn maxscore(
         &self,
         cursors: &mut [Cursor],
@@ -953,10 +1033,12 @@ impl InvertedIndex {
         params: Bm25Params,
         avg: f32,
         deleted: Option<&[bool]>,
+        norms: Option<&[f32]>,
         work: &mut EvalStats,
     ) -> BinaryHeap<HeapItem> {
         let mut heap: BinaryHeap<HeapItem> = BinaryHeap::with_capacity(k + 1);
         let mut parts: Vec<(usize, f32)> = Vec::with_capacity(cursors.len());
+        let ahead = params.prefetch as usize;
         let ub = self.list_bounds(cursors, params, avg);
         let n = cursors.len();
         let mut ord: Vec<usize> = (0..n).collect();
@@ -1061,7 +1143,10 @@ impl InvertedIndex {
                 }
                 continue;
             }
-            let norm = self.norm(self.doc_len[d as usize], params, avg);
+            let norm = match norms {
+                Some(t) => t[d as usize],
+                None => self.norm(self.doc_len[d as usize], params, avg),
+            };
             parts.clear();
             let mut partial = 0.0f32;
             for &i in &ord[ne..] {
@@ -1072,6 +1157,15 @@ impl InvertedIndex {
                     parts.push((c.rank, contrib));
                     partial += contrib;
                     c.pos += 1;
+                    if ahead > 0
+                        && let Some(&next) = c.docs.get(c.pos + ahead)
+                    {
+                        // the document this list offers `ahead` steps from now
+                        match norms {
+                            Some(t) => prefetch_read(t, next as usize),
+                            None => prefetch_read(&self.doc_len, next as usize),
+                        }
+                    }
                 }
             }
             let mut alive = true;
@@ -2003,6 +2097,8 @@ mod tests {
                                 block_max: false,
                                 maxscore: false,
                                 block_maxscore: false,
+                                prefetch: 0,
+                                norm_table: false,
                             };
                             let bmw = Bm25Params {
                                 block_max: true,
@@ -2060,6 +2156,8 @@ mod tests {
                     block_max,
                     maxscore: false,
                     block_maxscore: false,
+                    prefetch: 0,
+                    norm_table: false,
                 };
                 let want = ix.search_weighted(&base, 100, p, None, None);
                 assert!(!want.is_empty());
@@ -2086,6 +2184,8 @@ mod tests {
                 block_max: false,
                 maxscore: false,
                 block_maxscore: false,
+                prefetch: 0,
+                norm_table: false,
             };
             let first = ix.search_with(&q, 100, p, None, None);
             for _ in 0..50 {
@@ -2268,6 +2368,90 @@ mod tests {
         assert_eq!(wm.doc_skips, 0);
         assert!(wb.scored <= wm.scored);
         assert_eq!(wm.range_skips, 0);
+    }
+
+    #[test]
+    fn prefetch_and_norm_table_change_no_result_or_work() {
+        use rand::RngExt;
+        let (ix, mut rng) = random_index(31, 5000);
+        let queries: Vec<String> = (0..40)
+            .map(|_| {
+                let n = 1 + rng.random_range(0..9usize);
+                (0..n)
+                    .map(|_| random_word(&mut rng))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+            .collect();
+        let mut deleted = vec![false; ix.num_docs()];
+        for d in deleted.iter_mut().step_by(5) {
+            *d = true;
+        }
+        assert_eq!(ix.norm_table_bytes(), 0);
+        for (k1, b, lucene_norms) in [(0.9, 0.4, false), (1.2, 0.75, true), (0.9, 0.4, false)] {
+            let ex = Bm25Params {
+                k1,
+                b,
+                lucene_norms,
+                ..exhaustive()
+            };
+            let ms = Bm25Params {
+                maxscore: true,
+                ..ex
+            };
+            for q in &queries {
+                for k in [1, 10, 100] {
+                    for del in [None, Some(deleted.as_slice())] {
+                        let mut w0 = EvalStats::default();
+                        let want = ix.search_with_stats(q, k, ex, None, del, &mut w0);
+                        let mut wm = EvalStats::default();
+                        ix.search_with_stats(q, k, ms, None, del, &mut wm);
+                        for (prefetch, norm_table) in
+                            [(4, false), (0, true), (16, true), (255, true)]
+                        {
+                            let p = Bm25Params {
+                                prefetch,
+                                norm_table,
+                                ..ms
+                            };
+                            let mut w = EvalStats::default();
+                            let got = ix.search_with_stats(q, k, p, None, del, &mut w);
+                            assert_eq!(want.len(), got.len());
+                            for (x, y) in want.iter().zip(&got) {
+                                assert_eq!(
+                                    (x.doc, x.score.to_bits()),
+                                    (y.doc, y.score.to_bits()),
+                                    "{q}"
+                                );
+                            }
+                            // the same evaluation, step for step
+                            assert_eq!(w, wm, "{q} k {k} prefetch {prefetch} table {norm_table}");
+                        }
+                    }
+                }
+            }
+            // one table, for the parameters used last
+            assert_eq!(ix.norm_table_bytes(), ix.num_docs() * 4);
+        }
+        // collection statistics change the average length: a new table, same results
+        let stats = CollectionStats {
+            num_docs: ix.num_docs() as u64 * 3,
+            total_len: ix.doc_len.iter().map(|&l| l as u64).sum::<u64>() * 4,
+            df: HashMap::new(),
+        };
+        let ms = Bm25Params::default();
+        let nt = Bm25Params {
+            norm_table: true,
+            prefetch: 8,
+            ..ms
+        };
+        for q in &queries {
+            let terms: Vec<(&str, f32)> = q.split(' ').map(|t| (t, 1.0)).collect();
+            assert_eq!(
+                ix.search_weighted(&terms, 10, ms, Some(&stats), None),
+                ix.search_weighted(&terms, 10, nt, Some(&stats), None)
+            );
+        }
     }
 
     #[test]

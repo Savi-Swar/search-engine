@@ -5,6 +5,7 @@ import pytest
 from search_engine import InvertedIndex
 from search_engine.bench.evaluator_ab import (
     ARMS,
+    parse_arm,
     round_orders,
     set_arm,
     split_queries,
@@ -53,6 +54,11 @@ def test_orders_cover_every_permutation_and_split_is_stable():
     for pos in range(3):
         assert {o[pos] for o in orders} == set(ARMS)
     assert round_orders(7)[6] == orders[0]
+    five = ("maxscore", "maxscore+pf4", "maxscore+pf8", "maxscore+nt", "maxscore+nt+pf8")
+    o5 = round_orders(10, five)
+    assert len(set(o5)) == 10 and all(sorted(o) == sorted(five) for o in o5)
+    for pos in range(5):
+        assert [o[pos] for o in o5].count("maxscore") == 2
     qids = [f"q{i}" for i in range(100)]
     a = split_queries(qids, 1, 0.3)
     assert a == split_queries(list(reversed(qids)), 1, 0.3)
@@ -82,8 +88,10 @@ def test_summarize_ratios_per_round_and_part():
     assert by[("maxscore", "held_out")]["ratio_to_maxscore_median"] == 1.0
     assert by[("block_maxscore", "held_out")]["ratio_to_maxscore_per_round"] == [2.0, 2.0]
     assert by[("block_max", "tune")]["queries"] == 6
+    # two rounds: the arms in order, then rotated by one
     assert by[("block_max", "all")]["ratio_to_maxscore_by_first_arm"] == {
-        "maxscore": pytest.approx(3.0)
+        "maxscore": pytest.approx(3.0),
+        "block_maxscore": pytest.approx(3.0),
     }
     assert by[("block_maxscore", "held_out")]["per_query"]["range_skips"] >= 0
 
@@ -98,3 +106,26 @@ def test_hotspots_busy_loop_counts_queries_and_work():
     r = busy(ix, qs, 10, time.monotonic() + 0.2)
     assert r["queries"] >= 50 and r["queries"] % 50 == 0
     assert r["work"]["terms"] > 0 and r["seconds"] >= 0.2
+
+
+def test_arm_modifiers_are_exact_and_do_the_same_work():
+    assert parse_arm("maxscore+nt+pf8") == {"base": "maxscore", "prefetch": 8, "norm_table": True}
+    for bad in ("maxscore+pf0", "maxscore+pf256", "block_max+nt", "wand", "maxscore+x"):
+        with pytest.raises(ValueError):
+            parse_arm(bad)
+    ix, rng = _index()
+    qs = [
+        " ".join(f"w{rng.randrange(80)}x" for _ in range(1 + rng.randrange(8))) for _ in range(30)
+    ]
+    set_arm(ix, "exhaustive")
+    want = [r[0] for r in ix.profile_batch(qs, k=10)]
+    set_arm(ix, "maxscore")
+    plain = ix.profile_batch(qs, k=10)
+    for arm in ("maxscore+pf4", "maxscore+nt", "maxscore+nt+pf16", "block_maxscore+nt+pf8"):
+        set_arm(ix, arm)
+        rows = ix.profile_batch(qs, k=10)
+        assert [r[0] for r in rows] == want, arm  # same docs, same score bits
+        if arm.startswith("maxscore"):
+            assert [r[2] for r in rows] == [r[2] for r in plain], arm  # same steps
+    set_arm(ix, "maxscore")
+    assert ix.prefetch == 0 and not ix.norm_table and ix.maxscore
