@@ -1,0 +1,661 @@
+{
+  "scope": "Mac only (Apple M4, 4 performance + 6 efficiency cores); not a runner number and not a headline timing",
+  "prediction": "results/demo_threads_ab_prediction.json (14f6428, pushed before the run)",
+  "lock": "HARD 2026-12-13T09:53:34Z to about 09:59:20Z, on AC power, lid open, public demo stopped; server and client at PRI 31, nice 0 (guarded owner)",
+  "server_checkout": "~/Projects/search-engine-demoserve at f2d4973 (the code the demo serves), release extension",
+  "box_before": [
+    " %CPU    RSS COMM",
+    " 41.8 148016 /private/var/folders/gc/ld_4ds914bs6tdncscdkz0sr0000gn/T/pre-push.ZYKWz2/tools/.venv/bin/python",
+    "  8.0 362752 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+    "  5.1  16592 /usr/libexec/syspolicyd",
+    "  3.2 327552 /Applications/Claude.app/Contents/MacOS/Claude",
+    "  1.6  69424 /Applications/Grok Bot.app/Contents/Frameworks/Grok Bot Helper.app/Contents/MacOS/Grok Bot Helper",
+    "  1.2   9600 /usr/libexec/trustd",
+    "  1.1  43008 /System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN",
+    "  1.0 386032 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude",
+    "  0.8  11952 /System/Library/PrivateFrameworks/XprotectFramework.framework/Versions/A/XPCServices/XprotectService.xpc/Contents/MacOS/XprotectService",
+    "  0.5 214656 /Users/savi/Library/Application Support/Claude/claude-code/2.1.334/0a42002829ef/claude.app/Contents/MacOS/claude"
+  ],
+  "box_after": [
+    " %CPU    RSS COMM",
+    "  3.7 343744 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "  2.1  73760 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif).app/Contents/MacOS/Google Chrome Helper (Aperitif)",
+    "  1.2  14176 /System/Library/CoreServices/WindowManager.app/Contents/MacOS/WindowManager",
+    "  0.9  14432 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/corespotlightd",
+    "  0.7  10224 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mds",
+    "  0.6  19136 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mdworker_shared",
+    "  0.4  17968 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+    "  0.3 168544 /Applications/Claude.app/Contents/MacOS/Claude",
+    "  0.3  19712 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mds_stores",
+    "  0.3   4448 /usr/sbin/securityd"
+  ],
+  "swap_used_mb": {
+    "start": 3379.75,
+    "end": 3371.75
+  },
+  "arms": [
+    {
+      "order": 1,
+      "arm": "served",
+      "omp_num_threads": 4,
+      "file": {
+        "generated_at": "2026-12-13T09:55:10+00:00",
+        "machine": {
+          "platform": "macOS-27.2.1-arm64-arm-64bit",
+          "python": "3.12.16",
+          "machine": "arm64",
+          "cpu_busy_at_start": 0.5,
+          "loadavg_at_start": [
+            2.6064453125,
+            2.02587890625,
+            1.72216796875
+          ],
+          "rayon_threads": "4",
+          "extension_build": "release",
+          "cpu": "Apple M4",
+          "cores": 10,
+          "memory_gb": 16.0,
+          "swap_used_gb": 3.300537109375,
+          "memory_free_pct": 47,
+          "heavy_processes": [
+            {
+              "command": "python",
+              "cpu_pct": 0.1,
+              "rss_gb": 3.18
+            }
+          ],
+          "power_source": "AC Power",
+          "battery_pct": 100,
+          "battery_state": "charged",
+          "quiet_gate": {
+            "waited_s": 8.2,
+            "cpu_busy_at_start": 0.7,
+            "max_busy": 1.5,
+            "quiet_gate_met": true
+          }
+        },
+        "url": "http://127.0.0.1:8011",
+        "server_health": {
+          "status": "ok",
+          "modes": [
+            "bm25",
+            "dense",
+            "hybrid"
+          ],
+          "answers": true,
+          "lexical_docs": 2001485,
+          "dense_vectors": 1999486,
+          "crawler": null,
+          "interleave": [
+            "bm25",
+            "hybrid"
+          ]
+        },
+        "runs": [
+          {
+            "mode": "hybrid",
+            "interleave": "bm25,hybrid",
+            "k": 10,
+            "concurrency": 8,
+            "seconds": 15.0,
+            "requests": 2169,
+            "errors": 0,
+            "qps": 144.3030139782798,
+            "external_latency_ms": {
+              "p50": 54.721999913454056,
+              "p90": 62.84316605888307,
+              "p99": 73.8022499717772,
+              "max": 89.99366697389632,
+              "n": 2169
+            },
+            "server_took_ms": {
+              "p50": 50.96658400725573,
+              "p90": 58.909666957333684,
+              "p99": 70.98054199013859,
+              "max": 86.13304200116545,
+              "n": 2169
+            },
+            "client_cpu_pct": 9.594655699293119,
+            "quiet_gate": {
+              "waited_s": 8.2,
+              "cpu_busy_at_start": 0.7,
+              "max_busy": 1.5,
+              "quiet_gate_met": true
+            },
+            "paging": {
+              "pageins": 5564,
+              "pageouts": 5,
+              "swapins": 4,
+              "swapouts": 0,
+              "swap_affected": true
+            },
+            "swap_used_mb": {
+              "before": 3379.75,
+              "after": 3379.75
+            }
+          },
+          {
+            "mode": "hybrid",
+            "interleave": "bm25,hybrid",
+            "k": 10,
+            "concurrency": 32,
+            "seconds": 15.0,
+            "requests": 2037,
+            "errors": 0,
+            "qps": 134.87707774487416,
+            "external_latency_ms": {
+              "p50": 234.1915830038488,
+              "p90": 257.7056660084054,
+              "p99": 342.48958295211196,
+              "max": 383.458707947284,
+              "n": 2037
+            },
+            "server_took_ms": {
+              "p50": 221.24387498479337,
+              "p90": 243.4900829102844,
+              "p99": 326.7251669894904,
+              "max": 368.97675006184727,
+              "n": 2037
+            },
+            "client_cpu_pct": 9.556616958471317,
+            "quiet_gate": {
+              "waited_s": 1.6,
+              "cpu_busy_at_start": 0.5,
+              "max_busy": 1.5,
+              "quiet_gate_met": true
+            },
+            "paging": {
+              "pageins": 4484,
+              "pageouts": 29,
+              "swapins": 16,
+              "swapouts": 0,
+              "swap_affected": true
+            },
+            "swap_used_mb": {
+              "before": 3379.75,
+              "after": 3379.75
+            }
+          }
+        ]
+      }
+    },
+    {
+      "order": 2,
+      "arm": "one",
+      "omp_num_threads": 1,
+      "file": {
+        "generated_at": "2026-12-13T09:56:31+00:00",
+        "machine": {
+          "platform": "macOS-27.2.1-arm64-arm-64bit",
+          "python": "3.12.16",
+          "machine": "arm64",
+          "cpu_busy_at_start": 0.4,
+          "loadavg_at_start": [
+            4.455078125,
+            2.73681640625,
+            2.01806640625
+          ],
+          "rayon_threads": "4",
+          "extension_build": "release",
+          "cpu": "Apple M4",
+          "cores": 10,
+          "memory_gb": 16.0,
+          "swap_used_gb": 3.292724609375,
+          "memory_free_pct": 47,
+          "heavy_processes": [
+            {
+              "command": "python",
+              "cpu_pct": 0.1,
+              "rss_gb": 3.5
+            }
+          ],
+          "power_source": "AC Power",
+          "battery_pct": 100,
+          "battery_state": "charged",
+          "quiet_gate": {
+            "waited_s": 1.5,
+            "cpu_busy_at_start": 0.5,
+            "max_busy": 1.5,
+            "quiet_gate_met": true
+          }
+        },
+        "url": "http://127.0.0.1:8011",
+        "server_health": {
+          "status": "ok",
+          "modes": [
+            "bm25",
+            "dense",
+            "hybrid"
+          ],
+          "answers": true,
+          "lexical_docs": 2001485,
+          "dense_vectors": 1999486,
+          "crawler": null,
+          "interleave": [
+            "bm25",
+            "hybrid"
+          ]
+        },
+        "runs": [
+          {
+            "mode": "hybrid",
+            "interleave": "bm25,hybrid",
+            "k": 10,
+            "concurrency": 8,
+            "seconds": 15.0,
+            "requests": 2191,
+            "errors": 0,
+            "qps": 145.9018939870137,
+            "external_latency_ms": {
+              "p50": 54.400791064836085,
+              "p90": 62.39279208239168,
+              "p99": 72.89504096843302,
+              "max": 91.7089170543477,
+              "n": 2191
+            },
+            "server_took_ms": {
+              "p50": 50.68362504243851,
+              "p90": 58.55774995870888,
+              "p99": 68.79320810548961,
+              "max": 87.48337510041893,
+              "n": 2191
+            },
+            "client_cpu_pct": 9.657577768387323,
+            "quiet_gate": {
+              "waited_s": 1.5,
+              "cpu_busy_at_start": 0.5,
+              "max_busy": 1.5,
+              "quiet_gate_met": true
+            },
+            "paging": {
+              "pageins": 10425,
+              "pageouts": 2,
+              "swapins": 4,
+              "swapouts": 0,
+              "swap_affected": true
+            },
+            "swap_used_mb": {
+              "before": 3371.75,
+              "after": 3371.75
+            }
+          },
+          {
+            "mode": "hybrid",
+            "interleave": "bm25,hybrid",
+            "k": 10,
+            "concurrency": 32,
+            "seconds": 15.0,
+            "requests": 2119,
+            "errors": 0,
+            "qps": 140.40082181853327,
+            "external_latency_ms": {
+              "p50": 225.94629100058228,
+              "p90": 249.54929191153497,
+              "p99": 313.12599999364465,
+              "max": 370.75587501749396,
+              "n": 2119
+            },
+            "server_took_ms": {
+              "p50": 213.32204097416252,
+              "p90": 235.91825005132705,
+              "p99": 298.65204193629324,
+              "max": 361.51833296753466,
+              "n": 2119
+            },
+            "client_cpu_pct": 9.561970947166145,
+            "quiet_gate": {
+              "waited_s": 1.6,
+              "cpu_busy_at_start": 0.3,
+              "max_busy": 1.5,
+              "quiet_gate_met": true
+            },
+            "paging": {
+              "pageins": 2281,
+              "pageouts": 9,
+              "swapins": 12,
+              "swapouts": 0,
+              "swap_affected": true
+            },
+            "swap_used_mb": {
+              "before": 3371.75,
+              "after": 3371.75
+            }
+          }
+        ]
+      }
+    },
+    {
+      "order": 3,
+      "arm": "one",
+      "omp_num_threads": 1,
+      "file": {
+        "generated_at": "2026-12-13T09:57:52+00:00",
+        "machine": {
+          "platform": "macOS-27.2.1-arm64-arm-64bit",
+          "python": "3.12.16",
+          "machine": "arm64",
+          "cpu_busy_at_start": 1.1,
+          "loadavg_at_start": [
+            3.8046875,
+            3.02490234375,
+            2.19970703125
+          ],
+          "rayon_threads": "4",
+          "extension_build": "release",
+          "cpu": "Apple M4",
+          "cores": 10,
+          "memory_gb": 16.0,
+          "swap_used_gb": 3.292724609375,
+          "memory_free_pct": 47,
+          "heavy_processes": [
+            {
+              "command": "PerfPowerServices",
+              "cpu_pct": 103.6,
+              "rss_gb": 0.01
+            },
+            {
+              "command": "python",
+              "cpu_pct": 0.1,
+              "rss_gb": 3.5
+            }
+          ],
+          "power_source": "AC Power",
+          "battery_pct": 100,
+          "battery_state": "charged",
+          "quiet_gate": {
+            "waited_s": 1.6,
+            "cpu_busy_at_start": 0.5,
+            "max_busy": 1.5,
+            "quiet_gate_met": true
+          }
+        },
+        "url": "http://127.0.0.1:8011",
+        "server_health": {
+          "status": "ok",
+          "modes": [
+            "bm25",
+            "dense",
+            "hybrid"
+          ],
+          "answers": true,
+          "lexical_docs": 2001485,
+          "dense_vectors": 1999486,
+          "crawler": null,
+          "interleave": [
+            "bm25",
+            "hybrid"
+          ]
+        },
+        "runs": [
+          {
+            "mode": "hybrid",
+            "interleave": "bm25,hybrid",
+            "k": 10,
+            "concurrency": 8,
+            "seconds": 15.0,
+            "requests": 2198,
+            "errors": 0,
+            "qps": 146.27840542260947,
+            "external_latency_ms": {
+              "p50": 54.580749943852425,
+              "p90": 61.959416954778135,
+              "p99": 71.51166698895395,
+              "max": 93.33950001746416,
+              "n": 2198
+            },
+            "server_took_ms": {
+              "p50": 50.95287493895739,
+              "p90": 58.04366699885577,
+              "p99": 67.21608294174075,
+              "max": 89.1599579481408,
+              "n": 2198
+            },
+            "client_cpu_pct": 9.319798203310361,
+            "quiet_gate": {
+              "waited_s": 1.6,
+              "cpu_busy_at_start": 0.5,
+              "max_busy": 1.5,
+              "quiet_gate_met": true
+            },
+            "paging": {
+              "pageins": 4908,
+              "pageouts": 14,
+              "swapins": 16,
+              "swapouts": 0,
+              "swap_affected": true
+            },
+            "swap_used_mb": {
+              "before": 3371.75,
+              "after": 3371.75
+            }
+          },
+          {
+            "mode": "hybrid",
+            "interleave": "bm25,hybrid",
+            "k": 10,
+            "concurrency": 32,
+            "seconds": 15.0,
+            "requests": 2089,
+            "errors": 0,
+            "qps": 138.37845189764312,
+            "external_latency_ms": {
+              "p50": 229.5334580121562,
+              "p90": 256.2858749879524,
+              "p99": 316.5493329288438,
+              "max": 360.9942910261452,
+              "n": 2089
+            },
+            "server_took_ms": {
+              "p50": 216.2898329552263,
+              "p90": 242.18537495471537,
+              "p99": 299.8998339753598,
+              "max": 346.0321659222245,
+              "n": 2089
+            },
+            "client_cpu_pct": 9.615235284886277,
+            "quiet_gate": {
+              "waited_s": 1.6,
+              "cpu_busy_at_start": 0.4,
+              "max_busy": 1.5,
+              "quiet_gate_met": true
+            },
+            "paging": {
+              "pageins": 14711,
+              "pageouts": 0,
+              "swapins": 32,
+              "swapouts": 0,
+              "swap_affected": true
+            },
+            "swap_used_mb": {
+              "before": 3371.75,
+              "after": 3371.75
+            }
+          }
+        ]
+      }
+    },
+    {
+      "order": 4,
+      "arm": "served",
+      "omp_num_threads": 4,
+      "file": {
+        "generated_at": "2026-12-13T09:59:12+00:00",
+        "machine": {
+          "platform": "macOS-27.2.1-arm64-arm-64bit",
+          "python": "3.12.16",
+          "machine": "arm64",
+          "cpu_busy_at_start": 0.9,
+          "loadavg_at_start": [
+            3.849609375,
+            3.28759765625,
+            2.37646484375
+          ],
+          "rayon_threads": "4",
+          "extension_build": "release",
+          "cpu": "Apple M4",
+          "cores": 10,
+          "memory_gb": 16.0,
+          "swap_used_gb": 3.292724609375,
+          "memory_free_pct": 47,
+          "heavy_processes": [
+            {
+              "command": "python",
+              "cpu_pct": 0.1,
+              "rss_gb": 3.74
+            }
+          ],
+          "power_source": "AC Power",
+          "battery_pct": 100,
+          "battery_state": "charged",
+          "quiet_gate": {
+            "waited_s": 1.6,
+            "cpu_busy_at_start": 0.4,
+            "max_busy": 1.5,
+            "quiet_gate_met": true
+          }
+        },
+        "url": "http://127.0.0.1:8011",
+        "server_health": {
+          "status": "ok",
+          "modes": [
+            "bm25",
+            "dense",
+            "hybrid"
+          ],
+          "answers": true,
+          "lexical_docs": 2001485,
+          "dense_vectors": 1999486,
+          "crawler": null,
+          "interleave": [
+            "bm25",
+            "hybrid"
+          ]
+        },
+        "runs": [
+          {
+            "mode": "hybrid",
+            "interleave": "bm25,hybrid",
+            "k": 10,
+            "concurrency": 8,
+            "seconds": 15.0,
+            "requests": 2176,
+            "errors": 0,
+            "qps": 144.8571143557003,
+            "external_latency_ms": {
+              "p50": 54.86520810518414,
+              "p90": 61.82449997868389,
+              "p99": 72.11887498851866,
+              "max": 90.18541709519923,
+              "n": 2176
+            },
+            "server_took_ms": {
+              "p50": 51.178666995838284,
+              "p90": 58.28583403490484,
+              "p99": 67.79008300509304,
+              "max": 86.98720904067159,
+              "n": 2176
+            },
+            "client_cpu_pct": 9.544050092845918,
+            "quiet_gate": {
+              "waited_s": 1.6,
+              "cpu_busy_at_start": 0.4,
+              "max_busy": 1.5,
+              "quiet_gate_met": true
+            },
+            "paging": {
+              "pageins": 1449,
+              "pageouts": 5,
+              "swapins": 0,
+              "swapouts": 0,
+              "swap_affected": false
+            },
+            "swap_used_mb": {
+              "before": 3371.75,
+              "after": 3371.75
+            }
+          },
+          {
+            "mode": "hybrid",
+            "interleave": "bm25,hybrid",
+            "k": 10,
+            "concurrency": 32,
+            "seconds": 15.0,
+            "requests": 2058,
+            "errors": 0,
+            "qps": 136.2587709652608,
+            "external_latency_ms": {
+              "p50": 231.916791992262,
+              "p90": 255.35045797005296,
+              "p99": 291.0304170800373,
+              "max": 347.01329097151756,
+              "n": 2058
+            },
+            "server_took_ms": {
+              "p50": 218.42074999585748,
+              "p90": 241.1872500088066,
+              "p99": 278.37408299092203,
+              "max": 336.3992079393938,
+              "n": 2058
+            },
+            "client_cpu_pct": 9.500864948112147,
+            "quiet_gate": {
+              "waited_s": 1.6,
+              "cpu_busy_at_start": 0.6,
+              "max_busy": 1.5,
+              "quiet_gate_met": true
+            },
+            "paging": {
+              "pageins": 3408,
+              "pageouts": 4,
+              "swapins": 0,
+              "swapouts": 0,
+              "swap_affected": false
+            },
+            "swap_used_mb": {
+              "before": 3371.75,
+              "after": 3371.75
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "outcome": [
+    {
+      "id": "qps32",
+      "value": 1.0281903888489965,
+      "held": false
+    },
+    {
+      "id": "qps32_any",
+      "value": [
+        [
+          140.40082181853327,
+          138.37845189764312
+        ],
+        [
+          134.87707774487416,
+          136.2587709652608
+        ]
+      ],
+      "held": true
+    },
+    {
+      "id": "p99_32",
+      "value": 0.006068738334173651,
+      "held": false
+    },
+    {
+      "id": "qps8",
+      "value": 1.0104446318136737,
+      "held": false
+    },
+    {
+      "id": "target",
+      "value": 291.0304170800373,
+      "held": true
+    }
+  ],
+  "reading": "No effect: one intra-op thread is within 3% of the served 4 threads at 8 and 32 clients, in both orders. The flat ~140 QPS is not oversubscription of the M4's cores by torch's thread pools.",
+  "swap_note": "No window recorded a swap-out; swap-ins were 0 to 32 per window (r3 flagged a window above 250, about 4 MB). bench.load flags any swap-in (swap_affected), so its strict flag marks 6 of the 8 windows, both arms alike."
+}
