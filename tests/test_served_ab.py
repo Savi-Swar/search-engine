@@ -264,6 +264,7 @@ def test_one_slower_pair_fails_every_pair_and_decides_against_serving() -> None:
 def test_thresholds_of_the_mean_qps_and_one_client_claims() -> None:
     assert held(scored_payload([0.96] * 3, [0.96] * 3))["cpu_c32_mean"]
     assert not held(scored_payload([0.97] * 3, [0.97] * 3))["cpu_c32_mean"]
+    assert not held(scored_payload([0.965] * 3, [0.965] * 3))["cpu_c32_mean"]
     # QPS ratio is 1/r here: 1/0.96 = 1.0417 holds, 1/0.97 = 1.031 does not
     assert held(scored_payload([0.96] * 3, [0.96] * 3))["qps_c32"]
     assert not held(scored_payload([0.97] * 3, [0.97] * 3))["qps_c32"]
@@ -284,7 +285,8 @@ def test_cache_reading_depends_on_the_l3_size() -> None:
     assert held(scored_payload([0.92] * 3, [0.92] * 3, l3=large))["cache_reading"]
     assert not held(scored_payload([0.88] * 3, [0.88] * 3, l3=large))["cache_reading"]
     assert not held(scored_payload([0.98] * 3, [0.98] * 3, l3=large))["cache_reading"]
-    assert held(scored_payload([0.90] * 3, [0.90] * 3, l3="64 MiB"))["cache_reading"]
+    # 64 MiB counts as small: 0.88 holds there and would miss the large-cache band
+    assert held(scored_payload([0.88] * 3, [0.88] * 3, l3="64 MiB"))["cache_reading"]
     assert not held(scored_payload([0.90] * 3, [0.90] * 3, l3="unknown"))["cache_reading"]
 
 
