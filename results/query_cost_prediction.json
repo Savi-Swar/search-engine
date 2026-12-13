@@ -1,0 +1,62 @@
+{
+  "written_at": "2026-12-13",
+  "written_before": "any NQ run of bench/query_cost.py. Six runner runs on SciFact (5,183 documents) or with no dataset have checked the tool's Linux paths: offload 49129099734 (py-spy given a fractional duration, no sample), 49129946670 (the BEIR host refused the download), 49130515304 (py-spy sampled threads waiting in libc as busy and could not name native frames; replaced by perf), 49131514072 (perf not found at the path tried), 49132084866 (a package check, no benchmark), 49132331298 (perf, every path). Their numbers are not results and are not used, but were seen: on SciFact the Rust evaluation took about 0.05 ms of the 0.37 to 0.63 ms of server CPU per query, perf put 14% of on-CPU samples in the Rust extension and 58% in the Python interpreter, and the in-process handler plus serialization came to about 0.13 to 0.17 ms.",
+  "question": "Where one serve process's CPU per BM25 query goes on NQ (2,681,468 passages), the cost behind the per-node 592 QPS of results/xproc_node_nq.json (about 3.7 ms of CPU per query on that run's runner): the Rust evaluation, the Python handler and serialization, or the HTTP server and framework around them.",
+  "command": "uv run python -m search_engine.bench.query_cost nq --server-cpus 0-2 --client-cpus 3 --rounds 3 --clients 1 8 --seconds 20 --warmup 3 --perf \"$(command -v perf)\" --perf-sudo --perf-seconds 20 --out query_cost_nq",
+  "where": "one GitHub Actions ubuntu-latest runner (4 vCPU) through ~/Projects/bin/offload -L; the CPU model is whatever GitHub assigns (the smoke runs got two different Intel Xeons, the per-node sweep an AMD EPYC), so every claim compares numbers from this one run",
+  "definitions": {
+    "rust_ms": "in_process.stages.rust.mean_ms: the Rust evaluation alone (profile_batch), one thread, median over rounds",
+    "handler_serialize_ms": "in_process.stages.handler.mean_ms + in_process.stages.serialize.mean_ms",
+    "served_ms_c1, served_ms_c8": "server_cpu_ms_per_query of the served rows at 1 and 8 clients",
+    "rust_share_perf": "sampled.groups.rust_extension: the Rust extension's share of on-CPU samples at 8 clients",
+    "outside_ms": "served_ms_c8 - handler_serialize_ms: what the HTTP server, framework and thread pool add per query"
+  },
+  "claims": [
+    {
+      "id": "rust_dominates_perf",
+      "claim": "rust_share_perf >= 0.60",
+      "p": 0.75
+    },
+    {
+      "id": "rust_dominates_timed",
+      "claim": "rust_ms / served_ms_c8 >= 0.60",
+      "p": 0.7
+    },
+    {
+      "id": "two_views_agree",
+      "claim": "rust_share_perf and rust_ms / served_ms_c8 differ by at most 0.10",
+      "p": 0.7
+    },
+    {
+      "id": "rust_ms_range",
+      "claim": "rust_ms is between 1.5 and 3.5 ms",
+      "p": 0.7
+    },
+    {
+      "id": "outside_small",
+      "claim": "outside_ms is at most 0.8 ms",
+      "p": 0.7
+    },
+    {
+      "id": "pyo3_wrap_small",
+      "claim": "in_process.stages.search.mean_ms - rust_ms is at most 0.05 ms",
+      "p": 0.8
+    },
+    {
+      "id": "top_symbol_is_scoring",
+      "claim": "the top symbol in sampled.top_symbols is in the Rust extension and is the scoring loop (InvertedIndex search or its MaxScore evaluation, not the analyzer, the heap or pyo3)",
+      "p": 0.75
+    }
+  ],
+  "reported_not_scored": [
+    "the work counters per query (postings scored, skipped, seeks, heap pushes), as the input to choosing a change inside the evaluation",
+    "the top 40 symbols, and the shares of the interpreter, kernel, libc and pydantic-core",
+    "served_ms_c1 against served_ms_c8 (contention at 8 clients)"
+  ],
+  "decision_rule": "If rust_share_perf >= 0.5, the proposal is a change inside the Rust evaluation, chosen from the counters and symbols; if it is below 0.5, the proposal is moving the request path out of Python (or slimming it), whichever of interpreter, kernel or framework has the largest share.",
+  "limits": [
+    "one run on one runner; the CPU model differs from the per-node sweep's, so absolute milliseconds do not carry over, only shares",
+    "perf samples the serve process only, at 8 clients with the compiled generator on its own core; the in-process stages run on one thread with no contention",
+    "the serialize stage approximates FastAPI's response serialization with jsonable_encoder and json.dumps"
+  ]
+}
