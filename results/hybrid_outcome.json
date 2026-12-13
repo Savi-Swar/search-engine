@@ -1,0 +1,129 @@
+{
+  "written_at": "2026-12-13",
+  "prediction": "results/hybrid_prediction.json (bca1d1a)",
+  "run": "results/hybrid_ab_mac.json",
+  "claims": [
+    {
+      "id": "qps32",
+      "held": false,
+      "value": {
+        "hybrid": [
+          261.9564590715285,
+          263.9040130138933
+        ],
+        "cpu": [
+          244.7465976415076,
+          248.9332555181091
+        ],
+        "worst_ratio": 1.052,
+        "mean_ratio": 1.065
+      }
+    },
+    {
+      "id": "qps32_320",
+      "held": false,
+      "value": {
+        "max_hybrid": 263.9040130138933
+      }
+    },
+    {
+      "id": "qps8",
+      "held": true,
+      "value": {
+        "hybrid": [
+          373.42754079043874,
+          370.2696676528509
+        ],
+        "cpu": [
+          371.70691117388685,
+          371.4367730190693
+        ],
+        "mean_ratio": 1.0007
+      }
+    },
+    {
+      "id": "p99_32",
+      "held": true,
+      "value": {
+        "hybrid": [
+          561.5380830131471,
+          550.6057079182938
+        ],
+        "cpu": [
+          581.0046250699088,
+          596.5867500053719
+        ]
+      }
+    },
+    {
+      "id": "target32",
+      "held": false,
+      "value": {
+        "min_hybrid_p99": 550.6057079182938
+      }
+    },
+    {
+      "id": "c1_p50",
+      "held": false,
+      "value": {
+        "hybrid_mean": 9.156,
+        "cpu_mean": 8.383
+      }
+    },
+    {
+      "id": "share32",
+      "held": true,
+      "value": {
+        "coreml_share": [
+          0.3854,
+          0.39
+        ]
+      }
+    }
+  ],
+  "held": 3,
+  "of": 7,
+  "encodes_per_level": {
+    "order2_c1": {
+      "coreml": 1767,
+      "cpu": 3,
+      "coreml_share": 0.9983
+    },
+    "order2_c8": {
+      "coreml": 1879,
+      "cpu": 4836,
+      "coreml_share": 0.2798
+    },
+    "order2_c32": {
+      "coreml": 1827,
+      "cpu": 2914,
+      "coreml_share": 0.3854
+    },
+    "order3_c1": {
+      "coreml": 1757,
+      "cpu": 3,
+      "coreml_share": 0.9983
+    },
+    "order3_c8": {
+      "coreml": 1840,
+      "cpu": 4829,
+      "coreml_share": 0.2759
+    },
+    "order3_c32": {
+      "coreml": 1869,
+      "cpu": 2923,
+      "coreml_share": 0.39
+    }
+  },
+  "reading": [
+    "The two paths do not add up. At 32 clients the hybrid serves 262-264 QPS against the CPU arm's 245-249 (1.06x mean); at 8 clients the two tie (370-373 against 371-372).",
+    "CoreML takes 38.5-39.0% of the encodes at 32 clients and 27.6-28.0% at 8, but only about 100 a second (about 1,830 per 18 s level) against the 234/s it served alone (results/coreml_ab_mac.json); the CPU path drops from about 247/s to about 162/s at 32 clients. Running both at once, they compete for the same process (the GIL around each call, the event loop, the CPU the CoreML calls still need), so the hybrid lands a little above either alone, far from their sum (an inference from the rates, not a profile).",
+    "The 32-client client p99 stays in the CPU arm's range (551-562 against 581-597 ms): the CPU path's convoy sets the tail, so the tight tail CoreML alone gave (149-152 ms) does not survive the mix.",
+    "At 1 client every encode found CoreML free (1,767 and 1,757 CoreML encodes against 3 CPU ones), so the hybrid behaves as CoreML alone: p50 9.16 against the CPU's 8.32-8.45 ms.",
+    "Neither arm reaches 320 QPS or 100 ms at 32 clients. For this demo the hybrid is not worth its complexity; ONNX on the CPU stays the demo's encoder."
+  ],
+  "notes": [
+    "Encodes per level count each level's 3 s warm-up and its 15 s window, from /health's encoder_calls before and after.",
+    "Arm 1 began at busy 4.1 (the demo had just been stopped); its load waited on the quiet gate, which held at the start of every window (cpu_busy_at_start 0.3-0.7)."
+  ]
+}
