@@ -166,6 +166,9 @@ FAKES = {
 }
 
 
+FUNNEL = "https://demo.example.ts.net:8443"
+
+
 def script_functions(tmp_path: Path, body: str, env: dict) -> subprocess.CompletedProcess:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(exist_ok=True)
@@ -176,13 +179,21 @@ def script_functions(tmp_path: Path, body: str, env: dict) -> subprocess.Complet
     (tmp_path / "logs").mkdir(exist_ok=True)
     cut = "\n".join(
         f'eval "$(sed -n \'/^{f}() {{/,/^}}/p\' "{SCRIPT}")"'
-        for f in ("publish", "start_tunnel", "republish_if_needed", "event", "mark_down")
+        for f in (
+            "publish",
+            "start_tunnel",
+            "republish_if_needed",
+            "event",
+            "mark_down",
+            "use_funnel",
+        )
     )
     harness = f"""set -euo pipefail
 source "{LIB}"
 {cut}
 sleep() {{ command sleep 0.02; }}
 PORT=8000 LOGS="{tmp_path}/logs" PUBLISH="${{PUBLISH:-0}}" EVENTS="{tmp_path}/events.log"
+SE_FRONT_FILE="{tmp_path}/front" FUNNEL_URL="${{FUNNEL_URL-{FUNNEL}}}"
 {body}
 """
     return subprocess.run(
@@ -383,3 +394,70 @@ def test_the_page_shows_the_down_status_as_its_offline_reason():
     page = (SCRIPT.parent.parent / "docs" / "index.html").read_text()
     assert 'j.status === "down"' in page
     assert "temporarily down and reconnecting" in page
+
+
+# -- the fixed Tailscale Funnel URL first, the quick tunnel only as the fallback --
+
+# use_funnel with publish replaced by a recorder, after a quick tunnel is up.
+FUNNEL_AFTER_TUNNEL = """publish() {{ echo "$1" >> published.txt; }}
+cloudflared & TUNNEL_PID=$!
+old=$TUNNEL_PID; MODE=cloudflare
+rc=0; use_funnel || rc=$?
+alive=no; kill -0 "$old" 2>/dev/null && alive=yes
+kill "$old" 2>/dev/null || true
+echo "rc=$rc mode=$MODE url=${{URL:-}} tunnel_alive=$alive pid=${{TUNNEL_PID:-}}"
+"""
+
+
+def test_a_funnel_that_answers_replaces_the_quick_tunnel(tmp_path: Path):
+    env = {"FAKE_LOG": "/dev/null", "FAKE_STAY": "1", "FAKE_HEALTH": "ok"}
+    run = script_functions(tmp_path, FUNNEL_AFTER_TUNNEL.format(), env)
+    assert f"rc=0 mode=funnel url={FUNNEL} tunnel_alive=no pid=" in run.stdout, run.stderr
+    assert (tmp_path / "front").read_text() == "funnel\n"
+    assert json.loads((tmp_path / "docs" / "api.json").read_text()) == {"api": FUNNEL}
+    assert (tmp_path / "published.txt").read_text().startswith("point the Pages frontend")
+    assert events(tmp_path) == [f"up: funnel {FUNNEL}"]
+
+
+def test_a_funnel_that_does_not_answer_changes_nothing(tmp_path: Path):
+    env = {"FAKE_LOG": "/dev/null", "FAKE_STAY": "1", "FAKE_HEALTH": "fail"}
+    run = script_functions(tmp_path, FUNNEL_AFTER_TUNNEL.format(), env)
+    assert "rc=1 mode=cloudflare url= tunnel_alive=yes" in run.stdout, run.stderr
+    assert not (tmp_path / "front").exists()
+    assert not (tmp_path / "docs" / "api.json").exists()
+    assert not (tmp_path / "published.txt").exists()
+    assert not (tmp_path / "events.log").exists()
+
+
+def test_an_empty_funnel_url_means_quick_tunnels_only(tmp_path: Path):
+    env = {"FAKE_LOG": "/dev/null", "FAKE_STAY": "1", "FAKE_HEALTH": "ok", "FUNNEL_URL": ""}
+    run = script_functions(tmp_path, FUNNEL_AFTER_TUNNEL.format(), env)
+    assert "rc=1 mode=cloudflare url= tunnel_alive=yes" in run.stdout, run.stderr
+    assert not (tmp_path / "docs" / "api.json").exists()
+
+
+def test_a_quick_tunnel_tells_the_api_cloudflare_is_the_live_front(tmp_path: Path):
+    log = tmp_path / "cf.log"
+    log.write_text(GOOD_LOG)
+    (tmp_path / "front").write_text("funnel\n")
+    env = {"FAKE_LOG": str(log), "FAKE_STAY": "1", "FAKE_HEALTH": "ok"}
+    run = script_functions(tmp_path, START.format() + 'echo "mode=$MODE"', env)
+    assert "rc=0" in run.stdout and "mode=cloudflare" in run.stdout, run.stderr
+    assert (tmp_path / "front").read_text() == "cloudflare\n"
+
+
+def test_the_demo_starts_on_the_funnel_and_falls_back_to_a_quick_tunnel():
+    text = SCRIPT.read_text()
+    head, loop = text.split("# Keep the demo reachable", 1)
+    assert "\nuse_funnel || start_tunnel || exit 1\n" in head
+    assert "FUNNEL_URL=${DEMO_FUNNEL_URL-https://nanoserve.tail0904da.ts.net:8443}" in head
+    assert 'export SE_FRONT_FILE="$LOGS/front"' in head
+    assert head.index("export SE_FRONT_FILE") < head.index("uvicorn search_engine.serve:app")
+    # on the fallback, the Funnel is tried first on every probe
+    back = loop.index("[[ $MODE == cloudflare ]] && use_funnel")
+    assert back < loop.index('mark_down "cloudflared exited"')
+    # only a quick tunnel's process is checked or killed
+    assert '[[ $MODE == cloudflare ]] && ! kill -0 "$TUNNEL_PID"' in loop
+    failed = loop.split("elif url_answers_health", 1)[1]
+    assert failed.index("if [[ $MODE == cloudflare ]]; then") < failed.index('kill "$TUNNEL_PID"')
+    assert loop.rstrip().endswith("use_funnel || start_tunnel || exit 1\ndone")

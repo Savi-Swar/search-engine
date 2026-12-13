@@ -509,17 +509,26 @@ Reading: the harness detects the better ranker, but slowly. The 95% interval exc
 
 Live page: **https://saviturswarup.com/search-engine/** (GitHub Pages, built by `.github/workflows/pages.yml` from `docs/` plus the committed `results/*.json`; `scripts/build_site.py` assembles it).
 
-`docs/index.html` is a static page with search, autocomplete, spelling correction, cited answers and click logging, calling the API over HTTPS. The API runs on this Mac behind a free Cloudflare quick tunnel: no account, no domain, no hosting bill, up only when the laptop is and the tunnel is running. The page finds the API through `?api=https://...`, else `docs/api.json` (written by the tunnel script while a tunnel is up, empty otherwise). When no API is configured or the configured one does not answer its health check, the page shows a "Live demo offline" notice and searches recorded from the BM25 index over the first 100k arXiv `cs.*` abstracts (`results/demo_examples.json`, written by `uv run python -m search_engine.bench.demo_examples`), labelled as recorded. Below the search box it renders the measured-results tables at load time from the same `results/*.json` files as the README, each with a link to its file; `tests/test_site.py` fails if the page's HTML carries any number or its script any numeric literal outside a short list of UI constants.
+`docs/index.html` is a static page with search, autocomplete, spelling correction, cited answers and click logging, calling the API over HTTPS. The API runs on this Mac at a fixed Tailscale Funnel URL, `https://nanoserve.tail0904da.ts.net:8443` (free, no DNS change, up only when the laptop is), with a free Cloudflare quick tunnel (random hostname, rate-limited when many are opened) as the fallback while the Funnel does not answer. The page finds the API through `?api=https://...`, else `docs/api.json` (written by the tunnel script while the API is reachable, empty otherwise). When no API is configured or the configured one does not answer its health check, the page shows a "Live demo offline" notice and searches recorded from the BM25 index over the first 100k arXiv `cs.*` abstracts (`results/demo_examples.json`, written by `uv run python -m search_engine.bench.demo_examples`), labelled as recorded. Below the search box it renders the measured-results tables at load time from the same `results/*.json` files as the README, each with a link to its file; `tests/test_site.py` fails if the page's HTML carries any number or its script any numeric literal outside a short list of UI constants.
 
 The arXiv snapshot used here has far fewer `cs.*`-primary papers than the demo's target size, so the demo corpus puts every `cs.*`-primary paper first and fills up to the target size with the rest of arXiv (`--fill-other`); the benchmarks above use `cs.*` papers only.
 
 ```bash
 uv run python -m search_engine.bench.build_demo --n 2000000 --fill-other --out data/demo   # BM25, speller, autocomplete, snippets
-scripts/demo-tunnel.sh --dir data/demo            # API + tunnel; prints the public URL, writes docs/api.json
+scripts/demo-tunnel.sh --dir data/demo            # API + Funnel (or a quick tunnel); prints the public URL, writes docs/api.json
 scripts/demo-tunnel.sh --dir data/demo --publish  # same, and pushes docs/api.json so the Pages site follows
 ```
 
-The tunnel script runs the API in public mode (`SE_PUBLIC=1`): only health, search, autocomplete, spelling correction and click logging answer; index writes, `/answer` (it would load a language model on the laptop), `/stats`, `/interleaving` and the API docs are not found; query length and `k` are capped, each client (by Cloudflare's `CF-Connecting-IP`) is rate-limited, the click log has a size cap, and only the advertised interleaving pair runs (`tests/test_serve.py`). The page hides the answer option when `/health` reports answers off.
+The Funnel is set up once, outside the script, and survives restarts:
+
+```bash
+tailscale funnel --bg --https=8443 http://127.0.0.1:8000   # on
+tailscale funnel --https=8443 off                          # off; the script then uses quick tunnels
+```
+
+After a network change, if the Funnel stops answering from outside, run `launchctl kickstart -k gui/$UID/com.nanoserve.tailscaled` (this Mac's tailscaled runs as that LaunchAgent). `DEMO_FUNNEL_URL=` (empty) runs on quick tunnels only.
+
+The tunnel script runs the API in public mode (`SE_PUBLIC=1`): only health, search, autocomplete, spelling correction and click logging answer; index writes, `/answer` (it would load a language model on the laptop), `/stats`, `/interleaving` and the API docs are not found; query length and `k` are capped, each client is rate-limited (keyed by the live front's own header: `CF-Connecting-IP` behind the quick tunnel, and behind the Funnel the `X-Forwarded-For` that tailscaled sets on requests it marks `Tailscale-Funnel-Request`; the script tells the API which front is live, so a header a client writes through the other front is not trusted), the click log has a size cap, and only the advertised interleaving pair runs (`tests/test_serve.py`). The page hides the answer option when `/health` reports answers off.
 
 Papers the crawler adds keep their titles and abstracts in the live directory's `crawl_docs.jsonl`, appended only while the server holds the directory's lock and loaded when it starts, so after a restart they still show with a title and snippet (before, they came back as bare ids); a line left half-written by a crash is skipped with a warning, and a merge rewrites the file to the documents still in the index.
 
