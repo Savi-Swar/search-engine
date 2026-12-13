@@ -13,6 +13,7 @@ from search_engine.bench.answer_v2_bound import (
     bound_with_sp,
     clopper_pearson_upper,
     cohen_kappa,
+    condition_2_cause,
     design_effect,
     outcome,
     score_claims,
@@ -253,28 +254,27 @@ def test_every_claim_holds_on_the_edges_of_its_band():
 
 
 @pytest.mark.parametrize(
-    ("override", "claim"),
+    ("override", "missed"),
     [
-        ({"headline__llama__f": 0.0451}, "llama_flag_v2"),
-        ({"headline__llama__lowest_family": "neighbour"}, "llama_sp"),
-        ({"headline__llama__B": 0.0249}, "llama_B"),
-        ({"decision__qwen_flagged": 1}, "qwen_flag_v2"),
-        ({"decision__condition_3_answers_enough": False}, "decision"),
-        ({"decision__decision": "shown"}, "decision"),
-        ({"decision__condition_3_answers_enough": False}, "answered"),
-        ({"v2_by_hop__multihop__abstained_share": 0.1}, "multihop_harder"),
-        ({"v2_by_hop__multihop__llama": {"f": None}}, "multihop_harder"),
-        ({"multihop__v2__both_sources_cited": 0.3}, "multihop_both_cited"),
-        ({"out_of_corpus__v2__abstained_share": 0.99}, "ooc_refusal"),
-        ({"v1_in_corpus__kappa": None}, "v1_rates"),
-        ({"citation_precision_v2_in_corpus__llama": 0.9499}, "llama_precision_v2"),
-        ({"fit_gap__llama_f_new_minus_existing": 0.0201}, "fit_gap"),
+        ({"headline__llama__f": 0.0451}, {"llama_flag_v2"}),
+        ({"headline__llama__lowest_family": "neighbour"}, {"llama_sp"}),
+        ({"headline__llama__B": 0.0249}, {"llama_B"}),
+        ({"decision__qwen_flagged": 1}, {"qwen_flag_v2"}),
+        # Condition 3 is part of both the decision claim and the answered claim.
+        ({"decision__condition_3_answers_enough": False}, {"decision", "answered"}),
+        ({"decision__decision": "shown"}, {"decision"}),
+        ({"v2_by_hop__multihop__abstained_share": 0.1}, {"multihop_harder"}),
+        ({"v2_by_hop__multihop__llama": {"f": None}}, {"multihop_harder"}),
+        ({"multihop__v2__both_sources_cited": 0.3}, {"multihop_both_cited"}),
+        ({"out_of_corpus__v2__abstained_share": 0.99}, {"ooc_refusal"}),
+        ({"v1_in_corpus__kappa": None}, {"v1_rates"}),
+        ({"citation_precision_v2_in_corpus__llama": 0.9499}, {"llama_precision_v2"}),
+        ({"fit_gap__llama_f_new_minus_existing": 0.0201}, {"fit_gap"}),
     ],
 )
-def test_one_step_outside_a_band_misses_only_that_claim(override, claim):
+def test_one_step_outside_a_band_misses_only_those_claims(override, missed):
     got = held(fake_outcome(**override))
-    assert not got[claim]
-    assert all(v for k, v in got.items() if k != claim)
+    assert {k for k, v in got.items() if not v} == missed
 
 
 def test_an_unknown_claim_is_refused():
@@ -301,3 +301,53 @@ def test_the_committed_verdicts_have_the_shape_the_scorer_reads():
         assert (len(bi), sum(map(len, bi.values()))) == (670, 987)
         bn = bound_input(d, noplan)
         assert (len(bn), sum(map(len, bn.values()))) == (174, 239)
+
+
+# -- condition 2's cause ---------------------------------------------------------
+
+QWEN = "ollama:qwen2.5:7b-instruct"
+
+
+def v2_files(verifier=QWEN, digest="abc", citations=("d9",)) -> dict:
+    return {
+        "f": {
+            "verifier": verifier,
+            "digests": {QWEN: digest},
+            "answers": {"multihop": [rec("m0", ("s", list(citations)))]},
+        }
+    }
+
+
+FLAG = [{"set": "multihop", "id": "m0", "sentence": 0}]
+JUDGE = {"judge": QWEN, "digests": {QWEN: "abc"}}
+
+
+def test_a_flag_on_a_kept_citation_from_the_same_model_and_digest_is_confirmed():
+    c = condition_2_cause(v2_files(), JUDGE, FLAG)
+    assert c["same_model_disagreement"] and c["flagged"] == 1
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        v2_files(verifier="ollama:llama3.1:8b"),
+        v2_files(digest="other"),
+        v2_files(citations=()),
+        v2_files(verifier=None),
+    ],
+)
+def test_the_cause_is_not_confirmed_when_any_link_differs(files):
+    assert not condition_2_cause(files, JUDGE, FLAG)["same_model_disagreement"]
+
+
+def test_a_judge_file_without_a_digest_confirms_nothing():
+    files = v2_files(digest=None)
+    assert not condition_2_cause(files, {"judge": QWEN, "digests": {}}, FLAG)[
+        "same_model_disagreement"
+    ]
+
+
+def test_no_flag_confirms_nothing_and_the_reported_verdict_is_decides():
+    assert not condition_2_cause(v2_files(), JUDGE, [])["same_model_disagreement"]
+    o = run()  # the synthetic files record no verifier, so the cause is not confirmed
+    assert o["reported"] == o["decision"]["decision"]

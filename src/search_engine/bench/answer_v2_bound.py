@@ -354,7 +354,12 @@ def share(num: int, den: int) -> float | None:
 def answered(records: list[dict]) -> dict:
     n = len(records)
     a = sum(not r["abstained"] for r in records)
-    return {"questions": n, "answered": a, "answered_share": share(a, n), "abstained_share": share(n - a, n)}
+    return {
+        "questions": n,
+        "answered": a,
+        "answered_share": share(a, n),
+        "abstained_share": share(n - a, n),
+    }
 
 
 def flag_rate(flags: dict[tuple[str, str], list[bool]], keys) -> dict:
@@ -399,7 +404,7 @@ def _within(x: float | None, band: list[float]) -> bool:
 def score_claims(prediction: dict, o: dict) -> list[dict]:
     """Each of the prediction's claims, held or missed by its held_if, from the
     outcome dict ``o``. Bands are inclusive."""
-    llama, qwen = o["headline"]["llama"], o["headline"]["qwen"]
+    llama = o["headline"]["llama"]
     d = o["decision"]
     mh, sh = o["v2_by_hop"]["multihop"], o["v2_by_hop"]["single_hop"]
     obs: dict[str, tuple] = {
@@ -478,15 +483,52 @@ def score_claims(prediction: dict, o: dict) -> list[dict]:
                     and observed["v2"] > observed["v1"]
                 )
             elif cid == "v1_rates":
-                held = all(
-                    _within(observed[k], band[k]) for k in ("llama", "qwen7b", "kappa")
-                )
+                held = all(_within(observed[k], band[k]) for k in ("llama", "qwen7b", "kappa"))
             else:
                 held = _within(observed, band)
-        out.append({"id": cid, "predicted": c["predicted"], "observed": observed, "held": bool(held)})
+        out.append(
+            {"id": cid, "predicted": c["predicted"], "observed": observed, "held": bool(held)}
+        )
     if [c["id"] for c in out] != list(obs):
         raise ValueError("the prediction's claims are not the twelve this scorer knows")
     return out
+
+
+SAME_CALL = (
+    "answer_v2.verify and answer_v2_judge both call answer.supports (one prompt) on "
+    "Passage(doc, texts[doc], titles[doc]) from load_corpus(100,000)"
+)
+
+
+def condition_2_cause(v2: dict[str, dict], qwen: dict, flagged: list[dict]) -> dict:
+    """The cause check the plan asks for when the 7B judge flags v2 sentences
+    (DESIGN.md addendum after session 3). answer_v2.verify keeps only citations
+    the verifier accepted, so a flagged sentence that kept a citation, from a
+    verifier that is the judge's model at the judge's digest, is a disagreement
+    between two calls of the same model on the same pair: the target is not met."""
+    verifiers = {p.get("verifier") for p in v2.values()}
+    digests = {p.get("digests", {}).get(p.get("verifier")) for p in v2.values()}
+    judge = qwen.get("judge")
+    judge_digest = qwen.get("digests", {}).get(judge)
+    # A missing record never confirms: every name and digest must be present and equal.
+    same_model = (
+        judge is not None
+        and judge_digest is not None
+        and verifiers == {judge}
+        and digests == {judge_digest}
+    )
+    recs = {(k, r["id"]): r for k, rs in sets_of(v2).items() for r in rs}
+    kept = all(recs[(f["set"], f["id"])]["sentences"][f["sentence"]]["citations"] for f in flagged)
+    confirmed = bool(flagged) and same_model and kept
+    return {
+        "flagged": len(flagged),
+        "verifier": sorted(map(str, verifiers)),
+        "judge": judge,
+        "same_model_and_digest": same_model,
+        "every_flagged_sentence_kept_a_citation": kept,
+        "same_prompt_and_passage_text": SAME_CALL,
+        "same_model_disagreement": confirmed,
+    }
 
 
 def outcome(
@@ -508,7 +550,9 @@ def outcome(
     files = {"v1": v1, "v2": v2, "v2_planner_off": noplan}
     sets = {layer: sets_of(f) for layer, f in files.items()}
     # One flag map per judge and layer: question ids repeat across layers, never within one.
-    flags = {j: {layer: sentence_flags(d, f) for layer, f in files.items()} for j, d in judged.items()}
+    flags = {
+        j: {layer: sentence_flags(d, f) for layer, f in files.items()} for j, d in judged.items()
+    }
 
     def keys_of(layer: str, kinds) -> list[tuple[str, str]]:
         return [(k, r["id"]) for k in kinds for r in sets[layer][k]]
@@ -537,6 +581,14 @@ def outcome(
         qwen_flagged=len(flagged_list),
     )
     o["qwen_flagged_v2_sentences"] = flagged_list
+    o["condition_2_cause"] = condition_2_cause(v2, judged["qwen"], flagged_list)
+    # What is reported: decide()'s verdict, or, when condition 2 fails on 7B flags
+    # whose cause is a same-model disagreement, the plan's "the target is not met".
+    o["reported"] = (
+        "not met: the 7B model disagrees with itself on v2 pairs it accepted (condition 2)"
+        if o["condition_2_cause"]["same_model_disagreement"]
+        else o["decision"]["decision"]
+    )
     # v1: each judge's flag rate on its in-corpus final sentences, and kappa on its pairs.
     v1_idx = [
         i
@@ -596,10 +648,7 @@ def outcome(
             split[part][layer] = {
                 **answered(recs),
                 **both_sources(rows, recs),
-                **{
-                    j: flag_rate(flags[j][layer], [("multihop", i) for i in ids])
-                    for j in judged
-                },
+                **{j: flag_rate(flags[j][layer], [("multihop", i) for i in ids]) for j in judged},
             }
     o["secondary_multihop_label_split"] = split
     # The planner-off ablation, its own table: the existing 200 only; for the two v2 arms,
@@ -611,9 +660,7 @@ def outcome(
             row[j] = rate(j, arm, ("single",))
             if arm != "v1":
                 f_in = {
-                    k: v
-                    for k, v in bound_input(d, files[arm]).items()
-                    if k.startswith("single/")
+                    k: v for k, v in bound_input(d, files[arm]).items() if k.startswith("single/")
                 }
                 b = bound_with_sp(f_in, bound_input(d, v2), resamples)
                 row[j] = {**row[j], "B_with_v2_sp": b["B"], "sp_lowest_family": b["lowest_family"]}
@@ -694,6 +741,7 @@ def main() -> None:
     d = o["decision"]
     print(f"wrote {path}")
     print(f"decision: {d['decision']} (qwen flags on v2: {d['qwen_flagged']})")
+    print(f"reported: {o['reported']}")
     for j, h in o["headline"].items():
         print(
             f"{j}: f {h['flagged']}/{h['final_sentences']} = {h['f']:.4f}, "
