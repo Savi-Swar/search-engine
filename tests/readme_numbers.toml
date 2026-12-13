@@ -4560,7 +4560,7 @@ expr = "max(r['offered_qps'] for r in J('xproc_node_nq')['generator_check']['nul
 fmt = ",.0f"
 
 [[n]]
-near = "requests/s at 26% of its core with every one"
+near = "requests/s at 26% of its core, none failed"
 text = "26"
 expr = "100 * max(r['generator_core_share'] for r in J('xproc_node_nq')['generator_check']['null_server'])"
 fmt = ".0f"
@@ -4669,7 +4669,7 @@ kind = "target"
 reason = "the distributed-index row's throughput target, restated"
 
 [[n]]
-near = "would take 17 such nodes"
+near = "15 and 17 such nodes"
 text = "17"
 expr = "J('xproc_node_outcome')['per_node']['runners_for_10000_qps_at_that_rate']"
 
@@ -4912,3 +4912,49 @@ near = "the ONNX encoder on SciDocs' first 5,000 documents"
 text = "5,000"
 expr = "J('handler_cap_runner')['server_docs']"
 fmt = ","
+
+[[n]]
+near = "none failed and 99.99% answered inside its window"
+text = "99.99"
+expr = "100 * [r for r in J('xproc_node_nq')['generator_check']['null_server'] if r['offered_qps'] == 20000][0]['sustained_share']"
+fmt = ".2f"
+
+[[n]]
+near = "next step for three processes, 708 to"
+text = "708"
+expr = "min(min((r for r in l['sweep']['rows'] if r['offered_qps'] > node_p99_50(l)['offered_qps']), key=lambda r: r['offered_qps'])['offered_qps'] for l in node_layouts() if l['workers'] == 3)"
+fmt = ".0f"
+
+[[n]]
+near = "708 to 711 QPS, missed"
+text = "711"
+expr = "max(min((r for r in l['sweep']['rows'] if r['offered_qps'] > node_p99_50(l)['offered_qps']), key=lambda r: r['offered_qps'])['offered_qps'] for l in node_layouts() if l['workers'] == 3)"
+fmt = ".0f"
+
+[[n]]
+near = "missed on p99 (108 to"
+text = "108"
+expr = "min(min((r for r in l['sweep']['rows'] if r['offered_qps'] > node_p99_50(l)['offered_qps']), key=lambda r: r['offered_qps'])['latency_ms']['p99'] for l in node_layouts() if l['workers'] == 3)"
+fmt = ".0f"
+
+[[n]]
+near = "108 to 126 ms)"
+text = "126"
+expr = "max(min((r for r in l['sweep']['rows'] if r['offered_qps'] > node_p99_50(l)['offered_qps']), key=lambda r: r['offered_qps'])['latency_ms']['p99'] for l in node_layouts() if l['workers'] == 3)"
+fmt = ".0f"
+
+[[n]]
+near = "between 15 and"
+text = "15"
+expr = "math.ceil(10000 / max(min((r for r in l['sweep']['rows'] if r['offered_qps'] > node_p99_50(l)['offered_qps']), key=lambda r: r['offered_qps'])['offered_qps'] for l in node_layouts() if l['workers'] == 3))"
+
+[[n]]
+near = "17 at the tested 592"
+text = "592"
+expr = "max(node_p99_50(l)['offered_qps'] for l in node_layouts())"
+fmt = ".0f"
+
+[[n]]
+near = "nodes (17 at the"
+text = "17"
+expr = "math.ceil(10000 / max(node_p99_50(l)['offered_qps'] for l in node_layouts()))"

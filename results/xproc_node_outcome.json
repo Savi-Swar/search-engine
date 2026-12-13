@@ -205,7 +205,7 @@
     "best_sustained_p99_under_50ms_qps": 592.2331247853132,
     "layout": "three workers",
     "runners_for_10000_qps_at_that_rate": 17,
-    "is": "arithmetic about one node (servers on 3 of its 4 cores, the generator on the fourth), not a cluster measurement"
+    "is": "arithmetic about one node (servers on 3 of its 4 cores, the generator on the fourth), not a cluster measurement. 592 is the highest tested rate held with p99 under 50 ms; the sweep's next step for three workers (708 and 711 offered) missed on p99 (126.0 and 108.3 ms), so the boundary lies between and 17 is an upper estimate at this grid (15 at 711)"
   },
   "run_1_for_comparison": {
     "source": "offload 49117033418 log (its JSON was not kept); open-loop rows there carried the generator's stale-connection transport errors",
@@ -239,7 +239,7 @@
     "The earlier 'at least 267 QPS' was the Python generator's limit. With the compiled generator on its own core, one server process on three cores sustains 569 QPS with a p99 under 50 ms in one of its two layouts (379 in the other, where the 569 row's p99 was 60.1 ms) and peaks at 759 closed-loop; the generator never used more than 5% of its core in any row of the four layouts, and served 20,000 requests/s to its null server at 26%.",
     "More server processes barely help: one process already keeps 2.8 of its 3 cores busy at the peak (the Rust search releases the GIL and runs on the handler threads in parallel), and three workers raise the peak by 4% (787 to 790 against 759) with all 3 cores busy. Three workers sustain 590 to 592 QPS under 50 ms. The search itself is the limit, about 3.7 ms of CPU per query at one worker's peak.",
     "Parity: at 8 clients the generators agree (QPS 1.13x, server took_ms p50 within 3%). At 1 client the server's time agrees (took_ms p50 within 3%) but the compiled generator's QPS is 1.17 to 1.20x the Python one's: each request spends about 0.55 ms less in the client (external p50 2.66 to 2.77 against 3.17 to 3.36 ms), which at one client is QPS. That claim missed as defined.",
-    "Per node: at 592 QPS with p99 under 50 ms, 10,000 QPS would take 17 such runners if a cluster scaled linearly, which this single machine does not show. Sharding on one machine cost throughput in the earlier sweep."
+    "Per node: at 592 QPS with p99 under 50 ms, 10,000 QPS would take at most 17 such runners if a cluster scaled linearly (15 at the next tested step, 711, which missed on p99), which this single machine does not show. Sharding on one machine cost throughput in the earlier sweep."
   ],
   "notes": [
     "Rows run back to back; the first one-worker layout's 683/s row was not sustained (97 shed) while the same rate held in the last layout, so the sustained boundary moves by one step between repeats.",
