@@ -5,6 +5,7 @@ import pytest
 from search_engine import InvertedIndex
 from search_engine.bench.evaluator_ab import (
     ARMS,
+    norm_table_cost,
     parse_arm,
     round_orders,
     set_arm,
@@ -129,3 +130,15 @@ def test_arm_modifiers_are_exact_and_do_the_same_work():
             assert [r[2] for r in rows] == [r[2] for r in plain], arm  # same steps
     set_arm(ix, "maxscore")
     assert ix.prefetch == 0 and not ix.norm_table and ix.maxscore
+
+
+def test_norm_table_cost_reports_size_and_build_time():
+    ix, _ = _index(n=2000)
+    assert norm_table_cost(ix, ARMS, "w1x w2x", 10) is None and ix.norm_table_bytes == 0
+    t = norm_table_cost(ix, ("maxscore", "maxscore+nt+pf8"), "w1x w2x", 10)
+    assert t["bytes_before_first_use"] == 0
+    assert t["bytes"] == 4 * ix.num_docs == ix.norm_table_bytes and t["bytes_per_doc"] == 4
+    assert t["first_query_ms"] > 0 and t["build_ms"] == pytest.approx(
+        t["first_query_ms"] - t["same_query_again_ms"]
+    )
+    assert not ix.norm_table and ix.prefetch == 0  # back on plain MaxScore

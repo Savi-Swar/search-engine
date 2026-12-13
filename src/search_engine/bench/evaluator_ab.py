@@ -93,6 +93,29 @@ def split_queries(qids: list[str], seed: int, tune_fraction: float) -> dict[str,
     return {q: ("tune" if i < n_tune else "held_out") for i, q in enumerate(order)}
 
 
+def norm_table_cost(ix: InvertedIndex, arms: tuple[str, ...], query: str, k: int) -> dict | None:
+    """What the norm table costs, measured at its first use: its size, and its
+    build time as one query's time with the table cold minus the same query
+    again with it built. None when no arm uses the table."""
+    arm = next((a for a in arms if parse_arm(a)["norm_table"]), None)
+    if arm is None:
+        return None
+    before = ix.norm_table_bytes
+    set_arm(ix, arm)
+    cold = ix.profile_batch([query], k=k)[0][1]
+    warm = ix.profile_batch([query], k=k)[0][1]
+    set_arm(ix, BASE)
+    return {
+        "bytes": ix.norm_table_bytes,
+        "bytes_per_doc": ix.norm_table_bytes / ix.num_docs,
+        "bytes_before_first_use": before,
+        "build_ms": (cold - warm) / 1e6,
+        "first_query_ms": cold / 1e6,
+        "same_query_again_ms": warm / 1e6,
+        "index_heap_bytes": ix.heap_bytes,
+    }
+
+
 def round_orders(rounds: int, arms: tuple[str, ...] = ARMS) -> list[tuple[str, ...]]:
     """Every rotation of the arms, then every rotation of them reversed (for
     three arms, all six orders): over ``2 * len(arms)`` rounds each arm runs in
@@ -256,6 +279,7 @@ def run(args: argparse.Namespace) -> int:
         raise SystemExit(f"the first arm must be {BASE}, the one ratios are taken to")
     payload["arms"] = list(arms)
     orders = round_orders(args.rounds, arms)
+    payload["norm_table"] = norm_table_cost(ix, arms, texts[0], args.k[0])
     runs: dict = {}
     raw: dict = {"qids": qids, "parts": labels, "orders": [], "ns": {}}
     payload["phase"] = "reference"
@@ -303,6 +327,9 @@ def run(args: argparse.Namespace) -> int:
                 f"(max {row['ratio_to_maxscore_max']:.3f}), "
                 f"steps {row['per_query']['steps']:,.0f}, mismatches {row['mismatches']}"
             )
+    if payload["norm_table"]:
+        t = payload["norm_table"]
+        print(f"norm table: {t['bytes']:,} bytes, built in {t['build_ms']:.1f} ms")
     return 1 if payload["mismatches"] else 0
 
 

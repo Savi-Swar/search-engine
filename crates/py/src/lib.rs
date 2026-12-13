@@ -298,6 +298,13 @@ impl PyInvertedIndex {
         Ok(self.built()?.heap_bytes())
     }
 
+    /// Bytes of the cached per-document norm table (0 until a search runs
+    /// with `norm_table` on); included in `heap_bytes`.
+    #[getter]
+    fn norm_table_bytes(&self) -> PyResult<usize> {
+        Ok(self.built()?.norm_table_bytes())
+    }
+
     /// Sum of analyzed document lengths; with `num_docs` the global average.
     #[getter]
     fn total_len(&self) -> PyResult<u64> {
