@@ -1,0 +1,251 @@
+{
+ "machine": {
+  "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.43",
+  "python": "3.12.16",
+  "machine": "x86_64",
+  "cpu_busy_at_start": 0.0,
+  "loadavg_at_start": [
+   1.15478515625,
+   1.1650390625,
+   0.80078125
+  ],
+  "rayon_threads": "all",
+  "extension_build": "release",
+  "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+  "cores": 4,
+  "cpu_simd_flags": [
+   "sse4_2",
+   "avx",
+   "avx2",
+   "fma",
+   "avx512f",
+   "avx512bw",
+   "avx512vl"
+  ],
+  "memory_gb": 15.607467651367188,
+  "lscpu": {
+   "CPU(s)": "4",
+   "Model name": "INTEL(R) XEON(R) PLATINUM 8573C",
+   "Thread(s) per core": "2",
+   "Core(s) per socket": "2",
+   "Socket(s)": "1",
+   "Hypervisor vendor": "Microsoft",
+   "L1d cache": "96 KiB (2 instances)",
+   "L1i cache": "64 KiB (2 instances)",
+   "L2 cache": "4 MiB (2 instances)",
+   "L3 cache": "260 MiB (1 instance)"
+  },
+  "cpu_topology": [
+   "CPU NODE SOCKET CORE L1d:L1i:L2:L3 ONLINE    MAXMHZ   MINMHZ       MHZ",
+   "  0    0      0    0 0:0:0:0          yes 2300.0000 800.0000 3040.9050",
+   "  1    0      0    0 0:0:0:0          yes 2300.0000 800.0000 2999.9670",
+   "  2    0      0    1 1:1:1:0          yes 2300.0000 800.0000 2984.2671",
+   "  3    0      0    1 1:1:1:0          yes 2300.0000 800.0000 3000.7219"
+  ],
+  "heavy_processes": []
+ },
+ "order": [
+  "base",
+  "new",
+  "new",
+  "base",
+  "new",
+  "base",
+  "base",
+  "new"
+ ],
+ "sha": {
+  "base": [
+   "b4f611c68b719c7e6613bd147403190fc87f72c1"
+  ],
+  "new": [
+   "fcaea40b48668ea61a89e1a28782804c334b4f05"
+  ]
+ },
+ "queries": [
+  3452
+ ],
+ "k": [
+  10
+ ],
+ "pairs": [
+  {
+   "first": "base",
+   "base_ms": 3.1102781590382387,
+   "new_ms": 3.0482771378910773,
+   "ratio": 0.9800657632607582
+  },
+  {
+   "first": "new",
+   "base_ms": 3.0833325176709154,
+   "new_ms": 3.065727545191194,
+   "ratio": 0.9942902776853209
+  },
+  {
+   "first": "new",
+   "base_ms": 3.133245631807648,
+   "new_ms": 3.018954465816918,
+   "ratio": 0.9635230749767957
+  },
+  {
+   "first": "base",
+   "base_ms": 3.106088749710313,
+   "new_ms": 3.043537506662804,
+   "ratio": 0.9798617334893142
+  }
+ ],
+ "ratio_median": 0.9799637483750362,
+ "ratio_min": 0.9635230749767957,
+ "ratio_max": 0.9942902776853209,
+ "ratio_by_first": {
+  "base": 0.9799637483750362,
+  "new": 0.9789066763310583
+ },
+ "same_top_k": true,
+ "runs": [
+  {
+   "label": "base",
+   "sha": "b4f611c68b719c7e6613bd147403190fc87f72c1",
+   "package": "/home/runner/work/_temp/se-raw-path-base/src/search_engine",
+   "index": "nq.v2.idx",
+   "index_bytes": 1071801256,
+   "split": "test",
+   "k": 10,
+   "queries": 3452,
+   "load_s": 0.11167100600005142,
+   "top_k_sha256": "dfdc073e10afac0adeeea77fbebf53f7f36773fd2cbf947f015d186e456f9c0b",
+   "ms_per_query_by_round": [
+    3.076956703939745,
+    3.1102781590382387,
+    3.165241309096176
+   ],
+   "ms_median": 3.1102781590382387
+  },
+  {
+   "label": "new",
+   "sha": "fcaea40b48668ea61a89e1a28782804c334b4f05",
+   "package": "/home/runner/work/offload/offload/src/search_engine",
+   "index": "nq.v2.idx",
+   "index_bytes": 1071801256,
+   "split": "test",
+   "k": 10,
+   "queries": 3452,
+   "load_s": 0.12720351499990556,
+   "top_k_sha256": "dfdc073e10afac0adeeea77fbebf53f7f36773fd2cbf947f015d186e456f9c0b",
+   "ms_per_query_by_round": [
+    2.9819324232329087,
+    3.060639668308227,
+    3.0482771378910773
+   ],
+   "ms_median": 3.0482771378910773
+  },
+  {
+   "label": "new",
+   "sha": "fcaea40b48668ea61a89e1a28782804c334b4f05",
+   "package": "/home/runner/work/offload/offload/src/search_engine",
+   "index": "nq.v2.idx",
+   "index_bytes": 1071801256,
+   "split": "test",
+   "k": 10,
+   "queries": 3452,
+   "load_s": 0.12853573999996115,
+   "top_k_sha256": "dfdc073e10afac0adeeea77fbebf53f7f36773fd2cbf947f015d186e456f9c0b",
+   "ms_per_query_by_round": [
+    3.065727545191194,
+    3.009187237253766,
+    3.1029393157589804
+   ],
+   "ms_median": 3.065727545191194
+  },
+  {
+   "label": "base",
+   "sha": "b4f611c68b719c7e6613bd147403190fc87f72c1",
+   "package": "/home/runner/work/_temp/se-raw-path-base/src/search_engine",
+   "index": "nq.v2.idx",
+   "index_bytes": 1071801256,
+   "split": "test",
+   "k": 10,
+   "queries": 3452,
+   "load_s": 0.11189238600002227,
+   "top_k_sha256": "dfdc073e10afac0adeeea77fbebf53f7f36773fd2cbf947f015d186e456f9c0b",
+   "ms_per_query_by_round": [
+    3.102587380069525,
+    3.0833325176709154,
+    3.0476369956546927
+   ],
+   "ms_median": 3.0833325176709154
+  },
+  {
+   "label": "new",
+   "sha": "fcaea40b48668ea61a89e1a28782804c334b4f05",
+   "package": "/home/runner/work/offload/offload/src/search_engine",
+   "index": "nq.v2.idx",
+   "index_bytes": 1071801256,
+   "split": "test",
+   "k": 10,
+   "queries": 3452,
+   "load_s": 0.12684333499998957,
+   "top_k_sha256": "dfdc073e10afac0adeeea77fbebf53f7f36773fd2cbf947f015d186e456f9c0b",
+   "ms_per_query_by_round": [
+    3.0149949382966397,
+    3.018954465816918,
+    3.039567889049826
+   ],
+   "ms_median": 3.018954465816918
+  },
+  {
+   "label": "base",
+   "sha": "b4f611c68b719c7e6613bd147403190fc87f72c1",
+   "package": "/home/runner/work/_temp/se-raw-path-base/src/search_engine",
+   "index": "nq.v2.idx",
+   "index_bytes": 1071801256,
+   "split": "test",
+   "k": 10,
+   "queries": 3452,
+   "load_s": 0.11227508100000705,
+   "top_k_sha256": "dfdc073e10afac0adeeea77fbebf53f7f36773fd2cbf947f015d186e456f9c0b",
+   "ms_per_query_by_round": [
+    3.140264382387022,
+    3.133245631807648,
+    3.1242694049826185
+   ],
+   "ms_median": 3.133245631807648
+  },
+  {
+   "label": "base",
+   "sha": "b4f611c68b719c7e6613bd147403190fc87f72c1",
+   "package": "/home/runner/work/_temp/se-raw-path-base/src/search_engine",
+   "index": "nq.v2.idx",
+   "index_bytes": 1071801256,
+   "split": "test",
+   "k": 10,
+   "queries": 3452,
+   "load_s": 0.11294024599999375,
+   "top_k_sha256": "dfdc073e10afac0adeeea77fbebf53f7f36773fd2cbf947f015d186e456f9c0b",
+   "ms_per_query_by_round": [
+    3.033496005214369,
+    3.106088749710313,
+    3.108789949594438
+   ],
+   "ms_median": 3.106088749710313
+  },
+  {
+   "label": "new",
+   "sha": "fcaea40b48668ea61a89e1a28782804c334b4f05",
+   "package": "/home/runner/work/offload/offload/src/search_engine",
+   "index": "nq.v2.idx",
+   "index_bytes": 1071801256,
+   "split": "test",
+   "k": 10,
+   "queries": 3452,
+   "load_s": 0.12638918300001478,
+   "top_k_sha256": "dfdc073e10afac0adeeea77fbebf53f7f36773fd2cbf947f015d186e456f9c0b",
+   "ms_per_query_by_round": [
+    2.9849766827925843,
+    3.043537506662804,
+    3.118135924391657
+   ],
+   "ms_median": 3.043537506662804
+  }
+ ]
+}
