@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -300,7 +301,14 @@ def test_identical_needs_no_differing_hit_and_no_generator_error() -> None:
     p = scored_payload([0.9] * 3, [0.9] * 3)
     p["hits_identical"]["differing"] = 1
     assert not held(p)["identical"]
-    assert decide(score_claims(p)) == "opt_in_lever_closed"
+    # the rule names "opt-in, lever closed" only for a missed each-order claim; with
+    # each order held and a differing hit no sentence of it applies
+    assert held(p)["cpu_c32_each_order"]
+    assert decide(score_claims(p)) == "outside_the_rule"
+    # a differing hit with each order missed is the opt-in case
+    q = scored_payload([0.95] * 3, [0.95] * 3)
+    q["hits_identical"]["differing"] = 1
+    assert decide(score_claims(q)) == "opt_in_lever_closed"
     p = scored_payload([0.9] * 3, [0.9] * 3)
     p["layouts"][5]["load"][1]["errors"] = 2
     c = score_claims(p)[0]
@@ -589,3 +597,142 @@ def test_readme_table_reads_each_run_from_its_own_blocks() -> None:
             assert cells[10] == f"{by(BASE, led[1:]):.3f} / {by(NEW, led[1:]):.3f}"
             assert cells[11] == f"{max(cpu[BASE]) / min(cpu[BASE]):.2f}x"
     assert "served_ab" in readme.RENDERERS
+
+
+def test_decide_reports_a_conflict_when_two_sentences_of_the_rule_apply() -> None:
+    # each order's mean is at most 0.93, yet one pair is not below 1.0: the rule both
+    # proposes the default and says the switches are not worth turning on
+    p = scored_payload([0.80, 0.80, 1.0], [0.85] * 3)
+    h = held(p)
+    assert h["identical"] and h["cpu_c32_each_order"] and h["noise_floor"]
+    assert not h["cpu_c32_every_pair"]
+    assert decide(score_claims(p)) == "rule_conflicts"
+    # the same with a differing hit: only the every-pair sentence applies
+    p["hits_identical"]["differing"] = 1
+    assert decide(score_claims(p)) == "not_worth_serving"
+
+
+def test_the_figures_in_the_outcomes_prose_come_from_the_runs() -> None:
+    out = result("served_ab_outcome")
+    scored, repeat = result("served_ab_nq"), result("served_ab_nq_repeat1")
+    text = " ".join(out["reading"]) + " " + out["cost_of_the_table"]["note"]
+    s32, s1 = run_stats(scored, 32), run_stats(scored, 1)
+    r32, r1 = run_stats(repeat, 32), run_stats(repeat, 1)
+    s32w = run_stats(scored, 32, 1)
+
+    def first_block(run: dict) -> tuple[float, list[float], int]:
+        plain = [
+            (next(r for r in b["load"] if r["concurrency"] == 32)["server_cpu_ms_per_query"], i)
+            for i, b in enumerate(run["layouts"])
+            if b["arm"] == BASE
+        ]
+        return plain[0][0], [c for c, _ in plain[1:]], max(plain)[1]
+
+    b0, rest, _ = first_block(scored)
+    rb0, rrest, rtop = first_block(repeat)
+    gain = sorted((1 - x["cpu_ratio_mean"]) * 100 for x in (s32, r32))
+    more = sorted((x["qps_ratio_mean"] - 1) * 100 for x in (s32, r32))
+    sa, ra = arm_blocks(scored), arm_blocks(repeat)
+    top = max(x["cpu_ratio_max"] for x in (s32, s1, r32, r1))
+    by, rby = s32["cpu_ratio_by_first"], r32["cpu_ratio_by_first"]
+    over = s32w["cpu_ratio_by_first"][BASE]
+    l3s = scored["machine"]["lscpu"]["L3 cache"].split(" (")[0]
+    l3r = repeat["machine"]["lscpu"]["L3 cache"].split(" (")[0]
+    expected = [
+        f"used {s32['cpu_ratio_mean']:.3f} of plain MaxScore's server CPU per query at 32 clients "
+        f"(pairs {s32['cpu_ratio_min']:.3f} to {s32['cpu_ratio_max']:.3f}) "
+        f"and {s1['cpu_ratio_mean']:.3f} at 1 client; "
+        f"QPS was {s32['qps_ratio_mean']:.3f} and {s1['qps_ratio_mean']:.3f} times",
+        f"the ratios were {r32['cpu_ratio_mean']:.3f} "
+        f"({r32['cpu_ratio_min']:.3f} to {r32['cpu_ratio_max']:.3f}) "
+        f"and {r1['cpu_ratio_mean']:.3f}, "
+        f"and QPS {r32['qps_ratio_mean']:.3f} and {r1['qps_ratio_mean']:.3f} times",
+        f"the highest pair ratio is {top:.3f}",
+        f"held on the scored run at {by[BASE]:.3f} and {by[NEW]:.3f}",
+        f"used {b0:.2f} ms of CPU per query at 32 clients where plain MaxScore's other five "
+        f"blocks used {min(rest):.2f} to {max(rest):.2f}, "
+        f"{(b0 / (sum(rest) / 5) - 1) * 100:.1f}% above their mean",
+        f"the plain-first order reads {over:.3f} and the claim would miss by {over - 0.93:.3f}",
+        f"in both orders ({rby[BASE]:.3f} and {rby[NEW]:.3f})",
+        f"({(rb0 / (sum(rrest) / 5) - 1) * 100:.1f}% above the mean of plain MaxScore's other "
+        f"five; block {rtop} was the most expensive)",
+        f"the served gain is {gain[0]:.1f}% to {gain[1]:.1f}% of server CPU per query at 32 "
+        f"clients, by runner, and {more[0]:.1f}% to {more[1]:.1f}% more QPS",
+        f"({l3s}: {gain[1]:.1f}%; {l3r}: {gain[0]:.1f}%)",
+        f"a median {sa[NEW]['first_search_ms']['median']:.1f} ms (scored) and "
+        f"{ra[NEW]['first_search_ms']['median']:.1f} ms (repeat) with the table against "
+        f"{sa[BASE]['first_search_ms']['median']:.1f} and "
+        f"{ra[BASE]['first_search_ms']['median']:.1f} ms without",
+        f"first search took {sa[NEW]['first_search_ms']['max']:.1f} ms",
+    ]
+    # counts, in digits or in words as the prose has them
+    word = {1: "one", 2: "two", 5: "five"}
+    pairs = s32["pairs"] + r32["pairs"]
+    blocks = len(scored["layouts"]) + len(repeat["layouts"])
+    each_order = [
+        {c["id"]: c["held"] for c in score_claims(run)}["cpu_c32_each_order"]
+        for run in (scored, repeat)
+    ]
+    expected += [
+        f"(Xeon 8370C, {l3s} L3)",
+        f"(Xeon 8573C, {l3r} L3)",
+        f"cheaper in all {pairs} pairs at both client counts on both runs",
+        f"in the first {scored['hits_identical']['queries']} queries across the {blocks} blocks",
+        f"Of the {word[out['repeat_of']]} expectations set for the repeat, "
+        f"{word[out['repeat_held']]} held",
+        f"held on {word[sum(each_order)]} runner of {word[len(each_order)]}",
+        f"three workers on a {l3s} cache",
+    ]
+    assert "8370C" in scored["machine"]["cpu"] and "8573C" in repeat["machine"]["cpu"]
+    assert scored["hits_identical"]["queries"] == repeat["hits_identical"]["queries"]
+    assert scored["workers"] == repeat["workers"] == 3
+    # figures taken from other result files
+    from search_engine import readme
+
+    share = next(
+        c["value"]
+        for c in result("query_cost_outcome")["claims"]
+        if c["id"] == "rust_dominates_perf"
+    )
+    # the one NQ run whose plain-MaxScore rounds were steady (the README's own reading of
+    # PR 97: "4.5% to 6.7% with a steady baseline"), at k = 100 and k = 10
+    steady = sorted(
+        (1 - readme.ab_design("nq_both2", "rounds", k)["ratio"]) * 100 for k in (10, 100)
+    )
+    low, high = share * steady[0], share * steady[-1]
+    expected += [
+        f"The evaluation was {share * 100:.0f}% of a serve process's CPU",
+        f"the steady single-thread gain of {steady[0]:.1f}% to {steady[-1]:.1f}% "
+        f"predicted about {low:.0f}% to {high:.0f}% of server CPU",
+    ]
+    # "the repeat is inside that band and the scored run above it"
+    assert low <= gain[0] <= high < gain[1]
+    # thresholds and rounded bands, quoted as written: the prediction's lines, and the
+    # interleaved single-thread gains of PR 97 on the small-cache runners
+    paired = [
+        (1 - readme.ab_design(name, "paired", 10)["ratio"]) * 100
+        for name in ("nq_paired", "nq_both1")
+    ]
+    assert all(20 <= g <= 30 for g in paired)
+    expected += [
+        "(at most 0.93 at 32 clients in each order)",
+        "'At least 7% less in each order'",
+        "put the small-cache gain at 10% or more",
+        "do not reproduce the 20% to 30% of the interleaved single-thread runs",
+        "the direction PR 97's single-thread runs showed",
+    ]
+    spans = []
+    for fragment in expected:
+        assert text.count(fragment) == 1, fragment
+        at = text.index(fragment)
+        spans.append((at, at + len(fragment)))
+    assert len(rest) == len(rrest) == 5
+    # every number written in digits in the reading and the cost note lies inside one
+    # of the fragments above, so none of them can be edited without a test failing
+    # (a digit that follows a letter, as in L3, is a name and not a number)
+    loose = [
+        text[max(0, m.start() - 30) : m.end() + 10]
+        for m in re.finditer(r"(?<![A-Za-z])\d+(?:\.\d+)?", text)
+        if not any(a <= m.start() and m.end() <= b for a, b in spans)
+    ]
+    assert loose == []
