@@ -142,7 +142,7 @@ def test_the_committed_prediction_can_be_scored_by_this_module() -> None:
 # ------------------------------------------------- the committed run and outcome
 
 RESULTS = Path(__file__).resolve().parent.parent / "results"
-WORDS = {2: "two", 3: "three", 10: "ten", 12: "twelve"}
+WORDS = {2: "two", 3: "three", 10: "ten", 12: "twelve", 14: "fourteen"}
 
 
 def committed(name: str) -> dict:
@@ -352,6 +352,13 @@ def outcome_fragments() -> dict[str, list[str]]:
             "with that series in front of me I would have given it less",
             "2026-12-14, after the verifier's read of 8e7c055",
             f"did not rise over the {len(full)} full parts",
+            f"which was {peaks_late:.3f}, under a line of 1.05 that I drew after the run",
+            f"the later two thirds over the first give "
+            f"{mean(peak3[1] + peak3[2]) / mean(peak3[0]):.3f}",
+            "2026-12-14, after the verifier's read of c83020d",
+            f"the {WORDS[10]} parts after the first are {WORDS[10]} of the first third's "
+            f"{WORDS[len(peak3[0])]}",
+            "The ratio did show the rise" if peaks_late > 1.01 else "The ratio did not show a rise",
         ],
     }
 

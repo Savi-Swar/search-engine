@@ -145,7 +145,7 @@
   "run_finished": "2026-12-14T15:12:49Z",
   "source": "the repository's activity log and the offload run on GitHub, read by hand; the test checks only their order around the run file's own clock"
  },
- "revised_at": "2026-12-14T15:46Z, after the verifier's read of 8e7c055: what the parts' peaks did, by thirds",
+ "revised_at": "2026-12-14T15:57Z, after the verifier's reads of 8e7c055 and c83020d: what the parts' peaks did, by thirds, and what the earlier ratio had shown",
  "order_of_events": [
   "fcdc82f (the prediction, bench/wiki_scale, the scorer) reached GitHub at 2026-12-14T14:44:08Z, the creation of the branch claude/wiki-scale in the repository's activity log.",
   "Offload run 49312596002 was created at 14:44:25Z, checked out fcdc82f and finished at 15:12:49Z with exit code 0. It is the only run of bench/wiki_scale on a runner; the two files in results/ are its artifact, byte for byte.",
@@ -172,7 +172,8 @@
  ],
  "corrections": [
   "The growth claim was written before I had looked at the per-part peaks of the MS MARCO runs it rests on, which rise part by part (found later the same day, in the verifier's read of PR 104). I gave the claim 0.70; with that series in front of me I would have given it less. It held, at 1.094.",
-  "2026-12-14, after the verifier's read of 8e7c055: this outcome and the README first said that the parts' peaks did not rise over the 42 full parts, on one ratio (the last ten over the ten after the first, which skips most of the first third). The series by thirds, now in the reading, shows a rise over the first third and none after it. It is the mistake of a summary ratio standing in for the series that I had made about MS MARCO earlier the same day."
+  "2026-12-14, after the verifier's read of 8e7c055: this outcome and the README first said that the parts' peaks did not rise over the 42 full parts. I read that from one ratio, the last ten full parts over the ten after the first, which was 1.027, under a line of 1.05 that I drew after the run. The ratio did show the rise (the later two thirds over the first give 1.024); the mistake was reading it as no rise. The series by thirds, now in the reading, shows a rise over the first third and none after it. It is the mistake of a summary ratio standing in for the series that I had made about MS MARCO earlier the same day.",
+  "2026-12-14, after the verifier's read of c83020d: the entry above first said that ratio 'skips most of the first third'. It does not: the ten parts after the first are ten of the first third's fourteen. The entry is reworded; this note records that it was."
  ],
  "limits": [
   "One run, on the CPU the runner happened to have.",
