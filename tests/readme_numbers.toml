@@ -5510,3 +5510,247 @@ reason = "cutoff"
 near = "On HotpotQA at k = 10 it is"
 kind = "definition"
 reason = "cutoff"
+
+# served A/B of the norm table and prefetch (results/served_ab_*.json)
+
+[[n]]
+near = "row at 1 client and one at"
+text = "1"
+expr = "J('served_ab_nq')['clients'][0]"
+fmt = "d"
+
+[[n]]
+near = "and one at 32 clients for"
+text = "32"
+expr = "J('served_ab_nq')['clients'][1]"
+fmt = "d"
+
+[[n]]
+near = "for 30 seconds each"
+text = "30"
+expr = "J('served_ab_nq')['seconds']"
+fmt = ".0f"
+
+[[n]]
+near = "over the row. NQ at k = 10,"
+text = "10"
+expr = "J('served_ab_nq')['k']"
+fmt = "d"
+
+[[n]]
+near = "k = 10, 12 blocks per run"
+text = "12"
+expr = "len(J('served_ab_nq')['layouts'])"
+fmt = "d"
+
+[[n]]
+near = "With 32 clients the new arm"
+text = "32"
+expr = "J('served_ab_nq')['clients'][1]"
+fmt = "d"
+
+[[n]]
+near = "the new arm used 7.6% less server CPU"
+text = "7.6"
+expr = "(1 - served_stats('served_ab_nq', 32)['cpu_ratio_mean']) * 100"
+fmt = ".1f"
+
+[[n]]
+near = "and 5.7% less on the repeat"
+text = "5.7"
+expr = "(1 - served_stats('served_ab_nq_repeat1', 32)['cpu_ratio_mean']) * 100"
+fmt = ".1f"
+
+[[n]]
+near = "and served 8.2% and"
+text = "8.2"
+expr = "(served_stats('served_ab_nq', 32)['qps_ratio_mean'] - 1) * 100"
+fmt = ".1f"
+
+[[n]]
+near = "and 6.1% more queries per second"
+text = "6.1"
+expr = "(served_stats('served_ab_nq_repeat1', 32)['qps_ratio_mean'] - 1) * 100"
+fmt = ".1f"
+
+[[n]]
+near = "it used 10.4% and"
+text = "10.4"
+expr = "(1 - served_stats('served_ab_nq', 1)['cpu_ratio_mean']) * 100"
+fmt = ".1f"
+
+[[n]]
+near = "and 6.8% less. It was"
+text = "6.8"
+expr = "(1 - served_stats('served_ab_nq_repeat1', 1)['cpu_ratio_mean']) * 100"
+fmt = ".1f"
+
+[[n]]
+near = "the highest ratio is 0.948"
+text = "0.948"
+expr = "max(served_stats(n, c)['cpu_ratio_max'] for n in ('served_ab_nq', 'served_ab_nq_repeat1') for c in (1, 32))"
+fmt = ".3f"
+
+[[n]]
+near = "the first 200 queries returned"
+text = "200"
+expr = "J('served_ab_nq')['hits_identical']['queries']"
+fmt = "d"
+
+[[n]]
+near = "in all 24 blocks"
+text = "24"
+expr = "sum(len(J(n)['layouts']) for n in ('served_ab_nq', 'served_ab_nq_repeat1'))"
+fmt = "d"
+
+[[n]]
+near = "Of 8 claims pre-registered for the scored run"
+text = "8"
+expr = "J('served_ab_outcome')['of']"
+fmt = "d"
+
+[[n]]
+near = "`results/served_ab_prediction.json`), 7 held"
+text = "7"
+expr = "J('served_ab_outcome')['held']"
+fmt = "d"
+
+[[n]]
+near = "at most 0.93 of plain MaxScore's CPU"
+kind = "definition"
+reason = "the pre-registered line of the primary claim"
+
+[[n]]
+near = "per query with 32 clients in each order"
+text = "32"
+expr = "J('served_ab_nq')['clients'][1]"
+fmt = "d"
+
+[[n]]
+near = "measured at 0.923 and"
+text = "0.923"
+expr = "served_stats('served_ab_nq', 32)['cpu_ratio_by_first']['maxscore']"
+fmt = ".3f"
+
+[[n]]
+near = "and 0.925. The margin"
+text = "0.925"
+expr = "served_stats('served_ab_nq', 32)['cpu_ratio_by_first'][AB_NEW]"
+fmt = ".3f"
+
+[[n]]
+near = "cost 2.8% more CPU per query"
+text = "2.8"
+expr = "(J('served_ab_nq')['layouts'][0]['load'][1]['server_cpu_ms_per_query'] / served_stats('served_ab_nq', 32, 1)['arms']['maxscore']['cpu_ms_per_query'] - 1) * 100"
+fmt = ".1f"
+
+[[n]]
+near = "plain MaxScore led reads 0.932"
+text = "0.932"
+expr = "served_stats('served_ab_nq', 32, 1)['cpu_ratio_by_first']['maxscore']"
+fmt = ".3f"
+
+[[n]]
+near = "in both orders, at 0.942 and"
+text = "0.942"
+expr = "served_stats('served_ab_nq_repeat1', 32)['cpu_ratio_by_first']['maxscore']"
+fmt = ".3f"
+
+[[n]]
+near = "and 0.944, and its first block"
+text = "0.944"
+expr = "served_stats('served_ab_nq_repeat1', 32)['cpu_ratio_by_first'][AB_NEW]"
+fmt = ".3f"
+
+[[n]]
+near = "of the 5 expectations"
+text = "5"
+expr = "J('served_ab_outcome')['repeat_of']"
+fmt = "d"
+
+[[n]]
+near = "in the addendum, 1 held"
+text = "1"
+expr = "J('served_ab_outcome')['repeat_held']"
+fmt = "d"
+
+[[n]]
+near = "the served gain is 5.7% to"
+text = "5.7"
+expr = "min((1 - served_stats(n, 32)['cpu_ratio_mean']) * 100 for n in ('served_ab_nq', 'served_ab_nq_repeat1'))"
+fmt = ".1f"
+
+[[n]]
+near = "to 7.6% of server CPU depending"
+text = "7.6"
+expr = "max((1 - served_stats(n, 32)['cpu_ratio_mean']) * 100 for n in ('served_ab_nq', 'served_ab_nq_repeat1'))"
+fmt = ".1f"
+
+[[n]]
+near = "at least 7% less in each order"
+kind = "definition"
+reason = "the primary claim's 0.93 line restated as a saving"
+
+[[n]]
+near = "a cache of 64 MiB or less"
+kind = "definition"
+reason = "the cache size at which the cache_reading claim switches"
+
+[[n]]
+near = "would give 0.90 or lower"
+kind = "definition"
+reason = "the cache_reading claim's line for a small cache"
+
+[[n]]
+near = "the scored runner has 48 MiB"
+text = "48"
+expr = "nums(J('served_ab_nq')['machine']['lscpu']['L3 cache'])[0]"
+fmt = "d"
+
+[[n]]
+near = "and gave 0.924. The runner"
+text = "0.924"
+expr = "served_stats('served_ab_nq', 32)['cpu_ratio_mean']"
+fmt = ".3f"
+
+[[n]]
+near = "What the table costs: 4 bytes per document"
+text = "4"
+expr = "J('served_ab_nq')['norm_table']['bytes_per_doc']"
+fmt = ".0f"
+
+[[n]]
+near = "10.7 MB for NQ"
+text = "10.7"
+expr = "J('served_ab_nq')['norm_table']['bytes'] / 1e6"
+fmt = ".1f"
+
+[[n]]
+near = "was 30 MiB higher"
+text = "30"
+expr = "(served_arms('served_ab_nq')[AB_NEW]['rss_bytes_mean'] - served_arms('served_ab_nq')['maxscore']['rss_bytes_mean']) / 2**20"
+fmt = ".0f"
+
+[[n]]
+near = "took 1.9 ms and"
+text = "1.9"
+expr = "J('served_ab_nq')['norm_table']['build_ms']"
+fmt = ".1f"
+
+[[n]]
+near = "and 2.2 ms in the bench process"
+text = "2.2"
+expr = "J('served_ab_nq_repeat1')['norm_table']['build_ms']"
+fmt = ".1f"
+
+[[n]]
+near = "a median 17.1 ms with it"
+text = "17.1"
+expr = "served_arms('served_ab_nq')[AB_NEW]['first_search_ms']['median']"
+fmt = ".1f"
+
+[[n]]
+near = "against 11.2 ms without"
+text = "11.2"
+expr = "served_arms('served_ab_nq')['maxscore']['first_search_ms']['median']"
+fmt = ".1f"

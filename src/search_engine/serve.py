@@ -21,6 +21,10 @@ from ``Speller.save`` / ``Autocomplete.save``) for ``/correct`` and ``/suggest``
 ``SE_LIVE_INDEX`` (a :class:`search_engine.live.LiveIndex` directory) for an
 updatable lexical index with ``POST /index``, ``POST /refresh`` and
 ``DELETE /index/{doc_id}``; it replaces ``SE_LEXICAL_INDEX`` for ``bm25``.
+``SE_NORM_TABLE=1`` and ``SE_PREFETCH`` (postings ahead, e.g. ``8``) turn on
+the two opt-in MaxScore switches of ``SE_LEXICAL_INDEX`` (a cached table of
+per-document length norms, and prefetching its entries); they change no result
+and ``/health`` reports them under ``evaluator``.
 ``SE_LIVE_BASE`` (a saved ``InvertedIndex``) puts the live index on top of a
 prebuilt index, and ``SE_CRAWL_INTERVAL`` (seconds) starts the arXiv crawler
 (:mod:`search_engine.crawl`) feeding new papers into it; ``/health`` then
@@ -121,6 +125,10 @@ class Engine:
             lexical = LiveIndex.open(p, base=os.environ.get("SE_LIVE_BASE") or None)
         elif p := os.environ.get("SE_LEXICAL_INDEX"):
             lexical = InvertedIndex.load(p)
+            # Opt-in MaxScore switches: same results and steps, less time per
+            # step (the README's "A cheaper MaxScore step"). Off by default.
+            lexical.norm_table = os.environ.get("SE_NORM_TABLE") == "1"
+            lexical.prefetch = int(os.environ.get("SE_PREFETCH") or 0)
         if p := os.environ.get("SE_DENSE_INDEX"):
             dense = Hnsw.load(p)
             if os.environ.get("SE_DENSE_WILLNEED") == "1":
@@ -498,6 +506,10 @@ def create_app(engine: Engine | None = None, public: PublicLimits | None = None)
             "modes": e.modes(),
             "answers": public is None or public.answers,
             "lexical_docs": e.lexical.num_docs if e.lexical else 0,
+            # The MaxScore switches in force, so a benchmark can confirm its arm.
+            "evaluator": {"norm_table": e.lexical.norm_table, "prefetch": e.lexical.prefetch}
+            if isinstance(e.lexical, InvertedIndex)
+            else None,
             "dense_vectors": len(e.dense) if e.dense else 0,
             "crawler": crawler_status(e),
             # The advertised experiment, only when it can run (click log and both modes).

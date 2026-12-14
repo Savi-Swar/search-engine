@@ -1,0 +1,46 @@
+{
+  "written_at": "2026-12-13",
+  "addendum_to": "results/served_ab_prediction.json (pushed as 077c40c); that file is unchanged",
+  "written_after": "reading the scored NQ run (offload 49168889345 on 077c40c, committed with this file as results/served_ab_nq.json, a byte copy of the runner's artifact) and before any other NQ run of bench/served_ab.py",
+  "what_the_scored_run_showed": {
+    "machine": "Intel Xeon Platinum 8370C, 48 MiB L3 cache, 4 CPUs as 2 cores of 2 threads",
+    "claims": "seven of eight held by bench/served_ab.py's score_claims (committed as e5fb24c and 7d7f00e before the run was read); cache_reading missed (L3 48 MiB, mean 0.924 where at most 0.90 was claimed)",
+    "primary": "at 32 clients the new arm's server CPU per query over plain MaxScore's was 0.923 where plain MaxScore led the pair and 0.925 where the new arm led; the line is 0.93",
+    "what_is_thin": "the run's first block (plain MaxScore, the first server started on the runner) used 4.93 ms of CPU per query at 32 clients where plain MaxScore's other five blocks used 4.77 to 4.82. With the first pair set aside the plain-first order's mean is 0.932 (two pairs) and the new-first order's is 0.925 (three pairs): one order is then just above the line. The claim was written over all six pairs and is scored as held; this is the reason for a repeat."
+  },
+  "repeat": {
+    "command": "the same command with --out served_ab_nq_repeat1",
+    "where": "another GitHub Actions ubuntu-latest runner through ~/Projects/bin/offload -L; the CPU model is whatever GitHub assigns",
+    "scored": false,
+    "why": "the primary claim cleared its line by 0.5 to 0.7 points on one runner and depends on the first block in one order; a default should not rest on that margin unseen twice"
+  },
+  "expectations_for_the_repeat": [
+    {
+      "id": "repeat_identical",
+      "claim": "no differing hit in 200 queries over 12 blocks and no generator error",
+      "p": 0.95
+    },
+    {
+      "id": "repeat_mean",
+      "claim": "at 32 clients the mean cpu_ratio over six pairs is between 0.91 and 0.94",
+      "p": 0.75
+    },
+    {
+      "id": "repeat_each_order",
+      "claim": "at 32 clients the mean cpu_ratio is at most 0.93 in each order",
+      "p": 0.5
+    },
+    {
+      "id": "repeat_each_order_without_first_pair",
+      "claim": "the same with the first pair set aside (two pairs plain-first, three new-first)",
+      "p": 0.4
+    },
+    {
+      "id": "repeat_first_block",
+      "claim": "the repeat's first block is again plain MaxScore's most expensive block at 32 clients",
+      "p": 0.6
+    }
+  ],
+  "how_the_repeat_is_read": "The scored claims stay as scored. If repeat_each_order holds, the default is proposed as the decision rule says. If it misses, the default is still put to control because the rule was met as written, but the write-up says the gain is about 7% of server CPU, at the line and not past it, and names that as a reason to keep the switches opt-in. Any differing hit in the repeat withdraws the proposal.",
+  "sensitivity_reported_for_both_runs": "each order's mean with and without the first pair; plain MaxScore's arm_spread with and without its first block"
+}

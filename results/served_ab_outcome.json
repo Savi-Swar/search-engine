@@ -1,0 +1,599 @@
+{
+ "written_at": "2026-12-13",
+ "prediction": "results/served_ab_prediction.json (pushed as 077c40c before the scored run was created)",
+ "addendum": "results/served_ab_prediction_addendum_2026_12_13.json (pushed as 4ab69a9 before the repeat was created)",
+ "runs": {
+  "scored": {
+   "file": "results/served_ab_nq.json",
+   "offload_run": 49168889345,
+   "commit": "077c40c",
+   "byte_copy_of_the_runner_artifact": true
+  },
+  "repeat": {
+   "file": "results/served_ab_nq_repeat1.json",
+   "offload_run": 49180365113,
+   "commit": "4ab69a9",
+   "byte_copy_of_the_runner_artifact": true,
+   "scored": false
+  }
+ },
+ "definitions": {
+  "cpu_ratio": "in one pair of blocks, the new arm's server CPU ms per query over plain MaxScore's at the same client count",
+  "by order": "the mean cpu_ratio of the pairs plain MaxScore led and of the pairs the new arm led (cpu_ratio_by_first)",
+  "without_first_pair": "the same numbers with the run's first two blocks set aside (five pairs: two led by plain MaxScore, three by the new arm)",
+  "arm_spread": "an arm's most expensive block over its cheapest, in server CPU per query",
+  "arms": "each arm's mean over its own six blocks: QPS, server CPU ms per query, client p50 and p99 ms; in summary.<run>.arms, resident memory of the server processes after the load and the first search on the fresh server",
+  "scorer": "bench/served_ab.py: score_claims and decide (committed as e5fb24c and 7d7f00e before the scored run was read), score_repeat (committed as 4dcc625, corrected test in face02d, before the repeat was read), run_stats and arm_blocks; tests/test_served_ab.py recomputes this file's claims, repeat_expectations and summary from the two run files"
+ },
+ "claims": [
+  {
+   "id": "identical",
+   "held": true,
+   "value": {
+    "differing": 0,
+    "generator_errors": 0
+   },
+   "p": 0.95
+  },
+  {
+   "id": "cpu_c32_each_order",
+   "held": true,
+   "value": {
+    "maxscore": 0.9228099592122246,
+    "maxscore+nt+pf8": 0.9252744606581252
+   },
+   "p": 0.45
+  },
+  {
+   "id": "cpu_c32_every_pair",
+   "held": true,
+   "value": {
+    "min": 0.9043983259924019,
+    "max": 0.9364599295119973
+   },
+   "p": 0.8
+  },
+  {
+   "id": "cpu_c32_mean",
+   "held": true,
+   "value": 0.9240422099351749,
+   "p": 0.75
+  },
+  {
+   "id": "qps_c32",
+   "held": true,
+   "value": 1.0822598149979485,
+   "p": 0.7
+  },
+  {
+   "id": "cpu_c1",
+   "held": true,
+   "value": 0.8962355655004705,
+   "p": 0.5
+  },
+  {
+   "id": "cache_reading",
+   "held": false,
+   "value": {
+    "l3_mib": 48.0,
+    "cpu_ratio_mean": 0.9240422099351749
+   },
+   "p": 0.55
+  },
+  {
+   "id": "noise_floor",
+   "held": true,
+   "value": 1.0326262103071806,
+   "p": 0.7
+  }
+ ],
+ "held": 7,
+ "of": 8,
+ "decision_by_the_rule": "propose_default",
+ "repeat_expectations": [
+  {
+   "id": "repeat_identical",
+   "held": true,
+   "value": {
+    "differing": 0,
+    "generator_errors": 0
+   },
+   "p": 0.95
+  },
+  {
+   "id": "repeat_mean",
+   "held": false,
+   "value": 0.9428805127490049,
+   "p": 0.75
+  },
+  {
+   "id": "repeat_each_order",
+   "held": false,
+   "value": {
+    "maxscore": 0.941538861821833,
+    "maxscore+nt+pf8": 0.9442221636761768
+   },
+   "p": 0.5
+  },
+  {
+   "id": "repeat_each_order_without_first_pair",
+   "held": false,
+   "value": {
+    "maxscore": 0.9424917930893799,
+    "maxscore+nt+pf8": 0.9442221636761768
+   },
+   "p": 0.4
+  },
+  {
+   "id": "repeat_first_block",
+   "held": false,
+   "value": {
+    "most_expensive_plain_block": 3
+   },
+   "p": 0.6
+  }
+ ],
+ "repeat_held": 1,
+ "repeat_of": 5,
+ "repeat_claims_as_if_scored": [
+  {
+   "id": "identical",
+   "held": true,
+   "value": {
+    "differing": 0,
+    "generator_errors": 0
+   }
+  },
+  {
+   "id": "cpu_c32_each_order",
+   "held": false,
+   "value": {
+    "maxscore": 0.941538861821833,
+    "maxscore+nt+pf8": 0.9442221636761768
+   }
+  },
+  {
+   "id": "cpu_c32_every_pair",
+   "held": true,
+   "value": {
+    "min": 0.9368222261710687,
+    "max": 0.9481525339718423
+   }
+  },
+  {
+   "id": "cpu_c32_mean",
+   "held": true,
+   "value": 0.9428805127490049
+  },
+  {
+   "id": "qps_c32",
+   "held": true,
+   "value": 1.0605166286354792
+  },
+  {
+   "id": "cpu_c1",
+   "held": true,
+   "value": 0.9318405401713389
+  },
+  {
+   "id": "cache_reading",
+   "held": true,
+   "value": {
+    "l3_mib": 260.0,
+    "cpu_ratio_mean": 0.9428805127490049
+   }
+  },
+  {
+   "id": "noise_floor",
+   "held": true,
+   "value": 1.0173454113151543
+  }
+ ],
+ "summary": {
+  "scored": {
+   "cpu": "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
+   "l2_cache": "2.5 MiB (2 instances)",
+   "l3_cache": "48 MiB (1 instance)",
+   "c1": {
+    "pairs": 6,
+    "cpu_ratio_mean": 0.8962355655004705,
+    "cpu_ratio_min": 0.8609725778572562,
+    "cpu_ratio_max": 0.9108798941283727,
+    "cpu_ratio_by_first": {
+     "maxscore": 0.8895326711723753,
+     "maxscore+nt+pf8": 0.9029384598285656
+    },
+    "pairs_by_first": {
+     "maxscore": 3,
+     "maxscore+nt+pf8": 3
+    },
+    "qps_ratio_mean": 1.1155312845206666,
+    "arm_spread": {
+     "maxscore": 1.063125412605324,
+     "maxscore+nt+pf8": 1.0127315900615885
+    },
+    "arms": {
+     "maxscore": {
+      "blocks": 6,
+      "qps": 267.501481174391,
+      "cpu_ms_per_query": 3.7221090040230913,
+      "p50_ms": 3.0943830000005335,
+      "p99_ms": 12.972014500000148
+     },
+     "maxscore+nt+pf8": {
+      "blocks": 6,
+      "qps": 298.28393022752493,
+      "cpu_ms_per_query": 3.334617066071426,
+      "p50_ms": 2.6598553333325725,
+      "p99_ms": 12.415555166666556
+     }
+    }
+   },
+   "c32": {
+    "pairs": 6,
+    "cpu_ratio_mean": 0.9240422099351749,
+    "cpu_ratio_min": 0.9043983259924019,
+    "cpu_ratio_max": 0.9364599295119973,
+    "cpu_ratio_by_first": {
+     "maxscore": 0.9228099592122246,
+     "maxscore+nt+pf8": 0.9252744606581252
+    },
+    "pairs_by_first": {
+     "maxscore": 3,
+     "maxscore+nt+pf8": 3
+    },
+    "qps_ratio_mean": 1.0822598149979485,
+    "arm_spread": {
+     "maxscore": 1.0326262103071806,
+     "maxscore+nt+pf8": 1.007290160602001
+    },
+    "arms": {
+     "maxscore": {
+      "blocks": 6,
+      "qps": 618.1849850920811,
+      "cpu_ms_per_query": 4.81667177301996,
+      "p50_ms": 45.29390633333448,
+      "p99_ms": 156.89400150000043
+     },
+     "maxscore+nt+pf8": {
+      "blocks": 6,
+      "qps": 668.9577972813837,
+      "cpu_ms_per_query": 4.45030258767351,
+      "p50_ms": 41.58567566666763,
+      "p99_ms": 144.25366483333295
+     }
+    }
+   },
+   "c1_without_first_pair": {
+    "pairs": 5,
+    "cpu_ratio_mean": 0.9032881630291133,
+    "cpu_ratio_min": 0.896745541531497,
+    "cpu_ratio_max": 0.9108798941283727,
+    "cpu_ratio_by_first": {
+     "maxscore": 0.9038127178299349,
+     "maxscore+nt+pf8": 0.9029384598285656
+    },
+    "pairs_by_first": {
+     "maxscore": 2,
+     "maxscore+nt+pf8": 3
+    },
+    "qps_ratio_mean": 1.1060023640692482,
+    "arm_spread": {
+     "maxscore": 1.0179857288820422,
+     "maxscore+nt+pf8": 1.0125420737560926
+    },
+    "arms": {
+     "maxscore": {
+      "blocks": 5,
+      "qps": 269.94359507735675,
+      "cpu_ms_per_query": 3.6881482452592804,
+      "p50_ms": 3.0451636000002225,
+      "p99_ms": 12.969631800000059
+     },
+     "maxscore+nt+pf8": {
+      "blocks": 5,
+      "qps": 298.55106976184715,
+      "cpu_ms_per_query": 3.331374440414952,
+      "p50_ms": 2.658515599999589,
+      "p99_ms": 12.392638600000083
+     }
+    }
+   },
+   "c32_without_first_pair": {
+    "pairs": 5,
+    "cpu_ratio_mean": 0.9279709867237296,
+    "cpu_ratio_min": 0.9218452467809476,
+    "cpu_ratio_max": 0.9364599295119973,
+    "cpu_ratio_by_first": {
+     "maxscore": 0.9320157758221361,
+     "maxscore+nt+pf8": 0.9252744606581252
+    },
+    "pairs_by_first": {
+     "maxscore": 2,
+     "maxscore+nt+pf8": 3
+    },
+    "qps_ratio_mean": 1.0774263317127055,
+    "arm_spread": {
+     "maxscore": 1.0104729174585239,
+     "maxscore+nt+pf8": 1.007290160602001
+    },
+    "arms": {
+     "maxscore": {
+      "blocks": 5,
+      "qps": 621.1283273136038,
+      "cpu_ms_per_query": 4.794275060525331,
+      "p50_ms": 45.20133420000132,
+      "p99_ms": 155.2812270000004
+     },
+     "maxscore+nt+pf8": {
+      "blocks": 5,
+      "qps": 669.2106104102697,
+      "cpu_ms_per_query": 4.448869578245516,
+      "p50_ms": 41.5250706000009,
+      "p99_ms": 143.54184879999963
+     }
+    }
+   },
+   "arms": {
+    "maxscore": {
+     "blocks": 6,
+     "rss_bytes_mean": 3369177770.6666665,
+     "first_search_ms": {
+      "min": 11.079365000000507,
+      "median": 11.229472999986001,
+      "max": 11.632022000071629
+     }
+    },
+    "maxscore+nt+pf8": {
+     "blocks": 6,
+     "rss_bytes_mean": 3400615253.3333335,
+     "first_search_ms": {
+      "min": 15.566056000011486,
+      "median": 17.092075000022078,
+      "max": 27.64876700007335
+     }
+    }
+   },
+   "norm_table": {
+    "bytes": 10725872,
+    "bytes_per_doc": 4.0,
+    "bytes_before_first_use": 0,
+    "build_ms": 1.903767,
+    "first_query_ms": 5.74444,
+    "same_query_again_ms": 3.840673,
+    "index_heap_bytes": 10725872
+   },
+   "hits_identical": {
+    "queries": 200,
+    "blocks_compared": 11,
+    "differing": 0
+   }
+  },
+  "repeat": {
+   "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+   "l2_cache": "4 MiB (2 instances)",
+   "l3_cache": "260 MiB (1 instance)",
+   "c1": {
+    "pairs": 6,
+    "cpu_ratio_mean": 0.9318405401713389,
+    "cpu_ratio_min": 0.9164050026233638,
+    "cpu_ratio_max": 0.9468249687789083,
+    "cpu_ratio_by_first": {
+     "maxscore": 0.9304609088148895,
+     "maxscore+nt+pf8": 0.933220171527788
+    },
+    "pairs_by_first": {
+     "maxscore": 3,
+     "maxscore+nt+pf8": 3
+    },
+    "qps_ratio_mean": 1.073990904817152,
+    "arm_spread": {
+     "maxscore": 1.0179797100282701,
+     "maxscore+nt+pf8": 1.0186515514273031
+    },
+    "arms": {
+     "maxscore": {
+      "blocks": 6,
+      "qps": 269.08379584244955,
+      "cpu_ms_per_query": 3.7023851219055373,
+      "p50_ms": 3.014695000000215,
+      "p99_ms": 13.12765916666662
+     },
+     "maxscore+nt+pf8": {
+      "blocks": 6,
+      "qps": 288.98020063328374,
+      "cpu_ms_per_query": 3.4498437235009383,
+      "p50_ms": 2.7210705000001076,
+      "p99_ms": 12.885654000000931
+     }
+    }
+   },
+   "c32": {
+    "pairs": 6,
+    "cpu_ratio_mean": 0.9428805127490049,
+    "cpu_ratio_min": 0.9368222261710687,
+    "cpu_ratio_max": 0.9481525339718423,
+    "cpu_ratio_by_first": {
+     "maxscore": 0.941538861821833,
+     "maxscore+nt+pf8": 0.9442221636761768
+    },
+    "pairs_by_first": {
+     "maxscore": 3,
+     "maxscore+nt+pf8": 3
+    },
+    "qps_ratio_mean": 1.0605166286354792,
+    "arm_spread": {
+     "maxscore": 1.0173454113151543,
+     "maxscore+nt+pf8": 1.008995371035238
+    },
+    "arms": {
+     "maxscore": {
+      "blocks": 6,
+      "qps": 637.5584998243203,
+      "cpu_ms_per_query": 4.6706098338400075,
+      "p50_ms": 44.049863999999474,
+      "p99_ms": 147.21219666666633
+     },
+     "maxscore+nt+pf8": {
+      "blocks": 6,
+      "qps": 676.1226336235562,
+      "cpu_ms_per_query": 4.403718925871146,
+      "p50_ms": 41.24889916666626,
+      "p99_ms": 140.27778066666647
+     }
+    }
+   },
+   "c1_without_first_pair": {
+    "pairs": 5,
+    "cpu_ratio_mean": 0.9323927852502176,
+    "cpu_ratio_min": 0.9164050026233638,
+    "cpu_ratio_max": 0.9468249687789083,
+    "cpu_ratio_by_first": {
+     "maxscore": 0.9311517058338619,
+     "maxscore+nt+pf8": 0.933220171527788
+    },
+    "pairs_by_first": {
+     "maxscore": 2,
+     "maxscore+nt+pf8": 3
+    },
+    "qps_ratio_mean": 1.0733249193160623,
+    "arm_spread": {
+     "maxscore": 1.0147194167484246,
+     "maxscore+nt+pf8": 1.0186515514273031
+    },
+    "arms": {
+     "maxscore": {
+      "blocks": 5,
+      "qps": 269.5868844649975,
+      "cpu_ms_per_query": 3.6950537757340527,
+      "p50_ms": 3.008716200000272,
+      "p99_ms": 13.123768000000169
+     },
+     "maxscore+nt+pf8": {
+      "blocks": 5,
+      "qps": 289.3403128332134,
+      "cpu_ms_per_query": 3.4450391797036604,
+      "p50_ms": 2.7160404000003524,
+      "p99_ms": 12.883338800001098
+     }
+    }
+   },
+   "c32_without_first_pair": {
+    "pairs": 5,
+    "cpu_ratio_mean": 0.9435300154414581,
+    "cpu_ratio_min": 0.9368222261710687,
+    "cpu_ratio_max": 0.9481525339718423,
+    "cpu_ratio_by_first": {
+     "maxscore": 0.9424917930893799,
+     "maxscore+nt+pf8": 0.9442221636761768
+    },
+    "pairs_by_first": {
+     "maxscore": 2,
+     "maxscore+nt+pf8": 3
+    },
+    "qps_ratio_mean": 1.0599411689011915,
+    "arm_spread": {
+     "maxscore": 1.0173454113151543,
+     "maxscore+nt+pf8": 1.008995371035238
+    },
+    "arms": {
+     "maxscore": {
+      "blocks": 5,
+      "qps": 638.2972132648432,
+      "cpu_ms_per_query": 4.6651823618365205,
+      "p50_ms": 44.015390199999516,
+      "p99_ms": 147.28495680000043
+     },
+     "maxscore+nt+pf8": {
+      "blocks": 5,
+      "qps": 676.5375363317214,
+      "cpu_ms_per_query": 4.4016310539143495,
+      "p50_ms": 41.27631439999924,
+      "p99_ms": 140.40711499999983
+     }
+    }
+   },
+   "arms": {
+    "maxscore": {
+     "blocks": 6,
+     "rss_bytes_mean": 3365580800.0,
+     "first_search_ms": {
+      "min": 11.274597000010544,
+      "median": 11.595502999909968,
+      "max": 11.783116999822596
+     }
+    },
+    "maxscore+nt+pf8": {
+     "blocks": 6,
+     "rss_bytes_mean": 3396353365.3333335,
+     "first_search_ms": {
+      "min": 16.42781200001764,
+      "median": 16.751796999926682,
+      "max": 17.13959899996098
+     }
+    }
+   },
+   "norm_table": {
+    "bytes": 10725872,
+    "bytes_per_doc": 4.0,
+    "bytes_before_first_use": 0,
+    "build_ms": 2.152162,
+    "first_query_ms": 6.175452,
+    "same_query_again_ms": 4.02329,
+    "index_heap_bytes": 10725872
+   },
+   "hits_identical": {
+    "queries": 200,
+    "blocks_compared": 11,
+    "differing": 0
+   }
+  }
+ },
+ "reading": [
+  "Measured. On the scored run (Xeon 8370C, 48 MiB L3) the new arm used 0.924 of plain MaxScore's server CPU per query at 32 clients (pairs 0.904 to 0.936) and 0.896 at 1 client; QPS was 1.082 and 1.116 times plain MaxScore's. On the repeat (Xeon 8573C, 260 MiB L3) the ratios were 0.943 (0.937 to 0.948) and 0.932, and QPS 1.061 and 1.074 times.",
+  "Measured. The new arm was cheaper in all 12 pairs at both client counts on both runs; the highest pair ratio is 0.948. No hit differed in the first 200 queries across the 24 blocks, and no row had a generator error.",
+  "Measured. The primary claim (at most 0.93 at 32 clients in each order) held on the scored run at 0.923 and 0.925. That run's first block, plain MaxScore on the just-started runner, used 4.93 ms of CPU per query at 32 clients where plain MaxScore's other five blocks used 4.77 to 4.82, 2.8% above their mean. With the first pair set aside the plain-first order reads 0.932 and the claim would miss by 0.002.",
+  "Measured. The repeat missed the same line in both orders (0.942 and 0.944), with or without its first pair, and its first block was not an outlier (0.7% above the mean of plain MaxScore's other five; block 3 was the most expensive). Of the five expectations set for the repeat, one held (identical hits).",
+  "So the served gain is 5.7% to 7.6% of server CPU per query at 32 clients, by runner, and 6.1% to 8.2% more QPS. 'At least 7% less in each order' held on one runner of two, and on that one with the first block's help.",
+  "Inference, not measured. The runner with the smaller L3 cache gained more (48 MiB: 7.6%; 260 MiB: 5.7%), the direction PR 97's single-thread runs showed. The two runners also differ in CPU model, there is one run on each, and no run counted cache misses. The scored cache_reading claim put the small-cache gain at 10% or more and missed: three workers on a 48 MiB cache do not reproduce the 20% to 30% of the interleaved single-thread runs.",
+  "Measured. The evaluation was 86% of a serve process's CPU in results/query_cost_outcome.json, so the steady single-thread gain of 4.5% to 6.7% predicted about 4% to 6% of server CPU; the repeat is inside that band and the scored run above it."
+ ],
+ "cost_of_the_table": {
+  "bytes": 10725872,
+  "bytes_per_doc": 4.0,
+  "build_ms_in_the_bench_process": {
+   "scored": 1.903767,
+   "repeat": 2.152162
+  },
+  "note": "Each of the three workers builds its own table on its first search. The server processes' resident memory after the load was higher with the table by the difference of summary.<run>.arms.*.rss_bytes_mean (about three tables). The first search on a fresh server took a median 17.1 ms (scored) and 16.8 ms (repeat) with the table against 11.2 and 11.6 ms without; one new-arm block's first search took 27.6 ms. That first search also pays other first-use costs, so the difference is not the build time alone.",
+  "rebuild_on_refresh": "Reported, not claimed, as control asked. On a live or sharded index the table is rebuilt whenever the average document length changes, which is every refresh. The cost per rebuild of a 2,681,468-document segment is the build time above, about 2 ms, in the bench process with nothing else running; it was not measured under served load or on a live index."
+ },
+ "against_my_expectations": [
+  "cache_reading (p 0.55): I expected 0.90 or lower on a cache of 64 MiB or less; the scored run on 48 MiB gave 0.924.",
+  "repeat_mean (p 0.75): I expected the repeat between 0.91 and 0.94; it gave 0.943.",
+  "repeat_each_order (p 0.5) and its first-pair variant (p 0.4) missed: 0.942 and 0.944.",
+  "repeat_first_block (p 0.6): I expected the repeat's first block to be plain MaxScore's most expensive again; it was block 3. The scored run's first-block excess did not recur.",
+  "cpu_c32_each_order (p 0.45) held on the scored run, which I had put at slightly under even."
+ ],
+ "decision": {
+  "by_the_rule": "identical and cpu_c32_each_order both held on the scored run, so the prediction's rule proposes the new arm as the default for a static index.",
+  "after_the_repeat": "As the addendum said before the repeat ran: the scored claims stay as scored, and since repeat_each_order missed, the default is still put to control with this said plainly: the gain is 5.7% to 7.6% of server CPU by runner, the 0.93 line was met on one runner of two, and that is a reason to keep the switches opt-in.",
+  "what_this_change_does": "Nothing to the default. SE_NORM_TABLE and SE_PREFETCH stay off unless set; plain MaxScore is the default and every published speed is its own.",
+  "my_recommendation": "Keep the switches opt-in and close this lever. For the default: every pair on both runners was cheaper, the hits were identical in 24 blocks, and the table costs 4 bytes per document per worker and about 2 ms to build. Against it: the bar written beforehand was 7% in each order and it was cleared on one runner of two; the rebuild on every refresh of a live or sharded index is unmeasured under load; and a changed default would move every other benchmark in this repository off the evaluator its published numbers were taken with. The decision is control's.",
+  "what_decides_against_the_default": "as in results/evaluator_ab_prediction_addendum_2026_12_13.json: any differing hit; a gain that does not show in each order; the table's memory per worker and per segment; its rebuild on every refresh of a live or sharded index"
+ },
+ "limits": [
+  "two runs, one on each of two shared runners of different CPU models; a third runner could read differently again",
+  "the server's three CPUs are not three cores: both runs' lscpu shows CPUs 0 and 1 as one core's threads and CPU 2 sharing its core with CPU 3, where the generator runs",
+  "closed loop at 1 and 32 clients, BM25 only, k = 10, one static index, 30-second rows; no open-loop sweep, no hybrid, no live index",
+  "each worker process loads its own copy of the index and builds its own table",
+  "server CPU is the process tree's user and system time from /proc; it does not separate the evaluation from the rest of the request"
+ ],
+ "notes": [
+  "Timing of the prediction: commit 077c40c was pushed at 21:53:24Z on 2026-12-13 (this machine's push log) and the scored runner job was created at 21:53:33Z and finished at 22:14:02Z. A GitHub connection outage on this machine delayed the download; the artifact reached this machine at 23:38Z.",
+  "Timing of the addendum: written after reading the scored run; commit 4ab69a9 was pushed at 23:42:28Z and the repeat's runner job was created at 23:42:37Z.",
+  "'Committed before the run was read' for the scorers cannot be checked from outside: the commits' timestamps (e5fb24c and 7d7f00e before the scored artifact's download; 4dcc625, face02d and e3b68bb before the repeat's job finished at 00:03Z on 2026-12-14) are what there is.",
+  "4dcc625 went in with one test assertion wrong (which block a tie falls on); face02d corrects the test, and the scorer's code did not change between them.",
+  "The runner smoke on SciFact (offload 49167880274) is described in the prediction and is not a result."
+ ]
+}
