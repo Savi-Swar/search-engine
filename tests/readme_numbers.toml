@@ -6063,7 +6063,7 @@ expr = "J('parts_build_outcome')['wiki_run']['passages']"
 fmt = ","
 
 [[n]]
-near = "anonymous memory scales to 2.3 GiB"
+near = "anonymous memory scales to 2.3 GiB on the first runs"
 text = "2.3"
 expr = "J('parts_build_outcome')['wiki_run']['estimated_merge_anon_gib']"
 fmt = ".1f"
@@ -6084,3 +6084,21 @@ fmt = ".1f"
 near = "is read every 0.1 s by a sampling thread"
 kind = "definition"
 reason = "the Sampler's default interval in bench/index_scale.py (every=0.1)"
+
+[[n]]
+near = "the last full part's peak 1.07 to"
+text = "1.07"
+expr = "min([p['peak_rss_bytes'] for p in J(n)['parts'] if p['docs'] == J(n)['parts'][0]['docs']][-1] / J(n)['parts'][1]['peak_rss_bytes'] for n in ('parts_build_msmarco', 'parts_build_msmarco_rerun'))"
+fmt = ".2f"
+
+[[n]]
+near = "to 1.08 times the second's"
+text = "1.08"
+expr = "max([p['peak_rss_bytes'] for p in J(n)['parts'] if p['docs'] == J(n)['parts'][0]['docs']][-1] / J(n)['parts'][1]['peak_rss_bytes'] for n in ('parts_build_msmarco', 'parts_build_msmarco_rerun'))"
+fmt = ".2f"
+
+[[n]]
+near = "and 2.7 GiB on the reruns"
+text = "2.7"
+expr = "J('parts_build_outcome')['rerun']['wiki_run']['estimated_merge_anon_gib']"
+fmt = ".1f"

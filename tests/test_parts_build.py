@@ -158,6 +158,12 @@ def test_the_wiki_rule_scales_the_merge_by_the_costlier_corpus() -> None:
     assert wiki(runs, merge_anon_limit_gib=2.49)["go"] is False
     assert wiki(runs, growth_at_most=1.125)["go"] is True
     assert wiki(runs, growth_at_most=1.12)["checks"]["growth_within"] is False
+    # growth must be within the factor on both corpora, not on one of them
+    for ds in runs:
+        grew = copy.deepcopy(runs)
+        grew[ds]["parts"]["parts"][1]["peak_rss_bytes"] = GIB  # twice the first part's
+        assert wiki(grew)["checks"]["growth_within"] is False, ds
+        assert wiki(grew)["go"] is False, ds
     differs = copy.deepcopy(runs)
     differs["msmarco"]["parts"]["same_as"]["identical"] = False
     assert wiki(differs)["checks"]["identical"] is False and wiki(differs)["go"] is False
@@ -294,9 +300,22 @@ def test_outcome_with_a_rerun_scores_it_apart_and_shows_both_runs() -> None:
     v = r["values"]["nq"]
     assert (v["first"]["time_over_one_build"], v["rerun"]["time_over_one_build"]) == (1.1, 1.4)
     assert (v["first"]["parts_over_file"], v["rerun"]["parts_over_file"]) == (None, 1.2)
+    # the 21M rule on the rerun's values, beside the first runs' (which decide)
+    again["nq"]["parts"]["build_summary"]["merge_anon_peak_bytes"] = GIB // 2
+    out = outcome(PLAN, first, RERUN_PLAN, again)
+    docs = again["nq"]["parts"]["index"]["docs"]
+    w = out["rerun"]["wiki_run"]
+    assert w["merge_anon_bytes_per_doc"]["nq"] == GIB / 2 / docs
+    assert w["estimated_merge_anon_gib"] == PLAN["wiki_rule"]["passages"] / 2 / docs
+    assert out["wiki_run"]["merge_anon_bytes_per_doc"]["nq"] == GIB / 4 / docs
+    assert out["wiki_run"] == wiki_decision_of(first)
     # the first runs' own scoring is what it was without the rerun
     alone = outcome(PLAN, first)
     assert "rerun" not in alone and {k: out[k] for k in alone} == alone
+
+
+def wiki_decision_of(runs: dict) -> dict:
+    return parts_build.wiki_decision(PLAN, runs, score(PLAN, runs))
 
 
 # ------------------------------------------------- the committed runs and outcome
@@ -310,7 +329,39 @@ def gib(b: float) -> str:
     return f"{b / GIB:.2f}"
 
 
-WORDS = {2: "two", 3: "three", 4: "four"}
+WORDS = {0: "none", 1: "one", 2: "two", 3: "three", 4: "four"}
+OF_TWO = {0: "neither", 1: "one", 2: "both"}
+RUN_NAMES = {
+    ("nq", "first"): "NQ's first run",
+    ("nq", "rerun"): "the NQ rerun",
+    ("msmarco", "first"): "MS MARCO's first run",
+    ("msmarco", "rerun"): "the MS MARCO rerun",
+}
+
+
+def full_parts(parts: dict) -> list[dict]:
+    """The parts as large as the first: a short last part is left out."""
+    return [p for p in parts["parts"] if p["docs"] == parts["parts"][0]["docs"]]
+
+
+def last_over_second(parts: dict) -> float:
+    full = full_parts(parts)
+    return full[-1]["peak_rss_bytes"] / full[1]["peak_rss_bytes"]
+
+
+def last_is_largest(parts: dict) -> bool:
+    peaks = [p["peak_rss_bytes"] for p in full_parts(parts)]
+    return peaks.index(max(peaks)) == len(peaks) - 1
+
+
+def side(value: float, guess: float) -> str:
+    assert value != guess
+    return "under" if value < guess else "over"
+
+
+def sides(first: float, rerun: float, guess: float) -> str:
+    a, b = side(first, guess), side(rerun, guess)
+    return f"{a} it in both runs" if a == b else f"{a} it in the first run and {b} it in the rerun"
 
 
 def outcome_fragments() -> dict[str, list[str]]:
@@ -355,6 +406,38 @@ def outcome_fragments() -> dict[str, list[str]]:
     rule, w = PLAN["wiki_rule"], out["wiki_run"]
     per_doc = w["merge_anon_bytes_per_doc"]
     largest_growth = max(c["value"] for c in out["claims"] if c["id"].startswith("growth_"))
+    wr = out["rerun"]["wiki_run"]
+    builds = {(ds, "rerun" if tag else "first"): parts for (ds, tag), (_one, parts) in runs.items()}
+    n_runs = WORDS[len(builds)]
+
+    def ratio(_one: dict, parts: dict) -> str:
+        return f"{last_over_second(parts):.3f}"
+
+    def held_after(ds: str, i: int) -> str:
+        return both(ds, lambda _one, parts: gib(full_parts(parts)[i]["anon_bytes"]))
+
+    def last_largest(ds: str) -> str:
+        return OF_TWO[sum(last_is_largest(b) for (d, _), b in builds.items() if d == ds)]
+
+    guess = {c["id"]: c.get("expect") for c in PLAN["claims"]}
+
+    def against(key: str, ds: str) -> str:
+        return sides(v[ds]["first"][key], v[ds]["rerun"][key], guess[f"{key}_{ds}"])
+
+    def guessed(key: str) -> float:
+        assert guess[f"{key}_nq"] == guess[f"{key}_msmarco"]
+        return guess[f"{key}_nq"]
+
+    def on_disk(ds: str) -> str:
+        return side(v[ds]["rerun"]["parts_over_file"], guessed("parts_over_file"))
+
+    every = {k: v[k[0]][k[1]] for k in builds}
+    quicker = sum(x["time_over_one_build"] < 1 for x in every.values())
+    grew_more = [k for k, x in every.items() if x["growth"] > guessed("growth")]
+    grew_less = [k for k in every if k not in grew_more]
+    less = "; ".join(f"{RUN_NAMES[k]}, at {every[k]['growth']:.4f}, is under it" for k in grew_less)
+    bound = {c["high"] for c in PLAN["claims"] if c["id"].startswith("growth_")}
+    assert len(bound) == 1
     return {
         "reading": [
             f"NQ's {docs('nq')} and MS MARCO's {docs('msmarco')}",
@@ -372,7 +455,16 @@ def outcome_fragments() -> dict[str, list[str]]:
             f"and {pair('msmarco', 'peak_over_one_build')} on MS MARCO "
             f"({both('msmarco', lambda a, b: gib(a['build_summary']['peak_rss_bytes']))} GiB)",
             f"{pair('nq', 'growth')} times the first part's on NQ and "
-            f"{pair('msmarco', 'growth')} on MS MARCO",
+            f"{pair('msmarco', 'growth')} on MS MARCO.",
+            f"On NQ the last full part's peak was {both('nq', ratio)} of the second's; on "
+            f"MS MARCO it was {both('msmarco', ratio)} times the second's, and the last full "
+            f"part had the largest peak in {last_largest('msmarco')} of MS MARCO's runs and in "
+            f"{last_largest('nq')} of NQ's. So the peaks rise part by part on MS MARCO and are "
+            "level after the second part on NQ.",
+            "The anonymous memory still held after a part was saved and dropped rose as well: "
+            f"{held_after('nq', 0)} GiB after the first part and {held_after('nq', -1)} GiB "
+            f"after the last full one on NQ, {held_after('msmarco', 0)} GiB after the first and "
+            f"{held_after('msmarco', -1)} GiB after the last full one on MS MARCO.",
             f"{pair('nq', 'time_over_one_build')} of the one-go build's time on NQ "
             f"({seconds('nq')}) and {pair('msmarco', 'time_over_one_build')} on MS MARCO "
             f"({seconds('msmarco')})",
@@ -392,8 +484,35 @@ def outcome_fragments() -> dict[str, list[str]]:
             f"{per_doc['nq']:.0f} bytes a passage on NQ and {per_doc['msmarco']:.0f} on MS MARCO",
             f"{w['estimated_merge_anon_gib']:.2f} GiB against the rule's "
             f"{rule['merge_anon_limit_gib']:.0f} GiB",
+            "On the reruns' values, which the rule does not read, it is "
+            f"{wr['merge_anon_bytes_per_doc']['nq']:.0f} bytes a passage on NQ and "
+            f"{wr['merge_anon_bytes_per_doc']['msmarco']:.0f} on MS MARCO, and "
+            f"{wr['estimated_merge_anon_gib']:.2f} GiB.",
         ],
-        "against_my_expectations": [],
+        "against_my_expectations": [
+            f"Time: I guessed {guessed('time_over_one_build'):.1f} times one build's time on "
+            "both corpora, for packing each part and decoding it again in the merge. It came "
+            f"in under one build's time in {WORDS[quicker]} of the {n_runs} runs. I have not "
+            "measured why; the one-go build's add phase working in a much larger heap is my "
+            "guess, not a finding.",
+            f"Growth: I guessed {guessed('growth'):.1f} on both corpora. It was over that in "
+            f"{WORDS[len(grew_more)]} of the {n_runs} runs ({pair('nq', 'growth')} on NQ, "
+            f"{pair('msmarco', 'growth')} on MS MARCO; {less}), inside the bound of "
+            f"{bound.pop():.2f}.",
+            "Memory and disk against my guesses: a part's peak was "
+            f"{against('part_peak_gib', 'nq')} on NQ (guess {guess['part_peak_gib_nq']:.1f} GiB) "
+            f"and {against('part_peak_gib', 'msmarco')} on MS MARCO "
+            f"({guess['part_peak_gib_msmarco']:.1f} GiB); the merge's anonymous memory "
+            f"{against('merge_anon_gib', 'nq')} on NQ ({guess['merge_anon_gib_nq']:.1f} GiB) and "
+            f"{against('merge_anon_gib', 'msmarco')} on MS MARCO "
+            f"({guess['merge_anon_gib_msmarco']:.1f} GiB); the peak against one build "
+            f"{against('peak_over_one_build', 'nq')} on NQ "
+            f"({guess['peak_over_one_build_nq']:.1f}) and "
+            f"{against('peak_over_one_build', 'msmarco')} on MS MARCO "
+            f"({guess['peak_over_one_build_msmarco']:.1f}); the part files' size, measured on "
+            f"the reruns only, {on_disk('nq')} it on NQ and {on_disk('msmarco')} it on "
+            f"MS MARCO ({guessed('parts_over_file'):.1f} on both).",
+        ],
         "corrections": [
             f"every part's file size read {nq['parts'][0]['file_bytes']:,} bytes, the "
             f"{nq['parts'][-1]['docs']:,}-passage last part included",
@@ -471,20 +590,29 @@ def test_the_figures_in_the_outcomes_prose_come_from_the_runs() -> None:
             x = v[ds][run]
             assert x["identical"] is True and x["quality_same"] is True
             assert x["time_over_one_build"] < 1  # "no slower in any of the four runs"
-        # against my expectations: the plan's guesses, read as the prose reads them
-        guess = {
-            c["id"].rpartition("_")[0]: c.get("expect")
-            for c in PLAN["claims"]
-            if c["id"].endswith(f"_{ds}")
-        }
-        for run in ("first", "rerun"):
-            x = v[ds][run]
-            assert x["part_peak_gib"] < guess["part_peak_gib"]
-            assert x["time_over_one_build"] < 1 < guess["time_over_one_build"]
-            assert x["peak_over_one_build"] <= guess["peak_over_one_build"] + 0.0005
-        assert v[ds]["rerun"]["parts_over_file"] < guess["parts_over_file"]
-    for run in ("first", "rerun"):
-        assert v["nq"][run]["merge_anon_gib"] < 0.5 < 0.7 < v["msmarco"][run]["merge_anon_gib"]
+    # the sentences about the parts' peaks and the memory held between parts
+    builds = {
+        (ds, tag): committed(f"parts_build_{ds}{tag}")
+        for ds in parts_build.DATASETS
+        for tag in ("", "_rerun")
+    }
+    for (ds, _tag), b in builds.items():
+        full = full_parts(b)
+        assert full[-1]["anon_bytes"] > full[0]["anon_bytes"]  # "rose as well"
+        if ds == "msmarco":  # "rise part by part"
+            assert last_over_second(b) > 1.05 and last_is_largest(b)
+        else:  # "level after the second part"
+            assert 0.97 < last_over_second(b) < 1 and not last_is_largest(b)
+    # the pushes the order of events names, against the runs' own clocks
+    pushed = out["pushed"]
+    events = " ".join(out["order_of_events"])
+    for tag, key in (("", "plan"), ("_rerun", "rerun_plan")):
+        assert events.count(pushed[key][11:]) == 1  # the time of day, as written there
+        for ds in parts_build.DATASETS:
+            for kind in ("one", "convert", "build"):
+                made = committed(f"parts_{kind}_{ds}{tag}")["generated_at"]
+                assert made.replace("+00:00", "Z") > pushed[key], (kind, ds, tag)
+    assert pushed["plan"] < pushed["rerun_plan"]
     first_nq = committed("parts_build_nq")["parts"]
     assert len({p["file_bytes"] for p in first_nq}) == 1 and len(first_nq) == 6
 
@@ -495,6 +623,10 @@ def test_the_readmes_words_about_the_parts_build_are_what_the_outcome_says() -> 
     out = committed("parts_build_outcome")
     v = out["rerun"]["values"]
     runs = [v[ds][run] for ds in parts_build.DATASETS for run in ("first", "rerun")]
+    builds = {
+        ds: [committed(f"parts_build_{ds}{tag}") for tag in ("", "_rerun")]
+        for ds in parts_build.DATASETS
+    }
     said = {
         "and each corpus was run twice.": all(len(v[ds]) == 2 for ds in parts_build.DATASETS),
         "held and none missed.": out["missed"] == [],
@@ -506,6 +638,24 @@ def test_the_readmes_words_about_the_parts_build_are_what_the_outcome_says() -> 
         "and takes no more time (": all(r["time_over_one_build"] <= 1 for r in runs),
         "with its bound unchanged:": [(c["id"], c["high"]) for c in RERUN_PLAN["claims"]]
         == [(c["id"], c["high"]) for c in PLAN["claims"] if c["id"].startswith("parts_over_file")],
+        "On NQ the peaks are level after the second part;": all(
+            last_over_second(b) < 1 and not last_is_largest(b) for b in builds["nq"]
+        ),
+        "on MS MARCO they rise part by part,": all(
+            last_over_second(b) > 1 and last_is_largest(b) for b in builds["msmarco"]
+        ),
+        "and the memory still held after a part is dropped rises with them.": all(
+            full_parts(b)[-1]["anon_bytes"] > full_parts(b)[0]["anon_bytes"]
+            for b in builds["msmarco"]
+        ),
+        "was pushed before the first run,": all(
+            committed(f"parts_{kind}_{ds}")["generated_at"].replace("+00:00", "Z")
+            > out["pushed"]["plan"]
+            for ds in parts_build.DATASETS
+            for kind in ("one", "convert", "build")
+        ),
+        "on the first runs, which the rule reads, and": out["wiki_run"]
+        == parts_build.wiki_decision(PLAN, parts_build.committed_runs(), out["claims"]),
     }
     for sentence, true in said.items():
         assert readme.count(sentence) == 1, sentence

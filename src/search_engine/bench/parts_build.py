@@ -166,13 +166,15 @@ def outcome(
     rerun: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """What ``results/parts_build_outcome.json`` holds: the plan's claims
-    scored on the first runs, and under ``rerun`` the rerun's when given."""
+    scored on the first runs, and under ``rerun`` the rerun's when given,
+    with the 21M rule worked on the rerun's values as well."""
     claims = score(plan, runs)
-    extra = (
-        {"rerun": rerun_outcome(rerun_plan, runs, rerun)}
-        if rerun_plan is not None and rerun is not None
-        else {}
-    )
+    extra = {}
+    if rerun_plan is not None and rerun is not None:
+        extra["rerun"] = rerun_outcome(rerun_plan, runs, rerun)
+        # The rule is read from the first runs (``wiki_run`` below); what it
+        # would have said on the rerun's values is reported beside it.
+        extra["rerun"]["wiki_run"] = wiki_decision(plan, rerun, score(plan, rerun))
     return {
         "plan": "results/parts_build_plan.json",
         "runs": {

@@ -421,6 +421,28 @@ mod tests {
     }
 
     #[test]
+    fn a_merge_that_cannot_open_its_temporary_file_leaves_the_old_output() {
+        let d = dir("k");
+        let out = d.join("m.idx");
+        fs::write(&out, b"old").unwrap();
+        let docs = corpus(200, 17);
+        let (a, b) = (d.join("a.idx"), d.join("b.idx"));
+        build(&docs[..100]).save_as(&a, true).unwrap();
+        build(&docs[100..]).save_as(&b, true).unwrap();
+        // the parts are good and the postings get written; then the file's
+        // own temporary name turns out to be a directory
+        let taken = beside(&out, "tmp");
+        fs::create_dir(&taken).unwrap();
+        assert!(InvertedIndex::merge_files(&[&a, &b], &out).is_err());
+        assert_eq!(fs::read(&out).unwrap(), b"old");
+        assert!(!beside(&out, "postings.tmp").exists());
+        fs::remove_dir(&taken).unwrap();
+        InvertedIndex::merge_files(&[&a, &b], &out).unwrap();
+        assert!(fs::read(&out).unwrap() == packed_bytes(&build(&docs)));
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
     fn a_merge_that_fails_at_the_end_removes_its_temporary_files() {
         let d = dir("j");
         let docs = corpus(200, 13);
