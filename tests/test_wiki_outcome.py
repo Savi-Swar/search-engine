@@ -137,3 +137,233 @@ def test_the_committed_prediction_can_be_scored_by_this_module() -> None:
     defined = {k.strip() for key in prediction["definitions"] for k in key.split(",")}
     assert defined == known
     score(prediction, a_run())  # no claim asks for a value the run does not have
+
+
+# ------------------------------------------------- the committed run and outcome
+
+RESULTS = Path(__file__).resolve().parent.parent / "results"
+WORDS = {2: "two", 3: "three", 10: "ten", 12: "twelve"}
+
+
+def committed(name: str) -> dict:
+    return json.loads((RESULTS / f"{name}.json").read_text())
+
+
+def full_parts(run: dict) -> list[dict]:
+    return [p for p in run["parts"] if p["docs"] == run["part_docs"]]
+
+
+def late_over_early(run: dict, key: str, n: int = 10) -> float:
+    """The mean over the last n full parts over the mean of the n after the first."""
+    xs = [p[key] for p in full_parts(run)]
+    return sum(xs[-n:]) / sum(xs[1 : 1 + n])
+
+
+def narrow(out: dict) -> list[str]:
+    """Claims with an upper bound that held with less than a tenth of it to spare."""
+    return [
+        c["id"]
+        for c in out["claims"]
+        if c["held"] and "high" in c and "low" not in c and c["value"] > 0.9 * c["high"]
+    ]
+
+
+def outcome_fragments() -> dict[str, list[str]]:
+    """Every sentence part of the outcome's prose that carries a number,
+    built from the run, the prediction and the two parts-build first runs."""
+    run, pred, out = (
+        committed("wiki_scale"),
+        committed("wiki_scale_prediction"),
+        committed("wiki_scale_outcome"),
+    )
+    nq, ms = committed("parts_build_nq"), committed("parts_build_msmarco")
+    b, ix, r, q, v = (
+        run["build_summary"],
+        run["index"],
+        run["retrieval"],
+        run["query_time"],
+        out["values"],
+    )
+    claim = {c["id"]: c for c in pred["claims"]}
+    ref, nxt = pred["reference"], out["next_size"]
+    full = full_parts(run)
+    held_after = [p["anon_bytes"] / GIB for p in full]
+    free = {k: d["paths"]["/"]["free_bytes"] / 1e9 for k, d in run["disk"].items()}
+    assert min(free, key=free.get) == "after_merge"
+    k10, k100 = q["k10"], q["k100"]
+    peaks_late = late_over_early(run, "peak_rss_bytes")
+
+    def per_posting(x: dict) -> float:
+        return x["build_summary"]["parts_s"] / x["index"]["postings"] * 1e6
+
+    return {
+        "reading": [
+            f"The index holds {ix['docs']:,} passages and {ix['postings']:,} postings "
+            f"({ix['postings_per_doc']:.1f} a passage) over {ix['terms']:,} terms, in one packed "
+            f"file of {ix['file_bytes']:,} bytes ({ix['file_bytes_per_doc']:.0f} bytes a passage). "
+            f"The {b['parts']} part files together were {b['parts_bytes'] / ix['file_bytes']:.3f} "
+            "of it.",
+            f"Parts and merge took {b['add_build_save_s']:,.0f} s, of which the merge "
+            f"{b['merge_s']:.0f} s; the download took {run['corpus']['download_s']:.0f} s more. "
+            f"The largest resident peak of a part was {v['part_peak_gib']:.2f} GiB. The merge held "
+            f"{v['merge_anon_gib']:.2f} GiB of anonymous memory, "
+            f"{nxt['merge_anon_bytes_per_doc']:.0f} bytes a passage, and with the part files it "
+            f"had mapped its resident peak was {v['build_peak_gib']:.2f} GiB, the build's peak.",
+            f"The largest peak of a later full part was {v['growth']:.3f} times the first's, and "
+            f"the last {WORDS[10]} full parts averaged {peaks_late:.3f} "
+            f"times the {WORDS[10]} after the first; the anonymous memory still held after a part "
+            f"was dropped was {held_after[0]:.2f} GiB after the first part and "
+            f"{held_after[-1]:.2f} GiB after the last full one, {max(held_after):.2f} GiB at most "
+            f"({late_over_early(run, 'anon_bytes'):.3f} by the same average).",
+            f"Free space on / went from {free['start']:.1f} GB at the start to "
+            f"{free['after_merge']:.1f} GB after the merge, the lowest reading",
+            f"Over the {r['questions']:,} questions, top-20 accuracy is {r['top20']:.4f} against "
+            f"Pyserini's {ref['top20']:.4f} and top-100 is {r['top100']:.4f} against "
+            f"{ref['top100']:.4f}; top-1 and top-5 are {r['top1']:.4f} and {r['top5']:.4f}. "
+            f"Every question got {r['depth']} passages. The search batch of all questions at "
+            f"that depth took {run['phases']['search']['wall_s']:.0f} s on the runner's "
+            f"{run['machine']['cores']} CPUs.",
+            f"One thread, the first {k10['queries']:,} questions, the median of {k10['rounds']} "
+            f"rounds: {k10['mean_ms_median']:.1f} ms at {k10['k']} results and "
+            f"{k100['mean_ms_median']:.1f} ms at {k100['k']}.",
+            f"Machine: {run['machine']['cpu']}, {run['machine']['cores']} CPUs, "
+            f"{run['machine']['memory_gb']:.1f} GiB.",
+        ],
+        "decisions": [
+            f"both accuracies are within {claim['top20']['tolerance']:.2f} of the reference "
+            f"(top-20 {r['top20'] - ref['top20']:.4f} above it, top-100 "
+            f"{abs(r['top100'] - ref['top100']):.4f} from it)",
+            f"{nxt['merge_anon_bytes_per_doc']:.0f} bytes a passage times {nxt['passages']:,} "
+            f"passages is {nxt['estimated_merge_anon_gib']:.2f} GiB, under the rule's "
+            f"{nxt['merge_anon_limit_gib']:.0f} GiB",
+            "Pyserini's published BM25",  # a name, not a measurement
+        ],
+        "against_my_expectations": [
+            f"Build time: {v['build_s']:,.0f} s against my {claim['build_s']['expect']:,.0f}, "
+            f"{v['build_s'] / claim['build_s']['expect']:.2f} times it and "
+            f"{claim['build_s']['high'] - v['build_s']:.0f} s inside the bound of "
+            f"{claim['build_s']['high']:,.0f}. The parts ran at {per_posting(run):.2f} "
+            f"microseconds a posting; in the first runs on NQ and MS MARCO they had run at "
+            f"{per_posting(nq):.2f} and {per_posting(ms):.2f}.",
+            f"Query time: {v['query_ms_k10']:.1f} ms at {k10['k']} results against my "
+            f"{claim['query_ms_k10']['expect']:.0f}, "
+            f"{v['query_ms_k10'] / claim['query_ms_k10']['expect']:.1f} times it and "
+            f"{claim['query_ms_k10']['high'] - v['query_ms_k10']:.1f} ms inside the bound of "
+            f"{claim['query_ms_k10']['high']:.0f}. From MS MARCO's first run to this one the "
+            f"postings grew {ix['postings'] / ms['index']['postings']:.1f} times and the time a "
+            f"query {v['query_ms_k10'] / ms['query_time']['mean_ms_median']:.1f} times "
+            f"({ms['query_time']['mean_ms_median']:.1f} ms there).",
+            f"Memory: the merge's anonymous memory was {v['merge_anon_gib']:.2f} GiB against my "
+            f"{claim['merge_anon_gib']['expect']:.1f}, the build's peak {v['build_peak_gib']:.2f} "
+            f"GiB against {claim['build_peak_gib']['expect']:.1f}, a part's peak "
+            f"{v['part_peak_gib']:.2f} GiB against {claim['part_peak_gib']['expect']:.2f}, and "
+            f"growth {v['growth']:.3f} against {claim['growth']['expect']:.2f}.",
+            f"Size: the file is {v['file_gb']:.2f} GB against my {claim['file_gb']['expect']:.1f}",
+        ],
+        "corrections": [
+            f"I gave the claim {claim['growth']['p']:.2f}",
+            f"It held, at {v['growth']:.3f}",
+            "the verifier's read of PR 104",  # a name, not a measurement
+        ],
+    }
+
+
+def test_the_committed_outcome_is_recomputed_from_the_run() -> None:
+    run, pred, out = (
+        committed("wiki_scale"),
+        committed("wiki_scale_prediction"),
+        committed("wiki_scale_outcome"),
+    )
+    again = outcome(pred, run)
+    for key, value in again.items():
+        assert out[key] == value, key
+    assert (out["held"], out["of"], out["missed"], out["not_scored"]) == (12, 12, [], [])
+    assert out["next_size"]["go"] is True
+    # the run is the predicted command, whole, on a release build on a runner
+    assert run["argv"] == ["--out", "wiki_scale", "--drop-index", "--drop-corpus"]
+    assert run["phase"] == "done" and run["limit"] is None and run["part_docs"] == 500_000
+    assert run["machine"]["extension_build"] == "release"
+    assert run["where"] == "GitHub Actions ubuntu-latest"
+    assert run["bm25"] == {"k1": 0.9, "b": 0.4}
+    assert run["corpus"]["passages_gz_bytes"] == 4_694_541_059
+    assert all(p["peak_is_part"] for p in run["parts"])
+    assert run["phases"]["merge"]["peak_is_phase"] is True
+    assert run["loaded"] == {"is_mapped": True, "is_packed": True, "heap_bytes": 0}
+    assert run["retrieval"]["questions_with_fewer_hits"] == 0
+    # the raw file agrees with the summary
+    import gzip
+
+    with gzip.open(RESULTS / "wiki_scale_raw.json.gz") as f:
+        raw = json.loads(f.read())
+    ranks = raw["first_answer_rank"]
+    assert len(ranks) == run["retrieval"]["questions"] == len(raw["top_hit"])
+    for k in (1, 5, 20, 100):
+        assert sum(0 < x <= k for x in ranks) / len(ranks) == run["retrieval"][f"top{k}"]
+
+
+def test_the_figures_in_the_outcomes_prose_come_from_the_run() -> None:
+    import re
+
+    out = committed("wiki_scale_outcome")
+    for key, fragments in outcome_fragments().items():
+        text = " ".join(out[key])
+        spans = []
+        for fragment in fragments:
+            assert text.count(fragment) == 1, fragment
+            at = text.index(fragment)
+            spans.append((at, at + len(fragment)))
+        loose = [
+            text[max(0, m.start() - 30) : m.end() + 10]
+            for m in re.finditer(r"(?<![A-Za-z@])\d[\d,]*(?:\.\d+)?", text)
+            if not any(a <= m.start() and m.end() <= b for a, b in spans)
+        ]
+        assert loose == [], key
+    # what the sentences say beyond their numbers
+    run = committed("wiki_scale")
+    for key in ("peak_rss_bytes", "anon_bytes"):  # "neither rose with the number of parts"
+        assert late_over_early(run, key) < 1.05
+    assert narrow(out) == ["build_s", "query_ms_k10"]  # "held narrowly"
+    v, claim = out["values"], {c["id"]: c for c in out["claims"]}
+    for key in ("merge_anon_gib", "build_peak_gib", "part_peak_gib", "growth", "file_gb"):
+        assert v[key] < claim[key]["expect"], key  # "under what I expected"
+    for key in ("build_s", "query_ms_k10"):
+        assert v[key] > claim[key]["expect"], key
+
+
+def test_the_readmes_words_about_the_wikipedia_run_are_what_the_outcome_says() -> None:
+    """Counts and directions written as words, which the number check does not see."""
+    readme = (RESULTS.parent / "README.md").read_text()
+    run, pred, out = (
+        committed("wiki_scale"),
+        committed("wiki_scale_prediction"),
+        committed("wiki_scale_outcome"),
+    )
+    r, ref = run["retrieval"], pred["reference"]
+    rows = [committed("parts_build_nq"), committed("parts_build_msmarco"), run]
+    said = {
+        "all 12 held.": out["held"] == out["of"] and not out["not_scored"],
+        "and top-100 equals it to four places.": f"{r['top100']:.4f}" == f"{ref['top100']:.4f}",
+        "Top-20 accuracy is 0.0008 above the published figure": r["top20"] > ref["top20"],
+        "so by its rule the index reproduces Pyserini's published BM25 on this test.": all(
+            abs(r[k] - ref[k]) <= c["tolerance"]
+            for k in ("top20", "top100")
+            for c in pred["claims"]
+            if c["id"] == k
+        ),
+        "The three rows are three runs on three CPU models,": len(
+            {x["machine"]["cpu"] for x in rows}
+        )
+        == 3,
+        "Two claims held narrowly,": len(narrow(out)) == 2,
+        "The parts' peaks did not rise over the 42 full parts,": late_over_early(
+            run, "peak_rss_bytes"
+        )
+        < 1.05,
+        "and the last ten full parts average": len(full_parts(run)) >= 21,
+        "so the next size is built with this merge as it is.": out["next_size"]["go"] is True,
+        "was pushed before the run": run["generated_at"].replace("+00:00", "Z")
+        > out["pushed"]["prediction"],
+    }
+    for sentence, true in said.items():
+        assert readme.count(sentence) == 1, sentence
+        assert true, sentence

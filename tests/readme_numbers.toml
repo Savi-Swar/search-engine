@@ -6102,3 +6102,269 @@ near = "and 2.7 GiB on the reruns"
 text = "2.7"
 expr = "J('parts_build_outcome')['rerun']['wiki_run']['estimated_merge_anon_gib']"
 fmt = ".1f"
+
+[[n]]
+near = "index over 21,015,324 Wikipedia passages, built on a free"
+text = "21,015,324"
+expr = "J('wiki_scale')['index']['docs']"
+fmt = ","
+
+[[n]]
+near = "built in 1,158 s at a peak"
+text = "1,158"
+expr = "J('wiki_scale')['build_summary']['add_build_save_s']"
+fmt = ",.0f"
+
+[[n]]
+near = "at a peak of 4.58 GiB by building parts"
+text = "4.58"
+expr = "J('wiki_scale')['build_summary']['peak_rss_bytes'] / 2**30"
+fmt = ".2f"
+
+[[n]]
+near = "top-20 accuracy 0.6302 and"
+text = "0.6302"
+expr = "J('wiki_scale')['retrieval']['top20']"
+fmt = ".4f"
+
+[[n]]
+near = "and top-100 0.7825 on the"
+text = "0.7825"
+expr = "J('wiki_scale')['retrieval']['top100']"
+fmt = ".4f"
+
+[[n]]
+near = "on the 3,610 NQ test questions |"
+text = "3,610"
+expr = "J('wiki_scale')['retrieval']['questions']"
+fmt = ","
+
+[[n]]
+near = "on the same collection: 0.6294 and"
+text = "0.6294"
+expr = "J('wiki_scale_prediction')['reference']['top20']"
+fmt = ".4f"
+
+[[n]]
+near = "collection: 0.6294 and 0.7825 |"
+text = "0.7825"
+expr = "J('wiki_scale_prediction')['reference']['top100']"
+fmt = ".4f"
+
+[[n]]
+near = "One index over 21M Wikipedia passages, built on a free runner"
+text = "21"
+expr = "J('wiki_scale')['index']['docs'] / 1e6"
+fmt = ".0f"
+
+[[n]]
+near = "The 21,015,324 passages of DPR's"
+text = "21,015,324"
+expr = "J('wiki_scale')['index']['docs']"
+fmt = ","
+
+[[n]]
+near = "a 4.7 GB download"
+text = "4.7"
+expr = "J('wiki_scale')['corpus']['passages_gz_bytes'] / 1e9"
+fmt = ".1f"
+
+[[n]]
+near = "43 parts of 500,000 passages, merged"
+text = "43"
+expr = "J('wiki_scale')['build_summary']['parts']"
+fmt = "d"
+
+[[n]]
+near = "parts of 500,000 passages, merged into"
+text = "500,000"
+expr = "J('wiki_scale')['part_docs']"
+fmt = ","
+
+[[n]]
+near = "one packed file of 2.86 GB"
+text = "2.86"
+expr = "J('wiki_scale')['index']['file_bytes'] / 1e9"
+fmt = ".2f"
+
+[[n]]
+near = "holding 1,183,143,089 postings"
+text = "1,183,143,089"
+expr = "J('wiki_scale')['index']['postings']"
+fmt = ","
+
+[[n]]
+near = "The build took 1,158 s and peaked"
+text = "1,158"
+expr = "J('wiki_scale')['build_summary']['add_build_save_s']"
+fmt = ",.0f"
+
+[[n]]
+near = "peaked at 4.58 GiB of resident memory"
+text = "4.58"
+expr = "J('wiki_scale')['build_summary']['peak_rss_bytes'] / 2**30"
+fmt = ".2f"
+
+[[n]]
+near = "was estimated above at 18.4 GiB"
+text = "18.4"
+expr = "J('packed_postings_outcome')['streaming_build']['estimated_peak_gib']"
+fmt = ".1f"
+
+[[n]]
+near = "The prediction, with 12 claims, was pushed before the run"
+text = "12"
+expr = "len(J('wiki_scale_prediction')['claims'])"
+fmt = "d"
+
+[[n]]
+near = "all 12 held."
+text = "12"
+expr = "J('wiki_scale_outcome')['held']"
+fmt = "d"
+
+[[n]]
+near = "its peak is the merge's: 1.39 GiB of anonymous"
+text = "1.39"
+expr = "J('wiki_scale')['build_summary']['merge_anon_peak_bytes'] / 2**30"
+fmt = ".2f"
+
+[[n]]
+near = "the share of the 3,610 Natural Questions"
+text = "3,610"
+expr = "J('wiki_scale')['retrieval']['questions']"
+fmt = ","
+
+[[n]]
+near = "Top-20 accuracy is 0.0008 above"
+text = "0.0008"
+expr = "J('wiki_scale')['retrieval']['top20'] - J('wiki_scale_prediction')['reference']['top20']"
+fmt = ".4f"
+
+[[n]]
+near = "the build took 1,158 s against a bound"
+text = "1,158"
+expr = "J('wiki_scale')['build_summary']['add_build_save_s']"
+fmt = ",.0f"
+
+[[n]]
+near = "s against a bound of 1,200 and"
+text = "1,200"
+expr = "[c for c in J('wiki_scale_prediction')['claims'] if c['id'] == 'build_s'][0]['high']"
+fmt = ",.0f"
+
+[[n]]
+near = "an expectation of 800, and a query"
+text = "800"
+expr = "[c for c in J('wiki_scale_prediction')['claims'] if c['id'] == 'build_s'][0]['expect']"
+fmt = ".0f"
+
+[[n]]
+near = "a query took 28.5 ms at"
+text = "28.5"
+expr = "J('wiki_scale')['query_time']['k10']['mean_ms_median']"
+fmt = ".1f"
+
+[[n]]
+near = "ms at 10 results on one thread against"
+text = "10"
+expr = "J('wiki_scale')['query_time']['k10']['k']"
+fmt = "d"
+
+[[n]]
+near = "thread against a bound of 30 and"
+text = "30"
+expr = "[c for c in J('wiki_scale_prediction')['claims'] if c['id'] == 'query_ms_k10'][0]['high']"
+fmt = ".0f"
+
+[[n]]
+near = "an expectation of 12 (41.6"
+text = "12"
+expr = "[c for c in J('wiki_scale_prediction')['claims'] if c['id'] == 'query_ms_k10'][0]['expect']"
+fmt = ".0f"
+
+[[n]]
+near = "(41.6 ms at"
+text = "41.6"
+expr = "J('wiki_scale')['query_time']['k100']['mean_ms_median']"
+fmt = ".1f"
+
+[[n]]
+near = "ms at 100 results). I have"
+text = "100"
+expr = "J('wiki_scale')['query_time']['k100']['k']"
+fmt = "d"
+
+[[n]]
+near = "did not rise over the 42 full parts"
+text = "42"
+expr = "len([p['peak_rss_bytes'] for p in J('wiki_scale')['parts'] if p['docs'] == J('wiki_scale')['part_docs']])"
+fmt = "d"
+
+[[n]]
+near = "the largest later part is 1.09 times the first, and the last"
+text = "1.09"
+expr = "J('wiki_scale_outcome')['values']['growth']"
+fmt = ".2f"
+
+[[n]]
+near = "average 1.03 times the ten after"
+text = "1.03"
+expr = "sum([p['peak_rss_bytes'] for p in J('wiki_scale')['parts'] if p['docs'] == J('wiki_scale')['part_docs']][-10:]) / sum([p['peak_rss_bytes'] for p in J('wiki_scale')['parts'] if p['docs'] == J('wiki_scale')['part_docs']][1:11])"
+fmt = ".2f"
+
+[[n]]
+near = "(71 bytes a passage)"
+text = "71"
+expr = "J('wiki_scale_outcome')['next_size']['merge_anon_bytes_per_doc']"
+fmt = ".0f"
+
+[[n]]
+near = "scales to 3.3 GiB at"
+text = "3.3"
+expr = "J('wiki_scale_outcome')['next_size']['estimated_merge_anon_gib']"
+fmt = ".1f"
+
+[[n]]
+near = "GiB at 50 million passages"
+text = "50"
+expr = "J('wiki_scale_outcome')['next_size']['passages'] / 1e6"
+fmt = ".0f"
+
+[[n]]
+near = "under its limit of 8 GiB, so the next"
+text = "8"
+expr = "J('wiki_scale_outcome')['next_size']['merge_anon_limit_gib']"
+fmt = ".0f"
+
+[[n]]
+near = "on the first 1,000 questions with"
+text = "1,000"
+expr = "J('wiki_scale')['query_time']['k10']['queries']"
+fmt = ","
+
+[[n]]
+near = "built on a free 16 GB GitHub runner"
+kind = "definition"
+reason = "the size of a GitHub-hosted standard runner; the run's JSON records 4 CPUs and 15.6 GiB"
+
+[[n]]
+near = "100-word passages of the December 2018 English dump"
+kind = "definition"
+reason = "DPR's own description of the split (Karpukhin et al., 2020): 100-word passages from the 2018-12-20 English Wikipedia dump"
+
+[[n]]
+near = "indexed on one GitHub Actions runner (4 vCPU, 16 GB)"
+kind = "definition"
+reason = "the size of a GitHub-hosted standard runner; the run's JSON records 4 CPUs and 15.6 GiB"
+
+[[n]]
+near = "in one of the first 20 and the first 100 passages"
+kind = "definition"
+reason = "the two depths DPR and Pyserini report for this test; KS in bench/wiki_scale.py"
+
+[[n]]
+near = "inside the tolerance of 0.01 set in the prediction"
+text = "0.01"
+expr = "max(c['tolerance'] for c in J('wiki_scale_prediction')['claims'] if 'tolerance' in c)"
+fmt = ".2f"

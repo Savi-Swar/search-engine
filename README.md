@@ -11,6 +11,7 @@
 | BM25 on 13 BEIR datasets (nDCG@10) | within 0.3 points of Lucene on every dataset with Lucene's 1-byte length norms (mean gap -0.03) | Pyserini's Lucene BM25, `k1 = 0.9`, `b = 0.4` |
 | HNSW on 1,000,000 arXiv abstract vectors (the target scale), `ef = 40`, all cores of an Apple M4 | recall@10 0.9661 at 29,360 queries/s | hnswlib on the same 1M vectors: 0.9626 at 24,635 queries/s, but its macOS arm64 build has no NEON kernels, so this is not a fair speed comparison |
 | HNSW against hnswlib on x86 (100,000 vectors, `ef = 40`, one GitHub Actions job with AVX-512) | hnswlib is faster: ours reaches 0.77x its queries/s (16,905 against 21,960) at recall@10 0.9849 against 0.9811 | hnswlib built with `-march=native`, ours built for the same CPU, one round |
+| One BM25 index over 21,015,324 Wikipedia passages, built on a free 16 GB GitHub runner | built in 1,158 s at a peak of 4.58 GiB by building parts and merging them on disk; top-20 accuracy 0.6302 and top-100 0.7825 on the 3,610 NQ test questions | Pyserini's published BM25 on the same collection: 0.6294 and 0.7825 |
 | Live demo | hybrid search (BM25 + dense vectors, fused), autocomplete and spelling correction over 2M arXiv documents: **https://saviturswarup.com/search-engine/**; the page's request answers at a p99 of 50.0 ms with one client, warm, against a 100 ms target | runs on a laptop behind a free tunnel; when it is down the page shows committed example results |
 
 With exact document lengths instead of Lucene's norms, the mean BM25 gap is -0.06 and the largest single gap is ArguAna's +0.62 (in this index's favour). Every number comes from a committed file in `results/`; CI fails if the README drifts from it.
@@ -355,6 +356,54 @@ Of the plan's claims, 14 held and none missed. The other two, the part files' si
 <!-- END GENERATED: parts_build_rerun_claims -->
 
 By the rule written in the plan, the run over the 21,015,324 Wikipedia passages goes ahead on a standard runner: the merge's anonymous memory scales to 2.3 GiB on the first runs, which the rule reads, and 2.7 GiB on the reruns, against the rule's limit of 8 GiB. Limits: each corpus ran twice, on whatever CPU the runner had, so times compare only within a job; the merge's anonymous memory is read every 0.1 s by a sampling thread, not from a kernel high-water mark; and nothing here is larger than MS MARCO's 8.8M passages.
+
+### One index over 21M Wikipedia passages, built on a free runner
+
+The 21,015,324 passages of DPR's Wikipedia split (100-word passages of the December 2018 English dump, a 4.7 GB download) were indexed on one GitHub Actions runner (4 vCPU, 16 GB): 43 parts of 500,000 passages, merged into one packed file of 2.86 GB holding 1,183,143,089 postings. The build took 1,158 s and peaked at 4.58 GiB of resident memory, where the one-go builder was estimated above at 18.4 GiB. The prediction, with 12 claims, was pushed before the run (`results/wiki_scale_prediction.json`); all 12 held.
+
+<!-- BEGIN GENERATED: wiki_scale_sizes -->
+| Collection | Passages | Postings | Parts | Merged file, GB | Build, s (of which merge) | Largest peak of a part, GiB | Merge, anonymous memory, GiB | Peak resident memory of the build, GiB | Query, ms (10 results, one thread) | Runner CPU |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| NQ | 2,681,468 | 118,640,084 | 6 | 0.33 | 78 (4) | 0.57 | 0.30 | 0.65 | 3.3 | AMD EPYC 9V45 96-Core Processor |
+| MS MARCO passage | 8,841,823 | 266,126,090 | 9 | 0.83 | 194 (9) | 0.78 | 0.72 | 1.57 | 4.5 | AMD EPYC 9V74 80-Core Processor |
+| Wikipedia (DPR, 100-word passages) | 21,015,324 | 1,183,143,089 | 43 | 2.86 | 1,158 (44) | 0.72 | 1.39 | 4.58 | 28.5 | Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz |
+<!-- END GENERATED: wiki_scale_sizes -->
+
+The three rows are three runs on three CPU models, so the times are not a scaling curve. In the Wikipedia row the build's time includes reading and parsing the compressed file, and its peak is the merge's: 1.39 GiB of anonymous memory plus the part files it has mapped.
+
+Retrieval is scored the way DPR and Pyserini score this collection: the share of the 3,610 Natural Questions test questions with an answer string in one of the first 20 and the first 100 passages. The reference is Pyserini's published BM25 at the same parameters, quoted with its source in the prediction; I did not run Pyserini here.
+
+<!-- BEGIN GENERATED: wiki_scale_quality -->
+| BM25, k1 = 0.9, b = 0.4, 3,610 NQ test questions | Top-20 accuracy | Top-100 accuracy |
+|---|---:|---:|
+| Pyserini, published | 0.6294 | 0.7825 |
+| Ours, exact lengths | 0.6302 | 0.7825 |
+<!-- END GENERATED: wiki_scale_quality -->
+
+Top-20 accuracy is 0.0008 above the published figure and top-100 equals it to four places. Both are inside the tolerance of 0.01 set in the prediction, so by its rule the index reproduces Pyserini's published BM25 on this test.
+
+<!-- BEGIN GENERATED: wiki_scale_claims -->
+| Claim, written before the run | Probability given | Measured | Held |
+|---|---:|---:|---|
+| the index holds 21,015,324 passages | 0.95 | 21,015,324 | yes |
+| 3,610 questions are scored | 0.97 | 3,610 | yes |
+| postings is between 1.10 and 1.25 billion | 0.80 | 1,183,143,089 | yes |
+| file_gb is between 2.6 and 3.3 | 0.75 | 2.86 | yes |
+| part_peak_gib is at most 0.9 | 0.75 | 0.72 | yes |
+| growth is at most 1.25 over the 42 full parts | 0.70 | 1.09 | yes |
+| merge_anon_gib is at most 3.0 | 0.75 | 1.39 | yes |
+| build_peak_gib is at most 7.0, against the 18.4 GiB estimated for one build | 0.75 | 4.58 | yes |
+| build_s is at most 1,200 | 0.75 | 1,158 | yes |
+| top20 is within 0.01 of Pyserini's 0.6294 | 0.70 | 0.6302 | yes |
+| top100 is within 0.01 of Pyserini's 0.7825 | 0.75 | 0.7825 | yes |
+| query_ms_k10 is at most 30 | 0.75 | 28.46 | yes |
+<!-- END GENERATED: wiki_scale_claims -->
+
+Two claims held narrowly, and both were far from what I expected: the build took 1,158 s against a bound of 1,200 and an expectation of 800, and a query took 28.5 ms at 10 results on one thread against a bound of 30 and an expectation of 12 (41.6 ms at 100 results). I have not measured why either is slower than the smaller collections suggested; the runner's CPU differs from theirs and is not separated from the collection's size.
+
+The parts' peaks did not rise over the 42 full parts, unlike MS MARCO's above: the largest later part is 1.09 times the first, and the last ten full parts average 1.03 times the ten after the first. By the rule written in the prediction, the merge's anonymous memory (71 bytes a passage) scales to 3.3 GiB at 50 million passages, under its limit of 8 GiB, so the next size is built with this merge as it is.
+
+Limits: one run on whatever CPU the runner had. The comparison is of top-k accuracy by answer string against a published number, with exact document lengths where Lucene uses one-byte norms; it is not a comparison of rankings. Query time is one thread on the first 1,000 questions with the whole file in memory. The index file was deleted at the end of the job and is not served anywhere.
 
 ### Hybrid fusion and reranking on BEIR (nDCG@10)
 
