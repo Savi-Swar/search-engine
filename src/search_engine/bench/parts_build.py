@@ -33,6 +33,14 @@ def growth(parts: list[dict[str, Any]]) -> float | None:
     return max(p["peak_rss_bytes"] for p in full[1:]) / full[0]["peak_rss_bytes"]
 
 
+def part_sizes_known(parts: list[dict[str, Any]]) -> bool:
+    """Whether each part's ``file_bytes`` is its file's size. The check's
+    first runs (2026-12-14) wrote the process's file-backed resident memory
+    over it, the two sharing a name; a run with the memory readings of Linux
+    (``anon_bytes``) and no ``rss_file_bytes`` is one of those."""
+    return not any("anon_bytes" in p and "rss_file_bytes" not in p for p in parts)
+
+
 def quality_same(parts: dict[str, Any], one_go: dict[str, Any]) -> bool | None:
     """Whether the merged file's quality run gave exactly the numbers of the
     committed one-build run, with exact lengths and with Lucene's norms."""
@@ -66,7 +74,9 @@ def values(one: dict[str, Any], parts: dict[str, Any], committed: dict[str, Any]
         "peak_over_one_build": b["peak_rss_bytes"] / a["peak_rss_bytes"],
         "growth": growth(parts["parts"]),
         "time_over_one_build": b["add_build_save_s"] / a["add_build_save_s"],
-        "parts_over_file": b["parts_bytes"] / parts["index"]["file_bytes"],
+        "parts_over_file": b["parts_bytes"] / parts["index"]["file_bytes"]
+        if part_sizes_known(parts["parts"])
+        else None,
     }
 
 
@@ -120,9 +130,49 @@ def wiki_decision(
     }
 
 
-def outcome(plan: dict[str, Any], runs: dict[str, dict[str, Any]]) -> dict[str, Any]:
-    """What ``results/parts_build_outcome.json`` holds."""
+def rerun_outcome(
+    plan: dict[str, Any], first: dict[str, dict[str, Any]], rerun: dict[str, dict[str, Any]]
+) -> dict[str, Any]:
+    """The rerun's claims scored on the rerun, and every value of both runs
+    side by side, so a value that moved between two runs of one command on
+    two runners is in the open."""
+    claims = score(plan, rerun)
+    return {
+        "plan": "results/parts_build_rerun_plan.json",
+        "runs": {
+            ds: {
+                "one": f"results/parts_one_{ds}_rerun.json",
+                "convert": f"results/parts_convert_{ds}_rerun.json",
+                "parts": f"results/parts_build_{ds}_rerun.json",
+            }
+            for ds in rerun
+        },
+        "cpu": {ds: r["parts"]["machine"].get("cpu") for ds, r in rerun.items()},
+        "claims": claims,
+        "held": sum(c["held"] is True for c in claims),
+        "missed": [c["id"] for c in claims if c["held"] is False],
+        "not_scored": [c["id"] for c in claims if c["held"] is None],
+        "of": len(claims),
+        "values": {
+            ds: {"first": values(**first[ds]), "rerun": values(**rerun[ds])} for ds in rerun
+        },
+    }
+
+
+def outcome(
+    plan: dict[str, Any],
+    runs: dict[str, dict[str, Any]],
+    rerun_plan: dict[str, Any] | None = None,
+    rerun: dict[str, dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """What ``results/parts_build_outcome.json`` holds: the plan's claims
+    scored on the first runs, and under ``rerun`` the rerun's when given."""
     claims = score(plan, runs)
+    extra = (
+        {"rerun": rerun_outcome(rerun_plan, runs, rerun)}
+        if rerun_plan is not None and rerun is not None
+        else {}
+    )
     return {
         "plan": "results/parts_build_plan.json",
         "runs": {
@@ -141,6 +191,7 @@ def outcome(plan: dict[str, Any], runs: dict[str, dict[str, Any]]) -> dict[str, 
         "not_scored": [c["id"] for c in claims if c["held"] is None],
         "of": len(claims),
         "wiki_run": wiki_decision(plan, runs, claims),
+        **extra,
     }
 
 
@@ -148,11 +199,11 @@ def read(name: str) -> dict[str, Any]:
     return json.loads((RESULTS_DIR / f"{name}.json").read_text())
 
 
-def committed_runs() -> dict[str, dict[str, Any]]:
+def committed_runs(tag: str = "") -> dict[str, dict[str, Any]]:
     return {
         ds: {
-            "one": read(f"parts_one_{ds}"),
-            "parts": read(f"parts_build_{ds}"),
+            "one": read(f"parts_one_{ds}{tag}"),
+            "parts": read(f"parts_build_{ds}{tag}"),
             "committed": read(f"index_scale_{ds}"),
         }
         for ds in DATASETS
@@ -163,7 +214,13 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("what", choices=["outcome"])
     ap.parse_args()
-    out = outcome(read("parts_build_plan"), committed_runs())
+    again = (RESULTS_DIR / "parts_build_rerun_plan.json").exists()
+    out = outcome(
+        read("parts_build_plan"),
+        committed_runs(),
+        read("parts_build_rerun_plan") if again else None,
+        committed_runs("_rerun") if again else None,
+    )
     path = RESULTS_DIR / "parts_build_outcome.json"
     if path.exists():  # the notes of an existing outcome file are kept
         out.update({k: v for k, v in json.loads(path.read_text()).items() if k not in out})

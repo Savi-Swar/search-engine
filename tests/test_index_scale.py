@@ -372,6 +372,33 @@ def test_a_run_in_parts_writes_the_file_one_build_would(
     assert "3 parts, same as one build: True" in printed and "part 2: 100 docs" in printed
 
 
+def test_a_parts_file_size_is_its_file_not_the_resident_memory_of_that_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """On Linux ``memory()`` has a ``file_bytes`` of its own (RssFile). The
+    first runner runs of the parts build recorded that as each part's file
+    size (2026-12-14); a Mac has no such key, so the tests did not see it."""
+    linux = {"rss_bytes": 40, "peak_rss_bytes": 50, "anon_bytes": 30, "file_bytes": 7}
+    monkeypatch.setattr(index_scale, "memory", lambda: dict(linux))
+    sizes: list[int] = []
+    real = index_scale.write_parts
+
+    def watched(docs, work, part_docs, *, limit=0, on_part=None):
+        def seen(info: dict) -> None:
+            sizes.append(Path(info["path"]).stat().st_size)
+            on_part(info)
+
+        return real(docs, work, part_docs, limit=limit, on_part=seen)
+
+    monkeypatch.setattr(index_scale, "write_parts", watched)
+    out = run_scale(tmp_path, monkeypatch, "toy_linux", ["--part-docs", "300", "--no-quality"])
+    assert len(sizes) == 3 and min(sizes) > 1000
+    assert [p["file_bytes"] for p in out["parts"]] == sizes
+    assert out["build_summary"]["parts_bytes"] == sum(sizes)
+    for p in out["parts"]:
+        assert (p["rss_file_bytes"], p["anon_bytes"], p["peak_rss_bytes"]) == (7, 30, 50)
+
+
 def test_a_run_in_parts_says_when_the_files_differ(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -484,7 +484,12 @@ def build_in_parts_and_save(
 
     def on_part(info: dict[str, Any]) -> None:
         gc.collect()
-        info.update(memory())
+        # memory() names the file-backed resident memory "file_bytes", which
+        # is the part's own key for the size of its file
+        now = memory()
+        if "file_bytes" in now:
+            now["rss_file_bytes"] = now.pop("file_bytes")
+        info.update(now)
         info["peak_is_part"] = reset_peak()
         parts.append(info)
         print(f"part {info['part']}: {info['docs']} docs, {info['file_bytes']} bytes", flush=True)
