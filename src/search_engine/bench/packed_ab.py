@@ -318,13 +318,17 @@ def score_claims(
     return out
 
 
+#: the prediction's second rule: at most this, version 3 would be the default
+DEFAULT_AT_MOST = 1.15
+
+
 def default_format(ratio: float | None) -> dict[str, Any]:
     """The prediction's second decision rule, on the larger of the two
     round-by-round ratios: at most 1.15, save writes version 3 by default;
     up to 1.30, version 3 is opt-in; above, speed up the block decode."""
     if ratio is None:
         return {"ratio": None, "decision": None}
-    if ratio <= 1.15:
+    if ratio <= DEFAULT_AT_MOST:
         decision = "version 3 by default"
     elif ratio <= 1.30:
         decision = "version 3 opt-in"

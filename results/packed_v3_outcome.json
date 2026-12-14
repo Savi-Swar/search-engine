@@ -1,0 +1,231 @@
+{
+ "prediction": "results/packed_postings_prediction.json",
+ "plan": "results/packed_v3_plan.json",
+ "runs": {
+  "nq": "results/packed_ab_nq.json",
+  "msmarco": "results/packed_ab_msmarco.json",
+  "demo": "results/packed_demo_file.json",
+  "raw_path": "results/raw_path_check.json"
+ },
+ "claims": [
+  {
+   "id": "v3_identical",
+   "claim": "an index saved as version 3 and loaded returns the same top 10 (ids and scores, bit for bit) as the version-2 file on every NQ test query and every MS MARCO dev query",
+   "p": 0.97,
+   "value": 0,
+   "held": true
+  },
+  {
+   "id": "v3_size_is_the_estimate",
+   "claim": "the packed postings in a version-3 file take exactly packed_estimate's doc_bytes + tf_bytes + two bytes a block",
+   "p": 0.8,
+   "value": [
+    0,
+    0
+   ],
+   "held": true
+  },
+  {
+   "id": "v3_query_time",
+   "claim": "plain MaxScore at k = 10 on NQ, one thread, in memory: version 3 takes between 1.00 and 1.30 times version 2's time per query in the round-by-round design, in each order",
+   "low": 1.0,
+   "high": 1.3,
+   "p": 0.6,
+   "value": [
+    0.9910936265834418,
+    1.0126608283698393
+   ],
+   "held": false
+  },
+  {
+   "id": "v3_not_much_slower",
+   "claim": "that ratio is at most 1.30",
+   "high": 1.3,
+   "p": 0.75,
+   "value": 1.0126608283698393,
+   "held": true
+  },
+  {
+   "id": "demo_file",
+   "claim": "the demo's base index converted to version 3 offline is at most 0.40 of its 1,209,138,288 bytes",
+   "high": 0.4,
+   "p": 0.65,
+   "value": 0.24705988633783135,
+   "held": true
+  },
+  {
+   "id": "raw_path_unchanged",
+   "claim": "on the same NQ version-2 file and runner, the build at the measured commit takes between 0.97 and 1.03 times the time per query of the build at main b4f611c (plain MaxScore, k = 10, every judged query, 3 rounds a process, 8 processes in the order base new new base new base base new): the median over the four pairs of processes, with the same top-k from both builds",
+   "low": 0.97,
+   "high": 1.03,
+   "p": 0.6,
+   "why": "the evaluators became generic over a List cursor so that a packed list can stand in for the two slices; for raw postings the compiled code should be the same loops, but inlining can go either way and I have not timed it",
+   "value": 1.0557960002994355,
+   "by_first": {
+    "base": 1.0551503698630538,
+    "new": 1.0605926440642242
+   },
+   "same_top_k": true,
+   "held": false
+  }
+ ],
+ "held": 4,
+ "missed": [
+  "v3_query_time",
+  "raw_path_unchanged"
+ ],
+ "not_scored": [],
+ "of": 6,
+ "work_mismatches": 0,
+ "default_format": {
+  "measured_ratio": 1.0126608283698393,
+  "raw_path_ratio": 1.0557960002994355,
+  "raw_path_slower_than_the_bound": true,
+  "ratio": 1.0691632522527894,
+  "decision": "version 3 by default"
+ },
+ "repeat": {
+  "plan": "results/packed_v3_repeat_plan.json",
+  "runs": {
+   "nq": "results/packed_ab_nq_repeat.json",
+   "msmarco": "results/packed_ab_msmarco_repeat.json",
+   "raw_path": "results/raw_path_check_repeat.json"
+  },
+  "claims": [
+   {
+    "id": "raw_path_after_fix",
+    "claim": "with the change, the build at the measured commit takes between 0.97 and 1.03 times the time per query of the build at main b4f611c on the same NQ version-2 file (the same check as raw_path_unchanged: the median over the four pairs of processes, the same top-k from both builds)",
+    "low": 0.97,
+    "high": 1.03,
+    "p": 0.65,
+    "value": 0.9799637483750362,
+    "held": true
+   },
+   {
+    "id": "nq_v3_after_fix",
+    "claim": "version 3 over version 2 on NQ, round by round: the larger of the two medians by leading format is at most 1.15",
+    "high": 1.15,
+    "p": 0.7,
+    "value": 1.1866998138363392,
+    "held": false
+   },
+   {
+    "id": "nq_v3_after_fix_range",
+    "claim": "both of those medians are between 0.98 and 1.10",
+    "low": 0.98,
+    "high": 1.1,
+    "p": 0.5,
+    "value": [
+     1.1866998138363392,
+     1.1789825663420959
+    ],
+    "held": false
+   },
+   {
+    "id": "msmarco_v3_after_fix",
+    "claim": "version 3 over version 2 on MS MARCO, round by round: the larger of the two medians by leading format is between 1.05 and 1.25",
+    "low": 1.05,
+    "high": 1.25,
+    "p": 0.65,
+    "value": 1.0563357356951135,
+    "held": true
+   },
+   {
+    "id": "repeat_identical",
+    "claim": "no query on either corpus returns a different top 10 or different work counters from the two files",
+    "p": 0.97,
+    "value": 0,
+    "held": true
+   }
+  ],
+  "held": 3,
+  "missed": [
+   "nq_v3_after_fix",
+   "nq_v3_after_fix_range"
+  ],
+  "not_scored": [],
+  "of": 5
+ },
+ "fix_check": {
+  "plan": "results/packed_v3_fix_check_plan.json",
+  "runs": {
+   "on_v3": "results/fix_check_v3.json",
+   "on_v2": "results/fix_check_v2.json"
+  },
+  "claims": [
+   {
+    "id": "fix_on_packed_path",
+    "claim": "on NQ's version-3 file the build with evaluate out of line takes at most 1.03 times the time per query of the build at 9f11e52 (median over the four pairs of processes, same top-k)",
+    "high": 1.03,
+    "p": 0.6,
+    "value": 1.0139007723324505,
+    "by_first": {
+     "base": 1.0256011381360999,
+     "new": 1.002784800774406
+    },
+    "held": true
+   },
+   {
+    "id": "fix_on_raw_path",
+    "claim": "on NQ's version-2 file it takes between 0.90 and 0.97 times the time per query of the build at 9f11e52",
+    "low": 0.9,
+    "high": 0.97,
+    "p": 0.6,
+    "value": 0.9652860064853014,
+    "by_first": {
+     "base": 0.9770043727832678,
+     "new": 0.962436120732887
+    },
+    "held": true
+   }
+  ],
+  "held": 2,
+  "missed": [],
+  "of": 2,
+  "v3_over_v2_by_build": {
+   "base": 1.1030165535555396,
+   "new": 1.1605547437811379
+  },
+  "cpu": "AMD EPYC 7763 64-Core Processor"
+ },
+ "written_at": "2026-12-14T13:40Z",
+ "order_of_events": [
+  "9f11e52 (the format, the benchmark and results/packed_v3_plan.json) reached GitHub at 2026-12-14T08:33:28Z, the branch's creation in the repository's activity log. The scored runs were created after it and checked it out: offload run 49248124628 (NQ and the raw-path check) at 08:51:10Z, run 49250984463 (MS MARCO) at 09:08:13Z. The demo file was converted on the Mac in between.",
+  "Development run 49261587828, created 10:07:44Z at 9f11e52: three raw-path checks on one runner, the third with #[inline(never)] applied to the checkout by sed. Its three files are results/raw_path_dev_*.json; none is a result.",
+  "fcaea40 (the change as commit 3bb9630, and results/packed_v3_repeat_plan.json with its scoring) was pushed at 12:39:05Z. The repeats were created after it and checked it out: run 49288215269 (NQ and the raw-path check) at 12:39:22Z, run 49288294895 (MS MARCO) at 12:39:50Z.",
+  "814a80d (results/packed_v3_fix_check_plan.json with its scoring; the Rust is fcaea40's) was pushed at 13:03:22Z. Run 49292596248, the same-runner check, was created at 13:03:35Z and checked it out. MS MARCO's repeat finished after that plan was written; the plan says so.",
+  "The first push printed a network error after the hook passed; the branch was on GitHub at 9f11e52 all the same, by the activity log and git ls-remote."
+ ],
+ "reading": [
+  "On NQ's 2,681,468 passages the packed file is 334.7 MB against 1,071.8 MB, 0.312 of it; on MS MARCO's 8,841,823 it is 830.8 MB against 2,476.2 MB, 0.335. The packed postings are the baseline's estimate to the byte in all four runs, and the repeats wrote files of the same sizes as the scored runs.",
+  "Every one of the 3,452 NQ test queries and the 6,980 MS MARCO dev queries returned the same top 10 from the two files, score bits included, with the same work counters, in the scored runs and in the repeats.",
+  "The scored runs: on NQ the packed file took 0.991 of the raw file's time per query in the rounds the raw file led and 1.013 in the rounds the packed file led (2.44 against 2.45 ms a query; interleaved inside each query, 1.016). On MS MARCO it took 1.151 and 1.146 (5.17 against 5.96 ms; interleaved, 1.127).",
+  "The raw path in the scored run: this branch's build took 1.056 times main's build on the same raw file (1.055 in the pairs main's build led, 1.061 in the pairs this build led), with the same top 10. The evaluators had become generic over the posting list, and both copies were inlined into one function.",
+  "With evaluate kept out of line the same check read 0.980 (0.980 and 0.979 by leading build), on another runner.",
+  "The repeats, with that change: the packed file took 1.187 and 1.179 of the raw file's time on NQ (3.01 against 3.57 ms; interleaved, 1.160) and 1.056 and 1.053 on MS MARCO (5.33 against 5.60 ms; interleaved, 1.074).",
+  "The four runs were on four CPUs (NQ on Intel(R) Xeon(R) 6973P-C and then INTEL(R) XEON(R) PLATINUM 8573C, MS MARCO on AMD EPYC 7763 64-Core Processor and then AMD EPYC 9V45 96-Core Processor), so they do not say what the change did to the packed path.",
+  "The check that does timed the build before the change and the build after it on one runner (AMD EPYC 7763 64-Core Processor): on NQ's packed file the build with the change took 1.014 times the build before it, and on the raw file 0.965. On that runner the packed file's time over the raw file's was 1.10 before the change and 1.16 after it: the change made the raw path faster and did not make the packed path faster.",
+  "Loading the packed file decodes every block to check it: 0.16 s against 0.12 s on NQ and 0.47 s against 0.20 s on MS MARCO in the scored runs.",
+  "The demo's base index (1,999,486 documents, 139,395,345 postings) converts from 1,209,138,288 to 298,729,568 bytes, 0.247 of it, in 9.5 s on the Mac, and the packed file written back raw has the source file's hash. The running demo was not touched."
+ ],
+ "decisions": {
+  "default_format": "The packed format is opt-in: save writes the raw format unless asked. The prediction's second rule, read on NQ's scored run as the plan says, gives the packed format by default (1.013 times the raw path's 1.056 is 1.069, under the rule's 1.15). MS MARCO's scored run reads 1.151 and NQ's repeat 1.187, both over it. I took the stricter reading before the repeat ran (results/packed_v3_repeat_plan.json), and the repeat did not reopen it.",
+  "raw_path": "evaluate stays out of line: with it the raw path is at 0.980 of main's build where it was at 1.056.",
+  "next": "The packed format's cost in query time went from 0.991 to 1.187 of the raw format's across the four runs, on four CPUs. A faster block decode comes before the packed format can be the default; the bounded-memory builder for the larger corpora writes the packed format either way."
+ },
+ "against_my_expectations": [
+  "I expected the packed path to cost something on every machine. On one CPU it cost nothing, against a raw path that was itself slow in that build.",
+  "I expected the generic evaluators to compile to the same loops for raw postings. The raw path was slower by more than the claim's band until evaluate was kept out of line.",
+  "I expected NQ's repeat to stay under the rule's threshold. It read above it, on a CPU the first run did not have."
+ ],
+ "corrections": [
+  "2026-12-14: results/packed_v3_plan.json says the prediction was 'pushed 2026-12-14T02:04Z at 3bf9d5e'. 02:04:35Z is that commit's time; the push was at 02:09:38Z, 15 s before the first baseline run (the verifier's note on PR 102). The plan file stays as pushed."
+ ],
+ "limits": [
+  "One run per row, each on the CPU the runner happened to have; the corpora's difference is not separated from the machines'.",
+  "Everything is in memory: both files are mapped and every posting has been read before timing. Nothing here measures an index larger than memory, the case the packed format is for.",
+  "The raw-path fix is shown to work, not explained: the two development checks meant to say which commit slowed the raw path were too noisy to say.",
+  "The same-runner check's two files were timed one after the other, so its packed-over-raw figures per build come from processes minutes apart.",
+  "The block decode is scalar. No other decode was tried."
+ ]
+}

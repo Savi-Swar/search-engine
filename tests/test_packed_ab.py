@@ -647,3 +647,169 @@ def test_the_fix_check_plan_quotes_the_repeat_from_its_files() -> None:
         ("scored_raw_path_ratio_median", "raw_path_check"),
     ):
         assert known[key] == json.loads((RESULTS / f"{name}.json").read_text())["ratio_median"]
+
+
+# ---- the committed outcome ----
+
+
+def committed(name: str) -> dict:
+    return json.loads((RESULTS / f"{name}.json").read_text())
+
+
+def test_the_committed_outcome_is_recomputed_from_the_runs() -> None:
+    out = committed("packed_v3_outcome")
+    again = packed_ab.outcome(
+        committed("packed_postings_prediction"),
+        committed("packed_v3_plan"),
+        committed("packed_ab_nq"),
+        committed("packed_ab_msmarco"),
+        committed("packed_demo_file"),
+        committed("raw_path_check"),
+    )
+    again["repeat"] = packed_ab.repeat_outcome(
+        REPEAT_PLAN,
+        committed("packed_ab_nq_repeat"),
+        committed("packed_ab_msmarco_repeat"),
+        committed("raw_path_check_repeat"),
+    )
+    again["fix_check"] = packed_ab.score_fix_check(
+        FIX_PLAN, committed("fix_check_v3"), committed("fix_check_v2")
+    )
+    for key, value in again.items():
+        assert out[key] == value, key
+    assert (out["held"], out["of"], out["missed"]) == (
+        4,
+        6,
+        ["v3_query_time", "raw_path_unchanged"],
+    )
+    assert (out["repeat"]["held"], out["repeat"]["of"]) == (3, 5)
+    assert out["repeat"]["missed"] == ["nq_v3_after_fix", "nq_v3_after_fix_range"]
+    assert (out["fix_check"]["held"], out["fix_check"]["of"]) == (2, 2)
+    # each run file is the commit's it says: the checks name their builds
+    assert committed("raw_path_check")["sha"]["new"] == ["9f11e52dabf5b99b3251161207c66b6f65810096"]
+    assert committed("raw_path_check_repeat")["sha"]["new"] == [
+        "fcaea40b48668ea61a89e1a28782804c334b4f05"
+    ]
+    for name in ("fix_check_v3", "fix_check_v2"):
+        assert committed(name)["sha"] == {
+            "base": ["9f11e52dabf5b99b3251161207c66b6f65810096"],
+            "new": ["814a80dc04b468dd687e503debc73df0f6dd577b"],
+        }
+    for name in ("raw_path_check", "raw_path_check_repeat"):
+        assert committed(name)["sha"]["base"] == ["b4f611c68b719c7e6613bd147403190fc87f72c1"]
+
+
+def test_the_figures_in_the_outcomes_prose_come_from_the_runs() -> None:
+    import re
+
+    out = committed("packed_v3_outcome")
+    nq, ms = committed("packed_ab_nq"), committed("packed_ab_msmarco")
+    nqr, msr = committed("packed_ab_nq_repeat"), committed("packed_ab_msmarco_repeat")
+    chk, chkr = committed("raw_path_check"), committed("raw_path_check_repeat")
+    f3, f2 = committed("fix_check_v3"), committed("fix_check_v2")
+    demo, rule = committed("packed_demo_file"), out["default_format"]
+    k = nq["params"]["k"]
+
+    def led(r: dict) -> tuple[str, str]:
+        b = r["rounds"]["ratio_by_first"]
+        return f"{b['v2']:.3f}", f"{b['v3']:.3f}"
+
+    def per_query(r: dict) -> str:
+        return f"{r['rounds']['v2_ms_median']:.2f} against {r['rounds']['v3_ms_median']:.2f} ms"
+
+    def inside(r: dict) -> str:
+        return f"interleaved, {r['paired']['ratio']:.3f}"
+
+    def size(r: dict) -> str:
+        s = r["size"]
+        return f"{s['v3_file_bytes'] / 1e6:,.1f} MB against {s['v2_file_bytes'] / 1e6:,.1f} MB"
+
+    def load(r: dict) -> str:
+        p = r["phases"]
+        return f"{p['load_v3']['wall_s']:.2f} s against {p['load_v2']['wall_s']:.2f} s"
+
+    def by(c: dict) -> tuple[str, str]:
+        return f"{c['ratio_by_first']['base']:.3f}", f"{c['ratio_by_first']['new']:.3f}"
+
+    builds = out["fix_check"]["v3_over_v2_by_build"]
+    largest = {
+        n: max(r["rounds"]["ratio_by_first"].values()) for n, r in (("ms", ms), ("nqr", nqr))
+    }
+    lowest = min(min(r["rounds"]["ratio_by_first"].values()) for r in (nq, ms, nqr, msr))
+    expected = {
+        "reading": [
+            f"On NQ's {nq['build']['docs']:,} passages the packed file is {size(nq)}, "
+            f"{nq['size']['v3_over_v2']:.3f} of it; on MS MARCO's {ms['build']['docs']:,} "
+            f"it is {size(ms)}, {ms['size']['v3_over_v2']:.3f}.",
+            f"Every one of the {nq['identity']['queries']:,} NQ test queries and the "
+            f"{ms['identity']['queries']:,} MS MARCO dev queries returned the same top {k}",
+            f"on NQ the packed file took {led(nq)[0]} of the raw file's time per query in the "
+            f"rounds the raw file led and {led(nq)[1]} in the rounds the packed file led "
+            f"({per_query(nq)} a query; interleaved inside each query, "
+            f"{nq['paired']['ratio']:.3f}). "
+            f"On MS MARCO it took {led(ms)[0]} and {led(ms)[1]} ({per_query(ms)}; {inside(ms)}).",
+            f"this branch's build took {chk['ratio_median']:.3f} times main's build on the same "
+            f"raw file ({by(chk)[0]} in the pairs main's build led, {by(chk)[1]} in the pairs "
+            f"this build led), with the same top {k}.",
+            f"the same check read {chkr['ratio_median']:.3f} ({by(chkr)[0]} and {by(chkr)[1]} "
+            "by leading build), on another runner.",
+            f"the packed file took {led(nqr)[0]} and {led(nqr)[1]} of the raw file's time on NQ "
+            f"({per_query(nqr)}; {inside(nqr)}) and {led(msr)[0]} and {led(msr)[1]} on MS MARCO "
+            f"({per_query(msr)}; {inside(msr)}).",
+            f"(NQ on {nq['machine']['cpu']} and then {nqr['machine']['cpu']}, MS MARCO on "
+            f"{ms['machine']['cpu']} and then {msr['machine']['cpu']})",
+            f"on one runner ({f3['machine']['cpu']}): on NQ's packed file the build with the "
+            f"change took {f3['ratio_median']:.3f} times the build before it, and on the raw "
+            f"file {f2['ratio_median']:.3f}. On that runner the packed file's time over the raw "
+            f"file's was {builds['base']:.2f} before the change and {builds['new']:.2f} after it",
+            f"{load(nq)} on NQ and {load(ms)} on MS MARCO in the scored runs.",
+            f"({demo['docs']:,} documents, {demo['postings']:,} postings) converts from "
+            f"{demo['v2_file_bytes']:,} to {demo['v3_file_bytes']:,} bytes, "
+            f"{demo['v3_over_v2']:.3f} of it, in {demo['seconds']:.1f} s on the Mac",
+        ],
+        "decisions": [
+            f"({rule['measured_ratio']:.3f} times the raw path's {rule['raw_path_ratio']:.3f} is "
+            f"{rule['ratio']:.3f}, under the rule's {packed_ab.DEFAULT_AT_MOST:.2f}). MS MARCO's "
+            f"scored run reads {largest['ms']:.3f} and NQ's repeat {largest['nqr']:.3f}, "
+            "both over it.",
+            "results/packed_v3_repeat_plan.json",
+            f"the raw path is at {chkr['ratio_median']:.3f} of main's build where it was at "
+            f"{chk['ratio_median']:.3f}.",
+            f"went from {lowest:.3f} to {largest['nqr']:.3f} of the raw format's "
+            "across the four runs",
+        ],
+        "against_my_expectations": [],
+    }
+    for key, fragments in expected.items():
+        value = out[key]
+        text = " ".join(value.values() if isinstance(value, dict) else value)
+        spans = []
+        for fragment in fragments:
+            assert text.count(fragment) == 1, fragment
+            at = text.index(fragment)
+            spans.append((at, at + len(fragment)))
+        loose = [
+            text[max(0, m.start() - 30) : m.end() + 10]
+            for m in re.finditer(r"(?<![A-Za-z@])\d[\d,]*(?:\.\d+)?", text)
+            if not any(a <= m.start() and m.end() <= b for a, b in spans)
+        ]
+        assert loose == [], key
+    # what the sentences say beyond their numbers
+    runs = (nq, ms, nqr, msr)
+    assert all(r["size"]["packed_minus_estimate"] == 0 for r in runs)
+    assert all(r["identity"]["top_k_mismatches"] == 0 for r in runs)
+    assert all(r["identity"]["work_mismatches"] == 0 for r in runs)
+    assert nq["size"]["v3_file_bytes"] == nqr["size"]["v3_file_bytes"]
+    assert ms["size"]["v3_file_bytes"] == msr["size"]["v3_file_bytes"]
+    assert nq["identity"]["queries"] == nqr["identity"]["queries"]
+    assert ms["identity"]["queries"] == msr["identity"]["queries"]
+    assert len({r["machine"]["cpu"] for r in runs}) == 4
+    assert all(c["same_top_k"] for c in (chk, chkr, f3, f2))
+    assert chk["machine"]["cpu"] != chkr["machine"]["cpu"]
+    assert f2["ratio_median"] < 1 <= f3["ratio_median"] and builds["base"] < builds["new"]
+    assert demo["round_trip"]["identical"] is True
+    assert demo["round_trip"]["source_sha256"] == demo["round_trip"]["back_to_v2_sha256"]
+    # the decision is the one the code makes: a built index saves raw unless asked
+    assert rule["decision"] == "version 3 by default" and rule["ratio"] <= packed_ab.DEFAULT_AT_MOST
+    assert largest["ms"] > packed_ab.DEFAULT_AT_MOST and largest["nqr"] > packed_ab.DEFAULT_AT_MOST
+    assert all(r["machine"]["extension_build"] == "release" for r in runs)
