@@ -141,8 +141,11 @@
  "run": "results/wiki_scale.json (raw first-answer ranks and top hits in results/wiki_scale_raw.json.gz)",
  "pushed": {
   "prediction": "2026-12-14T14:44:08Z",
-  "source": "the repository's activity log on GitHub, read by hand; the test compares it only with the run file's own clock"
+  "run_created": "2026-12-14T14:44:25Z",
+  "run_finished": "2026-12-14T15:12:49Z",
+  "source": "the repository's activity log and the offload run on GitHub, read by hand; the test checks only their order around the run file's own clock"
  },
+ "revised_at": "2026-12-14T15:46Z, after the verifier's read of 8e7c055: what the parts' peaks did, by thirds",
  "order_of_events": [
   "fcdc82f (the prediction, bench/wiki_scale, the scorer) reached GitHub at 2026-12-14T14:44:08Z, the creation of the branch claude/wiki-scale in the repository's activity log.",
   "Offload run 49312596002 was created at 14:44:25Z, checked out fcdc82f and finished at 15:12:49Z with exit code 0. It is the only run of bench/wiki_scale on a runner; the two files in results/ are its artifact, byte for byte.",
@@ -151,7 +154,7 @@
  "reading": [
   "Size. The index holds 21,015,324 passages and 1,183,143,089 postings (56.3 a passage) over 5,341,107 terms, in one packed file of 2,857,249,192 bytes (136 bytes a passage). The 43 part files together were 1.275 of it.",
   "Build. Parts and merge took 1,158 s, of which the merge 44 s; the download took 67 s more. The largest resident peak of a part was 0.72 GiB. The merge held 1.39 GiB of anonymous memory, 71 bytes a passage, and with the part files it had mapped its resident peak was 4.58 GiB, the build's peak. Of the merge's anonymous memory, 0.42 GiB was already held when the last part had been saved and dropped; the merge itself added 0.97 GiB, 49 bytes a passage.",
-  "Parts. The largest peak of a later full part was 1.094 times the first's, and the last ten full parts averaged 1.027 times the ten after the first; the anonymous memory still held after a part was dropped was 0.32 GiB after the first part and 0.42 GiB after the last full one, 0.44 GiB at most (1.016 by the same average). So neither rose with the number of parts here, as both had on MS MARCO (results/parts_build_outcome.json).",
+  "Parts. The largest peak of a later full part was 1.094 times the first's, and the last ten full parts averaged 1.027 times the ten after the first; the anonymous memory still held after a part was dropped was 0.32 GiB after the first part and 0.42 GiB after the last full one, 0.44 GiB at most (1.016 by the same average). By thirds of the 42 full parts the peaks average 0.680, 0.697 and 0.697 GiB: they rose over the first third (rank correlation with the part's number +0.82 within it) and were level over the other two (-0.10 within them). After every part but the first the held memory was between 0.38 and 0.44 GiB; by thirds it averages 0.402, 0.403 and 0.412 GiB.",
   "Disk. Free space on / went from 92.4 GB at the start to 81.2 GB after the merge, the lowest reading, with the download, the parts and the merged file all present.",
   "Retrieval. Over the 3,610 questions, top-20 accuracy is 0.6302 against Pyserini's 0.6294 and top-100 is 0.7825 against 0.7825; top-1 and top-5 are 0.2224 and 0.4388. Every question got 100 passages. The search batch of all questions at that depth took 60 s on the runner's 4 CPUs.",
   "Query time. One thread, the first 1,000 questions, the median of 3 rounds: 28.5 ms at 10 results and 41.6 ms at 100.",
@@ -168,7 +171,8 @@
   "Size: the file is 2.86 GB against my 2.9, with more terms than I had reckoned on."
  ],
  "corrections": [
-  "The growth claim was written before I had looked at the per-part peaks of the MS MARCO runs it rests on, which rise part by part (found later the same day, in the verifier's read of PR 104). I gave the claim 0.70; with that series in front of me I would have given it less. It held, at 1.094."
+  "The growth claim was written before I had looked at the per-part peaks of the MS MARCO runs it rests on, which rise part by part (found later the same day, in the verifier's read of PR 104). I gave the claim 0.70; with that series in front of me I would have given it less. It held, at 1.094.",
+  "2026-12-14, after the verifier's read of 8e7c055: this outcome and the README first said that the parts' peaks did not rise over the 42 full parts, on one ratio (the last ten over the ten after the first, which skips most of the first third). The series by thirds, now in the reading, shows a rise over the first third and none after it. It is the mistake of a summary ratio standing in for the series that I had made about MS MARCO earlier the same day."
  ],
  "limits": [
   "One run, on the CPU the runner happened to have.",
@@ -176,6 +180,6 @@
   "Top-k accuracy by answer string forgives differences in ranking. Exact document lengths here, Lucene's one-byte norms there.",
   "Query time is one thread on the first questions of the test file with the whole index in memory; nothing here is a served measurement, and two of the claims on time held with less than a tenth of their bound to spare.",
   "The index file was deleted at the end of the job. It is not kept or served anywhere.",
-  "What holds the anonymous memory left after each part is still not known; here it stayed level."
+  "What holds the anonymous memory left after each part is still not known."
  ]
 }

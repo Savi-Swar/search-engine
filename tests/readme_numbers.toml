@@ -6296,13 +6296,13 @@ expr = "J('wiki_scale')['query_time']['k100']['k']"
 fmt = "d"
 
 [[n]]
-near = "did not rise over the 42 full parts"
+near = "the first third of the 42 full parts"
 text = "42"
 expr = "len([p['peak_rss_bytes'] for p in J('wiki_scale')['parts'] if p['docs'] == J('wiki_scale')['part_docs']])"
 fmt = "d"
 
 [[n]]
-near = "the largest later part is 1.09 times the first, and the last"
+near = "The largest later part is 1.09 times the first, and the last"
 text = "1.09"
 expr = "J('wiki_scale_outcome')['values']['growth']"
 fmt = ".2f"
@@ -6380,3 +6380,21 @@ near = "the merge itself added 0.97 GiB"
 text = "0.97"
 expr = "(J('wiki_scale')['build_summary']['merge_anon_peak_bytes'] - J('wiki_scale')['parts'][-1]['anon_bytes']) / 2**30"
 fmt = ".2f"
+
+[[n]]
+near = "by thirds they average 0.680,"
+text = "0.680"
+expr = "sum(x['peak_rss_bytes'] for x in [p for p in J('wiki_scale')['parts'] if p['docs'] == J('wiki_scale')['part_docs']][0:14]) / 14 / 2**30"
+fmt = ".3f"
+
+[[n]]
+near = ", 0.697 and"
+text = "0.697"
+expr = "sum(x['peak_rss_bytes'] for x in [p for p in J('wiki_scale')['parts'] if p['docs'] == J('wiki_scale')['part_docs']][14:28]) / 14 / 2**30"
+fmt = ".3f"
+
+[[n]]
+near = "and 0.697 GiB."
+text = "0.697"
+expr = "sum(x['peak_rss_bytes'] for x in [p for p in J('wiki_scale')['parts'] if p['docs'] == J('wiki_scale')['part_docs']][28:42]) / 14 / 2**30"
+fmt = ".3f"

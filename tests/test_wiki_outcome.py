@@ -159,6 +159,46 @@ def late_over_early(run: dict, key: str, n: int = 10) -> float:
     return sum(xs[-n:]) / sum(xs[1 : 1 + n])
 
 
+def thirds(run: dict, key: str) -> list[list[float]]:
+    """The full parts' values in GiB, cut into three equal runs in part order."""
+    xs = [p[key] / GIB for p in full_parts(run)]
+    n = len(xs) // 3
+    assert len(xs) == 3 * n
+    return [xs[i * n : (i + 1) * n] for i in range(3)]
+
+
+def mean(xs: list[float]) -> float:
+    return sum(xs) / len(xs)
+
+
+def rank_correlation(xs: list[float]) -> float:
+    """Spearman's correlation of a series with its own order (ties share a rank)."""
+
+    def ranks(v: list[float]) -> list[float]:
+        order = sorted(range(len(v)), key=lambda i: v[i])
+        out, i = [0.0] * len(v), 0
+        while i < len(order):
+            j = i
+            while j + 1 < len(order) and v[order[j + 1]] == v[order[i]]:
+                j += 1
+            for k in order[i : j + 1]:
+                out[k] = (i + j) / 2
+            i = j + 1
+        return out
+
+    a, b = ranks(xs), [float(i) for i in range(len(xs))]
+    ma, mb = mean(a), mean(b)
+    cov = sum((x - ma) * (y - mb) for x, y in zip(a, b, strict=True))
+    return cov / (sum((x - ma) ** 2 for x in a) * sum((y - mb) ** 2 for y in b)) ** 0.5
+
+
+def moved(xs: list[float]) -> str:
+    """The word for a stretch of parts. The cut at a rank correlation of 0.5
+    was chosen after the run; the sentences give the correlation itself."""
+    rho = rank_correlation(xs)
+    return "rose" if rho > 0.5 else "fell" if rho < -0.5 else "were level"
+
+
 def narrow(out: dict) -> list[str]:
     """Claims with an upper bound that held with less than a tenth of it to spare."""
     return [
@@ -195,11 +235,37 @@ def outcome_fragments() -> dict[str, list[str]]:
     held = run["parts"][-1]["anon_bytes"]
     added = run["phases"]["merge"]["sampled_peak_anon_bytes"] - held
     assert run["phases"]["merge"]["sampled_peak_anon_bytes"] == b["merge_anon_peak_bytes"]
+    peak3, held3 = thirds(run, "peak_rss_bytes"), thirds(run, "anon_bytes")
+    stamps = out["pushed"]
+    assert (
+        stamps["prediction"]
+        < stamps["run_created"]
+        < run["generated_at"].replace("+00:00", "Z")
+        <= stamps["run_finished"]
+    )
+    smoke = "the first 359,551 passages"
+    assert smoke in pred["written_before"]
+    cpus = {x["machine"]["cpu"] for x in (nq, ms)}
+    assert run["machine"]["cpu"] not in cpus  # "a different model from theirs"
+    for name in ("parts_build_msmarco", "parts_build_msmarco_rerun"):
+        ms_peaks = [p["peak_rss_bytes"] for p in committed(name)["parts"][:-1]]
+        assert ms_peaks[-1] > ms_peaks[1]  # the rise that argued for "less"
 
     def per_posting(x: dict) -> float:
         return x["build_summary"]["parts_s"] / x["index"]["postings"] * 1e6
 
     return {
+        "order_of_events": [
+            f"fcdc82f (the prediction, bench/wiki_scale, the scorer) reached GitHub at "
+            f"{stamps['prediction']}",
+            f"Offload run 49312596002 was created at {stamps['run_created'][11:]}, checked out "
+            f"fcdc82f and finished at {stamps['run_finished'][11:]} with exit code 0",
+            f"a smoke run over {smoke}",
+        ],
+        "limits": [
+            f"{WORDS[len(narrow(out))]} of the claims on time held with less than a tenth of "
+            "their bound to spare",
+        ],
         "reading": [
             f"The index holds {ix['docs']:,} passages and {ix['postings']:,} postings "
             f"({ix['postings_per_doc']:.1f} a passage) over {ix['terms']:,} terms, in one packed "
@@ -221,6 +287,14 @@ def outcome_fragments() -> dict[str, list[str]]:
             f"was dropped was {held_after[0]:.2f} GiB after the first part and "
             f"{held_after[-1]:.2f} GiB after the last full one, {max(held_after):.2f} GiB at most "
             f"({late_over_early(run, 'anon_bytes'):.3f} by the same average).",
+            f"By thirds of the {len(full)} full parts the peaks average {mean(peak3[0]):.3f}, "
+            f"{mean(peak3[1]):.3f} and {mean(peak3[2]):.3f} GiB: they {moved(peak3[0])} over the "
+            f"first third (rank correlation with the part's number "
+            f"{rank_correlation(peak3[0]):+.2f} within it) and {moved(peak3[1] + peak3[2])} over "
+            f"the other two ({rank_correlation(peak3[1] + peak3[2]):+.2f} within them). After "
+            f"every part but the first the held memory was between {min(held_after[1:]):.2f} and "
+            f"{max(held_after[1:]):.2f} GiB; by thirds it averages {mean(held3[0]):.3f}, "
+            f"{mean(held3[1]):.3f} and {mean(held3[2]):.3f} GiB.",
             f"Free space on / went from {free['start']:.1f} GB at the start to "
             f"{free['after_merge']:.1f} GB after the merge, the lowest reading",
             f"Over the {r['questions']:,} questions, top-20 accuracy is {r['top20']:.4f} against "
@@ -269,11 +343,15 @@ def outcome_fragments() -> dict[str, list[str]]:
             f"{v['part_peak_gib']:.2f} GiB against {claim['part_peak_gib']['expect']:.2f}, and "
             f"growth {v['growth']:.3f} against {claim['growth']['expect']:.2f}.",
             f"Size: the file is {v['file_gb']:.2f} GB against my {claim['file_gb']['expect']:.1f}",
+            "This runner's CPU is a different model from theirs",
         ],
         "corrections": [
             f"I gave the claim {claim['growth']['p']:.2f}",
             f"It held, at {v['growth']:.3f}",
             "the verifier's read of PR 104",  # a name, not a measurement
+            "with that series in front of me I would have given it less",
+            "2026-12-14, after the verifier's read of 8e7c055",
+            f"did not rise over the {len(full)} full parts",
         ],
     }
 
@@ -330,8 +408,10 @@ def test_the_figures_in_the_outcomes_prose_come_from_the_run() -> None:
         assert loose == [], key
     # what the sentences say beyond their numbers
     run = committed("wiki_scale")
-    for key in ("peak_rss_bytes", "anon_bytes"):  # "neither rose with the number of parts"
-        assert late_over_early(run, key) < 1.05
+    peak3 = thirds(run, "peak_rss_bytes")
+    assert mean(peak3[0]) < mean(peak3[1])  # "rose over the first third"
+    assert (moved(peak3[0]), moved(peak3[1] + peak3[2])) == ("rose", "were level")
+    assert set(narrow(out)) <= {"build_s", "query_ms_k10"}  # "the claims on time"
     assert narrow(out) == ["build_s", "query_ms_k10"]  # "held narrowly"
     v, claim = out["values"], {c["id"]: c for c in out["claims"]}
     for key in ("merge_anon_gib", "build_peak_gib", "part_peak_gib", "growth", "file_gb"):
@@ -350,6 +430,7 @@ def test_the_readmes_words_about_the_wikipedia_run_are_what_the_outcome_says() -
     )
     r, ref = run["retrieval"], pred["reference"]
     rows = [committed("parts_build_nq"), committed("parts_build_msmarco"), run]
+    peak3 = thirds(run, "peak_rss_bytes")
     said = {
         "all 12 held.": out["held"] == out["of"] and not out["not_scored"],
         "and top-100 equals it to four places.": f"{r['top100']:.4f}" == f"{ref['top100']:.4f}",
@@ -365,10 +446,14 @@ def test_the_readmes_words_about_the_wikipedia_run_are_what_the_outcome_says() -
         )
         == 3,
         "Two claims held narrowly,": len(narrow(out)) == 2,
-        "The parts' peaks did not rise over the 42 full parts,": late_over_early(
-            run, "peak_rss_bytes"
+        "The parts' peaks rose over the first third of the 42 full parts "
+        "and were level after it:": (
+            moved(peak3[0]),
+            moved(peak3[1] + peak3[2]),
+            mean(peak3[0]) < mean(peak3[1]),
+            len(full_parts(run)),
         )
-        < 1.05,
+        == ("rose", "were level", True, 42),
         "and the last ten full parts average": len(full_parts(run)) >= 21,
         "so the next size is built with this merge as it is.": out["next_size"]["go"] is True,
         "was pushed before the run": run["generated_at"].replace("+00:00", "Z")

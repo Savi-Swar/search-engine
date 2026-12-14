@@ -124,3 +124,24 @@ def test_the_title_is_searched_but_not_matched(
     assert raw["top_hit"] == ["5"] and raw["first_answer_rank"] == [0]
     assert out["retrieval"]["top100"] == 0.0
     assert (tmp_path / "idx" / "t.idx").exists()
+
+
+def test_a_question_with_fewer_hits_than_the_depth_is_counted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gz, qa, results = tmp_path / "p.tsv.gz", tmp_path / "q.csv", tmp_path / "results"
+    rows = [(str(i), f"body text number{i}", "Plain") for i in range(1, 151)]
+    write_tsv(gz, rows)
+    # "body text" is in all 150 passages, so that question fills its 100; "number7" is in one
+    qa.write_text("body text\t['nothing']\nnumber7\t['number7']\n", encoding="utf-8")
+    monkeypatch.setattr("search_engine.bench.util.RESULTS_DIR", results)
+    monkeypatch.setattr("search_engine.bench.evaluator_ab.RESULTS_DIR", results)
+    monkeypatch.delenv("OUT", raising=False)
+    monkeypatch.delenv("SE_KEEP_DIR", raising=False)
+    monkeypatch.setattr(wiki_scale, "machine", lambda: {"cpu": "test"})
+    argv = ["wiki_scale", "--out", "t", "--passages", str(gz), "--questions", str(qa)]
+    argv += ["--index-dir", str(tmp_path / "idx"), "--part-docs", "60", "--time-queries", "0"]
+    monkeypatch.setattr(sys, "argv", argv)
+    wiki_scale.main()
+    r = json.loads((results / "t.json").read_text())["retrieval"]
+    assert (r["questions"], r["depth"], r["questions_with_fewer_hits"]) == (2, 100, 1)
