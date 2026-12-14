@@ -500,3 +500,86 @@ def test_convert_from_the_command_line(
     assert out["bench"] == "packed_ab convert" and out["round_trip"]["identical"] is True
     assert out["v3_over_v2"] == pytest.approx(dst.stat().st_size / src.stat().st_size)
     assert "bm25.idx:" in capsys.readouterr().out
+
+
+# ---- the repeat after the raw-path fix ----
+
+RESULTS = Path(__file__).resolve().parent.parent / "results"
+REPEAT_PLAN = json.loads((RESULTS / "packed_v3_repeat_plan.json").read_text())
+
+
+def _run(v2: float, v3: float, top: int = 0, work: int = 0) -> dict:
+    return {
+        "rounds": {"ratio_by_first": {"v2": v2, "v3": v3}},
+        "identity": {"top_k_mismatches": top, "work_mismatches": work},
+    }
+
+
+def _check(ratio: float, same: bool = True) -> dict:
+    return {"ratio_median": ratio, "same_top_k": same}
+
+
+def _held(nq: dict | None, ms: dict | None, check: dict | None) -> dict:
+    return {c["id"]: c["held"] for c in packed_ab.score_repeat(REPEAT_PLAN, nq, ms, check)}
+
+
+def test_the_repeat_plan_names_the_claims_the_scorer_reads() -> None:
+    ids = [c["id"] for c in REPEAT_PLAN["claims"]]
+    assert ids == list(packed_ab.repeat_values(None, None, None))
+    assert set(_held(None, None, None).values()) == {None}
+    bounds = {c["id"]: (c.get("low"), c.get("high")) for c in REPEAT_PLAN["claims"]}
+    assert bounds == {
+        "raw_path_after_fix": (0.97, 1.03),
+        "nq_v3_after_fix": (None, 1.15),
+        "nq_v3_after_fix_range": (0.98, 1.10),
+        "msmarco_v3_after_fix": (1.05, 1.25),
+        "repeat_identical": (None, None),
+    }
+
+
+def test_each_repeat_claim_is_scored_at_its_bounds() -> None:
+    good = _held(_run(1.0, 1.05), _run(1.10, 1.20), _check(1.0))
+    assert set(good.values()) == {True}
+    # the raw path: the median inside the band and the same top-k
+    assert _held(_run(1.0, 1.05), _run(1.1, 1.2), _check(1.031))["raw_path_after_fix"] is False
+    assert _held(_run(1.0, 1.05), _run(1.1, 1.2), _check(0.969))["raw_path_after_fix"] is False
+    assert _held(_run(1.0, 1.05), _run(1.1, 1.2), _check(1.0, False))["raw_path_after_fix"] is False
+    # NQ: the larger median decides the first claim, both decide the range
+    h = _held(_run(1.16, 1.0), _run(1.1, 1.2), _check(1.0))
+    assert (h["nq_v3_after_fix"], h["nq_v3_after_fix_range"]) == (False, False)
+    h = _held(_run(1.12, 1.0), _run(1.1, 1.2), _check(1.0))
+    assert (h["nq_v3_after_fix"], h["nq_v3_after_fix_range"]) == (True, False)
+    h = _held(_run(1.0, 0.97), _run(1.1, 1.2), _check(1.0))
+    assert (h["nq_v3_after_fix"], h["nq_v3_after_fix_range"]) == (True, False)
+    # MS MARCO: the larger median, inside the band on both sides
+    assert _held(_run(1.0, 1.05), _run(1.0, 1.04), _check(1.0))["msmarco_v3_after_fix"] is False
+    assert _held(_run(1.0, 1.05), _run(1.26, 1.1), _check(1.0))["msmarco_v3_after_fix"] is False
+    assert _held(_run(1.0, 1.05), _run(1.0, 1.06), _check(1.0))["msmarco_v3_after_fix"] is True
+    # identity: a different top 10 or different work on either corpus
+    for nq, ms in (
+        (_run(1.0, 1.05, top=1), _run(1.1, 1.2)),
+        (_run(1.0, 1.05), _run(1.1, 1.2, work=1)),
+    ):
+        assert _held(nq, ms, _check(1.0))["repeat_identical"] is False
+    # a missing run leaves its claims unscored and scores the rest
+    h = _held(_run(1.0, 1.05), None, _check(1.0))
+    assert h["msmarco_v3_after_fix"] is None and h["repeat_identical"] is None
+    assert h["nq_v3_after_fix"] is True and h["raw_path_after_fix"] is True
+
+
+def test_the_repeat_plan_quotes_the_development_run_from_its_files() -> None:
+    dev = REPEAT_PLAN["known_when_written"]["development_run"]["checks"]
+    assert set(dev) == {"vs_b8325f4", "vs_033bdc8", "patched_vs_b4f611c"}
+    for name, quoted in dev.items():
+        got = json.loads((RESULTS / f"raw_path_dev_{name}.json").read_text())
+        assert quoted["ratio_median"] == got["ratio_median"]
+        assert quoted["pair_ratios"] == [p["ratio"] for p in got["pairs"]]
+        assert quoted["base_sha"] == got["sha"]["base"][0]
+        assert got["same_top_k"] is True
+    scored = REPEAT_PLAN["known_when_written"]["scored_runs"]
+    nq = json.loads((RESULTS / "packed_ab_nq.json").read_text())
+    ms = json.loads((RESULTS / "packed_ab_msmarco.json").read_text())
+    check = json.loads((RESULTS / "raw_path_check.json").read_text())
+    assert scored["nq_ratio_by_first"] == nq["rounds"]["ratio_by_first"]
+    assert scored["msmarco_ratio_by_first"] == ms["rounds"]["ratio_by_first"]
+    assert scored["raw_path_ratio_median"] == check["ratio_median"]

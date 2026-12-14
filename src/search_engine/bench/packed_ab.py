@@ -353,6 +353,82 @@ def raw_path(plan: dict[str, Any], check: dict[str, Any] | None) -> dict[str, An
     }
 
 
+def repeat_values(
+    nq: dict[str, Any] | None, msmarco: dict[str, Any] | None, check: dict[str, Any] | None
+) -> dict[str, Any]:
+    """The value each claim of ``results/packed_v3_repeat_plan.json`` is
+    about, read from the repeat's three files (None where one is missing)."""
+
+    def by_first(run: dict[str, Any] | None) -> list[float] | None:
+        got = (run or {}).get("rounds", {}).get("ratio_by_first", {})
+        return [got[f] for f in FORMATS] if set(got) == set(FORMATS) else None
+
+    ident = [(r or {}).get("identity") for r in (nq, msmarco)]
+    n, m = by_first(nq), by_first(msmarco)
+    return {
+        "raw_path_after_fix": check["ratio_median"] if check else None,
+        "nq_v3_after_fix": max(n) if n else None,
+        "nq_v3_after_fix_range": n,
+        "msmarco_v3_after_fix": max(m) if m else None,
+        "repeat_identical": (
+            None
+            if any(i is None for i in ident)
+            else sum(i["top_k_mismatches"] + i["work_mismatches"] for i in ident)
+        ),
+    }
+
+
+def score_repeat(
+    plan: dict[str, Any],
+    nq: dict[str, Any] | None,
+    msmarco: dict[str, Any] | None,
+    check: dict[str, Any] | None,
+) -> list[dict[str, Any]]:
+    """The repeat plan's claims scored: a count that must be 0, or every
+    value inside ``low``..``high``; the raw-path claim also needs the same
+    top-k from both builds."""
+    values = repeat_values(nq, msmarco, check)
+    out = []
+    for c in plan["claims"]:
+        v = values[c["id"]]
+        if v is None:
+            held = None
+        elif c["id"] == "repeat_identical":
+            held = v == 0
+        else:
+            vs = v if isinstance(v, list) else [v]
+            low, high = c.get("low", float("-inf")), c.get("high", float("inf"))
+            held = all(low <= x <= high for x in vs)
+            if c["id"] == "raw_path_after_fix":
+                held = held and check["same_top_k"] is True
+        out.append({**c, "value": v, "held": held})
+    return out
+
+
+def repeat_outcome(
+    plan: dict[str, Any],
+    nq: dict[str, Any] | None,
+    msmarco: dict[str, Any] | None,
+    check: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """The outcome's ``repeat`` key: the repeat plan's claims scored from the
+    runs at the commit that holds the fix."""
+    claims = score_repeat(plan, nq, msmarco, check)
+    return {
+        "plan": "results/packed_v3_repeat_plan.json",
+        "runs": {
+            "nq": "results/packed_ab_nq_repeat.json",
+            "msmarco": "results/packed_ab_msmarco_repeat.json",
+            "raw_path": "results/raw_path_check_repeat.json",
+        },
+        "claims": claims,
+        "held": sum(c["held"] is True for c in claims),
+        "missed": [c["id"] for c in claims if c["held"] is False],
+        "not_scored": [c["id"] for c in claims if c["held"] is None],
+        "of": len(claims),
+    }
+
+
 def outcome(
     prediction: dict[str, Any],
     plan: dict[str, Any],
@@ -541,6 +617,14 @@ def main() -> None:
             read("packed_demo_file"),
             read("raw_path_check"),
         )
+        repeat_plan = read("packed_v3_repeat_plan")
+        if repeat_plan is not None:
+            out["repeat"] = repeat_outcome(
+                repeat_plan,
+                read("packed_ab_nq_repeat"),
+                read("packed_ab_msmarco_repeat"),
+                read("raw_path_check_repeat"),
+            )
         path = RESULTS_DIR / "packed_v3_outcome.json"
         if path.exists():
             out.update({k: v for k, v in json.loads(path.read_text()).items() if k not in out})

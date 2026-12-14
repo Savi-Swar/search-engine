@@ -1,0 +1,122 @@
+{
+ "written_at": "2026-12-14T12:35Z",
+ "addendum_to": "results/packed_v3_plan.json and results/packed_postings_prediction.json, both unchanged. The scored runs at 9f11e52 stay the scored runs; this file is about one code change made after them and the repeat that measures it.",
+ "written_before": "any run at the commit that holds this file. The repeat runs check out that commit; the outcome names it and the runs' ids.",
+ "the_change": "#[inline(never)] on InvertedIndex::evaluate, the function generic over the kind of posting list. Nothing else in the Rust differs from 9f11e52.",
+ "known_when_written": {
+  "scored_runs": {
+   "files": [
+    "results/packed_ab_nq.json",
+    "results/packed_ab_msmarco.json",
+    "results/raw_path_check.json",
+    "results/packed_demo_file.json"
+   ],
+   "nq_ratio_by_first": {
+    "v2": 0.9910936265834418,
+    "v3": 1.0126608283698393
+   },
+   "nq_cpu": "Intel(R) Xeon(R) 6973P-C",
+   "msmarco_ratio_by_first": {
+    "v2": 1.1514450818400563,
+    "v3": 1.1461776140932483
+   },
+   "msmarco_cpu": "AMD EPYC 7763 64-Core Processor",
+   "raw_path_ratio_median": 1.0557960002994355,
+   "note": "4 of the 6 claims held. The raw path missed on the slow side; version 3's time on NQ missed on the fast side (one order below 1.00). The two corpora ran on different CPUs and disagree on version 3's cost."
+  },
+  "development_run": {
+   "what": "offload run 49261587828 at 9f11e52, one runner job: three raw-path checks on one NQ file, the third with the change above applied to the checkout by sed. Not a result: the patched tree was not a commit.",
+   "cpu": "AMD EPYC 9V45 96-Core Processor",
+   "checks": {
+    "vs_b8325f4": {
+     "base_sha": "b8325f4ea97cb71e1671e479af64ba87078a4b9d",
+     "ratio_median": 1.0564724493487976,
+     "pair_ratios": [
+      1.0490462787396426,
+      0.7296453557477053,
+      1.2807806923407261,
+      1.0638986199579523
+     ]
+    },
+    "vs_033bdc8": {
+     "base_sha": "033bdc830128073c5e45a9552e72d406e21f9bb5",
+     "ratio_median": 1.0239072933235183,
+     "pair_ratios": [
+      0.9805033000118643,
+      1.0275489742668773,
+      1.2687053322992052,
+      1.020265612380159
+     ]
+    },
+    "patched_vs_b4f611c": {
+     "base_sha": "b4f611c68b719c7e6613bd147403190fc87f72c1",
+     "ratio_median": 0.9927356993874564,
+     "pair_ratios": [
+      0.9651371730669958,
+      1.020334225707917,
+      1.0304381825299067,
+      0.9249623898519136
+     ]
+    }
+   },
+   "note": "The first two checks (this head against the refactor commit b8325f4 and against main 033bdc8) were meant to say which commit slowed the raw path. Their pairs spread too widely to say. The third (patched build against main b4f611c) was steadier and is the reason for the change; its two orders still differ."
+  },
+  "not_known": "whether the slowdown is the inlining; the change is the one candidate I tried. If the repeat misses, the cause is still open."
+ },
+ "commands": {
+  "nq": "SE_WHERE=\"GitHub Actions ubuntu-latest\" SE_KEEP_DIR=\"$OUT\" uv run --no-sync python -m search_engine.bench.packed_ab nq --out packed_ab_nq_repeat; scripts/raw-path-check.sh b4f611c68b719c7e6613bd147403190fc87f72c1 data/packed_ab/nq.v2.idx data/beir/nq \"$OUT/raw_path_repeat\"",
+  "msmarco": "SE_WHERE=\"GitHub Actions ubuntu-latest\" SE_KEEP_DIR=\"$OUT\" uv run --no-sync python -m search_engine.bench.packed_ab msmarco --out packed_ab_msmarco_repeat",
+  "committed_as": [
+   "results/packed_ab_nq_repeat.json",
+   "results/packed_ab_msmarco_repeat.json",
+   "results/raw_path_check_repeat.json"
+  ]
+ },
+ "claims": [
+  {
+   "id": "raw_path_after_fix",
+   "claim": "with the change, the build at the measured commit takes between 0.97 and 1.03 times the time per query of the build at main b4f611c on the same NQ version-2 file (the same check as raw_path_unchanged: the median over the four pairs of processes, the same top-k from both builds)",
+   "low": 0.97,
+   "high": 1.03,
+   "p": 0.65
+  },
+  {
+   "id": "nq_v3_after_fix",
+   "claim": "version 3 over version 2 on NQ, round by round: the larger of the two medians by leading format is at most 1.15",
+   "high": 1.15,
+   "p": 0.7
+  },
+  {
+   "id": "nq_v3_after_fix_range",
+   "claim": "both of those medians are between 0.98 and 1.10",
+   "low": 0.98,
+   "high": 1.1,
+   "p": 0.5
+  },
+  {
+   "id": "msmarco_v3_after_fix",
+   "claim": "version 3 over version 2 on MS MARCO, round by round: the larger of the two medians by leading format is between 1.05 and 1.25",
+   "low": 1.05,
+   "high": 1.25,
+   "p": 0.65
+  },
+  {
+   "id": "repeat_identical",
+   "claim": "no query on either corpus returns a different top 10 or different work counters from the two files",
+   "p": 0.97
+  }
+ ],
+ "how_each_claim_is_read": "bench.packed_ab.score_repeat, written with this file: raw_path_after_fix from ratio_median and same_top_k of the repeat's raw_path_check.json; the two NQ claims and the MS MARCO claim from rounds.ratio_by_first of each repeat run; repeat_identical from identity.top_k_mismatches + identity.work_mismatches summed over the two runs.",
+ "why_these_bounds": "The raw path got about 5% faster in the development check, and the packed path goes through the same function, so it may gain as much or not at all: on NQ that leaves version 3 anywhere from level to about 1.07. A runner's CPU is not mine to choose, and the one MS MARCO run, on another CPU than NQ's, read 1.15; NQ could read higher on that CPU than it did on the first.",
+ "decision_made_before_the_repeat": "Default format. The prediction's second rule, read on NQ as the plan says, gives 'version 3 by default' (1.013 times the raw-path ratio 1.056 is 1.07). MS MARCO's larger median is 1.151, which by the same thresholds is 'opt-in'. I take the stricter reading for this change: save keeps writing version 2 unless asked (packed=True, or an index held packed), and version 3 is opt-in. The repeat does not reopen that here, whichever way it reads; making version 3 the default is a separate change with its own measurement.",
+ "reported_not_scored": [
+  "the interleaved ratio of each repeat run, and each format's ms per query",
+  "the repeat's CPU against the scored run's, per corpus",
+  "the file sizes and packed_minus_estimate of the repeat (the format did not change; any difference would be a bug)"
+ ],
+ "limits": [
+  "One repeat per corpus, each on whatever CPU the runner has.",
+  "The scored claims are not rescored from the repeat.",
+  "A held raw_path_after_fix does not show the inlining was the cause, only that the build with the change is no slower than main's."
+ ]
+}
