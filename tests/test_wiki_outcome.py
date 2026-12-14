@@ -217,6 +217,7 @@ def outcome_fragments() -> dict[str, list[str]]:
         committed("wiki_scale_outcome"),
     )
     nq, ms = committed("parts_build_nq"), committed("parts_build_msmarco")
+    topics = committed("nq_topics_check")
     b, ix, r, q, v = (
         run["build_summary"],
         run["index"],
@@ -359,6 +360,18 @@ def outcome_fragments() -> dict[str, list[str]]:
             f"the {WORDS[10]} parts after the first are {WORDS[10]} of the first third's "
             f"{WORDS[len(peak3[0])]}",
             "The ratio did show the rise" if peaks_late > 1.01 else "The ratio did not show a rise",
+            "It does not:",
+        ],
+        "addenda": [
+            "2026-12-14, after PR 105 was merged",  # a date and a name, not measurements
+            (
+                f"the same {topics['ours_questions']:,} questions in the same order"
+                if topics["same_questions_in_order"]
+                and topics["theirs_questions"] == topics["ours_questions"]
+                else "different questions"
+            ),
+            "with the same answer lists" if topics["same_answers_in_order"] else "other answers",
+            "psgs_w100.tsv is still not checked",
         ],
     }
 
@@ -469,3 +482,32 @@ def test_the_readmes_words_about_the_wikipedia_run_are_what_the_outcome_says() -
     for sentence, true in said.items():
         assert readme.count(sentence) == 1, sentence
         assert true, sentence
+
+
+def test_topics_check_compares_questions_and_answers_in_order(tmp_path: Path) -> None:
+    from search_engine.bench.wiki_outcome import topics_check
+
+    ours = tmp_path / "nq-test.qa.csv"
+    ours.write_text("who wrote it\t['Ann', 'Bo']\nwhere is x\t['here']\n")
+    same = tmp_path / "same.jsonl"
+    same.write_text(
+        '{"question": "who wrote it", "answer": ["Ann", "Bo"]}\n'
+        '{"question": "where is x", "answer": ["here"]}\n'
+    )
+    swapped = tmp_path / "swapped.jsonl"
+    swapped.write_text(
+        '{"question": "where is x", "answer": ["here"]}\n'
+        '{"question": "who wrote it", "answer": ["Ann", "Bo"]}\n'
+    )
+    other = tmp_path / "other.jsonl"
+    other.write_text(
+        '{"question": "who wrote it", "answer": ["Ann"]}\n'
+        '{"question": "where is x", "answer": ["here"]}\n'
+    )
+    a = topics_check(ours, same)
+    assert (a["same_questions_in_order"], a["same_answers_in_order"]) == (True, True)
+    assert a["questions_sha256"]["ours"] == a["questions_sha256"]["theirs"]
+    b = topics_check(ours, swapped)
+    assert (b["same_questions_in_order"], b["same_question_set"]) == (False, True)
+    c = topics_check(ours, other)
+    assert (c["same_questions_in_order"], c["same_answers_in_order"]) == (True, False)
