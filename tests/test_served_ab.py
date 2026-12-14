@@ -300,7 +300,14 @@ def test_identical_needs_no_differing_hit_and_no_generator_error() -> None:
     p = scored_payload([0.9] * 3, [0.9] * 3)
     p["hits_identical"]["differing"] = 1
     assert not held(p)["identical"]
-    assert decide(score_claims(p)) == "opt_in_lever_closed"
+    # the rule names "opt-in, lever closed" only for a missed each-order claim; with
+    # each order held and a differing hit no sentence of it applies
+    assert held(p)["cpu_c32_each_order"]
+    assert decide(score_claims(p)) == "outside_the_rule"
+    # a differing hit with each order missed is the opt-in case
+    q = scored_payload([0.95] * 3, [0.95] * 3)
+    q["hits_identical"]["differing"] = 1
+    assert decide(score_claims(q)) == "opt_in_lever_closed"
     p = scored_payload([0.9] * 3, [0.9] * 3)
     p["layouts"][5]["load"][1]["errors"] = 2
     c = score_claims(p)[0]
@@ -589,3 +596,76 @@ def test_readme_table_reads_each_run_from_its_own_blocks() -> None:
             assert cells[10] == f"{by(BASE, led[1:]):.3f} / {by(NEW, led[1:]):.3f}"
             assert cells[11] == f"{max(cpu[BASE]) / min(cpu[BASE]):.2f}x"
     assert "served_ab" in readme.RENDERERS
+
+
+def test_decide_reports_a_conflict_when_two_sentences_of_the_rule_apply() -> None:
+    # each order's mean is at most 0.93, yet one pair is not below 1.0: the rule both
+    # proposes the default and says the switches are not worth turning on
+    p = scored_payload([0.80, 0.80, 1.0], [0.85] * 3)
+    h = held(p)
+    assert h["identical"] and h["cpu_c32_each_order"] and h["noise_floor"]
+    assert not h["cpu_c32_every_pair"]
+    assert decide(score_claims(p)) == "rule_conflicts"
+    # the same with a differing hit: only the every-pair sentence applies
+    p["hits_identical"]["differing"] = 1
+    assert decide(score_claims(p)) == "not_worth_serving"
+
+
+def test_the_figures_in_the_outcomes_prose_come_from_the_runs() -> None:
+    out = result("served_ab_outcome")
+    scored, repeat = result("served_ab_nq"), result("served_ab_nq_repeat1")
+    text = " ".join(out["reading"]) + " " + out["cost_of_the_table"]["note"]
+    s32, s1 = run_stats(scored, 32), run_stats(scored, 1)
+    r32, r1 = run_stats(repeat, 32), run_stats(repeat, 1)
+    s32w = run_stats(scored, 32, 1)
+
+    def first_block(run: dict) -> tuple[float, list[float], int]:
+        plain = [
+            (next(r for r in b["load"] if r["concurrency"] == 32)["server_cpu_ms_per_query"], i)
+            for i, b in enumerate(run["layouts"])
+            if b["arm"] == BASE
+        ]
+        return plain[0][0], [c for c, _ in plain[1:]], max(plain)[1]
+
+    b0, rest, _ = first_block(scored)
+    rb0, rrest, rtop = first_block(repeat)
+    gain = sorted((1 - x["cpu_ratio_mean"]) * 100 for x in (s32, r32))
+    more = sorted((x["qps_ratio_mean"] - 1) * 100 for x in (s32, r32))
+    sa, ra = arm_blocks(scored), arm_blocks(repeat)
+    top = max(x["cpu_ratio_max"] for x in (s32, s1, r32, r1))
+    by, rby = s32["cpu_ratio_by_first"], r32["cpu_ratio_by_first"]
+    over = s32w["cpu_ratio_by_first"][BASE]
+    expected = [
+        f"used {s32['cpu_ratio_mean']:.3f} of plain MaxScore's server CPU per query at 32 clients "
+        f"(pairs {s32['cpu_ratio_min']:.3f} to {s32['cpu_ratio_max']:.3f}) "
+        f"and {s1['cpu_ratio_mean']:.3f} at 1 client; "
+        f"QPS was {s32['qps_ratio_mean']:.3f} and {s1['qps_ratio_mean']:.3f} times",
+        f"the ratios were {r32['cpu_ratio_mean']:.3f} "
+        f"({r32['cpu_ratio_min']:.3f} to {r32['cpu_ratio_max']:.3f}) "
+        f"and {r1['cpu_ratio_mean']:.3f}, "
+        f"and QPS {r32['qps_ratio_mean']:.3f} and {r1['qps_ratio_mean']:.3f} times",
+        f"the highest pair ratio is {top:.3f}",
+        f"held on the scored run at {by[BASE]:.3f} and {by[NEW]:.3f}",
+        f"used {b0:.2f} ms of CPU per query at 32 clients where plain MaxScore's other five "
+        f"blocks used {min(rest):.2f} to {max(rest):.2f}, "
+        f"{(b0 / (sum(rest) / 5) - 1) * 100:.1f}% above their mean",
+        f"the plain-first order reads {over:.3f} and the claim would miss by {over - 0.93:.3f}",
+        f"in both orders ({rby[BASE]:.3f} and {rby[NEW]:.3f})",
+        f"({(rb0 / (sum(rrest) / 5) - 1) * 100:.1f}% above the mean of plain MaxScore's other "
+        f"five; block {rtop} was the most expensive)",
+        f"the served gain is {gain[0]:.1f}% to {gain[1]:.1f}% of server CPU per query at 32 "
+        f"clients, by runner, and {more[0]:.1f}% to {more[1]:.1f}% more QPS",
+        f"(48 MiB: {gain[1]:.1f}%; 260 MiB: {gain[0]:.1f}%)",
+        f"a median {sa[NEW]['first_search_ms']['median']:.1f} ms (scored) and "
+        f"{ra[NEW]['first_search_ms']['median']:.1f} ms (repeat) with the table against "
+        f"{sa[BASE]['first_search_ms']['median']:.1f} and "
+        f"{ra[BASE]['first_search_ms']['median']:.1f} ms without",
+        f"first search took {sa[NEW]['first_search_ms']['max']:.1f} ms",
+    ]
+    for fragment in expected:
+        assert fragment in text, fragment
+    assert len(rest) == len(rrest) == 5
+    assert (out["summary"]["scored"]["l3_cache"], out["summary"]["repeat"]["l3_cache"]) == (
+        "48 MiB (1 instance)",
+        "260 MiB (1 instance)",
+    )

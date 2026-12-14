@@ -326,16 +326,26 @@ def score_repeat(result: dict) -> list[dict]:
 
 
 def decide(claims: list[dict]) -> str:
-    """The prediction's decision rule, applied in its own order: a missed noise
-    floor asks for a repeat before anything else is read."""
+    """The prediction's decision rule, sentence by sentence. A missed noise
+    floor asks for a repeat before anything else is read. The default is
+    proposed only if ``identical`` and ``cpu_c32_each_order`` both hold; a pair
+    that is not cheaper says the switches are not worth turning on for
+    serving; if both of those apply the rule contradicts itself
+    (``rule_conflicts``). "Opt-in, lever closed" is named only for a missed
+    each-order claim with every pair cheaper and the mean held. Anything else
+    is ``outside_the_rule``."""
     held = {c["id"]: c["held"] for c in claims}
     if not held["noise_floor"]:
         return "repeat"
-    if held["identical"] and held["cpu_c32_each_order"]:
+    propose = held["identical"] and held["cpu_c32_each_order"]
+    not_worth = not held["cpu_c32_every_pair"]
+    if propose and not_worth:
+        return "rule_conflicts"
+    if propose:
         return "propose_default"
-    if not held["cpu_c32_every_pair"]:
+    if not_worth:
         return "not_worth_serving"
-    if held["cpu_c32_mean"]:
+    if not held["cpu_c32_each_order"] and held["cpu_c32_mean"]:
         return "opt_in_lever_closed"
     return "outside_the_rule"
 
