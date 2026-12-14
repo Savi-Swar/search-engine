@@ -2062,6 +2062,7 @@ dev = [
     { name = "httpx" },
     { name = "mypy" },
     { name = "pytest" },
+    { name = "regex" },
     { name = "ruff" },
 ]
 
@@ -2090,6 +2091,7 @@ dev = [
     { name = "httpx", specifier = ">=0.29.0" },
     { name = "mypy", specifier = ">=1.13" },
     { name = "pytest", specifier = ">=8" },
+    { name = "regex", specifier = ">=2024.11" },
     { name = "ruff", specifier = ">=0.9" },
 ]
 

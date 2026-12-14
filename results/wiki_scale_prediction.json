@@ -1,0 +1,158 @@
+{
+ "written_at": "2026-12-14",
+ "written_before": "any build of more than 359,551 Wikipedia passages and any run of bench/wiki_scale on a runner. The only run so far is the smoke run below, on the Mac, over the first 359,551 passages of the file.",
+ "question": "The roadmap's target is an index over tens of millions of documents built on free hardware. The build in parts (results/parts_build_outcome.json) was measured up to MS MARCO's 8,841,823 passages. This run builds one index over the 21,015,324 passages of DPR's Wikipedia split (psgs_w100.tsv.gz, 100-word passages of the 2018-12-20 English dump) on a standard GitHub runner, 500,000 passages a part, and scores it the way DPR and Pyserini do: the share of the 3,610 Natural Questions test questions with an answer string in one of the first 20 and first 100 passages. What it costs to build (time, memory, disk), how large the file is, whether retrieval matches Pyserini's published BM25, and how long a query takes.",
+ "reference": {
+  "what": "Pyserini's BM25 on its prebuilt index wikipedia-dpr-100w with the topics dpr-nq-test, default parameters (k1 = 0.9, b = 0.4)",
+  "top20": 0.6294,
+  "top100": 0.7825,
+  "source": "https://github.com/castorini/pyserini/blob/master/docs/experiments-dpr.md, section Natural Questions (NQ) with DPR-Multi, 'BM25 retrieval': 'Top20 accuracy: 0.6294', 'Top100 accuracy: 0.7825'. Read from the raw file on 2026-12-14.",
+  "their_commands": [
+   "python -m pyserini.search.lucene --index wikipedia-dpr-100w --topics dpr-nq-test --output runs/run.dpr.nq-test.bm25.trec",
+   "python -m pyserini.eval.convert_trec_run_to_dpr_retrieval_run --index wikipedia-dpr-100w --topics dpr-nq-test --input runs/run.dpr.nq-test.bm25.trec --output runs/run.dpr.nq-test.bm25.json",
+   "python -m pyserini.eval.evaluate_dpr_retrieval --retrieval runs/run.dpr.nq-test.bm25.json --topk 20 100"
+  ],
+  "their_match": "pyserini/eval/evaluate_dpr_retrieval.py: the passage text and each answer are NFD-normalized, cut into tokens by DPR's SimpleTokenizer and lower-cased; a passage has the answer when an answer's tokens appear in it as one run. The text matched is the part after the first newline of the stored contents (the comment there: '[0] is title, [1] is text'), so the title is indexed but not matched.",
+  "not_checked": "I did not run Pyserini here and did not open its index: that its indexed contents are the title, a newline and the text is read from that script, and its analyzer is taken to be the default this repository already matches on BEIR (README, the 13-dataset table)."
+ },
+ "ours": {
+  "indexed": "title, a space, text (dpr.indexed_text), the analyzer and BM25 of every other table, k1 = 0.9, b = 0.4, exact document lengths",
+  "matched": "the text column only, with the same normalization, tokens and run match (dpr.tokens, dpr.has_answer; tests/test_dpr.py compares the tokens with DPR's own pattern)",
+  "questions": "nq-test.qa.csv from DPR's downloads, 3,610 questions; I take Pyserini's dpr-nq-test topics to be the same questions by their name and count, and have not compared them"
+ },
+ "known_when_written": [
+  "smoke run on the Mac over the first 359,551 passages, 100,000 a part (not a result, not committed): 20,259,139 postings (56.35 a passage), 336,747 terms, a 59,993,496-byte file (166.9 bytes a passage, 31,222,710 of them packed postings), parts and merge 8.9 s; top-20 0.3033 and top-100 0.4227 on that prefix, which says nothing about the whole collection; 0.43 ms a query at 10 results",
+  "the build in parts on runners (results/parts_build_outcome.json): NQ's 2,681,468 passages at 500,000 a part, largest part peak 0.57 and 0.56 GiB, merge anonymous memory 0.30 and 0.34 GiB (119 bytes a passage in the first run), 78.2 and 76.1 s; MS MARCO's 8,841,823 at 1,000,000 a part, merge anonymous memory 0.72 GiB (87 bytes a passage), 194.2 and 175.6 s; later parts at most 1.12 times the first; the merge's resident peak is its anonymous memory plus about the size of the part files it has mapped",
+  "one-thread query time at 10 results on the merged files in those runs: 2.7 to 3.4 ms on NQ, 4.5 to 4.9 ms on MS MARCO",
+  "the passages file is 4,694,541,059 bytes compressed; the runners in today's runs showed 87 GB free on / and 15 GiB of memory",
+  "psgs_w100.tsv.gz has 21,015,324 passages by DPR's own description; I have not counted them"
+ ],
+ "command": "uv run --no-sync python -m search_engine.bench.wiki_scale --out wiki_scale --drop-index --drop-corpus, on one GitHub-hosted ubuntu-latest runner through offload, with SE_WHERE and SE_KEEP_DIR set as in the parts-build runs. The defaults are the run: 500,000 passages a part, depth 100, query time on the first 1,000 questions at 10 and 100 results, 3 rounds.",
+ "definitions": {
+  "passages": "index.docs of results/wiki_scale.json",
+  "questions": "retrieval.questions",
+  "postings": "index.postings",
+  "file_gb": "index.file_bytes / 10^9: the merged version-3 file",
+  "part_peak_gib": "build_summary.part_peak_rss_bytes / 2^30: the largest resident peak of a part, the kernel's mark reset between parts",
+  "growth": "the largest peak of a later full part over the first part's (bench/parts_build.growth); the short last part is left out",
+  "merge_anon_gib": "build_summary.merge_anon_peak_bytes / 2^30: the merge's anonymous memory, sampled every 0.1 s",
+  "build_peak_gib": "build_summary.peak_rss_bytes / 2^30: the larger of the parts' and the merge's resident peaks, mapped part files included",
+  "build_s": "build_summary.add_build_save_s: reading and parsing the passages, the parts, and the merge; the download is not in it",
+  "top20, top100": "retrieval.top20, retrieval.top100",
+  "query_ms_k10": "query_time.k10.mean_ms_median: one thread, the first 1,000 questions, 10 results, the median of 3 rounds of the mean"
+ },
+ "claims": [
+  {
+   "id": "passages",
+   "claim": "the index holds 21,015,324 passages",
+   "is": 21015324,
+   "p": 0.95
+  },
+  {
+   "id": "questions",
+   "claim": "3,610 questions are scored",
+   "is": 3610,
+   "p": 0.97
+  },
+  {
+   "id": "postings",
+   "claim": "postings is between 1.10 and 1.25 billion",
+   "low": 1100000000.0,
+   "high": 1250000000.0,
+   "p": 0.8,
+   "expect": 1180000000.0
+  },
+  {
+   "id": "file_gb",
+   "claim": "file_gb is between 2.6 and 3.3",
+   "low": 2.6,
+   "high": 3.3,
+   "p": 0.75,
+   "expect": 2.9
+  },
+  {
+   "id": "part_peak_gib",
+   "claim": "part_peak_gib is at most 0.9",
+   "high": 0.9,
+   "p": 0.75,
+   "expect": 0.73
+  },
+  {
+   "id": "growth",
+   "claim": "growth is at most 1.25 over the 42 full parts",
+   "high": 1.25,
+   "p": 0.7,
+   "expect": 1.13
+  },
+  {
+   "id": "merge_anon_gib",
+   "claim": "merge_anon_gib is at most 3.0",
+   "high": 3.0,
+   "p": 0.75,
+   "expect": 2.0
+  },
+  {
+   "id": "build_peak_gib",
+   "claim": "build_peak_gib is at most 7.0, against the 18.4 GiB estimated for one build",
+   "high": 7.0,
+   "p": 0.75,
+   "expect": 5.1
+  },
+  {
+   "id": "build_s",
+   "claim": "build_s is at most 1,200",
+   "high": 1200,
+   "p": 0.75,
+   "expect": 800
+  },
+  {
+   "id": "top20",
+   "claim": "top20 is within 0.01 of Pyserini's 0.6294",
+   "reference": 0.6294,
+   "tolerance": 0.01,
+   "p": 0.7
+  },
+  {
+   "id": "top100",
+   "claim": "top100 is within 0.01 of Pyserini's 0.7825",
+   "reference": 0.7825,
+   "tolerance": 0.01,
+   "p": 0.75
+  },
+  {
+   "id": "query_ms_k10",
+   "claim": "query_ms_k10 is at most 30",
+   "high": 30.0,
+   "p": 0.75,
+   "expect": 12.0
+  }
+ ],
+ "how_i_got_the_expectations": [
+  "postings: 56.35 a passage on the prefix times 21,015,324 is 1.18 billion; every passage is 100 words, so the prefix should be typical",
+  "file_gb: packed postings at 1.65 to 1.75 bytes a posting (NQ and MS MARCO whole, by subtracting the other sections) is about 2.0 GB; about 24 bytes a passage for lengths and ids is 0.5 GB; about 12 million blocks at 22 bytes is 0.27 GB; about 3 to 4 million terms (the prefix and NQ both scale to 3.0 million with an exponent of 0.54) is 0.1 GB",
+  "part_peak_gib: NQ's 0.57 GiB at 44.2 postings a passage, scaled to 56.35",
+  "merge_anon_gib: the sections other than the packed postings come to about 0.9 GB, and the measured anonymous memory was 2.0 to 2.6 times my estimate of those sections on NQ and MS MARCO",
+  "build_peak_gib: the merge's anonymous memory plus the part files it maps (about 1.15 times the merged file)",
+  "build_s: 0.65 microseconds a posting on the runners (NQ and MS MARCO) is 770 s for the parts, and the merge ran at 19 to 35 ns a posting, 25 to 40 s",
+  "query_ms_k10: 3 ms at 119 million postings and 4.7 ms at 266 million; another 4.4 times the postings, with pruning, about 12 ms"
+ ],
+ "reported_not_scored": [
+  "top1 and top5; query time at 100 results; the download's time; free disk at start, after the download and at the end, on / and the working directory (and /mnt if it exists); the load's time; time of the search batch; each part's peak; the merge's time and resident peak; bytes and postings a passage; the runner's CPU",
+  "alongside it in the README: index build time and peak build memory at each size measured so far (NQ 2.7M, MS MARCO 8.8M, Wikipedia 21M)"
+ ],
+ "decision_rules": [
+  "Quality: if top20 and top100 are both within 0.01 of the reference, the README says the 21M index reproduces Pyserini's BM25 on this test. If either is outside, the README gives the gap as measured and claims nothing about quality at this size until the cause is found (what is indexed, the analyzer, the match); the build's numbers stand either way.",
+  "Next size (next_size_rule): the merge's anonymous memory a passage measured here, times 50,000,000 passages, against 8.0 GiB. At or under it, the next collection (50 million passages or more, not chosen yet) is built with this merge as it is; over it, the merge first learns to write its per-block sections to disk as it goes.",
+  "If the run does not finish (memory, disk, time limit), its partial JSON is committed as a failed run with what it shows, and a second run needs a dated addendum pushed before it."
+ ],
+ "next_size_rule": {
+  "passages": 50000000,
+  "merge_anon_limit_gib": 8.0
+ },
+ "limits": [
+  "One run on whatever CPU the runner has.",
+  "The reference is a published number, not a run of Pyserini on the same machine, and the tolerance of 0.01 is mine.",
+  "The comparison is of top-k accuracy by answer string, which forgives small differences in ranking; it is not a comparison of rankings.",
+  "Exact document lengths here, Lucene's 1-byte norms in the reference."
+ ]
+}
