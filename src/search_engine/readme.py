@@ -1214,6 +1214,74 @@ def parts_build_rerun_claims() -> str:
     return parts_claim_rows(J("parts_build_outcome")["rerun"]["claims"], "the rerun")
 
 
+def wiki_scale_sizes() -> str:
+    """Build cost at each size measured: the two parts-build first runs and
+    the Wikipedia run, all built in parts on a GitHub runner."""
+    gib = 2**30
+    rows = [
+        "| Collection | Passages | Postings | Parts | Merged file, GB | Build, s (of which merge) "
+        "| Largest peak of a part, GiB | Merge, anonymous memory, GiB "
+        "| Peak resident memory of the build, GiB | Query, ms (10 results, one thread) "
+        "| Runner CPU |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|",
+    ]
+    for name, label in (
+        ("parts_build_nq", "NQ"),
+        ("parts_build_msmarco", "MS MARCO passage"),
+        ("wiki_scale", "Wikipedia (DPR, 100-word passages)"),
+    ):
+        r = J(name)
+        b, ix = r["build_summary"], r["index"]
+        postings = r["merge"]["postings"]
+        q = r["query_time"]
+        ms = q.get("k10", q)["mean_ms_median"]  # index_scale times one k, wiki_scale two
+        rows.append(
+            f"| {label} | {ix['docs']:,} | {postings:,} | {b['parts']} "
+            f"| {ix['file_bytes'] / 1e9:.2f} "
+            f"| {b['add_build_save_s']:,.0f} ({b['merge_s']:.0f}) "
+            f"| {b['part_peak_rss_bytes'] / gib:.2f} | {b['merge_anon_peak_bytes'] / gib:.2f} "
+            f"| {b['peak_rss_bytes'] / gib:.2f} | {ms:.1f} | {r['machine']['cpu']} |"
+        )
+    return "\n".join(rows)
+
+
+def wiki_scale_quality() -> str:
+    """Top-k accuracy by answer match on the NQ test questions, beside the
+    reference quoted in the prediction."""
+    ref, r = J("wiki_scale_prediction")["reference"], J("wiki_scale")["retrieval"]
+    return "\n".join(
+        [
+            f"| BM25, k1 = 0.9, b = 0.4, {r['questions']:,} NQ test questions "
+            "| Top-20 accuracy | Top-100 accuracy |",
+            "|---|---:|---:|",
+            f"| Pyserini, published | {ref['top20']:.4f} | {ref['top100']:.4f} |",
+            f"| Ours, exact lengths | {r['top20']:.4f} | {r['top100']:.4f} |",
+        ]
+    )
+
+
+def wiki_scale_claims() -> str:
+    rows = [
+        "| Claim, written before the run | Probability given | Measured | Held |",
+        "|---|---:|---:|---|",
+    ]
+    for c in J("wiki_scale_outcome")["claims"]:
+        v = c["value"]
+        if v is None:
+            shown = "not measured"
+        elif isinstance(v, int) or c["id"] == "postings":
+            shown = f"{v:,.0f}"
+        elif c["id"] in ("top20", "top100"):
+            shown = f"{v:.4f}"
+        elif c["id"] == "build_s":
+            shown = f"{v:,.0f}"
+        else:
+            shown = f"{v:.2f}"
+        held = {True: "yes", False: "**no**", None: "not scored"}[c["held"]]
+        rows.append(f"| {c['claim']} | {c['p']:.2f} | {shown} | {held} |")
+    return "\n".join(rows)
+
+
 def packed_v3_repeat_claims() -> str:
     """The repeat plan's claims with what the repeat measured."""
     return packed_claim_rows(J("packed_v3_outcome")["repeat"]["claims"], "the repeat")
@@ -1323,6 +1391,9 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "parts_build": parts_build,
     "parts_build_claims": parts_build_claims,
     "parts_build_rerun_claims": parts_build_rerun_claims,
+    "wiki_scale_sizes": wiki_scale_sizes,
+    "wiki_scale_quality": wiki_scale_quality,
+    "wiki_scale_claims": wiki_scale_claims,
     "packed_v3_claims": packed_v3_claims,
     "packed_v3_repeat_claims": packed_v3_repeat_claims,
     "raw_path": raw_path,

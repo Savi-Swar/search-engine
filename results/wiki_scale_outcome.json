@@ -1,0 +1,186 @@
+{
+ "claims": [
+  {
+   "id": "passages",
+   "claim": "the index holds 21,015,324 passages",
+   "is": 21015324,
+   "p": 0.95,
+   "value": 21015324,
+   "held": true
+  },
+  {
+   "id": "questions",
+   "claim": "3,610 questions are scored",
+   "is": 3610,
+   "p": 0.97,
+   "value": 3610,
+   "held": true
+  },
+  {
+   "id": "postings",
+   "claim": "postings is between 1.10 and 1.25 billion",
+   "low": 1100000000.0,
+   "high": 1250000000.0,
+   "p": 0.8,
+   "expect": 1180000000.0,
+   "value": 1183143089,
+   "held": true
+  },
+  {
+   "id": "file_gb",
+   "claim": "file_gb is between 2.6 and 3.3",
+   "low": 2.6,
+   "high": 3.3,
+   "p": 0.75,
+   "expect": 2.9,
+   "value": 2.857249192,
+   "held": true
+  },
+  {
+   "id": "part_peak_gib",
+   "claim": "part_peak_gib is at most 0.9",
+   "high": 0.9,
+   "p": 0.75,
+   "expect": 0.73,
+   "value": 0.7236442565917969,
+   "held": true
+  },
+  {
+   "id": "growth",
+   "claim": "growth is at most 1.25 over the 42 full parts",
+   "high": 1.25,
+   "p": 0.7,
+   "expect": 1.13,
+   "value": 1.0940722541352343,
+   "held": true
+  },
+  {
+   "id": "merge_anon_gib",
+   "claim": "merge_anon_gib is at most 3.0",
+   "high": 3.0,
+   "p": 0.75,
+   "expect": 2.0,
+   "value": 1.3855552673339844,
+   "held": true
+  },
+  {
+   "id": "build_peak_gib",
+   "claim": "build_peak_gib is at most 7.0, against the 18.4 GiB estimated for one build",
+   "high": 7.0,
+   "p": 0.75,
+   "expect": 5.1,
+   "value": 4.579700469970703,
+   "held": true
+  },
+  {
+   "id": "build_s",
+   "claim": "build_s is at most 1,200",
+   "high": 1200,
+   "p": 0.75,
+   "expect": 800,
+   "value": 1158.4700484779999,
+   "held": true
+  },
+  {
+   "id": "top20",
+   "claim": "top20 is within 0.01 of Pyserini's 0.6294",
+   "reference": 0.6294,
+   "tolerance": 0.01,
+   "p": 0.7,
+   "value": 0.6301939058171745,
+   "held": true
+  },
+  {
+   "id": "top100",
+   "claim": "top100 is within 0.01 of Pyserini's 0.7825",
+   "reference": 0.7825,
+   "tolerance": 0.01,
+   "p": 0.75,
+   "value": 0.7825484764542936,
+   "held": true
+  },
+  {
+   "id": "query_ms_k10",
+   "claim": "query_ms_k10 is at most 30",
+   "high": 30.0,
+   "p": 0.75,
+   "expect": 12.0,
+   "value": 28.464079770999888,
+   "held": true
+  }
+ ],
+ "held": 12,
+ "of": 12,
+ "missed": [],
+ "not_scored": [],
+ "values": {
+  "whole": true,
+  "passages": 21015324,
+  "questions": 3610,
+  "postings": 1183143089,
+  "file_gb": 2.857249192,
+  "part_peak_gib": 0.7236442565917969,
+  "growth": 1.0940722541352343,
+  "merge_anon_gib": 1.3855552673339844,
+  "build_peak_gib": 4.579700469970703,
+  "build_s": 1158.4700484779999,
+  "top20": 0.6301939058171745,
+  "top100": 0.7825484764542936,
+  "query_ms_k10": 28.464079770999888
+ },
+ "cpu": "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
+ "next_size": {
+  "passages": 50000000,
+  "merge_anon_bytes_per_doc": 70.79256260812348,
+  "estimated_merge_anon_gib": 3.2965355835912504,
+  "merge_anon_limit_gib": 8.0,
+  "go": true
+ },
+ "written_at": "2026-12-14T15:24Z",
+ "prediction": "results/wiki_scale_prediction.json",
+ "run": "results/wiki_scale.json (raw first-answer ranks and top hits in results/wiki_scale_raw.json.gz)",
+ "pushed": {
+  "prediction": "2026-12-14T14:44:08Z",
+  "run_created": "2026-12-14T14:44:25Z",
+  "run_finished": "2026-12-14T15:12:49Z",
+  "source": "the repository's activity log and the offload run on GitHub, read by hand; the test checks only their order around the run file's own clock"
+ },
+ "revised_at": "2026-12-14T15:57Z, after the verifier's reads of 8e7c055 and c83020d: what the parts' peaks did, by thirds, and what the earlier ratio had shown",
+ "order_of_events": [
+  "fcdc82f (the prediction, bench/wiki_scale, the scorer) reached GitHub at 2026-12-14T14:44:08Z, the creation of the branch claude/wiki-scale in the repository's activity log.",
+  "Offload run 49312596002 was created at 14:44:25Z, checked out fcdc82f and finished at 15:12:49Z with exit code 0. It is the only run of bench/wiki_scale on a runner; the two files in results/ are its artifact, byte for byte.",
+  "Before the prediction, on the Mac: a smoke run over the first 359,551 passages (listed in the prediction). Between that run and the prediction's commit I took a token cache out of the answer match, to bound memory at full size; the unit tests ran on the changed function, but it first met real passages in the runner run."
+ ],
+ "reading": [
+  "Size. The index holds 21,015,324 passages and 1,183,143,089 postings (56.3 a passage) over 5,341,107 terms, in one packed file of 2,857,249,192 bytes (136 bytes a passage). The 43 part files together were 1.275 of it.",
+  "Build. Parts and merge took 1,158 s, of which the merge 44 s; the download took 67 s more. The largest resident peak of a part was 0.72 GiB. The merge held 1.39 GiB of anonymous memory, 71 bytes a passage, and with the part files it had mapped its resident peak was 4.58 GiB, the build's peak. Of the merge's anonymous memory, 0.42 GiB was already held when the last part had been saved and dropped; the merge itself added 0.97 GiB, 49 bytes a passage.",
+  "Parts. The largest peak of a later full part was 1.094 times the first's, and the last ten full parts averaged 1.027 times the ten after the first; the anonymous memory still held after a part was dropped was 0.32 GiB after the first part and 0.42 GiB after the last full one, 0.44 GiB at most (1.016 by the same average). By thirds of the 42 full parts the peaks average 0.680, 0.697 and 0.697 GiB: they rose over the first third (rank correlation with the part's number +0.82 within it) and were level over the other two (-0.10 within them). After every part but the first the held memory was between 0.38 and 0.44 GiB; by thirds it averages 0.402, 0.403 and 0.412 GiB.",
+  "Disk. Free space on / went from 92.4 GB at the start to 81.2 GB after the merge, the lowest reading, with the download, the parts and the merged file all present.",
+  "Retrieval. Over the 3,610 questions, top-20 accuracy is 0.6302 against Pyserini's 0.6294 and top-100 is 0.7825 against 0.7825; top-1 and top-5 are 0.2224 and 0.4388. Every question got 100 passages. The search batch of all questions at that depth took 60 s on the runner's 4 CPUs.",
+  "Query time. One thread, the first 1,000 questions, the median of 3 rounds: 28.5 ms at 10 results and 41.6 ms at 100.",
+  "Machine: Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz, 4 CPUs, 15.6 GiB."
+ ],
+ "decisions": [
+  "Quality: both accuracies are within 0.01 of the reference (top-20 0.0008 above it, top-100 0.0000 from it), so by the prediction's rule the README says the index reproduces Pyserini's published BM25 on this test.",
+  "Next size: 71 bytes a passage times 50,000,000 passages is 3.30 GiB, under the rule's 8 GiB, so the next collection is built with this merge as it is. The 71 bytes include what the parts left behind (0.42 GiB here, which did not grow with the parts); on the merge's own 49 bytes a passage the merge would add 2.30 GiB, the verifier's point from the parts-build runs. The collection is not chosen yet."
+ ],
+ "against_my_expectations": [
+  "Build time: 1,158 s against my 800, 1.45 times it and 42 s inside the bound of 1,200. The parts ran at 0.94 microseconds a posting; in the first runs on NQ and MS MARCO they had run at 0.63 and 0.70. This runner's CPU is a different model from theirs, and I have not separated the CPU from the collection.",
+  "Query time: 28.5 ms at 10 results against my 12, 2.4 times it and 1.5 ms inside the bound of 30. From MS MARCO's first run to this one the postings grew 4.4 times and the time a query 6.4 times (4.5 ms there). The questions and the CPU differ too. I have not profiled it.",
+  "Memory: the merge's anonymous memory was 1.39 GiB against my 2.0, the build's peak 4.58 GiB against 5.1, a part's peak 0.72 GiB against 0.73, and growth 1.094 against 1.13.",
+  "Size: the file is 2.86 GB against my 2.9, with more terms than I had reckoned on."
+ ],
+ "corrections": [
+  "The growth claim was written before I had looked at the per-part peaks of the MS MARCO runs it rests on, which rise part by part (found later the same day, in the verifier's read of PR 104). I gave the claim 0.70; with that series in front of me I would have given it less. It held, at 1.094.",
+  "2026-12-14, after the verifier's read of 8e7c055: this outcome and the README first said that the parts' peaks did not rise over the 42 full parts. I read that from one ratio, the last ten full parts over the ten after the first, which was 1.027, under a line of 1.05 that I drew after the run. The ratio did show the rise (the later two thirds over the first give 1.024); the mistake was reading it as no rise. The series by thirds, now in the reading, shows a rise over the first third and none after it. It is the mistake of a summary ratio standing in for the series that I had made about MS MARCO earlier the same day.",
+  "2026-12-14, after the verifier's read of c83020d: the entry above first said that ratio 'skips most of the first third'. It does not: the ten parts after the first are ten of the first third's fourteen. The entry is reworded; this note records that it was."
+ ],
+ "limits": [
+  "One run, on the CPU the runner happened to have.",
+  "The reference is Pyserini's published number, not a run of Pyserini on the same machine; its indexed contents and analyzer are taken from its documentation and scripts, as the prediction says.",
+  "Top-k accuracy by answer string forgives differences in ranking. Exact document lengths here, Lucene's one-byte norms there.",
+  "Query time is one thread on the first questions of the test file with the whole index in memory; nothing here is a served measurement, and two of the claims on time held with less than a tenth of their bound to spare.",
+  "The index file was deleted at the end of the job. It is not kept or served anywhere.",
+  "What holds the anonymous memory left after each part is still not known."
+ ]
+}
