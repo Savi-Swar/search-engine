@@ -94,6 +94,27 @@ impl PyInvertedIndex {
         }
     }
 
+    /// `pack()` or `unpack()`: the postings are replaced in place, which a
+    /// running search reads, so this needs the index to itself.
+    fn repack(slf: &Bound<'_, Self>, pack: bool) -> PyResult<()> {
+        let mut this = slf.try_borrow_mut().map_err(|_| {
+            PyRuntimeError::new_err(
+                "cannot pack or unpack while a search is running on this index; \
+                 do it before the index is shared",
+            )
+        })?;
+        match this.state.as_mut() {
+            Some(IndexState::Built(i)) if pack => {
+                i.pack().map_err(|e| PyValueError::new_err(e.to_string()))
+            }
+            Some(IndexState::Built(i)) => {
+                i.unpack();
+                Ok(())
+            }
+            _ => Err(PyValueError::new_err("call build() first")),
+        }
+    }
+
     fn tomb(&self) -> std::sync::RwLockReadGuard<'_, Tombstones> {
         // A panic while holding the lock cannot leave a half-written bitmap
         // (one bool and one counter), so a poisoned lock is still usable.
@@ -230,20 +251,50 @@ impl PyInvertedIndex {
         Ok(self.built()?.num_terms())
     }
 
-    /// Write the built index to `path`.
-    fn save(&self, path: &str) -> PyResult<()> {
-        self.built()?
-            .save(std::path::Path::new(path))
+    /// Write the built index to `path`. `packed=True` writes format version
+    /// 3 (the postings delta-encoded and bit-packed, about a fifth of their
+    /// raw size), `packed=False` version 2 (8 bytes a posting); left out, the
+    /// file has the format the index is held in (`is_packed`). The index
+    /// itself does not change.
+    #[pyo3(signature = (path, packed = None))]
+    fn save(&self, py: Python<'_>, path: &str, packed: Option<bool>) -> PyResult<()> {
+        let idx = self.built()?;
+        let packed = packed.unwrap_or(idx.is_packed());
+        py.detach(|| idx.save_as(std::path::Path::new(path), packed))
             .map_err(|e| PyValueError::new_err(e.to_string()))
     }
 
     /// The built index as the bytes `save` writes to a file.
-    fn to_bytes<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
+    #[pyo3(signature = (packed = None))]
+    fn to_bytes<'py>(
+        &self,
+        py: Python<'py>,
+        packed: Option<bool>,
+    ) -> PyResult<Bound<'py, PyBytes>> {
+        let idx = self.built()?;
         let mut out = Vec::new();
-        self.built()?
-            .save_to(&mut out)
+        idx.save_to_as(&mut out, packed.unwrap_or(idx.is_packed()))
             .map_err(|e| PyValueError::new_err(e.to_string()))?;
         Ok(PyBytes::new(py, &out))
+    }
+
+    /// Whether the postings are held bit-packed: true after `pack()` or
+    /// after loading a version-3 file.
+    #[getter]
+    fn is_packed(&self) -> PyResult<bool> {
+        Ok(self.built()?.is_packed())
+    }
+
+    /// Bit-pack the postings in place: the same hits and work counters, a
+    /// fifth of the memory for postings. Refused while a search is running.
+    fn pack(slf: &Bound<'_, Self>) -> PyResult<()> {
+        Self::repack(slf, true)
+    }
+
+    /// Unpack the postings in place onto the heap (8 bytes each); the
+    /// reverse of `pack()`. Refused while a search is running.
+    fn unpack(slf: &Bound<'_, Self>) -> PyResult<()> {
+        Self::repack(slf, false)
     }
 
     /// Load an index from the bytes `to_bytes` (or `save`) wrote.
@@ -286,7 +337,7 @@ impl PyInvertedIndex {
     }
 
     /// Whether the postings are read from a memory map of the file (an index
-    /// saved in format version 2) rather than held on the heap.
+    /// loaded from a version-2 or version-3 file) rather than held on the heap.
     #[getter]
     fn is_mapped(&self) -> PyResult<bool> {
         Ok(self.built()?.is_mapped())
@@ -310,7 +361,9 @@ impl PyInvertedIndex {
         Ok(self.built()?.num_blocks())
     }
 
-    /// `(name, bytes)` of each array as `save` writes it, in file order.
+    /// `(name, bytes)` of each array as `save` writes it, in file order. A
+    /// packed index has `packed_bytes`, `packed_starts` and `packed_widths`
+    /// where a raw one has `docs` and `tfs`.
     fn section_bytes(&self) -> PyResult<Vec<(&'static str, usize)>> {
         Ok(self.built()?.section_bytes())
     }

@@ -1,0 +1,308 @@
+{
+  "generated_at": "2026-12-14T09:34:24+00:00",
+  "bench": "packed_ab",
+  "dataset": "msmarco",
+  "params": {
+    "k1": 0.9,
+    "b": 0.4,
+    "block_size": 128,
+    "k": 10
+  },
+  "args": {
+    "dataset": "msmarco",
+    "src": null,
+    "dst": null,
+    "no_check": false,
+    "out": "packed_ab_msmarco",
+    "data_root": "/home/runner/work/offload/offload/data/beir",
+    "index_dir": null,
+    "limit": 0,
+    "k1": 0.9,
+    "b": 0.4,
+    "k": 10,
+    "rounds": 8,
+    "paired_passes": 2,
+    "max_queries": 0,
+    "seed": 7
+  },
+  "machine": {
+    "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.43",
+    "python": "3.12.16",
+    "machine": "x86_64",
+    "cpu_busy_at_start": 0.0,
+    "loadavg_at_start": [
+      0.412109375,
+      0.49267578125,
+      0.24462890625
+    ],
+    "rayon_threads": "all",
+    "extension_build": "release",
+    "cpu": "AMD EPYC 7763 64-Core Processor",
+    "cores": 4,
+    "cpu_simd_flags": [
+      "sse4_2",
+      "avx",
+      "avx2",
+      "fma"
+    ],
+    "memory_gb": 15.608436584472656,
+    "lscpu": {
+      "CPU(s)": "4",
+      "Model name": "AMD EPYC 7763 64-Core Processor",
+      "Thread(s) per core": "2",
+      "Core(s) per socket": "2",
+      "Socket(s)": "1",
+      "Hypervisor vendor": "Microsoft",
+      "L1d cache": "64 KiB (2 instances)",
+      "L1i cache": "64 KiB (2 instances)",
+      "L2 cache": "1 MiB (2 instances)",
+      "L3 cache": "32 MiB (1 instance)"
+    },
+    "cpu_topology": [
+      "CPU NODE SOCKET CORE L1d:L1i:L2:L3 ONLINE",
+      "  0    0      0    0 0:0:0:0          yes",
+      "  1    0      0    0 0:0:0:0          yes",
+      "  2    0      0    1 1:1:1:0          yes",
+      "  3    0      0    1 1:1:1:0          yes"
+    ],
+    "heavy_processes": []
+  },
+  "disk": {
+    "at_start": {
+      "paths": {
+        "/home/runner/work/offload/offload/data/beir": {
+          "probed": "/home/runner/work/offload/offload/data/beir",
+          "device": 2049,
+          "total_bytes": 154993672192,
+          "used_bytes": 67252658176,
+          "free_bytes": 87724236800
+        },
+        "/home/runner/work/offload/offload/data/packed_ab": {
+          "probed": "/home/runner/work/offload/offload/data/packed_ab",
+          "device": 2049,
+          "total_bytes": 154993672192,
+          "used_bytes": 67252658176,
+          "free_bytes": 87724236800
+        }
+      },
+      "df_k": "Filesystem     1K-blocks     Used Available Use% Mounted on\n/dev/root      151361008 65676424  85668200  44% /\ntmpfs            8183316        0   8183316   0% /dev/shm\ntmpfs            3273328     1028   3272300   1% /run\nefivarfs          131072       32    131036   1% /sys/firmware/efi/efivars\nnone                1024        0      1024   0% /run/credentials/systemd-journald.service\nnone                1024        0      1024   0% /run/credentials/systemd-resolved.service\n/dev/sda13       1012140    85552    857828  10% /boot\n/dev/sda15        106832     6414    100418   7% /boot/efi\nnone                1024        0      1024   0% /run/credentials/systemd-networkd.service\ntmpfs            1636660        8   1636652   1% /run/user/1001\nnone                1024        0      1024   0% /run/credentials/getty@tty1.service\nnone                1024        0      1024   0% /run/credentials/serial-getty@ttyS0.service\n"
+    },
+    "after_save": {
+      "paths": {
+        "/home/runner/work/offload/offload/data/beir": {
+          "probed": "/home/runner/work/offload/offload/data/beir",
+          "device": 2049,
+          "total_bytes": 154993672192,
+          "used_bytes": 70559764480,
+          "free_bytes": 84417130496
+        },
+        "/home/runner/work/offload/offload/data/packed_ab": {
+          "probed": "/home/runner/work/offload/offload/data/packed_ab",
+          "device": 2049,
+          "total_bytes": 154993672192,
+          "used_bytes": 70559764480,
+          "free_bytes": 84417130496
+        }
+      },
+      "df_k": "Filesystem     1K-blocks     Used Available Use% Mounted on\n/dev/root      151361008 68906020  82438604  46% /\ntmpfs            8183316        0   8183316   0% /dev/shm\ntmpfs            3273328     1028   3272300   1% /run\nefivarfs          131072       32    131036   1% /sys/firmware/efi/efivars\nnone                1024        0      1024   0% /run/credentials/systemd-journald.service\nnone                1024        0      1024   0% /run/credentials/systemd-resolved.service\n/dev/sda13       1012140    85552    857828  10% /boot\n/dev/sda15        106832     6414    100418   7% /boot/efi\nnone                1024        0      1024   0% /run/credentials/systemd-networkd.service\ntmpfs            1636660        8   1636652   1% /run/user/1001\nnone                1024        0      1024   0% /run/credentials/getty@tty1.service\nnone                1024        0      1024   0% /run/credentials/serial-getty@ttyS0.service\n"
+    },
+    "at_end": {
+      "paths": {
+        "/home/runner/work/offload/offload/data/beir": {
+          "probed": "/home/runner/work/offload/offload/data/beir",
+          "device": 2049,
+          "total_bytes": 154993672192,
+          "used_bytes": 70560403456,
+          "free_bytes": 84416491520
+        },
+        "/home/runner/work/offload/offload/data/packed_ab": {
+          "probed": "/home/runner/work/offload/offload/data/packed_ab",
+          "device": 2049,
+          "total_bytes": 154993672192,
+          "used_bytes": 70560403456,
+          "free_bytes": 84416491520
+        }
+      },
+      "df_k": "Filesystem     1K-blocks     Used Available Use% Mounted on\n/dev/root      151361008 68906644  82437980  46% /\ntmpfs            8183316        0   8183316   0% /dev/shm\ntmpfs            3273328     1028   3272300   1% /run\nefivarfs          131072       32    131036   1% /sys/firmware/efi/efivars\nnone                1024        0      1024   0% /run/credentials/systemd-journald.service\nnone                1024        0      1024   0% /run/credentials/systemd-resolved.service\n/dev/sda13       1012140    85552    857828  10% /boot\n/dev/sda15        106832     6414    100418   7% /boot/efi\nnone                1024        0      1024   0% /run/credentials/systemd-networkd.service\ntmpfs            1636660        8   1636652   1% /run/user/1001\nnone                1024        0      1024   0% /run/credentials/getty@tty1.service\nnone                1024        0      1024   0% /run/credentials/serial-getty@ttyS0.service\n"
+    }
+  },
+  "phases": {
+    "build_and_save": {
+      "wall_s": 235.436232352,
+      "cpu_s": 228.112046803,
+      "peak_is_phase": true,
+      "peak_rss_bytes": 5918167040,
+      "rss_bytes": 3192479744,
+      "anon_bytes": 3174408192,
+      "file_bytes": 18071552
+    },
+    "load_v2": {
+      "wall_s": 0.19764419699998825,
+      "cpu_s": 0.19762824899999032,
+      "peak_is_phase": true,
+      "peak_rss_bytes": 4533133312,
+      "rss_bytes": 4533133312,
+      "anon_bytes": 3174408192,
+      "file_bytes": 1358725120,
+      "is_mapped": true,
+      "is_packed": false,
+      "heap_bytes": 0
+    },
+    "load_v3": {
+      "wall_s": 0.4747110110000108,
+      "cpu_s": 0.47459276600000067,
+      "peak_is_phase": true,
+      "peak_rss_bytes": 5291515904,
+      "rss_bytes": 5291515904,
+      "anon_bytes": 3174408192,
+      "file_bytes": 2117107712,
+      "is_mapped": true,
+      "is_packed": true,
+      "heap_bytes": 0
+    }
+  },
+  "phase": "done",
+  "build": {
+    "docs": 8841823,
+    "save_v2_s": 6.223624466999979,
+    "save_v3_s": 4.753017487000022
+  },
+  "estimate": {
+    "block_size": 128,
+    "postings": 266126090,
+    "blocks": 4646253,
+    "doc_bytes": 357364367,
+    "tf_bytes": 79742155
+  },
+  "size": {
+    "v2_file_bytes": 2476200688,
+    "v3_file_bytes": 830761048,
+    "v3_over_v2": 0.33549827040513286,
+    "v2_sections": {
+      "dict_bytes": 25304071,
+      "dict_ends": 21293960,
+      "offsets": 21293968,
+      "docs": 1064504360,
+      "tfs": 1064504360,
+      "doc_len": 35367292,
+      "ext_ids_bytes": 60781651,
+      "ext_ids_ends": 70734584,
+      "ext_order": 35367292,
+      "blocks_offsets": 21293968,
+      "blocks_last_doc": 18585012,
+      "blocks_max_tf": 18585012,
+      "blocks_min_len": 18585012
+    },
+    "v3_sections": {
+      "dict_bytes": 25304071,
+      "dict_ends": 21293960,
+      "offsets": 21293968,
+      "packed_bytes": 437106522,
+      "packed_starts": 37170032,
+      "packed_widths": 9292506,
+      "doc_len": 35367292,
+      "ext_ids_bytes": 60781651,
+      "ext_ids_ends": 70734584,
+      "ext_order": 35367292,
+      "blocks_offsets": 21293968,
+      "blocks_last_doc": 18585012,
+      "blocks_max_tf": 18585012,
+      "blocks_min_len": 18585012
+    },
+    "blocks": 4646253,
+    "estimated_packed_bytes": 446399028,
+    "packed_bytes_and_widths": 446399028,
+    "packed_minus_estimate": 0,
+    "packed_starts_bytes": 37170032,
+    "raw_postings_bytes": 2129008720,
+    "v3_other_bytes": 347191822,
+    "v3_other_share": 0.41792028190369224
+  },
+  "identity": {
+    "split": "dev",
+    "k": 10,
+    "queries": 6980,
+    "top_k_mismatches": 0,
+    "work_mismatches": 0,
+    "first_top_k_mismatches": [],
+    "first_work_mismatches": []
+  },
+  "memory_before_timing": {
+    "peak_rss_bytes": 6407413760,
+    "rss_bytes": 5014269952,
+    "anon_bytes": 1779912704,
+    "file_bytes": 3234357248
+  },
+  "rounds": {
+    "rounds": 8,
+    "queries": 6980,
+    "leaders": [
+      "v2",
+      "v3",
+      "v2",
+      "v3",
+      "v2",
+      "v3",
+      "v2",
+      "v3"
+    ],
+    "ms_per_query_by_round": {
+      "v2": [
+        5.174339526361032,
+        5.151317707879656,
+        5.220705216905444,
+        5.148001377936962,
+        5.160269332378224,
+        5.17287678495702,
+        5.2437299385386815,
+        6.613586529799427
+      ],
+      "v3": [
+        5.967527076647564,
+        5.905343724785101,
+        5.955310568194842,
+        5.899505907593123,
+        5.932233460315186,
+        5.983523610744986,
+        7.368071668767909,
+        7.243240701146132
+      ]
+    },
+    "ratio_by_round": [
+      1.1532925209576186,
+      1.1463753663945164,
+      1.1407099847182778,
+      1.14597986179198,
+      1.1495976427224943,
+      1.1567110255062265,
+      1.405120354238006,
+      1.0952061590953133
+    ],
+    "ratio_by_first": {
+      "v2": 1.1514450818400563,
+      "v3": 1.1461776140932483
+    },
+    "ratio_median": 1.1479865045585054,
+    "v2_ms_median": 5.173608155659026,
+    "v2_round_spread": 1.284690124238038,
+    "v3_ms_median": 5.961418822421203,
+    "v3_round_spread": 1.2489302975838414,
+    "ratio_of_per_query_minimums": 1.1528182991018017
+  },
+  "paired": {
+    "passes": 2,
+    "query_runs": 13960,
+    "ratio": 1.1273846882555745,
+    "ratio_first_touch": 1.1235542354090844,
+    "ratio_repeats": 1.1313796046820932,
+    "ratio_v2_led": 1.1075467737956064,
+    "ratio_v3_led": 1.1476068472355,
+    "median_per_query_ratio": 1.120060967969934,
+    "v2_ms_per_query": 6.375783456017192,
+    "v3_ms_per_query": 7.187960643946991
+  },
+  "default_format": {
+    "ratio": 1.1514450818400563,
+    "decision": "version 3 opt-in"
+  }
+}

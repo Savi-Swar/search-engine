@@ -1,0 +1,251 @@
+{
+ "machine": {
+  "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.43",
+  "python": "3.12.16",
+  "machine": "x86_64",
+  "cpu_busy_at_start": 0.0,
+  "loadavg_at_start": [
+   1.21435546875,
+   1.22705078125,
+   0.912109375
+  ],
+  "rayon_threads": "all",
+  "extension_build": "release",
+  "cpu": "AMD EPYC 9V45 96-Core Processor",
+  "cores": 4,
+  "cpu_simd_flags": [
+   "sse4_2",
+   "avx",
+   "avx2",
+   "fma",
+   "avx512f",
+   "avx512bw",
+   "avx512vl"
+  ],
+  "memory_gb": 15.608436584472656,
+  "lscpu": {
+   "CPU(s)": "4",
+   "Model name": "AMD EPYC 9V45 96-Core Processor",
+   "Thread(s) per core": "2",
+   "Core(s) per socket": "2",
+   "Socket(s)": "1",
+   "Hypervisor vendor": "Microsoft",
+   "L1d cache": "96 KiB (2 instances)",
+   "L1i cache": "64 KiB (2 instances)",
+   "L2 cache": "2 MiB (2 instances)",
+   "L3 cache": "32 MiB (1 instance)"
+  },
+  "cpu_topology": [
+   "CPU NODE SOCKET CORE L1d:L1i:L2:L3 ONLINE",
+   "  0    0      0    0 0:0:0:0          yes",
+   "  1    0      0    0 0:0:0:0          yes",
+   "  2    0      0    1 1:1:1:0          yes",
+   "  3    0      0    1 1:1:1:0          yes"
+  ],
+  "heavy_processes": []
+ },
+ "order": [
+  "base",
+  "new",
+  "new",
+  "base",
+  "new",
+  "base",
+  "base",
+  "new"
+ ],
+ "sha": {
+  "base": [
+   "b4f611c68b719c7e6613bd147403190fc87f72c1"
+  ],
+  "new": [
+   "9f11e52dabf5b99b3251161207c66b6f65810096"
+  ]
+ },
+ "queries": [
+  3452
+ ],
+ "k": [
+  10
+ ],
+ "pairs": [
+  {
+   "first": "base",
+   "base_ms": 2.2594125912514484,
+   "new_ms": 2.1806430811123985,
+   "ratio": 0.9651371730669958
+  },
+  {
+   "first": "new",
+   "base_ms": 2.1822272528968716,
+   "new_ms": 2.2266011544032445,
+   "ratio": 1.020334225707917
+  },
+  {
+   "first": "new",
+   "base_ms": 2.1512739466975668,
+   "new_ms": 2.2167548157589803,
+   "ratio": 1.0304381825299067
+  },
+  {
+   "first": "base",
+   "base_ms": 2.3378018140208576,
+   "new_ms": 2.1623787528968714,
+   "ratio": 0.9249623898519136
+  }
+ ],
+ "ratio_median": 0.9927356993874564,
+ "ratio_min": 0.9249623898519136,
+ "ratio_max": 1.0304381825299067,
+ "ratio_by_first": {
+  "base": 0.9450497814594547,
+  "new": 1.025386204118912
+ },
+ "same_top_k": true,
+ "runs": [
+  {
+   "label": "base",
+   "sha": "b4f611c68b719c7e6613bd147403190fc87f72c1",
+   "package": "/home/runner/work/_temp/base-b4f/src/search_engine",
+   "index": "nq.v2.idx",
+   "index_bytes": 1071801256,
+   "split": "test",
+   "k": 10,
+   "queries": 3452,
+   "load_s": 0.06613789800007908,
+   "top_k_sha256": "dfdc073e10afac0adeeea77fbebf53f7f36773fd2cbf947f015d186e456f9c0b",
+   "ms_per_query_by_round": [
+    2.2594125912514484,
+    2.2449172407300115,
+    2.327510838354577
+   ],
+   "ms_median": 2.2594125912514484
+  },
+  {
+   "label": "new",
+   "sha": "9f11e52dabf5b99b3251161207c66b6f65810096",
+   "package": "/home/runner/work/offload/offload/src/search_engine",
+   "index": "nq.v2.idx",
+   "index_bytes": 1071801256,
+   "split": "test",
+   "k": 10,
+   "queries": 3452,
+   "load_s": 0.065064128999893,
+   "top_k_sha256": "dfdc073e10afac0adeeea77fbebf53f7f36773fd2cbf947f015d186e456f9c0b",
+   "ms_per_query_by_round": [
+    2.1806430811123985,
+    2.080541861529548,
+    2.195138356604867
+   ],
+   "ms_median": 2.1806430811123985
+  },
+  {
+   "label": "new",
+   "sha": "9f11e52dabf5b99b3251161207c66b6f65810096",
+   "package": "/home/runner/work/offload/offload/src/search_engine",
+   "index": "nq.v2.idx",
+   "index_bytes": 1071801256,
+   "split": "test",
+   "k": 10,
+   "queries": 3452,
+   "load_s": 0.06837076400006481,
+   "top_k_sha256": "dfdc073e10afac0adeeea77fbebf53f7f36773fd2cbf947f015d186e456f9c0b",
+   "ms_per_query_by_round": [
+    2.24356773580533,
+    2.2266011544032445,
+    2.2250660060834297
+   ],
+   "ms_median": 2.2266011544032445
+  },
+  {
+   "label": "base",
+   "sha": "b4f611c68b719c7e6613bd147403190fc87f72c1",
+   "package": "/home/runner/work/_temp/base-b4f/src/search_engine",
+   "index": "nq.v2.idx",
+   "index_bytes": 1071801256,
+   "split": "test",
+   "k": 10,
+   "queries": 3452,
+   "load_s": 0.06627602999992632,
+   "top_k_sha256": "dfdc073e10afac0adeeea77fbebf53f7f36773fd2cbf947f015d186e456f9c0b",
+   "ms_per_query_by_round": [
+    2.1458577444959444,
+    2.241523082560834,
+    2.1822272528968716
+   ],
+   "ms_median": 2.1822272528968716
+  },
+  {
+   "label": "new",
+   "sha": "9f11e52dabf5b99b3251161207c66b6f65810096",
+   "package": "/home/runner/work/offload/offload/src/search_engine",
+   "index": "nq.v2.idx",
+   "index_bytes": 1071801256,
+   "split": "test",
+   "k": 10,
+   "queries": 3452,
+   "load_s": 0.06330923600012284,
+   "top_k_sha256": "dfdc073e10afac0adeeea77fbebf53f7f36773fd2cbf947f015d186e456f9c0b",
+   "ms_per_query_by_round": [
+    2.238934241019699,
+    2.201297954229432,
+    2.2167548157589803
+   ],
+   "ms_median": 2.2167548157589803
+  },
+  {
+   "label": "base",
+   "sha": "b4f611c68b719c7e6613bd147403190fc87f72c1",
+   "package": "/home/runner/work/_temp/base-b4f/src/search_engine",
+   "index": "nq.v2.idx",
+   "index_bytes": 1071801256,
+   "split": "test",
+   "k": 10,
+   "queries": 3452,
+   "load_s": 0.06558375999998134,
+   "top_k_sha256": "dfdc073e10afac0adeeea77fbebf53f7f36773fd2cbf947f015d186e456f9c0b",
+   "ms_per_query_by_round": [
+    2.0995714104866745,
+    2.1512739466975668,
+    2.241186968713789
+   ],
+   "ms_median": 2.1512739466975668
+  },
+  {
+   "label": "base",
+   "sha": "b4f611c68b719c7e6613bd147403190fc87f72c1",
+   "package": "/home/runner/work/_temp/base-b4f/src/search_engine",
+   "index": "nq.v2.idx",
+   "index_bytes": 1071801256,
+   "split": "test",
+   "k": 10,
+   "queries": 3452,
+   "load_s": 0.06478973599996607,
+   "top_k_sha256": "dfdc073e10afac0adeeea77fbebf53f7f36773fd2cbf947f015d186e456f9c0b",
+   "ms_per_query_by_round": [
+    2.4738507245075323,
+    2.3378018140208576,
+    2.3030826752607183
+   ],
+   "ms_median": 2.3378018140208576
+  },
+  {
+   "label": "new",
+   "sha": "9f11e52dabf5b99b3251161207c66b6f65810096",
+   "package": "/home/runner/work/offload/offload/src/search_engine",
+   "index": "nq.v2.idx",
+   "index_bytes": 1071801256,
+   "split": "test",
+   "k": 10,
+   "queries": 3452,
+   "load_s": 0.0656013669999993,
+   "top_k_sha256": "dfdc073e10afac0adeeea77fbebf53f7f36773fd2cbf947f015d186e456f9c0b",
+   "ms_per_query_by_round": [
+    2.1623787528968714,
+    2.3054228522595595,
+    2.1328031761297797
+   ],
+   "ms_median": 2.1623787528968714
+  }
+ ]
+}

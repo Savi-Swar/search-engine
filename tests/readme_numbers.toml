@@ -5869,3 +5869,136 @@ near = "The 21M estimate assumes"
 text = "21"
 expr = "J('packed_postings_outcome')['streaming_build']['passages'] / 1e6"
 fmt = ".0f"
+
+# bit-packed postings, format version 3 (results/packed_ab_*.json, raw_path_check*.json, fix_check_*.json, packed_v3_outcome.json)
+
+[[n]]
+near = "Format version 3 stores each block"
+kind = "definition"
+reason = "the format's version number (VERSION_V3 in inverted_index.rs)"
+
+[[n]]
+near = "each block of 128 postings as doc-id gaps"
+text = "128"
+expr = "J('packed_ab_nq')['params']['block_size']"
+fmt = "d"
+
+[[n]]
+near = "returned a different top 10 from it"
+text = "10"
+expr = "J('packed_ab_nq')['params']['k']"
+fmt = "d"
+
+[[n]]
+near = "nothing on one CPU (1.01 at most)"
+text = "1.01"
+expr = "max(J('packed_ab_nq')['rounds']['ratio_by_first'].values())"
+fmt = ".2f"
+
+[[n]]
+near = "and between 1.05 and"
+text = "1.05"
+expr = "min(v for n in ('packed_ab_msmarco', 'packed_ab_nq_repeat', 'packed_ab_msmarco_repeat') for v in J(n)['rounds']['ratio_by_first'].values())"
+fmt = ".2f"
+
+[[n]]
+near = "and 1.19 times the raw file's time on three others"
+text = "1.19"
+expr = "max(v for n in ('packed_ab_msmarco', 'packed_ab_nq_repeat', 'packed_ab_msmarco_repeat') for v in J(n)['rounds']['ratio_by_first'].values())"
+fmt = ".2f"
+
+[[n]]
+near = "Of 6 claims scored on the first two rows"
+text = "6"
+expr = "J('packed_v3_outcome')['of']"
+fmt = "d"
+
+[[n]]
+near = "the first two rows, 4 held"
+text = "4"
+expr = "J('packed_v3_outcome')['held']"
+fmt = "d"
+
+[[n]]
+near = "one order read 0.991"
+text = "0.991"
+expr = "min(J('packed_ab_nq')['rounds']['ratio_by_first'].values())"
+fmt = ".3f"
+
+[[n]]
+near = "the raw path itself was 5.6% slower"
+text = "5.6"
+expr = "(J('raw_path_check')['ratio_median'] - 1) * 100"
+fmt = ".1f"
+
+[[n]]
+near = "Of those 5,"
+text = "5"
+expr = "J('packed_v3_outcome')['repeat']['of']"
+fmt = "d"
+
+[[n]]
+near = "Of those 5, 3 held"
+text = "3"
+expr = "J('packed_v3_outcome')['repeat']['held']"
+fmt = "d"
+
+[[n]]
+near = "NQ's repeat read 1.19"
+text = "1.19"
+expr = "max(J('packed_ab_nq_repeat')['rounds']['ratio_by_first'].values())"
+fmt = ".2f"
+
+[[n]]
+near = "its first run read 1.01"
+text = "1.01"
+expr = "max(J('packed_ab_nq')['rounds']['ratio_by_first'].values())"
+fmt = ".2f"
+
+[[n]]
+near = "(0.965 of its time before)"
+text = "0.965"
+expr = "J('fix_check_v2')['ratio_median']"
+fmt = ".3f"
+
+[[n]]
+near = "the packed path faster (1.014)"
+text = "1.014"
+expr = "J('fix_check_v3')['ratio_median']"
+fmt = ".3f"
+
+[[n]]
+near = "the packed file cost 10% over the raw one before the fix"
+text = "10"
+expr = "(J('packed_v3_outcome')['fix_check']['v3_over_v2_by_build']['base'] - 1) * 100"
+fmt = ".0f"
+
+[[n]]
+near = "and 16% after it"
+text = "16"
+expr = "(J('packed_v3_outcome')['fix_check']['v3_over_v2_by_build']['new'] - 1) * 100"
+fmt = ".0f"
+
+[[n]]
+near = "the default at 1.15 times the raw path's time or less"
+kind = "target"
+reason = "the threshold of the prediction's second decision rule (results/packed_postings_prediction.json, decision_rules; DEFAULT_AT_MOST in bench/packed_ab.py)"
+
+[[n]]
+near = "MS MARCO's first run, at 1.151"
+text = "1.151"
+expr = "max(J('packed_ab_msmarco')['rounds']['ratio_by_first'].values())"
+fmt = ".3f"
+
+[[n]]
+near = "converts offline from 1,209 MB"
+text = "1,209"
+expr = "J('packed_demo_file')['v2_file_bytes'] / 1e6"
+fmt = ",.0f"
+
+[[n]]
+near = "to 299 MB, and the packed file"
+text = "299"
+expr = "J('packed_demo_file')['v3_file_bytes'] / 1e6"
+fmt = ".0f"
+

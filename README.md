@@ -252,6 +252,61 @@ The two misses: the sections that are not postings are 36.7% of NQ's packed file
 
 Limits: one run per corpus, on different runner CPUs, so the seconds do not compare between rows. The peak is the whole Python process's resident memory. The corpus is BEIR's copy of MS MARCO, not the collection Pyserini indexed. The 21M estimate assumes the peak stays proportional to postings, which two sizes support and do not prove.
 
+### Bit-packed postings: the index file at a third of its size
+
+The count above is now a file format. Format version 3 stores each block of 128 postings as doc-id gaps and frequencies at the block's widest bit width (`save(path, packed=True)`, or `pack()` in place); the pruning metadata is unchanged, so a query still skips whole blocks by their last doc ids and decodes only the blocks it lands in. Every evaluator reads either format through one cursor trait and returns the same hits and the same work counters. `bench/packed_ab.py` builds one index, saves it raw and packed, and compares the two files on every judged query. The claims were written before the baseline's numbers existed (`results/packed_postings_prediction.json`); the commands, how each claim is read and one more claim were pushed before any run (`results/packed_v3_plan.json`).
+
+<!-- BEGIN GENERATED: packed_format -->
+| Corpus | Passages | Queries | Version-2 file, MB | Version-3 file, MB (share) | Packed postings minus the estimate, bytes | Queries with a different top 10 / different work counters | Version 3 over version 2, time per query: rounds version 2 led / rounds version 3 led | Interleaved inside each query | ms per query, version 2 / version 3 | Load, s, version 2 / version 3 | Runner CPU |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| NQ | 2,681,468 | 3,452 | 1,071.8 | 334.7 (0.312) | 0 | 0 / 0 | 0.991 / 1.013 | 1.016 | 2.44 / 2.45 | 0.12 / 0.16 | Intel(R) Xeon(R) 6973P-C |
+| MS MARCO passage | 8,841,823 | 6,980 | 2,476.2 | 830.8 (0.335) | 0 | 0 / 0 | 1.151 / 1.146 | 1.127 | 5.17 / 5.96 | 0.20 / 0.47 | AMD EPYC 7763 64-Core Processor |
+| NQ, repeat with `evaluate` out of line | 2,681,468 | 3,452 | 1,071.8 | 334.7 (0.312) | 0 | 0 / 0 | 1.187 / 1.179 | 1.160 | 3.01 / 3.57 | 0.13 / 0.20 | INTEL(R) XEON(R) PLATINUM 8573C |
+| MS MARCO passage, repeat with `evaluate` out of line | 8,841,823 | 6,980 | 2,476.2 | 830.8 (0.335) | 0 | 0 / 0 | 1.056 / 1.053 | 1.074 | 5.33 / 5.60 | 0.15 / 0.33 | AMD EPYC 9V45 96-Core Processor |
+<!-- END GENERATED: packed_format -->
+
+The packed file is the size the baseline counted, to the byte, and no query returned a different top 10 from it. What it costs in query time depends on the machine: nothing on one CPU (1.01 at most) and between 1.05 and 1.19 times the raw file's time on three others. Each row is one run on one runner, and the four rows are four CPUs.
+
+Of 6 claims scored on the first two rows, 4 held (`results/packed_v3_outcome.json`):
+
+<!-- BEGIN GENERATED: packed_v3_claims -->
+| Claim, written before the runs | Probability given | Measured | Held |
+|---|---:|---:|---|
+| an index saved as version 3 and loaded returns the same top 10 (ids and scores, bit for bit) as the version-2 file on every NQ test query and every MS MARCO dev query | 0.97 | 0 queries differ | yes |
+| the packed postings in a version-3 file take exactly packed_estimate's doc_bytes + tf_bytes + two bytes a block | 0.80 | 0 and 0 bytes apart | yes |
+| plain MaxScore at k = 10 on NQ, one thread, in memory: version 3 takes between 1.00 and 1.30 times version 2's time per query in the round-by-round design, in each order | 0.60 | 0.991 and 1.013 | **no** |
+| that ratio is at most 1.30 | 0.75 | 1.013 | yes |
+| the demo's base index converted to version 3 offline is at most 0.40 of its 1,209,138,288 bytes | 0.65 | 0.247 | yes |
+| on the same NQ version-2 file and runner, the build at the measured commit takes between 0.97 and 1.03 times the time per query of the build at main b4f611c (plain MaxScore, k = 10, every judged query, 3 rounds a process, 8 processes in the order base new new base new base base new): the median over the four pairs of processes, with the same top-k from both builds | 0.60 | 1.056 | **no** |
+<!-- END GENERATED: packed_v3_claims -->
+
+The two misses. On NQ the packed file was as fast as the raw one, where I predicted it slower: one order read 0.991. And the raw path itself was 5.6% slower than with main's build. The evaluators had become generic over the posting list, and both copies were inlined into one function. Keeping `evaluate` out of line removed that:
+
+<!-- BEGIN GENERATED: raw_path -->
+| This branch's build | Commit | Time per query over main's build: median of four pairs | Pairs main's build led / pairs this build led | The four pairs | ms per query, main's build / this build | Same top 10 | Runner CPU |
+|---|---|---:|---:|---|---:|---|---|
+| as first measured | `9f11e52` | 1.056 | 1.055 / 1.061 | 1.058, 1.053, 1.068, 1.052 | 2.27 / 2.42 | yes | Intel(R) Xeon(R) 6973P-C |
+| with `evaluate` out of line | `fcaea40` | 0.980 | 0.980 / 0.979 | 0.980, 0.994, 0.964, 0.980 | 3.11 / 3.05 | yes | INTEL(R) XEON(R) PLATINUM 8573C |
+<!-- END GENERATED: raw_path -->
+
+That fix changed the build, so both corpora were run again, with claims written first (`results/packed_v3_repeat_plan.json`). Of those 5, 3 held:
+
+<!-- BEGIN GENERATED: packed_v3_repeat_claims -->
+| Claim, written before the repeat | Probability given | Measured | Held |
+|---|---:|---:|---|
+| with the change, the build at the measured commit takes between 0.97 and 1.03 times the time per query of the build at main b4f611c on the same NQ version-2 file (the same check as raw_path_unchanged: the median over the four pairs of processes, the same top-k from both builds) | 0.65 | 0.980 | yes |
+| version 3 over version 2 on NQ, round by round: the larger of the two medians by leading format is at most 1.15 | 0.70 | 1.187 | **no** |
+| both of those medians are between 0.98 and 1.10 | 0.50 | 1.187 and 1.179 | **no** |
+| version 3 over version 2 on MS MARCO, round by round: the larger of the two medians by leading format is between 1.05 and 1.25 | 0.65 | 1.056 | yes |
+| no query on either corpus returns a different top 10 or different work counters from the two files | 0.97 | 0 queries differ | yes |
+<!-- END GENERATED: packed_v3_repeat_claims -->
+
+NQ's repeat read 1.19 where its first run read 1.01, with a different build on a different CPU. A third check, planned before it ran (`results/packed_v3_fix_check_plan.json`), timed the build before the fix and the build after it on one runner. The fix made the raw path faster (0.965 of its time before) and did not make the packed path faster (1.014), so on that runner the packed file cost 10% over the raw one before the fix and 16% after it.
+
+The decision: the packed format is opt-in. `save` writes the raw format unless asked, and `load` reads either. The rule written in advance made the packed format the default at 1.15 times the raw path's time or less. NQ's first run is under that; MS MARCO's first run, at 1.151, and NQ's repeat are over it, and I took the stricter reading before the repeat ran. A faster block decode comes before the default changes. The demo's base index converts offline from 1,209 MB to 299 MB, and the packed file written back raw is the source byte for byte; the running demo was not touched.
+
+Limits: one run per row, on whatever CPU the runner had, so the corpora's difference is not separated from the machines'. Everything is in memory: both files are mapped and every posting has been read before timing, so nothing here measures an index larger than memory, the case the format is for. The raw-path fix is shown to work, not explained. The block decode is scalar.
+
 ### Hybrid fusion and reranking on BEIR (nDCG@10)
 
 Dense retrieval: `BAAI/bge-small-en-v1.5` (`384`-dimensional) encoded on MPS, served from our HNSW (`M = 16`, `ef_construction = 200`, `ef = 256`, `k = 100`). Fusion: reciprocal rank fusion, `k = 60`, over the BM25 and dense top-100. Convex fusion is implemented and unit-tested but not tuned or reported. Reranker: zero-shot `cross-encoder/ms-marco-MiniLM-L-6-v2` over the top-100 of the list named. Deltas are nDCG@10 points over our BM25. Quality numbers are deterministic given the model weights; no timing is claimed here.

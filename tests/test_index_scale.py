@@ -568,6 +568,51 @@ def test_the_figures_in_the_outcomes_reading_come_from_the_runs() -> None:
     assert loose == []
 
 
+def test_the_figures_in_the_outcomes_decisions_come_from_the_scored_rules() -> None:
+    """The decisions are prose, but their numbers are the ones that decide
+    each rule: built here from the outcome's computed keys, which another
+    test recomputes from the run files."""
+    out = committed("packed_postings_outcome")
+    rule, other = out["streaming_build"], out["pack_other_sections_first"]
+    millions = round(rule["passages"] / 1e6)
+    expected = {
+        "streaming_build": [
+            f"an estimated peak above {rule['limit_gib']:.0f} GiB",
+            f"before the {millions}M run",
+        ],
+        # "version 3" is the format's name, not a measurement
+        "default_format": ["needs version 3 and its A/B"],
+        "pack_other_sections_first": [
+            f"NQ's share, {other['nq_other_share_of_planned']:.3f}, "
+            f"is below {other['threshold']:.2f}",
+            f"MS MARCO's share is {other['msmarco_other_share_of_planned']:.3f}",
+        ],
+    }
+    assert set(out["decisions"]) == set(expected)
+    for key, fragments in expected.items():
+        text = out["decisions"][key]
+        spans = []
+        for fragment in fragments:
+            assert text.count(fragment) == 1, fragment
+            at = text.index(fragment)
+            spans.append((at, at + len(fragment)))
+        loose = [
+            text[max(0, m.start() - 30) : m.end() + 10]
+            for m in re.finditer(r"(?<![A-Za-z@])\d[\d,]*(?:\.\d+)?", text)
+            if not any(a <= m.start() and m.end() <= b for a, b in spans)
+        ]
+        assert loose == [], key
+    # the words follow the rules' answers
+    assert rule["streaming_build_first"] is True
+    assert rule["estimated_peak_gib"] > rule["limit_gib"]
+    assert "a bounded-memory builder comes before" in out["decisions"]["streaming_build"]
+    assert other["by_the_rule"] is False
+    assert other["nq_other_share_of_planned"] < other["threshold"]
+    assert "are not packed before the larger runs" in out["decisions"]["pack_other_sections_first"]
+    assert other["msmarco_other_share_of_planned"] >= other["threshold"]
+    assert "Open" in out["decisions"]["default_format"]
+
+
 def test_readme_tables_read_each_corpus_from_its_own_run() -> None:
     from search_engine import readme
 
