@@ -6509,13 +6509,13 @@ expr = "J('marco_v2_scale')['index']['postings']"
 fmt = ","
 
 [[n]]
-near = "of the tar, 8.33 GB in 70 s."
+near = "of the tar: 8.33 GB, with the tar's member table"
 text = "8.33"
 expr = "J('marco_v2_scale')['corpus']['prefetched_gz_bytes'] / 1e9"
 fmt = ".2f"
 
 [[n]]
-near = "8.33 GB in 70 s. The build"
+near = "and judgment files, in 70 s. The build"
 text = "70"
 expr = "J('marco_v2_scale')['corpus']['download_s']"
 fmt = ".0f"

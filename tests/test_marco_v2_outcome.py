@@ -128,7 +128,8 @@ def outcome_fragments() -> dict[str, list[str]]:
             f"{WORDS[fewer()]} dev query returned fewer than {r['depth']:,} hits",
             f"The build took {b['add_build_save_s']:,.0f} s ({b['parts_s']:,.0f} s for the "
             f"parts, {b['merge_s']:.0f} s for the merge)",
-            f"the fetch of {rep['fetch_gb']:.2f} GB took {rep['fetch_s']:.0f} s",
+            f"the fetch of {rep['fetch_gb']:.2f} GB, with the member table and the query and "
+            f"judgment files, took {rep['fetch_s']:.0f} s",
             f"A query took {q['k10']['mean_ms_median']:.1f} ms at 10 results and "
             f"{q['k100']['mean_ms_median']:.1f} ms at 100,",
         ],
@@ -259,6 +260,7 @@ def test_the_outcomes_words_checked_above_are_its_words() -> None:
         "so the next run is the whole MS MARCO v2 collection",
         "the free disk read at the end still counts it",
         "and no other build of more passages",
+        "the results hold no passage text",
     ):
         assert text.count(phrase) == 1, phrase
 
@@ -275,3 +277,4 @@ def test_the_readmes_words_about_the_marco_v2_run_are_what_the_outcome_says() ->
     assert out["next_size"]["go"] is True
     assert readme.count("the MS MARCO v2 run had the CPU model of the MS MARCO passage row") == 1
     assert readme.count("Its build's peak is the merge's") == 1
+    assert readme.count("is beside them as context, not as a reference") == 1

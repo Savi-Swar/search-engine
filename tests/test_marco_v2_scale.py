@@ -120,7 +120,7 @@ def test_run_indexes_the_prefix_and_scores_what_is_judged_in_it(
         time_queries=5,
         time_k=[10],
         rounds=1,
-        drop_index=False,
+        drop_index=True,
         drop_corpus=False,
     )
     out = marco_v2_scale.run(args)
@@ -140,6 +140,9 @@ def test_run_indexes_the_prefix_and_scores_what_is_judged_in_it(
     dev2 = out["retrieval"]["dev2"]
     assert dev2["kept"] == 1 and dev2["r100"] == pytest.approx(1.0)
     assert out["phase"] == "done"
+    # --drop-index removes the merged file, and the part files are gone after the merge
+    assert not (tmp_path / "ix" / "marco_test.idx").exists()
+    assert list((tmp_path / "ix").iterdir()) == []
     assert out["query_time"]["k10"]["queries"] == 2
     saved = json.loads((tmp_path / "results" / "marco_test.json").read_text())
     assert saved["phase"] == "done"

@@ -232,7 +232,7 @@
   "The anonymous memory held after each dropped part averages 0.260, 0.247 and 0.246 GiB by thirds (rank correlation -0.12 over all parts): its thirds' means do not increase. What holds it is still not known.",
   "The merge's anonymous memory peaked at 3.02 GiB, of which 0.28 GiB was held when the last part had been dropped; the merge added 2.73 GiB. The build's resident peak, 8.28 GiB, is the merge's: that anonymous memory plus the part files it maps.",
   "On the 2,755 dev queries with a judged passage in the prefix, MRR@100 is 0.1064 and R@1000 0.6566; on dev2's 3,022, 0.1124 and 0.6677. Over the whole collection's published BM25 these are 1.48 and 1.15 times on dev and 1.40 and 1.14 times on dev2: higher, as expected with 2.8 times fewer passages, and not a match of any published number. One dev query returned fewer than 1,000 hits.",
-  "The build took 1,156 s (1,086 s for the parts, 70 s for the merge); the fetch of 8.33 GB took 70 s. A query took 20.8 ms at 10 results and 31.7 ms at 100, on one thread."
+  "The build took 1,156 s (1,086 s for the parts, 70 s for the merge); the fetch of 8.33 GB, with the member table and the query and judgment files, took 70 s. A query took 20.8 ms at 10 results and 31.7 ms at 100, on one thread."
  ],
  "against_my_expectations": [
   "Faster and smaller than I expected: the build took 1,156 s against my 1,800, the merge's anonymous memory 3.02 GiB against 3.9, the build's peak 8.28 GiB against 9.4, and a query 20.8 ms against 25.",
