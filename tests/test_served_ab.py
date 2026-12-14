@@ -1,6 +1,7 @@
 """The served A/B: block order, pairing, the serve switch, and one block end to end."""
 
 import argparse
+import json
 import os
 from pathlib import Path
 
@@ -26,6 +27,8 @@ from search_engine.bench.served_ab import (
     summarize,
 )
 from search_engine.serve import Engine, create_app
+
+RESULTS = Path(__file__).resolve().parents[1] / "results"
 
 A, B = BASE, NEW
 
@@ -459,3 +462,130 @@ def test_repeat_first_block_is_the_most_expensive_plain_block_or_not() -> None:
     q = scored_payload([0.92] * 3, [0.92] * 3)
     q["layouts"][0]["load"][0]["server_cpu_ms_per_query"] = 9.0
     assert not repeat_held(q)["repeat_first_block"]
+
+
+def result(name: str) -> dict:
+    return json.loads((RESULTS / f"{name}.json").read_text())
+
+
+def test_outcome_follows_from_the_two_committed_runs() -> None:
+    out = result("served_ab_outcome")
+    scored, repeat = result("served_ab_nq"), result("served_ab_nq_repeat1")
+    pred = result("served_ab_prediction")
+    add = result("served_ab_prediction_addendum_2026_12_13")
+
+    def bare(claims: list[dict]) -> list[dict]:
+        return [{k: c[k] for k in ("id", "held", "value")} for c in claims]
+
+    assert bare(out["claims"]) == score_claims(scored)
+    assert {c["id"]: c["p"] for c in out["claims"]} == {c["id"]: c["p"] for c in pred["claims"]}
+    assert (out["held"], out["of"]) == (sum(c["held"] for c in out["claims"]), 8)
+    assert out["decision_by_the_rule"] == decide(score_claims(scored))
+    assert bare(out["repeat_expectations"]) == score_repeat(repeat)
+    assert {c["id"]: c["p"] for c in out["repeat_expectations"]} == {
+        c["id"]: c["p"] for c in add["expectations_for_the_repeat"]
+    }
+    assert (out["repeat_held"], out["repeat_of"]) == (
+        sum(c["held"] for c in out["repeat_expectations"]),
+        5,
+    )
+    assert out["repeat_claims_as_if_scored"] == score_claims(repeat)
+    for name, run in (("scored", scored), ("repeat", repeat)):
+        s = out["summary"][name]
+        assert s["c1"] == run_stats(run, 1) and s["c32"] == run_stats(run, 32)
+        assert s["c1_without_first_pair"] == run_stats(run, 1, 1)
+        assert s["c32_without_first_pair"] == run_stats(run, 32, 1)
+        assert s["arms"] == arm_blocks(run)
+        assert s["norm_table"] == run["norm_table"]
+        assert s["hits_identical"] == run["hits_identical"]
+        assert s["cpu"] == run["machine"]["cpu"]
+        assert s["l3_cache"] == run["machine"]["lscpu"]["L3 cache"]
+        # what the run's stored summary says agrees with the recomputation
+        for c in (1, 32):
+            assert run["summary"][f"c{c}"]["cpu_ratio_mean"] == s[f"c{c}"]["cpu_ratio_mean"]
+        assert run["phase"] == "done" and run["machine"]["extension_build"] == "release"
+        assert len(run["layouts"]) == 12 and run["dataset"] == "nq"
+    assert out["cost_of_the_table"]["bytes"] == scored["norm_table"]["bytes"]
+
+
+def test_what_the_outcome_says_in_words_holds_in_the_runs() -> None:
+    out = result("served_ab_outcome")
+    scored, repeat = out["summary"]["scored"], out["summary"]["repeat"]
+    # the new arm was cheaper in every pair, at both client counts, on both runs
+    assert max(s[c]["cpu_ratio_max"] for s in (scored, repeat) for c in ("c1", "c32")) < 0.95
+    # the primary claim held as written and would miss without the first pair
+    by = scored["c32"]["cpu_ratio_by_first"]
+    assert max(by.values()) <= 0.93 < scored["c32_without_first_pair"]["cpu_ratio_by_first"][BASE]
+    # the repeat misses it in both orders, with or without its first pair
+    for key in ("c32", "c32_without_first_pair"):
+        assert min(repeat[key]["cpu_ratio_by_first"].values()) > 0.93
+    held = {c["id"]: c["held"] for c in out["claims"]}
+    assert [k for k, v in held.items() if not v] == ["cache_reading"]
+    rep = {c["id"]: c["held"] for c in out["repeat_expectations"]}
+    assert [k for k, v in rep.items() if v] == ["repeat_identical"]
+    # no differing hit and no generator error in either run
+    for name in ("served_ab_nq", "served_ab_nq_repeat1"):
+        run = result(name)
+        assert run["hits_identical"] == {"queries": 200, "blocks_compared": 11, "differing": 0}
+        assert all(r["errors"] == 0 for lay in run["layouts"] for r in lay["load"])
+        # every block confirmed its own arm from /health
+        for lay in run["layouts"]:
+            assert lay["evaluator"] == EVALUATOR[lay["arm"]]
+    # the smaller cache gained more; the outcome labels why as inference
+    assert l3_mib({"L3 cache": scored["l3_cache"]}) < l3_mib({"L3 cache": repeat["l3_cache"]})
+    assert scored["c32"]["cpu_ratio_mean"] < repeat["c32"]["cpu_ratio_mean"]
+    assert any(r.startswith("Inference, not measured.") for r in out["reading"])
+    # the table adds about three copies to the workers' resident memory
+    for s in (scored, repeat):
+        extra = s["arms"][NEW]["rss_bytes_mean"] - s["arms"][BASE]["rss_bytes_mean"]
+        assert 2.5 * s["norm_table"]["bytes"] < extra < 3.5 * s["norm_table"]["bytes"]
+
+
+def test_readme_table_reads_each_run_from_its_own_blocks() -> None:
+    from search_engine import readme
+
+    lines = readme.served_ab().splitlines()
+    assert len(lines) == 2 + 2 * len(readme.SERVED_RUNS)
+    assert [name for name, _ in readme.SERVED_RUNS] == ["served_ab_nq", "served_ab_nq_repeat1"]
+    for i, (name, label) in enumerate(readme.SERVED_RUNS):
+        run = result(name)
+        for j, c in enumerate((1, 32)):
+            cells = [x.strip() for x in lines[2 + 2 * i + j].strip("|").split("|")]
+            assert cells[0] == label and cells[3] == str(c)
+            assert cells[2] == run["machine"]["lscpu"]["L3 cache"].split(" (")[0]
+            # recomputed here from the blocks, without run_stats
+            cpu = {BASE: [], NEW: []}
+            qps = {BASE: [], NEW: []}
+            for lay in run["layouts"]:
+                row = next(r for r in lay["load"] if r["concurrency"] == c)
+                cpu[lay["arm"]].append(row["server_cpu_ms_per_query"])
+                qps[lay["arm"]].append(row["qps"])
+            assert cells[4] == f"{sum(qps[BASE]) / 6:,.0f}"
+            assert cells[5] == f"{sum(cpu[BASE]) / 6:.2f}"
+            assert cells[6] == f"{sum(qps[NEW]) / 6:,.0f}"
+            assert cells[7] == f"{sum(cpu[NEW]) / 6:.2f}"
+            # blocks pair up in order; the leader of pair p is block 2p's arm
+            ratios, first = [], []
+            for p in range(6):
+                two = {b["arm"]: b for b in run["layouts"][2 * p : 2 * p + 2]}
+                at = {
+                    a: next(r for r in b["load"] if r["concurrency"] == c)[
+                        "server_cpu_ms_per_query"
+                    ]
+                    for a, b in two.items()
+                }
+                ratios.append(at[NEW] / at[BASE])
+                first.append(run["layouts"][2 * p]["arm"])
+            mean = sum(ratios) / 6
+            assert cells[8] == f"{mean:.3f} ({min(ratios):.3f} to {max(ratios):.3f})"
+
+            led = list(zip(ratios, first, strict=True))
+
+            def by(leader: str, pairs: list[tuple[float, str]]) -> float:
+                mine = [r for r, f in pairs if f == leader]
+                return sum(mine) / len(mine)
+
+            assert cells[9] == f"{by(BASE, led):.3f} / {by(NEW, led):.3f}"
+            assert cells[10] == f"{by(BASE, led[1:]):.3f} / {by(NEW, led[1:]):.3f}"
+            assert cells[11] == f"{max(cpu[BASE]) / min(cpu[BASE]):.2f}x"
+    assert "served_ab" in readme.RENDERERS

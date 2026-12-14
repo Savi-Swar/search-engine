@@ -1065,6 +1065,7 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "xproc_node": xproc_node,
     "evaluator_ab": evaluator_ab,
     "evaluator_ab_runs": evaluator_ab_runs,
+    "served_ab": served_ab,
     "xproc_faults": xproc_faults,
 }
 
