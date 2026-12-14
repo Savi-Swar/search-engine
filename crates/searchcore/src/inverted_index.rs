@@ -951,7 +951,7 @@ impl InvertedIndex {
             _ => (self.num_docs() as u64, self.avg_doc_len),
         };
         let counts = terms.iter().filter(|(_, w)| *w > 0.0);
-        let mut cursors: Vec<Cursor> = counts
+        let mut cursors: Vec<Cursor<RawList>> = counts
             .filter_map(|(t, c)| {
                 self.term_id(t).map(|id| {
                     let (docs, tfs) = self.postings_of(id);
@@ -959,9 +959,7 @@ impl InvertedIndex {
                         .and_then(|s| s.df.get(*t).copied())
                         .unwrap_or(docs.len() as u64);
                     Cursor {
-                        docs,
-                        tfs,
-                        pos: 0,
+                        list: RawList { docs, tfs, pos: 0 },
                         w: c * Self::idf(n, df),
                         term: id,
                         rank: 0,
@@ -980,7 +978,7 @@ impl InvertedIndex {
             return Vec::new();
         }
         work.terms += cursors.len() as u64;
-        work.postings_total += cursors.iter().map(|c| c.docs.len() as u64).sum::<u64>();
+        work.postings_total += cursors.iter().map(|c| c.len() as u64).sum::<u64>();
         let avg = avg.max(f32::MIN_POSITIVE);
         let heap = if params.maxscore {
             let table = params.norm_table.then(|| self.norm_table(params, avg));
@@ -1015,9 +1013,9 @@ impl InvertedIndex {
     /// keeps its cursors sorted by document, so summing in cursor order would
     /// round differently from the exhaustive evaluator (off by an ulp).
     #[inline]
-    fn score_and_advance(
+    fn score_and_advance<L: List>(
         &self,
-        cursors: &mut [Cursor],
+        cursors: &mut [Cursor<L>],
         doc: u32,
         params: Bm25Params,
         avg: f32,
@@ -1028,10 +1026,10 @@ impl InvertedIndex {
         let k1 = params.k1;
         parts.clear();
         for c in cursors.iter_mut() {
-            if c.pos < c.docs.len() && c.docs[c.pos] == doc {
-                let tf = c.tfs[c.pos] as f32;
+            if c.doc() == doc {
+                let tf = c.tf() as f32;
                 parts.push((c.rank, c.w * tf * (k1 + 1.0) / (tf + norm)));
-                c.pos += 1;
+                c.advance();
             }
         }
         work.scored += 1;
@@ -1057,9 +1055,9 @@ impl InvertedIndex {
         }
     }
 
-    fn exhaustive(
+    fn exhaustive<L: List>(
         &self,
-        cursors: &mut [Cursor],
+        cursors: &mut [Cursor<L>],
         k: usize,
         params: Bm25Params,
         avg: f32,
@@ -1072,9 +1070,7 @@ impl InvertedIndex {
             // Next candidate = min current doc over cursors.
             let mut cand = u32::MAX;
             for c in cursors.iter() {
-                if c.pos < c.docs.len() {
-                    cand = cand.min(c.docs[c.pos]);
-                }
+                cand = cand.min(c.doc());
             }
             if cand == u32::MAX {
                 break;
@@ -1082,8 +1078,8 @@ impl InvertedIndex {
             work.steps += 1;
             if deleted.is_some_and(|d| d[cand as usize]) {
                 for c in cursors.iter_mut() {
-                    if c.pos < c.docs.len() && c.docs[c.pos] == cand {
-                        c.pos += 1;
+                    if c.doc() == cand {
+                        c.advance();
                     }
                 }
                 continue;
@@ -1103,7 +1099,12 @@ impl InvertedIndex {
     }
 
     /// Whole-list score bound per cursor: the largest of its block bounds.
-    fn list_bounds(&self, cursors: &[Cursor], params: Bm25Params, avg: f32) -> Vec<f32> {
+    fn list_bounds<L: List>(
+        &self,
+        cursors: &[Cursor<L>],
+        params: Bm25Params,
+        avg: f32,
+    ) -> Vec<f32> {
         cursors
             .iter()
             .map(|c| {
@@ -1130,9 +1131,9 @@ impl InvertedIndex {
     /// order, with the same summation order as `exhaustive`, so the heap ends
     /// up identical.
     #[allow(clippy::too_many_arguments)]
-    fn maxscore(
+    fn maxscore<L: List>(
         &self,
-        cursors: &mut [Cursor],
+        cursors: &mut [Cursor<L>],
         k: usize,
         params: Bm25Params,
         avg: f32,
@@ -1153,7 +1154,7 @@ impl InvertedIndex {
             prefix[i + 1] = prefix[i] + ub[c];
         }
         let can_beat = |bound: f32, theta: f32| bound * (1.0 + 1e-5) + 1e-6 > theta;
-        let at = |c: &Cursor| c.docs.get(c.pos).copied().unwrap_or(u32::MAX);
+        let at = |c: &Cursor<L>| c.doc();
         let k1 = params.k1;
         let mut theta = f32::NEG_INFINITY;
         // ord[..ne] are the non-essential lists
@@ -1179,14 +1180,14 @@ impl InvertedIndex {
                 let mut end = u32::MAX;
                 for &i in &ord[ne..] {
                     let c = &cursors[i];
-                    if c.pos >= c.docs.len() {
+                    if c.at_end() {
                         continue;
                     }
-                    if c.pos >= blk_end[i] {
+                    if c.pos() >= blk_end[i] {
                         let (s, size) = (self.blocks.offsets[c.term] as usize, self.blocks.size);
-                        let local = c.pos / size;
+                        let local = c.pos() / size;
                         blk[i] = s + local;
-                        blk_end[i] = ((local + 1) * size).min(c.docs.len());
+                        blk_end[i] = ((local + 1) * size).min(c.len());
                         blk_ub[i] = self.block_bound(blk[i], c.w, params, avg);
                         blk_norm[i] = self.norm(self.blocks.min_len[blk[i]], params, avg);
                         work.block_checks += 1;
@@ -1221,9 +1222,9 @@ impl InvertedIndex {
                 work.steps += 1;
                 let mut bound = prefix[ne];
                 for &i in &ord[ne..] {
-                    let c = &cursors[i];
+                    let c = &mut cursors[i];
                     if at(c) == d {
-                        let tf = c.tfs[c.pos] as f32;
+                        let tf = c.tf() as f32;
                         bound += c.w * tf * (k1 + 1.0) / (tf + blk_norm[i]);
                     }
                 }
@@ -1231,7 +1232,7 @@ impl InvertedIndex {
                     work.doc_skips += 1;
                     for &i in &ord[ne..] {
                         if at(&cursors[i]) == d {
-                            cursors[i].pos += 1;
+                            cursors[i].advance();
                         }
                     }
                     continue;
@@ -1242,7 +1243,7 @@ impl InvertedIndex {
             if deleted.is_some_and(|del| del[d as usize]) {
                 for &i in &ord[ne..] {
                     if at(&cursors[i]) == d {
-                        cursors[i].pos += 1;
+                        cursors[i].advance();
                     }
                 }
                 continue;
@@ -1256,13 +1257,13 @@ impl InvertedIndex {
             for &i in &ord[ne..] {
                 let c = &mut cursors[i];
                 if at(c) == d {
-                    let tf = c.tfs[c.pos] as f32;
+                    let tf = c.tf() as f32;
                     let contrib = c.w * tf * (k1 + 1.0) / (tf + norm);
                     parts.push((c.rank, contrib));
                     partial += contrib;
-                    c.pos += 1;
+                    c.advance();
                     if ahead > 0
-                        && let Some(&next) = c.docs.get(c.pos + ahead)
+                        && let Some(next) = c.peek(ahead)
                     {
                         // the document this list offers `ahead` steps from now
                         match norms {
@@ -1285,11 +1286,11 @@ impl InvertedIndex {
                     work.postings_skipped += c.seek(d);
                 }
                 if at(c) == d {
-                    let tf = c.tfs[c.pos] as f32;
+                    let tf = c.tf() as f32;
                     let contrib = c.w * tf * (k1 + 1.0) / (tf + norm);
                     parts.push((c.rank, contrib));
                     partial += contrib;
-                    c.pos += 1;
+                    c.advance();
                 }
             }
             if !alive {
@@ -1313,9 +1314,9 @@ impl InvertedIndex {
     /// Block-max WAND. Documents are evaluated in increasing doc-id order, as
     /// in `exhaustive`, and every document whose score could enter the top-k
     /// is evaluated, so the heap ends up identical.
-    fn block_max_wand(
+    fn block_max_wand<L: List>(
         &self,
-        cursors: &mut [Cursor],
+        cursors: &mut [Cursor<L>],
         k: usize,
         params: Bm25Params,
         avg: f32,
@@ -1324,7 +1325,7 @@ impl InvertedIndex {
     ) -> BinaryHeap<HeapItem> {
         let mut heap: BinaryHeap<HeapItem> = BinaryHeap::with_capacity(k + 1);
         let mut parts: Vec<(usize, f32)> = Vec::with_capacity(cursors.len());
-        let nb = |c: &Cursor| {
+        let nb = |c: &Cursor<L>| {
             (
                 self.blocks.offsets[c.term] as usize,
                 self.blocks.offsets[c.term + 1] as usize,
@@ -1335,7 +1336,7 @@ impl InvertedIndex {
         // in a bound can never skip a document that would enter the heap; the
         // margin only costs a few extra evaluations.
         let can_beat = |bound: f32, theta: f32| bound * (1.0 + 1e-5) + 1e-6 > theta;
-        let at = |c: &Cursor| c.docs.get(c.pos).copied().unwrap_or(u32::MAX);
+        let at = |c: &Cursor<L>| c.doc();
         let mut ord: Vec<usize> = (0..cursors.len()).collect();
         loop {
             work.steps += 1;
@@ -1380,7 +1381,7 @@ impl InvertedIndex {
             for &i in &ord[..=p] {
                 let c = &cursors[i];
                 let (s, e) = nb(c);
-                let from = s + c.pos / self.blocks.size;
+                let from = s + c.pos() / self.blocks.size;
                 let bi = from + gallop(&self.blocks.last_doc[from..e], d);
                 if bi < e {
                     work.block_checks += 1;
@@ -1404,7 +1405,7 @@ impl InvertedIndex {
                     if deleted.is_some_and(|del| del[d as usize]) {
                         for c in cursors.iter_mut() {
                             if at(c) == d {
-                                c.pos += 1;
+                                c.advance();
                             }
                         }
                     } else {
@@ -1433,10 +1434,69 @@ impl InvertedIndex {
     }
 }
 
-struct Cursor<'a> {
+/// One term's posting list as the evaluators read it: a position in a list
+/// of (document, frequency) pairs in increasing document order.
+trait List {
+    /// Postings in the list.
+    fn len(&self) -> usize;
+    /// Postings before the current one.
+    fn pos(&self) -> usize;
+    /// The current posting's document, `u32::MAX` past the end.
+    fn doc(&self) -> u32;
+    /// The current posting's frequency; the list must not be at its end.
+    fn tf(&mut self) -> u32;
+    /// Move to the next posting.
+    fn advance(&mut self);
+    /// Move to the first posting with doc id >= `target`; returns how many
+    /// postings it passed.
+    fn seek(&mut self, target: u32) -> u64;
+    /// The document `ahead` postings from the current one, if the list can
+    /// say without work (a prefetch hint, never needed for a result).
+    fn peek(&self, ahead: usize) -> Option<u32>;
+}
+
+/// Uncompressed postings: two parallel slices.
+struct RawList<'a> {
     docs: &'a [u32],
     tfs: &'a [u32],
     pos: usize,
+}
+
+impl List for RawList<'_> {
+    #[inline]
+    fn len(&self) -> usize {
+        self.docs.len()
+    }
+    #[inline]
+    fn pos(&self) -> usize {
+        self.pos
+    }
+    #[inline]
+    fn doc(&self) -> u32 {
+        self.docs.get(self.pos).copied().unwrap_or(u32::MAX)
+    }
+    #[inline]
+    fn tf(&mut self) -> u32 {
+        self.tfs[self.pos]
+    }
+    #[inline]
+    fn advance(&mut self) {
+        self.pos += 1;
+    }
+    #[inline]
+    fn seek(&mut self, target: u32) -> u64 {
+        let moved = gallop(&self.docs[self.pos..], target);
+        self.pos += moved;
+        moved as u64
+    }
+    #[inline]
+    fn peek(&self, ahead: usize) -> Option<u32> {
+        self.docs.get(self.pos + ahead).copied()
+    }
+}
+
+struct Cursor<L> {
+    list: L,
     w: f32,
     /// term id, for the block metadata
     term: usize,
@@ -1445,13 +1505,38 @@ struct Cursor<'a> {
     rank: usize,
 }
 
-impl Cursor<'_> {
-    /// Move to the first posting with doc id >= `target`; returns how many
-    /// postings it passed.
+impl<L: List> Cursor<L> {
+    #[inline]
+    fn len(&self) -> usize {
+        self.list.len()
+    }
+    #[inline]
+    fn pos(&self) -> usize {
+        self.list.pos()
+    }
+    #[inline]
+    fn at_end(&self) -> bool {
+        self.list.pos() >= self.list.len()
+    }
+    #[inline]
+    fn doc(&self) -> u32 {
+        self.list.doc()
+    }
+    #[inline]
+    fn tf(&mut self) -> u32 {
+        self.list.tf()
+    }
+    #[inline]
+    fn advance(&mut self) {
+        self.list.advance()
+    }
+    #[inline]
     fn seek(&mut self, target: u32) -> u64 {
-        let moved = gallop(&self.docs[self.pos..], target);
-        self.pos += moved;
-        moved as u64
+        self.list.seek(target)
+    }
+    #[inline]
+    fn peek(&self, ahead: usize) -> Option<u32> {
+        self.list.peek(ahead)
     }
 }
 
