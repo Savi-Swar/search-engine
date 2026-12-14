@@ -28,6 +28,9 @@ use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::Path;
 use std::sync::{Arc, RwLock};
 
+mod merge;
+pub use merge::MergeStats;
+
 const MAGIC: &[u8; 4] = b"SEII";
 /// Version 1: length-prefixed strings and arrays back to back, read into the
 /// heap. Version 2: 8-byte aligned sections (`storage`), memory-mapped on
@@ -103,6 +106,15 @@ impl Default for Bm25Params {
 /// Postings per block for block-max WAND, by default
 /// (`InvertedIndex::set_block_size` changes it).
 pub const BLOCK: usize = 128;
+
+/// The largest block size an index can have. A packed block of consecutive
+/// documents with frequency 1 takes no bytes, so without a bound a file could
+/// claim a list as long as the collection for every term at a few bytes a
+/// term: postings by the square of the file's size, all of which `load`
+/// decodes to check. With the bound a block's 22 bytes of metadata, start
+/// and widths stand for at most 65,536 postings, so the work is linear in
+/// the file.
+pub const MAX_BLOCK: usize = 1 << 16;
 
 /// The two raw posting arrays, `docs` and `tfs`.
 type RawPostings<'a> = (&'a [u32], &'a [u32]);
@@ -649,7 +661,7 @@ impl InvertedIndex {
             return Err(invalid("trailing data in index file"));
         }
         let m = doc_len.len();
-        let consistent = block_size > 0
+        let consistent = (1..=MAX_BLOCK).contains(&block_size)
             && offsets.len() == dict.len() + 1
             && offsets.first() == Some(&0)
             && offsets.windows(2).all(|w| w[0] <= w[1])
@@ -1055,8 +1067,12 @@ impl InvertedIndex {
     /// Recompute the block-max metadata with `size` postings per block.
     /// Results do not change, only how much block-max WAND can skip. A
     /// packed index is unpacked, recut and packed again in blocks of `size`.
+    /// `size` is from 1 to `MAX_BLOCK`, the range `load` accepts.
     pub fn set_block_size(&mut self, size: usize) {
-        assert!(size > 0, "block size must be positive");
+        assert!(
+            (1..=MAX_BLOCK).contains(&size),
+            "block size must be from 1 to {MAX_BLOCK}"
+        );
         let was_packed = self.is_packed();
         self.unpack();
         self.blocks = compute_blocks(&self.offsets, &self.docs, &self.tfs, &self.doc_len, size);
@@ -2740,6 +2756,42 @@ mod tests {
         assert!(InvertedIndex::from_bytes(&bytes).is_err());
     }
 
+    /// The block size is bounded at load in both formats. Every list here
+    /// is shorter than a block, so the header's block size can be anything
+    /// at or above the longest list and the rest of the file still agrees:
+    /// only the bound refuses the larger one.
+    #[test]
+    fn a_block_size_above_the_bound_is_refused_at_load() {
+        let (idx, _) = random_index(21, 100);
+        assert!((0..idx.num_terms()).all(|t| idx.df(t) < BLOCK as u64));
+        for packed in [false, true] {
+            let mut bytes = Vec::new();
+            idx.save_to_as(&mut bytes, packed).unwrap();
+            bytes[12..16].copy_from_slice(&(MAX_BLOCK as u32).to_le_bytes());
+            let back = InvertedIndex::from_bytes(&bytes).unwrap();
+            assert_eq!((back.block_size(), back.is_packed()), (MAX_BLOCK, packed));
+            bytes[12..16].copy_from_slice(&(MAX_BLOCK as u32 + 1).to_le_bytes());
+            let err = InvertedIndex::from_bytes(&bytes).err().expect("refused");
+            assert_eq!(
+                err.kind(),
+                std::io::ErrorKind::InvalidData,
+                "packed {packed}"
+            );
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "block size must be from 1 to 65536")]
+    fn a_block_size_above_the_bound_cannot_be_set() {
+        tiny().set_block_size(MAX_BLOCK + 1);
+    }
+
+    #[test]
+    #[should_panic(expected = "block size must be from 1 to 65536")]
+    fn a_block_size_of_zero_cannot_be_set() {
+        tiny().set_block_size(0);
+    }
+
     #[test]
     fn unknown_terms_return_nothing() {
         assert!(tiny().search("zebra", 5, Bm25Params::default()).is_empty());
@@ -2796,7 +2848,7 @@ mod tests {
         };
         for k in [1, 10, 100] {
             let want: Vec<Vec<Hit>> = queries.iter().map(|q| ix.search(q, k, ex)).collect();
-            for size in [1, 3, 17, 128, 1000, 100_000] {
+            for size in [1, 3, 17, 128, 1000, MAX_BLOCK] {
                 ix.set_block_size(size);
                 assert_eq!(ix.block_size(), size);
                 for (q, w) in queries.iter().zip(&want) {

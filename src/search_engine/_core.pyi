@@ -54,6 +54,9 @@ class InvertedIndex:
     def load(
         path: str, k1: float = 0.9, b: float = 0.4, lucene_norms: bool = False
     ) -> InvertedIndex: ...
+    # one version-3 file from saved parts whose documents follow one another
+    @staticmethod
+    def merge_files(paths: list[str], out: str) -> dict[str, int]: ...
     def to_bytes(self, packed: bool | None = None) -> bytes: ...
     @property
     def is_packed(self) -> bool: ...  # after pack() or a version-3 load

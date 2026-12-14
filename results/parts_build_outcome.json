@@ -1,0 +1,336 @@
+{
+ "plan": "results/parts_build_plan.json",
+ "runs": {
+  "nq": {
+   "one": "results/parts_one_nq.json",
+   "convert": "results/parts_convert_nq.json",
+   "parts": "results/parts_build_nq.json",
+   "committed": "results/index_scale_nq.json"
+  },
+  "msmarco": {
+   "one": "results/parts_one_msmarco.json",
+   "convert": "results/parts_convert_msmarco.json",
+   "parts": "results/parts_build_msmarco.json",
+   "committed": "results/index_scale_msmarco.json"
+  }
+ },
+ "cpu": {
+  "nq": "AMD EPYC 9V45 96-Core Processor",
+  "msmarco": "AMD EPYC 9V74 80-Core Processor"
+ },
+ "claims": [
+  {
+   "id": "identical_nq",
+   "claim": "the file merged from NQ's parts has the SHA-256 of the one-build file saved packed",
+   "is": true,
+   "p": 0.97,
+   "value": true,
+   "held": true
+  },
+  {
+   "id": "quality_same_nq",
+   "claim": "the quality run on NQ's merged file gives exactly the committed one-build run's numbers (results/index_scale_nq.json), with exact lengths and with Lucene's norms",
+   "is": true,
+   "p": 0.95,
+   "value": true,
+   "held": true
+  },
+  {
+   "id": "identical_msmarco",
+   "claim": "the file merged from MS MARCO's parts has the SHA-256 of the one-build file saved packed",
+   "is": true,
+   "p": 0.97,
+   "value": true,
+   "held": true
+  },
+  {
+   "id": "quality_same_msmarco",
+   "claim": "the quality run on MS MARCO's merged file gives exactly the committed one-build run's numbers (results/index_scale_msmarco.json), with exact lengths and with Lucene's norms",
+   "is": true,
+   "p": 0.95,
+   "value": true,
+   "held": true
+  },
+  {
+   "id": "part_peak_gib_nq",
+   "claim": "part_peak on NQ, 500,000 passages a part, is at most 0.9 GiB",
+   "high": 0.9,
+   "p": 0.8,
+   "expect": 0.6,
+   "value": 0.5721321105957031,
+   "held": true
+  },
+  {
+   "id": "part_peak_gib_msmarco",
+   "claim": "part_peak on MS MARCO, 1,000,000 passages a part, is at most 1.1 GiB",
+   "high": 1.1,
+   "p": 0.8,
+   "expect": 0.8,
+   "value": 0.7820968627929688,
+   "held": true
+  },
+  {
+   "id": "merge_anon_gib_nq",
+   "claim": "merge_anon on NQ is at most 1.0 GiB",
+   "high": 1.0,
+   "p": 0.8,
+   "expect": 0.5,
+   "value": 0.2975120544433594,
+   "held": true
+  },
+  {
+   "id": "merge_anon_gib_msmarco",
+   "claim": "merge_anon on MS MARCO is at most 1.5 GiB",
+   "high": 1.5,
+   "p": 0.8,
+   "expect": 0.7,
+   "value": 0.7196006774902344,
+   "held": true
+  },
+  {
+   "id": "peak_over_one_build_nq",
+   "claim": "peak_over_one_build on NQ is at most 0.6",
+   "high": 0.6,
+   "p": 0.75,
+   "expect": 0.4,
+   "value": 0.2801442791818677,
+   "held": true
+  },
+  {
+   "id": "peak_over_one_build_msmarco",
+   "claim": "peak_over_one_build on MS MARCO is at most 0.5",
+   "high": 0.5,
+   "p": 0.75,
+   "expect": 0.3,
+   "value": 0.2987098534003459,
+   "held": true
+  },
+  {
+   "id": "growth_nq",
+   "claim": "growth on NQ is at most 1.25: the parts' memory does not climb with the collection",
+   "high": 1.25,
+   "p": 0.7,
+   "expect": 1.1,
+   "value": 1.1197375002799699,
+   "held": true
+  },
+  {
+   "id": "time_over_one_build_nq",
+   "claim": "time_over_one_build on NQ is at most 1.25",
+   "high": 1.25,
+   "p": 0.75,
+   "expect": 1.1,
+   "value": 0.9908327529501617,
+   "held": true
+  },
+  {
+   "id": "parts_over_file_nq",
+   "claim": "parts_over_file on NQ is at most 1.35",
+   "high": 1.35,
+   "p": 0.75,
+   "expect": 1.2,
+   "value": null,
+   "held": null
+  },
+  {
+   "id": "growth_msmarco",
+   "claim": "growth on MS MARCO is at most 1.25: the parts' memory does not climb with the collection",
+   "high": 1.25,
+   "p": 0.7,
+   "expect": 1.1,
+   "value": 1.1136508074459937,
+   "held": true
+  },
+  {
+   "id": "time_over_one_build_msmarco",
+   "claim": "time_over_one_build on MS MARCO is at most 1.25",
+   "high": 1.25,
+   "p": 0.75,
+   "expect": 1.1,
+   "value": 0.9993591265810362,
+   "held": true
+  },
+  {
+   "id": "parts_over_file_msmarco",
+   "claim": "parts_over_file on MS MARCO is at most 1.35",
+   "high": 1.35,
+   "p": 0.75,
+   "expect": 1.2,
+   "value": null,
+   "held": null
+  }
+ ],
+ "held": 14,
+ "missed": [],
+ "not_scored": [
+  "parts_over_file_nq",
+  "parts_over_file_msmarco"
+ ],
+ "of": 16,
+ "wiki_run": {
+  "passages": 21015324,
+  "merge_anon_bytes_per_doc": {
+   "nq": 119.13292867936518,
+   "msmarco": 87.38756068742838
+  },
+  "estimated_merge_anon_gib": 2.3316751190142253,
+  "merge_anon_limit_gib": 8.0,
+  "growth_at_most": 1.25,
+  "checks": {
+   "identical": true,
+   "growth_within": true,
+   "merge_fits": true
+  },
+  "go": true
+ },
+ "rerun": {
+  "plan": "results/parts_build_rerun_plan.json",
+  "runs": {
+   "nq": {
+    "one": "results/parts_one_nq_rerun.json",
+    "convert": "results/parts_convert_nq_rerun.json",
+    "parts": "results/parts_build_nq_rerun.json"
+   },
+   "msmarco": {
+    "one": "results/parts_one_msmarco_rerun.json",
+    "convert": "results/parts_convert_msmarco_rerun.json",
+    "parts": "results/parts_build_msmarco_rerun.json"
+   }
+  },
+  "cpu": {
+   "nq": "Intel(R) Xeon(R) 6975P-C",
+   "msmarco": "AMD EPYC 9V45 96-Core Processor"
+  },
+  "claims": [
+   {
+    "id": "parts_over_file_nq",
+    "claim": "parts_over_file on NQ is at most 1.35",
+    "high": 1.35,
+    "p": 0.75,
+    "expect": 1.2,
+    "value": 1.1440965637808287,
+    "held": true
+   },
+   {
+    "id": "parts_over_file_msmarco",
+    "claim": "parts_over_file on MS MARCO is at most 1.35",
+    "high": 1.35,
+    "p": 0.75,
+    "expect": 1.2,
+    "value": 1.1486295587609205,
+    "held": true
+   }
+  ],
+  "held": 2,
+  "missed": [],
+  "not_scored": [],
+  "of": 2,
+  "values": {
+   "nq": {
+    "first": {
+     "whole": true,
+     "identical": true,
+     "quality_same": true,
+     "part_peak_gib": 0.5721321105957031,
+     "merge_anon_gib": 0.2975120544433594,
+     "peak_over_one_build": 0.2801442791818677,
+     "growth": 1.1197375002799699,
+     "time_over_one_build": 0.9908327529501617,
+     "parts_over_file": null
+    },
+    "rerun": {
+     "whole": true,
+     "identical": true,
+     "quality_same": true,
+     "part_peak_gib": 0.5560417175292969,
+     "merge_anon_gib": 0.34186553955078125,
+     "peak_over_one_build": 0.29942227064144467,
+     "growth": 1.0996084762256806,
+     "time_over_one_build": 0.9829567128821777,
+     "parts_over_file": 1.1440965637808287
+    }
+   },
+   "msmarco": {
+    "first": {
+     "whole": true,
+     "identical": true,
+     "quality_same": true,
+     "part_peak_gib": 0.7820968627929688,
+     "merge_anon_gib": 0.7196006774902344,
+     "peak_over_one_build": 0.2987098534003459,
+     "growth": 1.1136508074459937,
+     "time_over_one_build": 0.9993591265810362,
+     "parts_over_file": null
+    },
+    "rerun": {
+     "whole": true,
+     "identical": true,
+     "quality_same": true,
+     "part_peak_gib": 0.7917976379394531,
+     "merge_anon_gib": 0.7248878479003906,
+     "peak_over_one_build": 0.29975576874797744,
+     "growth": 1.1097418185512113,
+     "time_over_one_build": 0.9761721478366205,
+     "parts_over_file": 1.1486295587609205
+    }
+   }
+  },
+  "wiki_run": {
+   "passages": 21015324,
+   "merge_anon_bytes_per_doc": {
+    "nq": 136.8934210663711,
+    "msmarco": 88.0296291839364
+   },
+   "estimated_merge_anon_gib": 2.6792842868512627,
+   "merge_anon_limit_gib": 8.0,
+   "growth_at_most": 1.25,
+   "checks": {
+    "identical": true,
+    "growth_within": true,
+    "merge_fits": true
+   },
+   "go": true
+  }
+ },
+ "written_at": "2026-12-14T14:35Z",
+ "revised_at": "2026-12-14T15:05Z, after the verifier's read of d63da2b: the parts' peaks on MS MARCO rise part by part, which the first text called not climbing; growth against my guess is now stated; the 21M estimate is given on the reruns' values too. No run or score changed.",
+ "pushed": {
+  "plan": "2026-12-14T13:57:03Z",
+  "rerun_plan": "2026-12-14T14:13:03Z",
+  "source": "the repository's activity log on GitHub, read by hand; the test compares them only with the run files' own clocks"
+ },
+ "order_of_events": [
+  "419469d (the builder, the check, results/parts_build_plan.json) reached GitHub at 2026-12-14T13:57:03Z, the branch's creation in the repository's activity log. The first runs were created after it and checked it out: offload run 49302897645 (NQ) at 13:57:20Z and run 49302967628 (MS MARCO) at 13:57:42Z.",
+  "The first NQ run finished at 14:03:11Z and showed the part sizes had not been recorded. 54df270 (the fix and results/parts_build_rerun_plan.json) reached GitHub at 14:13:03Z. The first MS MARCO run had finished at 14:09:57Z; I opened its files after that push, which nothing here can show.",
+  "The reruns were created after the addendum and checked out 54df270: run 49306110909 (NQ) at 14:13:15Z and run 49306204821 (MS MARCO) at 14:13:42Z.",
+  "No run in between: these four are every run of scripts/parts-build-check.sh on a whole corpus."
+ ],
+ "reading": [
+  "Same file. For NQ's 2,681,468 passages in 6 parts of 500,000 and MS MARCO's 8,841,823 passages in 9 parts of 1,000,000 a part, the merged file has the SHA-256 of the one-build file saved packed, in the first run and in the rerun (334,712,992 bytes for NQ, 830,761,048 for MS MARCO). The quality run on the merged file gave exactly the committed one-build run's numbers on the 3,452 NQ test queries and the 6,980 MS MARCO dev queries, with exact lengths and with Lucene's norms.",
+  "Memory. Each pair below is the first run, then the rerun. The largest resident peak of a part was 0.57 and 0.56 GiB on NQ and 0.78 and 0.79 GiB on MS MARCO. The merge held 0.30 and 0.34 GiB of anonymous memory on NQ and 0.72 and 0.72 GiB on MS MARCO; with the pages of the part files it had mapped, its resident peak was 0.65 and 0.69 GiB on NQ and 1.57 and 1.58 GiB on MS MARCO. The whole build in parts peaked at 0.280 and 0.299 of the one-go build's on NQ (2.31 and 2.31 GiB in one go) and 0.299 and 0.300 on MS MARCO (5.26 and 5.26 GiB). The largest peak of a later part was 1.120 and 1.100 times the first part's on NQ and 1.114 and 1.110 on MS MARCO. On NQ the last full part's peak was 0.980 and 0.986 of the second's; on MS MARCO it was 1.069 and 1.079 times the second's, and the last full part had the largest peak in both of MS MARCO's runs and in neither of NQ's. So the peaks rise part by part on MS MARCO and are level after the second part on NQ. The anonymous memory still held after a part was saved and dropped rose as well: 0.29 and 0.28 GiB after the first part and 0.34 and 0.34 GiB after the last full one on NQ, 0.26 and 0.38 GiB after the first and 0.50 and 0.51 GiB after the last full one on MS MARCO. The merge's anonymous memory above includes that residue, so the merge itself needs less than those figures say. Whether the allocator is keeping freed memory or something is still referenced, I have not found out.",
+  "Time. The build in parts took 0.991 and 0.983 of the one-go build's time on NQ (78.2 against 78.9 s and 76.1 against 77.4 s) and 0.999 and 0.976 on MS MARCO (194.2 against 194.4 s and 175.6 against 179.9 s), the merge being 3.6 and 2.3 s on NQ and 9.3 and 8.6 s on MS MARCO. It was no slower in any of the four runs.",
+  "Disk. The part files together are 1.144 of the merged file's size on NQ and 1.149 on MS MARCO, from the reruns; the first runs did not record it (see corrections).",
+  "Machines: three CPU models over the four runs (NQ on AMD EPYC 9V45 96-Core Processor and Intel(R) Xeon(R) 6975P-C; MS MARCO on AMD EPYC 9V74 80-Core Processor and AMD EPYC 9V45 96-Core Processor). Each check's two builds ran on one runner, so every ratio above is within a machine."
+ ],
+ "decisions": [
+  "The 21,015,324-passage run goes ahead on a standard runner, 500,000 passages a part, by the plan's rule: both merged files are identical to their one-build files, growth is at most 1.120 against the rule's 1.25, and the merge's anonymous memory, 119 bytes a passage on NQ and 87 on MS MARCO, scales by the larger to 2.33 GiB against the rule's 8 GiB. On the reruns' values, which the rule does not read, it is 137 bytes a passage on NQ and 88 on MS MARCO, and 2.68 GiB.",
+  "The one-go builder stays as it is and stays the default: it is simpler, and the build in parts is the same file by test. search_engine.parts is for collections whose postings do not fit in memory."
+ ],
+ "against_my_expectations": [
+  "Time: I guessed 1.1 times one build's time on both corpora, for packing each part and decoding it again in the merge. It came in under one build's time in four of the four runs. I have not measured why; the one-go build's add phase working in a much larger heap is my guess, not a finding.",
+  "Growth: I guessed 1.1 on both corpora. It was over that in three of the four runs (1.120 and 1.100 on NQ, 1.114 and 1.110 on MS MARCO; the NQ rerun, at 1.0996, is under it), inside the bound of 1.25.",
+  "Memory and disk against my guesses: a part's peak was under it in both runs on NQ (guess 0.6 GiB) and under it in both runs on MS MARCO (0.8 GiB); the merge's anonymous memory under it in both runs on NQ (0.5 GiB) and over it in both runs on MS MARCO (0.7 GiB); the peak against one build under it in both runs on NQ (0.4) and under it in both runs on MS MARCO (0.3); the part files' size, measured on the reruns only, under it on NQ and under it on MS MARCO (1.2 on both)."
+ ],
+ "corrections": [
+  "The part files' sizes were not recorded by the first runs. On Linux memory() names the file-backed resident memory file_bytes, and bench/index_scale wrote it over each part's own file_bytes: in the first NQ run every part's file size read 14,745,600 bytes, the 181,468-passage last part included. A Mac has no such reading, so the tests and the run on the Mac before the plan did not show it. The plan is unchanged; results/parts_build_rerun_plan.json, pushed before the reruns, scores parts_over_file on the reruns with the plan's bounds, and every other claim stays scored on the first runs. The first runs' files are committed as they came, with the wrong value in parts[].file_bytes and build_summary.parts_bytes; the scorer leaves parts_over_file unscored on a run with that signature."
+ ],
+ "limits": [
+  "Two runs a corpus, on the CPUs the runners happened to have. Times are compared only within a job.",
+  "The merge's anonymous memory is sampled every 0.1 s, not a kernel high-water mark; its resident peak, which the kernel does keep, includes mapped part files.",
+  "Anonymous memory during the merge includes whatever the allocator kept from the parts built earlier in the same process, so it overstates what the merge itself needs.",
+  "The parts' peaks and the memory held between parts rose over MS MARCO's parts, and nothing here says where that stops over more parts or what holds the memory.",
+  "Nothing here is larger than 8.8M passages. The scaling to 21M by documents is the plan's rule, not a measurement.",
+  "The run files do not record their commit; the offload logs do (419469d for the first runs, 54df270 for the reruns).",
+  "From the verifier's read of PR 103, not fixed here: two threads saving one path share a temporary name (path.tmp<pid>), and max_tf and min_len are not checked against the decoded postings at load in either format."
+ ]
+}

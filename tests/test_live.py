@@ -473,3 +473,10 @@ def test_block_size_is_refused_clearly_while_a_search_reads_the_index():
     ix.block_size = 4096
     assert ix.block_size == 4096
     assert ix.search(q, 10) == want
+    # the range a file can carry: 1 to 65,536, the bound load checks
+    for bad in (0, 65_537):
+        with pytest.raises(ValueError, match="from 1 to 65536"):
+            ix.block_size = bad
+        assert ix.block_size == 4096
+    ix.block_size = 65_536
+    assert ix.block_size == 65_536 and ix.search(q, 10) == want

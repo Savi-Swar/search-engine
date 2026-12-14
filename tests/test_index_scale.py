@@ -297,6 +297,193 @@ def test_a_limited_run_stops_at_the_limit_and_keeps_its_index(
     assert (idx / "toy_limit.idx").stat().st_size == out["index"]["file_bytes"]
 
 
+def run_scale(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, extra: list[str]) -> dict:
+    """One ``index_scale`` run over the 700-document toy corpus; its JSON."""
+    root, results = tmp_path / "beir", tmp_path / "results"
+    if not root.exists():
+        write_beir(root, "toy", corpus(700))
+    monkeypatch.setattr("search_engine.bench.util.RESULTS_DIR", results)
+    monkeypatch.setattr("search_engine.bench.evaluator_ab.RESULTS_DIR", results)
+    monkeypatch.delenv("OUT", raising=False)
+    monkeypatch.delenv("SE_KEEP_DIR", raising=False)
+    monkeypatch.setattr(index_scale, "machine", lambda: {"cpu": "test"})
+    argv = ["index_scale", "toy", "--out", name, "--data-root", str(root)]
+    argv += ["--index-dir", str(tmp_path / "idx"), "--depth", "50", "--rounds", "2", *extra]
+    monkeypatch.setattr(sys, "argv", argv)
+    index_scale.main()
+    return json.loads((results / f"{name}.json").read_text())
+
+
+def test_a_run_in_parts_writes_the_file_one_build_would(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    one = run_scale(tmp_path, monkeypatch, "toy_one", [])
+    idx = tmp_path / "idx"
+    # the one-build index saved packed is what the parts must merge to
+    whole = InvertedIndex.load(str(idx / "toy_one.idx"))
+    whole.save(str(idx / "toy_one_v3.idx"), packed=True)
+    del whole
+    out = run_scale(
+        tmp_path,
+        monkeypatch,
+        "toy_parts",
+        ["--part-docs", "300", "--same-as", str(idx / "toy_one_v3.idx")],
+    )
+    assert out["phase"] == "done"
+    assert [p["docs"] for p in out["parts"]] == [300, 300, 100]
+    assert [p["part"] for p in out["parts"]] == [0, 1, 2]
+    assert out["corpus"]["docs"] == 700 and out["corpus"]["text_chars"] == sum(
+        len(t) for _, t in corpus(700)
+    )
+    same = out["same_as"]
+    assert same["identical"] is True and same["sha256"] == same["other_sha256"]
+    assert same["other_bytes"] == out["index"]["file_bytes"]
+    assert (idx / "toy_parts.idx").read_bytes() == (idx / "toy_one_v3.idx").read_bytes()
+    assert not (idx / "toy_parts.idx.parts").exists()
+    ix = out["index"]
+    for key in ("docs", "terms", "postings", "blocks", "total_len"):
+        assert ix[key] == one["index"][key], key
+    assert ix["is_packed"] is True and "packed_bytes" in ix["sections"]
+    assert out["merge"] == {
+        "parts": 3,
+        "docs": 700,
+        "terms": ix["terms"],
+        "postings": ix["postings"],
+        "blocks": ix["blocks"],
+        "file_bytes": ix["file_bytes"],
+        "longest_list": 700,  # "common" is in every document
+    }
+    assert set(out["phases"]) == {"parts", "merge", "load", "query_time"}
+    assert out["phases"]["merge"]["samples"] >= 2
+    b = out["build_summary"]
+    assert b == index_scale.parts_summary(
+        out["parts"], out["phases"]["merge"], ix["postings"], ix["file_bytes"]
+    )
+    assert b["parts"] == 3 and b["parts_bytes"] == sum(p["file_bytes"] for p in out["parts"])
+    assert "packed_estimate" not in out and "file_plan" not in out
+    # the loaded file answers as the one-build index does
+    for norms in ("exact_lengths", "lucene_norms"):
+        got, want = dict(out["quality"][norms]), dict(one["quality"][norms])
+        assert got.pop("batch_seconds") >= 0 and want.pop("batch_seconds") >= 0
+        assert got == want and got["queries"] == 2
+    assert out["loaded"] == {"is_mapped": True, "heap_bytes": 0}
+    assert set(out["disk"]) == {"start", "after_download", "after_parts", "after_merge", "end"}
+    printed = capsys.readouterr().out
+    assert "3 parts, same as one build: True" in printed and "part 2: 100 docs" in printed
+
+
+def test_a_parts_file_size_is_its_file_not_the_resident_memory_of_that_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """On Linux ``memory()`` has a ``file_bytes`` of its own (RssFile). The
+    first runner runs of the parts build recorded that as each part's file
+    size (2026-12-14); a Mac has no such key, so the tests did not see it."""
+    linux = {"rss_bytes": 40, "peak_rss_bytes": 50, "anon_bytes": 30, "file_bytes": 7}
+    monkeypatch.setattr(index_scale, "memory", lambda: dict(linux))
+    sizes: list[int] = []
+    real = index_scale.write_parts
+
+    def watched(docs, work, part_docs, *, limit=0, on_part=None):
+        def seen(info: dict) -> None:
+            sizes.append(Path(info["path"]).stat().st_size)
+            on_part(info)
+
+        return real(docs, work, part_docs, limit=limit, on_part=seen)
+
+    monkeypatch.setattr(index_scale, "write_parts", watched)
+    out = run_scale(tmp_path, monkeypatch, "toy_linux", ["--part-docs", "300", "--no-quality"])
+    assert len(sizes) == 3 and min(sizes) > 1000
+    assert [p["file_bytes"] for p in out["parts"]] == sizes
+    assert out["build_summary"]["parts_bytes"] == sum(sizes)
+    for p in out["parts"]:
+        assert (p["rss_file_bytes"], p["anon_bytes"], p["peak_rss_bytes"]) == (7, 30, 50)
+
+
+def test_a_run_in_parts_says_when_the_files_differ(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    other = tmp_path / "other.idx"
+    other.write_bytes(b"not the same file")
+    out = run_scale(
+        tmp_path,
+        monkeypatch,
+        "toy_diff",
+        ["--part-docs", "250", "--limit", "600", "--no-quality", "--same-as", str(other)],
+    )
+    assert [p["docs"] for p in out["parts"]] == [250, 250, 100]
+    assert out["index"]["docs"] == out["corpus"]["docs"] == 600
+    assert out["same_as"]["identical"] is False
+    assert out["same_as"]["other_bytes"] == len(b"not the same file")
+
+
+def test_parts_summary_takes_the_larger_peak_and_sums_the_seconds() -> None:
+    parts = [
+        {"add_s": 1.0, "build_s": 0.5, "save_s": 0.25, "peak_rss_bytes": 900, "file_bytes": 40},
+        {"add_s": 2.0, "build_s": 0.5, "save_s": 0.25, "peak_rss_bytes": 1200, "file_bytes": 60},
+    ]
+    merge = {"wall_s": 3.0, "peak_rss_bytes": 1000, "sampled_peak_anon_bytes": 700}
+    s = index_scale.parts_summary(parts, merge, postings=100, file_bytes=80)
+    assert s == {
+        "add_build_save_s": 7.5,
+        "parts": 2,
+        "parts_s": 4.5,
+        "merge_s": 3.0,
+        "part_peak_rss_bytes": 1200,
+        "merge_peak_rss_bytes": 1000,
+        "merge_anon_peak_bytes": 700,
+        "peak_rss_bytes": 1200,
+        "peak_rss_bytes_per_posting": 12.0,
+        "peak_over_file": 15.0,
+        "parts_bytes": 100,
+    }
+    # the merge's peak wins when it is the larger; no sample (not Linux) reads as None
+    s = index_scale.parts_summary(parts, {"wall_s": 1.0, "peak_rss_bytes": 5000}, 0, 0)
+    assert (s["peak_rss_bytes"], s["merge_anon_peak_bytes"]) == (5000, None)
+    assert (s["peak_rss_bytes_per_posting"], s["peak_over_file"]) == (0.0, 0.0)
+
+
+def test_the_sampler_keeps_the_largest_of_each_reading() -> None:
+    readings = iter(
+        [
+            {"rss_bytes": 10, "anon_bytes": 4, "file_bytes": 6, "peak_rss_bytes": 99},
+            {"rss_bytes": 30, "anon_bytes": 5, "file_bytes": 25},
+            {"rss_bytes": 20, "anon_bytes": 9, "file_bytes": 11},
+        ]
+    )
+    sampler = index_scale.Sampler(every=60.0, read=lambda: next(readings))
+    with sampler:
+        sampler._take()  # the thread would not wake within the test
+    assert sampler.summary() == {
+        "samples": 3,
+        "sampled_peak_rss_bytes": 30,
+        "sampled_peak_anon_bytes": 9,
+        "sampled_peak_file_bytes": 25,
+    }
+    # where /proc is absent the reading has only the process peak: nothing is claimed
+    with index_scale.Sampler(every=60.0, read=lambda: {"peak_rss_bytes": 5}) as empty:
+        pass
+    assert empty.summary() == {"samples": 2}
+
+
+def test_the_sampler_samples_on_its_thread_while_the_block_runs() -> None:
+    import threading
+
+    seen = threading.Event()
+    calls = []
+
+    def read() -> dict[str, int]:
+        calls.append(threading.current_thread() is threading.main_thread())
+        if len(calls) >= 3:
+            seen.set()
+        return {"rss_bytes": len(calls)}
+
+    with index_scale.Sampler(every=0.005, read=read) as sampler:
+        assert seen.wait(5.0)
+    assert sampler.samples == len(calls) >= 4
+    assert calls[0] and calls[-1] and not all(calls)  # entry and exit here, the rest on the thread
+    assert sampler.summary()["sampled_peak_rss_bytes"] == len(calls)
+
+
 PREDICTION = json.loads(
     (
         Path(__file__).resolve().parents[1] / "results" / "packed_postings_prediction.json"

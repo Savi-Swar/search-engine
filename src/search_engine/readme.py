@@ -1150,6 +1150,70 @@ def packed_claim_rows(claims: list[dict[str, Any]], before: str) -> str:
     return "\n".join(rows)
 
 
+PARTS_RUNS = (
+    ("nq", "", "NQ"),
+    ("nq", "_rerun", "NQ, rerun"),
+    ("msmarco", "", "MS MARCO passage"),
+    ("msmarco", "_rerun", "MS MARCO passage, rerun"),
+)
+
+
+def parts_build() -> str:
+    """One row per run of the parts-build check: the build in parts against
+    the build in one go on the same runner."""
+    from search_engine.bench.parts_build import values
+
+    gib = 2**30
+    rows = [
+        "| Corpus | Passages | Parts (passages a part) | Merged file is the one-build file "
+        "| Largest peak of a part, GiB | Merge, anonymous memory, GiB "
+        "| Peak resident memory, GiB: in parts / in one go (ratio) "
+        "| Build, s: in parts / in one go (ratio) | Of which the merge, s "
+        "| Part files over the merged file | Runner CPU |",
+        "|---|---:|---:|---|---:|---:|---:|---:|---:|---:|---|",
+    ]
+    for ds, tag, label in PARTS_RUNS:
+        one, parts = J(f"parts_one_{ds}{tag}"), J(f"parts_build_{ds}{tag}")
+        v = values(one=one, parts=parts, committed=J(f"index_scale_{ds}"))
+        a, b = one["build_summary"], parts["build_summary"]
+        on_disk = "not recorded" if v["parts_over_file"] is None else f"{v['parts_over_file']:.3f}"
+        rows.append(
+            f"| {label} | {parts['index']['docs']:,} "
+            f"| {b['parts']} ({parts['parts'][0]['docs']:,}) "
+            f"| {'yes' if v['identical'] else '**no**'} "
+            f"| {v['part_peak_gib']:.2f} | {v['merge_anon_gib']:.2f} "
+            f"| {b['peak_rss_bytes'] / gib:.2f} / {a['peak_rss_bytes'] / gib:.2f} "
+            f"({v['peak_over_one_build']:.3f}) "
+            f"| {b['add_build_save_s']:.1f} / {a['add_build_save_s']:.1f} "
+            f"({v['time_over_one_build']:.3f}) "
+            f"| {b['merge_s']:.1f} | {on_disk} | {parts['machine']['cpu']} |"
+        )
+    return "\n".join(rows)
+
+
+def parts_claim_rows(claims: list[dict[str, Any]], before: str) -> str:
+    rows = [
+        f"| Claim, written before {before} | Probability given | Measured | Held |",
+        "|---|---:|---:|---|",
+    ]
+    for c in claims:
+        v = c["value"]
+        shown = "not recorded" if v is None else ("yes" if v else "no") if "is" in c else f"{v:.3f}"
+        held = {True: "yes", False: "**no**", None: "not scored"}[c["held"]]
+        rows.append(f"| {c['claim']} | {c['p']:.2f} | {shown} | {held} |")
+    return "\n".join(rows)
+
+
+def parts_build_claims() -> str:
+    """The plan's claims on the first runs."""
+    return parts_claim_rows(J("parts_build_outcome")["claims"], "the runs")
+
+
+def parts_build_rerun_claims() -> str:
+    """The addendum's claims on the rerun."""
+    return parts_claim_rows(J("parts_build_outcome")["rerun"]["claims"], "the rerun")
+
+
 def packed_v3_repeat_claims() -> str:
     """The repeat plan's claims with what the repeat measured."""
     return packed_claim_rows(J("packed_v3_outcome")["repeat"]["claims"], "the repeat")
@@ -1256,6 +1320,9 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "index_scale": index_scale,
     "index_scale_quality": index_scale_quality,
     "packed_format": packed_format,
+    "parts_build": parts_build,
+    "parts_build_claims": parts_build_claims,
+    "parts_build_rerun_claims": parts_build_rerun_claims,
     "packed_v3_claims": packed_v3_claims,
     "packed_v3_repeat_claims": packed_v3_repeat_claims,
     "raw_path": raw_path,

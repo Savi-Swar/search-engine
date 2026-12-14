@@ -56,29 +56,15 @@ impl Packed {
             let mut i = start;
             while i < end {
                 let j = (i + size).min(end);
-                gaps.clear();
-                freqs.clear();
-                let (mut max_gap, mut max_freq) = (0u32, 0u32);
-                for p in i..j {
-                    let d = docs[p] as i64;
-                    if d <= prev {
-                        return Err("doc ids of a posting list are not increasing");
-                    }
-                    let gap = (d - prev - 1) as u32;
-                    prev = d;
-                    let freq = tfs[p]
-                        .checked_sub(1)
-                        .ok_or("a posting with frequency 0 cannot be packed")?;
-                    max_gap = max_gap.max(gap);
-                    max_freq = max_freq.max(freq);
-                    gaps.push(gap);
-                    freqs.push(freq);
-                }
-                let (wd, wt) = (bit_width(max_gap), bit_width(max_freq));
-                pack(&gaps, wd, &mut bytes);
-                pack(&freqs, wt, &mut bytes);
-                widths.push(wd as u8);
-                widths.push(wt as u8);
+                let (wd, wt) = encode_block(
+                    &docs[i..j],
+                    &tfs[i..j],
+                    &mut prev,
+                    (&mut gaps, &mut freqs),
+                    &mut bytes,
+                )?;
+                widths.push(wd);
+                widths.push(wt);
                 starts.push(bytes.len() as u64);
                 i = j;
             }
@@ -211,6 +197,45 @@ impl Packed {
     pub(crate) fn is_mapped(&self) -> bool {
         self.bytes.is_mapped()
     }
+}
+
+/// Append one block of a posting list to `bytes`: `doc - previous doc - 1`
+/// of each posting at the widest one's bit width, then `tf - 1` at its
+/// widest, each part padded to a byte. `prev` is the doc id before the
+/// block's first (-1 at the start of a list) and is left at the block's
+/// last. `scratch` is two buffers reused between calls. Returns the two
+/// widths. The one encoder: `Packed::from_raw` and the streaming merge both
+/// write through it, so their files agree byte for byte.
+pub(crate) fn encode_block(
+    docs: &[u32],
+    tfs: &[u32],
+    prev: &mut i64,
+    scratch: (&mut Vec<u32>, &mut Vec<u32>),
+    bytes: &mut Vec<u8>,
+) -> Result<(u8, u8), &'static str> {
+    let (gaps, freqs) = scratch;
+    gaps.clear();
+    freqs.clear();
+    let (mut max_gap, mut max_freq) = (0u32, 0u32);
+    for (&d, &tf) in docs.iter().zip(tfs) {
+        let d = d as i64;
+        if d <= *prev {
+            return Err("doc ids of a posting list are not increasing");
+        }
+        let gap = (d - *prev - 1) as u32;
+        *prev = d;
+        let freq = tf
+            .checked_sub(1)
+            .ok_or("a posting with frequency 0 cannot be packed")?;
+        max_gap = max_gap.max(gap);
+        max_freq = max_freq.max(freq);
+        gaps.push(gap);
+        freqs.push(freq);
+    }
+    let (wd, wt) = (bit_width(max_gap), bit_width(max_freq));
+    pack(gaps, wd, bytes);
+    pack(freqs, wt, bytes);
+    Ok((wd as u8, wt as u8))
 }
 
 /// A cursor over one term's packed postings. It holds one decoded block of
@@ -514,6 +539,48 @@ mod tests {
         let mut fewer = b_offsets.clone();
         fewer[1] -= 1;
         assert!(!good().valid(&offsets, &fewer, &last, 128, m));
+    }
+
+    /// Three files that one check each stands against; with that check gone,
+    /// the first two panic in `unpack` and the third reads past `widths` in
+    /// a query.
+    #[test]
+    fn valid_refuses_what_only_one_check_stops() {
+        // one posting whose doc-id width is 40 bits, with the 5 bytes that
+        // width would take: everything agrees but the width itself
+        let wide = Packed {
+            bytes: vec![0u8; 5].into(),
+            starts: vec![0u64, 5].into(),
+            widths: vec![40u8, 0].into(),
+        };
+        assert!(!wide.valid(&[0, 1], &[0, 1], &[0], 128, 1));
+        // the same posting at the widest width there is, to show the shape
+        // is otherwise a valid one
+        let widest = Packed {
+            bytes: vec![0u8; 4].into(),
+            starts: vec![0u64, 4].into(),
+            widths: vec![32u8, 0].into(),
+        };
+        assert!(widest.valid(&[0, 1], &[0, 1], &[0], 128, 1));
+
+        // one posting at 8 bits whose block is given no bytes
+        let empty = Packed {
+            bytes: Vec::new().into(),
+            starts: vec![0u64, 0].into(),
+            widths: vec![8u8, 0].into(),
+        };
+        assert!(!empty.valid(&[0, 1], &[0, 1], &[0], 128, 1));
+
+        // 200 postings in blocks of 128 need two blocks; the metadata holds
+        // one, a valid block of documents 0..=127
+        let short = Packed {
+            bytes: Vec::new().into(),
+            starts: vec![0u64, 0].into(),
+            widths: vec![0u8, 0].into(),
+        };
+        assert!(!short.valid(&[0, 200], &[0, 1], &[127], 128, 200));
+        // with the 128 postings that one block holds, the same data is valid
+        assert!(short.valid(&[0, 128], &[0, 1], &[127], 128, 200));
     }
 
     /// A list of 2^40 consecutive documents takes no bytes at width 0, so

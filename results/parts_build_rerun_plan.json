@@ -1,0 +1,37 @@
+{
+ "written_at": "2026-12-14",
+ "addendum_to": "results/parts_build_plan.json, which stays as pushed (13:57:03Z at 419469d)",
+ "why": "The first NQ run came back with every part's file size reading 14,745,600 bytes, the 181,468-passage last part included. bench/index_scale wrote the process's file-backed resident memory over each part's file size: memory() names RssFile \"file_bytes\" on Linux, the part's own key for its file's size. A Mac has no such reading, so the tests and the 300,000-passage run before the plan did not show it. The sizes of the part files were therefore not recorded, and parts_over_file, as the plan defines it, was not measured. The fix renames the memory reading in a part's record to rss_file_bytes, with a test that fails without it.",
+ "written_before": "any run of scripts/parts-build-check.sh at a commit with the fix, and before any part file's size on a whole corpus was read",
+ "seen_when_written": [
+  "the first NQ run whole (offload run 49302897645, EPYC 9V45): merged file identical to the one-build file, quality numbers equal to the committed run's, part_peak 0.572 GiB, merge_anon 0.298 GiB, peak_over_one_build 0.280, growth 1.120, time_over_one_build 0.991",
+  "from that run, free disk on / fell from 90.6 GB to 90.2 GB while the six parts were written (df, to 0.1 GB); the merged file is 334,712,992 bytes. So the ratio is somewhere near 1.2, as on the 300,000 passages on the Mac (1.230); I am not claiming a tighter bound than the plan's with that in hand",
+  "nothing of the first MS MARCO run (offload run 49302967628), still running when this was written"
+ ],
+ "commands": {
+  "nq": "scripts/parts-build-check.sh nq 500000 0 rerun",
+  "msmarco": "scripts/parts-build-check.sh msmarco 1000000 0 rerun",
+  "where": "as the plan: one GitHub Actions ubuntu-latest runner each, through ~/Projects/bin/offload -L"
+ },
+ "claims": [
+  {
+   "id": "parts_over_file_nq",
+   "claim": "parts_over_file on NQ is at most 1.35",
+   "high": 1.35,
+   "p": 0.75,
+   "expect": 1.2
+  },
+  {
+   "id": "parts_over_file_msmarco",
+   "claim": "parts_over_file on MS MARCO is at most 1.35",
+   "high": 1.35,
+   "p": 0.75,
+   "expect": 1.2
+  }
+ ],
+ "rules": [
+  "parts_over_file is scored on the rerun, the only runs that record it, with the plan's bound and probability unchanged. On the first runs it is not scored.",
+  "Every other claim stays scored on the first runs, and the plan's rule for the 21M run is read from the first runs. The rerun's value of each is reported beside the first's; a claim that held in the first run and would miss on the rerun's value, or the reverse, is said in the outcome, and a range quoted in the README covers both runs.",
+  "The rerun's merged file must again be identical to its one-build file; if it is not, nothing larger runs until the difference is found, as the plan says."
+ ]
+}

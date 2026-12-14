@@ -212,6 +212,22 @@ impl<W: Write> Writer<W> {
         t.write(self)
     }
 
+    /// A `u8` section whose `len` bytes are read from `r`: what `arr` writes
+    /// for a byte slice, for a payload too large to hold. An `r` that ends
+    /// early is an error.
+    pub fn bytes_from(&mut self, len: u64, r: impl io::Read) -> io::Result<()> {
+        self.w.write_all(&len.to_le_bytes())?;
+        let copied = io::copy(&mut r.take(len), &mut self.w)?;
+        if copied != len {
+            return Err(invalid("section source ended early"));
+        }
+        let n = 8 + len as usize;
+        let pad = (8 - n % 8) % 8;
+        self.w.write_all(&[0u8; 8][..pad])?;
+        self.pos += n + pad;
+        Ok(())
+    }
+
     pub fn into_inner(self) -> W {
         self.w
     }
@@ -272,6 +288,26 @@ impl Reader {
 mod tests {
     use super::*;
     use std::fs::File;
+
+    #[test]
+    fn a_streamed_section_is_what_arr_writes_and_a_short_source_is_an_error() {
+        let bytes: Vec<u8> = (0..13u8).collect();
+        let mut whole = Writer::new(Vec::new(), 0);
+        whole.arr(&bytes).unwrap();
+        let mut streamed = Writer::new(Vec::new(), 0);
+        streamed.bytes_from(13, &bytes[..]).unwrap();
+        assert_eq!(streamed.into_inner(), whole.into_inner());
+        // a longer source is read only as far as the length given
+        let mut longer = Writer::new(Vec::new(), 0);
+        longer.bytes_from(5, &bytes[..]).unwrap();
+        let mut five = Writer::new(Vec::new(), 0);
+        five.arr(&bytes[..5]).unwrap();
+        assert_eq!(longer.into_inner(), five.into_inner());
+        // a source one byte short is refused, not padded
+        let mut short = Writer::new(Vec::new(), 0);
+        let err = short.bytes_from(14, &bytes[..]).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+    }
 
     #[test]
     fn sections_round_trip_through_a_map() {

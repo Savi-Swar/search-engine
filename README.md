@@ -265,7 +265,7 @@ The count above is now a file format. Format version 3 stores each block of 128 
 | MS MARCO passage, repeat with `evaluate` out of line | 8,841,823 | 6,980 | 2,476.2 | 830.8 (0.335) | 0 | 0 / 0 | 1.056 / 1.053 | 1.074 | 5.33 / 5.60 | 0.15 / 0.33 | AMD EPYC 9V45 96-Core Processor |
 <!-- END GENERATED: packed_format -->
 
-The packed file is the size the baseline counted, to the byte, and no query returned a different top 10 from it. What it costs in query time depends on the machine: nothing on one CPU (1.01 at most) and between 1.05 and 1.19 times the raw file's time on three others. Each row is one run on one runner, and the four rows are four CPUs.
+The packed file is the size the baseline counted, to the byte, and no query returned a different top 10 from it. What it costs in query time depends on the machine: nothing on one CPU (1.01 at most, against a raw path that was itself 5.6% slow in that build; 1.07 against main's raw path) and between 1.05 and 1.19 times the raw file's time on three others. Each row is one run on one runner, and the four rows are four CPUs.
 
 Of 6 claims scored on the first two rows, 4 held (`results/packed_v3_outcome.json`):
 
@@ -303,9 +303,58 @@ That fix changed the build, so both corpora were run again, with claims written 
 
 NQ's repeat read 1.19 where its first run read 1.01, with a different build on a different CPU. A third check, planned before it ran (`results/packed_v3_fix_check_plan.json`), timed the build before the fix and the build after it on one runner. The fix made the raw path faster (0.965 of its time before) and did not make the packed path faster (1.014), so on that runner the packed file cost 10% over the raw one before the fix and 16% after it.
 
-The decision: the packed format is opt-in. `save` writes the raw format unless asked, and `load` reads either. The rule written in advance made the packed format the default at 1.15 times the raw path's time or less. NQ's first run is under that; MS MARCO's first run, at 1.151, and NQ's repeat are over it, and I took the stricter reading before the repeat ran. A faster block decode comes before the default changes. The demo's base index converts offline from 1,209 MB to 299 MB, and the packed file written back raw is the source byte for byte; the running demo was not touched.
+The decision: the packed format is opt-in. `save` writes the format the index is held in, which is raw for an index just built and packed after `pack()` or after loading a packed file; `save(path, packed=True)` asks for the packed one, and `load` reads either. The rule written in advance made the packed format the default at 1.15 times the raw path's time or less. NQ's first run is under that; MS MARCO's first run, at 1.151, and NQ's repeat are over it, and I took the stricter reading before the repeat ran. A faster block decode comes before the default changes. The demo's base index converts offline from 1,209 MB to 299 MB, and the packed file written back raw is the source byte for byte; the running demo was not touched.
 
 Limits: one run per row, on whatever CPU the runner had, so the corpora's difference is not separated from the machines'. Everything is in memory: both files are mapped and every posting has been read before timing, so nothing here measures an index larger than memory, the case the format is for. The raw-path fix is shown to work, not explained. The block decode is scalar.
+
+### Building in bounded memory: parts merged on disk
+
+The builder holds every posting on the heap until the file is written, which is why the estimate for the Wikipedia passages above is more than a runner has. The index can now also be built as parts: a fixed number of documents is indexed, saved packed and dropped, and `InvertedIndex.merge_files` merges the part files into one packed file. The parts are memory-mapped, their dictionaries are merged in term order, and each term's postings are joined, re-cut into blocks and written to disk one term at a time. The heap holds the output's small sections and one posting list (`search_engine.parts`, `crates/searchcore/src/inverted_index/merge.rs`).
+
+The merged file is the file one build of the same documents saves packed, byte for byte. That is a test, for random cut points and parts in either format, and it was checked by hash on NQ and MS MARCO. The check builds a corpus twice on one runner, in one go and in parts. Its plan, with 16 claims, was pushed before the first run, and each corpus was run twice.
+
+<!-- BEGIN GENERATED: parts_build -->
+| Corpus | Passages | Parts (passages a part) | Merged file is the one-build file | Largest peak of a part, GiB | Merge, anonymous memory, GiB | Peak resident memory, GiB: in parts / in one go (ratio) | Build, s: in parts / in one go (ratio) | Of which the merge, s | Part files over the merged file | Runner CPU |
+|---|---:|---:|---|---:|---:|---:|---:|---:|---:|---|
+| NQ | 2,681,468 | 6 (500,000) | yes | 0.57 | 0.30 | 0.65 / 2.31 (0.280) | 78.2 / 78.9 (0.991) | 3.6 | not recorded | AMD EPYC 9V45 96-Core Processor |
+| NQ, rerun | 2,681,468 | 6 (500,000) | yes | 0.56 | 0.34 | 0.69 / 2.31 (0.299) | 76.1 / 77.4 (0.983) | 2.3 | 1.144 | Intel(R) Xeon(R) 6975P-C |
+| MS MARCO passage | 8,841,823 | 9 (1,000,000) | yes | 0.78 | 0.72 | 1.57 / 5.26 (0.299) | 194.2 / 194.4 (0.999) | 9.3 | not recorded | AMD EPYC 9V74 80-Core Processor |
+| MS MARCO passage, rerun | 8,841,823 | 9 (1,000,000) | yes | 0.79 | 0.72 | 1.58 / 5.26 (0.300) | 175.6 / 179.9 (0.976) | 8.6 | 1.149 | AMD EPYC 9V45 96-Core Processor |
+<!-- END GENERATED: parts_build -->
+
+Built in parts, a corpus peaks at 0.28 to 0.30 of the one-go build's resident memory and takes no more time (0.98 to 1.00 of it). A part's peak grows little as parts go by: the largest later part is at most 1.12 times the first. On NQ the peaks are level after the second part; on MS MARCO they rise part by part, the last full part's peak 1.07 to 1.08 times the second's, and the memory still held after a part is dropped rises with them. What holds it is not known yet. The merged file equals the one-build file in every run.
+
+<!-- BEGIN GENERATED: parts_build_claims -->
+| Claim, written before the runs | Probability given | Measured | Held |
+|---|---:|---:|---|
+| the file merged from NQ's parts has the SHA-256 of the one-build file saved packed | 0.97 | yes | yes |
+| the quality run on NQ's merged file gives exactly the committed one-build run's numbers (results/index_scale_nq.json), with exact lengths and with Lucene's norms | 0.95 | yes | yes |
+| the file merged from MS MARCO's parts has the SHA-256 of the one-build file saved packed | 0.97 | yes | yes |
+| the quality run on MS MARCO's merged file gives exactly the committed one-build run's numbers (results/index_scale_msmarco.json), with exact lengths and with Lucene's norms | 0.95 | yes | yes |
+| part_peak on NQ, 500,000 passages a part, is at most 0.9 GiB | 0.80 | 0.572 | yes |
+| part_peak on MS MARCO, 1,000,000 passages a part, is at most 1.1 GiB | 0.80 | 0.782 | yes |
+| merge_anon on NQ is at most 1.0 GiB | 0.80 | 0.298 | yes |
+| merge_anon on MS MARCO is at most 1.5 GiB | 0.80 | 0.720 | yes |
+| peak_over_one_build on NQ is at most 0.6 | 0.75 | 0.280 | yes |
+| peak_over_one_build on MS MARCO is at most 0.5 | 0.75 | 0.299 | yes |
+| growth on NQ is at most 1.25: the parts' memory does not climb with the collection | 0.70 | 1.120 | yes |
+| time_over_one_build on NQ is at most 1.25 | 0.75 | 0.991 | yes |
+| parts_over_file on NQ is at most 1.35 | 0.75 | not recorded | not scored |
+| growth on MS MARCO is at most 1.25: the parts' memory does not climb with the collection | 0.70 | 1.114 | yes |
+| time_over_one_build on MS MARCO is at most 1.25 | 0.75 | 0.999 | yes |
+| parts_over_file on MS MARCO is at most 1.35 | 0.75 | not recorded | not scored |
+<!-- END GENERATED: parts_build_claims -->
+
+Of the plan's claims, 14 held and none missed. The other two, the part files' size on disk, were not measured by the first runs, through a fault in my own benchmark: on Linux it wrote a memory reading over each part's recorded file size, and my tests, run on a Mac where that reading does not exist, did not see it. The fix has a test that fails without it. An addendum pushed before a rerun at the fixed commit scores that claim there, with its bound unchanged:
+
+<!-- BEGIN GENERATED: parts_build_rerun_claims -->
+| Claim, written before the rerun | Probability given | Measured | Held |
+|---|---:|---:|---|
+| parts_over_file on NQ is at most 1.35 | 0.75 | 1.144 | yes |
+| parts_over_file on MS MARCO is at most 1.35 | 0.75 | 1.149 | yes |
+<!-- END GENERATED: parts_build_rerun_claims -->
+
+By the rule written in the plan, the run over the 21,015,324 Wikipedia passages goes ahead on a standard runner: the merge's anonymous memory scales to 2.3 GiB on the first runs, which the rule reads, and 2.7 GiB on the reruns, against the rule's limit of 8 GiB. Limits: each corpus ran twice, on whatever CPU the runner had, so times compare only within a job; the merge's anonymous memory is read every 0.1 s by a sampling thread, not from a kernel high-water mark; and nothing here is larger than MS MARCO's 8.8M passages.
 
 ### Hybrid fusion and reranking on BEIR (nDCG@10)
 
