@@ -4,6 +4,7 @@
 relevance, discount is ``log2(rank + 1)`` with ranks starting at 1, and the
 ideal ranking uses every judged document for the query. Queries with no
 positive judgement are skipped, as ``trec_eval -c`` does for nDCG.
+``mrr_at_k`` matches ``trec_eval -c -M k -m recip_rank``.
 """
 
 from __future__ import annotations
@@ -54,6 +55,34 @@ def recall_at_k(run: Run, qrels: Qrels, k: int = 100) -> float:
         n += 1
         got = {doc for doc, _ in run.get(qid, [])[:k]}
         total += len(got & relevant) / len(relevant)
+    return total / n if n else 0.0
+
+
+def trec_order(hits: Sequence[tuple[str, float]]) -> list[tuple[str, float]]:
+    """A query's hits in the order ``trec_eval`` ranks them: by score, highest
+    first, and among equal scores by document id, highest first (it ignores the
+    rank column of a run file)."""
+    return sorted(hits, key=lambda h: (h[1], h[0]), reverse=True)
+
+
+def mrr_at_k(run: Run, qrels: Qrels, k: int = 10, trec_ties: bool = False) -> float:
+    """Mean reciprocal rank of the first relevant hit in the top ``k``, as
+    ``trec_eval -c -M k -m recip_rank``: a query with no relevant hit there
+    counts 0, and queries with no positive judgement are skipped.
+    ``trec_ties`` re-sorts each query's hits with ``trec_order`` first."""
+    total = 0.0
+    n = 0
+    for qid, judged in qrels.items():
+        if not any(r > 0 for r in judged.values()):
+            continue
+        n += 1
+        hits = run.get(qid, [])
+        if trec_ties:
+            hits = trec_order(hits)
+        for i, (doc, _) in enumerate(hits[:k]):
+            if judged.get(doc, 0) > 0:
+                total += 1.0 / (i + 1)
+                break
     return total / n if n else 0.0
 
 

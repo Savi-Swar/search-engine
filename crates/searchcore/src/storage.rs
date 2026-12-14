@@ -141,6 +141,11 @@ impl StrTable {
         heap(&self.bytes) + heap(&self.ends)
     }
 
+    /// Bytes of the string blob and of the end offsets, as written to a file.
+    pub fn payload_bytes(&self) -> (usize, usize) {
+        (self.bytes.len(), self.ends.len() * 8)
+    }
+
     pub fn is_mapped(&self) -> bool {
         self.bytes.is_mapped()
     }

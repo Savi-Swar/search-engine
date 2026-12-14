@@ -1,0 +1,216 @@
+{
+ "written_at": "2026-12-14",
+ "written_before": "any run of bench/index_scale.py on a real corpus, any count of postings or of doc-id gaps on any index, and any code for the new format (version 3 does not exist yet). The tool's tests ran on made-up corpora of at most 1,000 documents.",
+ "question": "What stops one node from holding 50M documents, and what delta-encoded, bit-packed postings buy. The index is already memory-mapped (version 2), so serving shares one copy; the two open costs are the file's size (8 bytes a posting, raw) and the builder's memory (every posting on the heap). This prediction covers the measurements at 2.7M (NQ) and 8.8M (MS MARCO) passages and the version-3 format's first A/B. The 21M and 50M runs get their own prediction once these numbers exist.",
+ "known_when_written": [
+  "NQ's version-2 file is 1,071,801,256 bytes for 2,681,468 passages, and add+build+save took 93.2 s on a Xeon 8370C runner with the documents already in a Python list (results/served_ab_nq.json, builds.whole)",
+  "the demo's base index is 1,209,138,288 bytes for 1,999,486 documents",
+  "our BM25 nDCG@10 is on average 0.06 points below Pyserini's over 13 BEIR datasets with exact lengths and 0.03 below with Lucene's one-byte norms (results/beir_bm25.json)",
+  "the format: 8 bytes a posting (u32 doc id, u32 frequency), block-max metadata of 12 bytes a block of 128 postings, and IndexBuilder keeps a HashMap of term to Vec<(u32, u32)>",
+  "not known: the number of postings or terms of any index, any gap or frequency distribution, the builder's memory at any size"
+ ],
+ "reference": {
+  "what": "Pyserini BM25 on MS MARCO v1 passage, dev queries, prebuilt index msmarco-v1-passage",
+  "default_k1_0.9_b_0.4": {
+   "rr@10": 0.184,
+   "recall@1000": 0.8526
+  },
+  "tuned_k1_0.82_b_0.68": {
+   "rr@10": 0.1875,
+   "recall@1000": 0.8573
+  },
+  "source": "https://castorini.github.io/pyserini/2cr/msmarco-v1-passage.html (read 2026-12-14), rows 'BM25 (k1=0.9, b=0.4)' and 'BM25 (k1=0.82, b=0.68)', column RR@10 under MS MARCO dev; evaluated there with `python -m pyserini.eval.trec_eval -c -M 10 -m recip_rank msmarco-v1-passage.dev <run>`",
+  "also": "https://github.com/castorini/pyserini/blob/master/docs/experiments-msmarco-passage.md (read 2026-12-14) gives the tuned run 'MRR @10: 0.18741227770955546' over 'QueriesRanked: 6980' with the official msmarco_passage_eval script, on an index of 8,841,823 documents",
+  "ours": "k1 = 0.9, b = 0.4 (the engine's default, equal to Pyserini's default), over the BEIR distribution of MS MARCO (corpus.jsonl, queries.jsonl, qrels/dev.tsv), 1,000 hits a query, scored by evaluation.mrr_at_k with trec_eval's tie order"
+ },
+ "commands": {
+  "nq": "uv run python -m search_engine.bench.index_scale nq --out index_scale_nq --drop-zip --drop-index",
+  "msmarco": "uv run python -m search_engine.bench.index_scale msmarco --out index_scale_msmarco --drop-zip --drop-index",
+  "where": "one GitHub Actions ubuntu-latest runner each (4 vCPU, 16 GB), through ~/Projects/bin/offload -L; the CPU model is whatever GitHub assigns"
+ },
+ "definitions": {
+  "postings": "index.postings",
+  "postings_share": "file_plan.postings_share: the docs and tfs sections over all sections of the version-2 file",
+  "bits_per_posting": "packed_estimate['128'].bits_per_posting: per block of 128 postings, doc - previous doc - 1 at the block's widest such value and tf - 1 at the block's widest, each padded to a byte, plus two width bytes a block; no skip data",
+  "planned_over_current": "file_plan.planned_over_current: the version-2 file's other sections unchanged, the packed postings, and an 8-byte offset a block, over the version-2 sections",
+  "other_share_of_planned": "file_plan.other_share_of_planned: everything that is not postings (dictionary, external ids, lengths, block metadata) over the planned file",
+  "peak": "build_summary.peak_rss_bytes: the highest resident size of the process over add, build and save, the corpus streamed (no list of documents in Python)",
+  "peak_per_posting": "build_summary.peak_rss_bytes_per_posting",
+  "build_s": "build_summary.add_build_save_s",
+  "mrr": "quality.exact_lengths['mrr@10_trec_ties'] (and quality.lucene_norms[...] where a claim says Lucene norms)"
+ },
+ "claims": [
+  {
+   "id": "nq_postings",
+   "claim": "NQ has between 100M and 125M postings",
+   "low": 100000000,
+   "high": 125000000,
+   "p": 0.75
+  },
+  {
+   "id": "nq_postings_share",
+   "claim": "postings_share on NQ is between 0.80 and 0.90",
+   "low": 0.8,
+   "high": 0.9,
+   "p": 0.75
+  },
+  {
+   "id": "nq_bits",
+   "claim": "bits_per_posting on NQ is between 10 and 15",
+   "low": 10,
+   "high": 15,
+   "p": 0.7
+  },
+  {
+   "id": "msmarco_bits",
+   "claim": "bits_per_posting on MS MARCO is between 11 and 16",
+   "low": 11,
+   "high": 16,
+   "p": 0.65
+  },
+  {
+   "id": "nq_plan",
+   "claim": "planned_over_current on NQ is between 0.28 and 0.42",
+   "low": 0.28,
+   "high": 0.42,
+   "p": 0.7
+  },
+  {
+   "id": "nq_other_share",
+   "claim": "other_share_of_planned on NQ is at least 0.40: once the postings are packed, the dictionary, ids and block metadata are two fifths of the file or more",
+   "low": 0.4,
+   "p": 0.6
+  },
+  {
+   "id": "nq_peak",
+   "claim": "peak on NQ is between 1.5 and 2.6 GiB",
+   "low": 1610612736.0,
+   "high": 2791728742.4,
+   "p": 0.7
+  },
+  {
+   "id": "peak_per_posting",
+   "claim": "peak_per_posting is between 13 and 23 bytes on both corpora",
+   "low": 13,
+   "high": 23,
+   "p": 0.65
+  },
+  {
+   "id": "msmarco_postings",
+   "claim": "MS MARCO has between 230M and 300M postings",
+   "low": 230000000,
+   "high": 300000000,
+   "p": 0.7
+  },
+  {
+   "id": "msmarco_file",
+   "claim": "MS MARCO's version-2 file is between 2.1 and 3.0 GB (10^9 bytes)",
+   "low": 2100000000.0,
+   "high": 3000000000.0,
+   "p": 0.7
+  },
+  {
+   "id": "msmarco_peak_fits",
+   "claim": "peak on MS MARCO is below 8 GiB, so 8.8M passages build on a 16 GB runner with the current builder",
+   "high": 8589934592,
+   "p": 0.85
+  },
+  {
+   "id": "msmarco_peak",
+   "claim": "peak on MS MARCO is between 3.5 and 6.5 GiB",
+   "low": 3758096384.0,
+   "high": 6979321856.0,
+   "p": 0.6
+  },
+  {
+   "id": "nq_build_s",
+   "claim": "build_s on NQ is between 80 and 150 s",
+   "low": 80,
+   "high": 150,
+   "p": 0.7
+  },
+  {
+   "id": "msmarco_build_s",
+   "claim": "build_s on MS MARCO is between 200 and 420 s",
+   "low": 200,
+   "high": 420,
+   "p": 0.65
+  },
+  {
+   "id": "msmarco_mrr",
+   "claim": "mrr on MS MARCO dev with exact lengths is within 0.003 of Pyserini's 0.1840",
+   "reference": 0.184,
+   "tolerance": 0.003,
+   "p": 0.8
+  },
+  {
+   "id": "msmarco_mrr_lucene_norms",
+   "claim": "mrr on MS MARCO dev with Lucene's one-byte norms is within 0.002 of Pyserini's 0.1840",
+   "reference": 0.184,
+   "tolerance": 0.002,
+   "p": 0.7
+  },
+  {
+   "id": "msmarco_recall",
+   "claim": "recall@1000 on MS MARCO dev with exact lengths is within 0.005 of Pyserini's 0.8526",
+   "reference": 0.8526,
+   "tolerance": 0.005,
+   "p": 0.75
+  }
+ ],
+ "claims_for_version_3": {
+  "note": "scored when the format exists and its A/B has run; written now so they cannot follow the baseline numbers",
+  "claims": [
+   {
+    "id": "v3_identical",
+    "claim": "an index saved as version 3 and loaded returns the same top 10 (ids and scores, bit for bit) as the version-2 file on every NQ test query and every MS MARCO dev query",
+    "p": 0.97
+   },
+   {
+    "id": "v3_size_is_the_estimate",
+    "claim": "the packed postings in a version-3 file take exactly packed_estimate's doc_bytes + tf_bytes + two bytes a block",
+    "p": 0.8
+   },
+   {
+    "id": "v3_query_time",
+    "claim": "plain MaxScore at k = 10 on NQ, one thread, in memory: version 3 takes between 1.00 and 1.30 times version 2's time per query in the round-by-round design, in each order",
+    "low": 1.0,
+    "high": 1.3,
+    "p": 0.6
+   },
+   {
+    "id": "v3_not_much_slower",
+    "claim": "that ratio is at most 1.30",
+    "high": 1.3,
+    "p": 0.75
+   },
+   {
+    "id": "demo_file",
+    "claim": "the demo's base index converted to version 3 offline is at most 0.40 of its 1,209,138,288 bytes",
+    "high": 0.4,
+    "p": 0.65
+   }
+  ]
+ },
+ "reported_not_scored": [
+  "free disk on / and /mnt and under the data folder at the start, after the download, after the save and at the end (disk.*), with df -k",
+  "seconds and resident memory per phase (add, build, save, load), and memory every 500,000 documents during add",
+  "bytes of every section of the version-2 file",
+  "the packed estimate at block sizes 64 and 256, and the postings stored at each bit width",
+  "the load: seconds (a version-2 load reads every posting once to validate it), file-backed and anonymous resident memory after it",
+  "MRR@10 in our own tie order, nDCG@10, and one-thread query time at k = 10 over the first 1,000 judged queries",
+  "the number of judged dev queries: the MRR claims are scored only if it is 6,980, and reported with the count otherwise"
+ ],
+ "decision_rules": [
+  "Streaming build. Estimate the postings of the 21,015,324 Wikipedia passages (DPR's psgs_w100) as that count times NQ's postings per passage, and the peak as that times the larger peak_per_posting of the two runs. Above 12 GiB, build a bounded-memory builder (fixed-size segments merged streaming into the packed format) before the 21M run; at or below, run 21M with the current builder first.",
+  "Default format. Version 3 at most 1.15 times version 2's query time in memory: save writes version 3 by default. Between 1.15 and 1.30: version 3 is opt-in, for indexes that do not fit in memory. Above 1.30: speed up the block decode before going further. Version 2 files load in every case.",
+  "What to pack next. If other_share_of_planned is at least 0.40 on NQ, the sections that are not postings (block metadata at 12 bytes a block, external ids, dictionary offsets) are packed before any larger run."
+ ],
+ "limits": [
+  "one run on one runner per corpus; seconds do not carry between runners, bytes and counts do",
+  "the peak is resident memory of the Python process: it includes the interpreter and the allocator's unreturned pages, which is what a build needs",
+  "the corpus is BEIR's copy of MS MARCO, not the collection.tsv Pyserini indexed; the passages are the same 8,841,823, the bytes may not be",
+  "the packed estimate is a count over the postings, not a file; version 3's real size is claimed separately",
+  "the plan's 8-byte block offset is the simplest layout, not the smallest"
+ ]
+}
