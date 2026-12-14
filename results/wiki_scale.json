@@ -1,0 +1,1049 @@
+{
+  "generated_at": "2026-12-14T15:12:42+00:00",
+  "phase": "done",
+  "bench": "wiki_scale",
+  "limit": null,
+  "part_docs": 500000,
+  "bm25": {
+    "k1": 0.9,
+    "b": 0.4
+  },
+  "where": "GitHub Actions ubuntu-latest",
+  "argv": [
+    "--out",
+    "wiki_scale",
+    "--drop-index",
+    "--drop-corpus"
+  ],
+  "machine": {
+    "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.43",
+    "python": "3.12.16",
+    "machine": "x86_64",
+    "cpu_busy_at_start": 0.0,
+    "loadavg_at_start": [
+      2.83740234375,
+      0.8349609375,
+      0.28857421875
+    ],
+    "rayon_threads": "all",
+    "extension_build": "release",
+    "cpu": "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
+    "cores": 4,
+    "cpu_simd_flags": [
+      "sse4_2",
+      "avx",
+      "avx2",
+      "fma",
+      "avx512f",
+      "avx512bw",
+      "avx512vl"
+    ],
+    "memory_gb": 15.607471466064453,
+    "lscpu": {
+      "CPU(s)": "4",
+      "Model name": "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
+      "Thread(s) per core": "2",
+      "Core(s) per socket": "2",
+      "Socket(s)": "1",
+      "Hypervisor vendor": "Microsoft",
+      "L1d cache": "96 KiB (2 instances)",
+      "L1i cache": "64 KiB (2 instances)",
+      "L2 cache": "2.5 MiB (2 instances)",
+      "L3 cache": "48 MiB (1 instance)"
+    },
+    "cpu_topology": [
+      "CPU NODE SOCKET CORE L1d:L1i:L2:L3 ONLINE    MAXMHZ   MINMHZ       MHZ",
+      "  0    0      0    0 0:0:0:0          yes 2800.0000 800.0000 2774.6179",
+      "  1    0      0    0 0:0:0:0          yes 2800.0000 800.0000 2793.4370",
+      "  2    0      0    1 1:1:1:0          yes 2800.0000 800.0000 1557.9139",
+      "  3    0      0    1 1:1:1:0          yes 2800.0000 800.0000 2793.3210"
+    ],
+    "heavy_processes": []
+  },
+  "disk": {
+    "start": {
+      "paths": {
+        "/": {
+          "probed": "/",
+          "device": 2049,
+          "total_bytes": 154993672192,
+          "used_bytes": 62559985664,
+          "free_bytes": 92416909312
+        },
+        "/mnt": {
+          "probed": "/mnt",
+          "device": 2049,
+          "total_bytes": 154993672192,
+          "used_bytes": 62559985664,
+          "free_bytes": 92416909312
+        },
+        "/home/runner/work/offload/offload": {
+          "probed": "/home/runner/work/offload/offload",
+          "device": 2049,
+          "total_bytes": 154993672192,
+          "used_bytes": 62559985664,
+          "free_bytes": 92416909312
+        },
+        "/home/runner/work/offload/offload/data/dpr": {
+          "probed": "/home/runner/work/offload/offload",
+          "device": 2049,
+          "total_bytes": 154993672192,
+          "used_bytes": 62559985664,
+          "free_bytes": 92416909312
+        },
+        "/home/runner/work/offload/offload/data/indexes": {
+          "probed": "/home/runner/work/offload/offload",
+          "device": 2049,
+          "total_bytes": 154993672192,
+          "used_bytes": 62559985664,
+          "free_bytes": 92416909312
+        }
+      },
+      "df_k": "Filesystem     1K-blocks     Used Available Use% Mounted on\n/dev/root      151361008 61093736  90250888  41% /\ntmpfs            8182808        0   8182808   0% /dev/shm\ntmpfs            3273124     1024   3272100   1% /run\nefivarfs          131072       32    131036   1% /sys/firmware/efi/efivars\nnone                1024        0      1024   0% /run/credentials/systemd-journald.service\nnone                1024        0      1024   0% /run/credentials/systemd-resolved.service\n/dev/sda13       1012140    85552    857828  10% /boot\n/dev/sda15        106832     6414    100418   7% /boot/efi\nnone                1024        0      1024   0% /run/credentials/systemd-networkd.service\ntmpfs            1636560        8   1636552   1% /run/user/1001\nnone                1024        0      1024   0% /run/credentials/getty@tty1.service\nnone                1024        0      1024   0% /run/credentials/serial-getty@ttyS0.service\n"
+    },
+    "after_download": {
+      "paths": {
+        "/": {
+          "probed": "/",
+          "device": 2049,
+          "total_bytes": 154993672192,
+          "used_bytes": 67254861824,
+          "free_bytes": 87722033152
+        },
+        "/mnt": {
+          "probed": "/mnt",
+          "device": 2049,
+          "total_bytes": 154993672192,
+          "used_bytes": 67254861824,
+          "free_bytes": 87722033152
+        },
+        "/home/runner/work/offload/offload": {
+          "probed": "/home/runner/work/offload/offload",
+          "device": 2049,
+          "total_bytes": 154993672192,
+          "used_bytes": 67254861824,
+          "free_bytes": 87722033152
+        },
+        "/home/runner/work/offload/offload/data/dpr": {
+          "probed": "/home/runner/work/offload/offload/data/dpr",
+          "device": 2049,
+          "total_bytes": 154993672192,
+          "used_bytes": 67254861824,
+          "free_bytes": 87722033152
+        },
+        "/home/runner/work/offload/offload/data/indexes": {
+          "probed": "/home/runner/work/offload/offload/data",
+          "device": 2049,
+          "total_bytes": 154993672192,
+          "used_bytes": 67254861824,
+          "free_bytes": 87722033152
+        }
+      },
+      "df_k": "Filesystem     1K-blocks     Used Available Use% Mounted on\n/dev/root      151361008 65678576  85666048  44% /\ntmpfs            8182808        0   8182808   0% /dev/shm\ntmpfs            3273124     1024   3272100   1% /run\nefivarfs          131072       32    131036   1% /sys/firmware/efi/efivars\nnone                1024        0      1024   0% /run/credentials/systemd-journald.service\nnone                1024        0      1024   0% /run/credentials/systemd-resolved.service\n/dev/sda13       1012140    85552    857828  10% /boot\n/dev/sda15        106832     6414    100418   7% /boot/efi\nnone                1024        0      1024   0% /run/credentials/systemd-networkd.service\ntmpfs            1636560        8   1636552   1% /run/user/1001\nnone                1024        0      1024   0% /run/credentials/getty@tty1.service\nnone                1024        0      1024   0% /run/credentials/serial-getty@ttyS0.service\n"
+    },
+    "after_parts": {
+      "paths": {
+        "/": {
+          "probed": "/",
+          "device": 2049,
+          "total_bytes": 154993672192,
+          "used_bytes": 70897401856,
+          "free_bytes": 84079493120
+        },
+        "/mnt": {
+          "probed": "/mnt",
+          "device": 2049,
+          "total_bytes": 154993672192,
+          "used_bytes": 70897401856,
+          "free_bytes": 84079493120
+        },
+        "/home/runner/work/offload/offload": {
+          "probed": "/home/runner/work/offload/offload",
+          "device": 2049,
+          "total_bytes": 154993672192,
+          "used_bytes": 70897401856,
+          "free_bytes": 84079493120
+        },
+        "/home/runner/work/offload/offload/data/dpr": {
+          "probed": "/home/runner/work/offload/offload/data/dpr",
+          "device": 2049,
+          "total_bytes": 154993672192,
+          "used_bytes": 70897401856,
+          "free_bytes": 84079493120
+        },
+        "/home/runner/work/offload/offload/data/indexes": {
+          "probed": "/home/runner/work/offload/offload/data/indexes",
+          "device": 2049,
+          "total_bytes": 154993672192,
+          "used_bytes": 70897401856,
+          "free_bytes": 84079493120
+        }
+      },
+      "df_k": "Filesystem     1K-blocks     Used Available Use% Mounted on\n/dev/root      151361008 69235744  82108880  46% /\ntmpfs            8182808        0   8182808   0% /dev/shm\ntmpfs            3273124     1024   3272100   1% /run\nefivarfs          131072       32    131036   1% /sys/firmware/efi/efivars\nnone                1024        0      1024   0% /run/credentials/systemd-journald.service\nnone                1024        0      1024   0% /run/credentials/systemd-resolved.service\n/dev/sda13       1012140    85552    857828  10% /boot\n/dev/sda15        106832     6414    100418   7% /boot/efi\nnone                1024        0      1024   0% /run/credentials/systemd-networkd.service\ntmpfs            1636560        8   1636552   1% /run/user/1001\nnone                1024        0      1024   0% /run/credentials/getty@tty1.service\nnone                1024        0      1024   0% /run/credentials/serial-getty@ttyS0.service\n"
+    },
+    "after_merge": {
+      "paths": {
+        "/": {
+          "probed": "/",
+          "device": 2049,
+          "total_bytes": 154993672192,
+          "used_bytes": 73754656768,
+          "free_bytes": 81222238208
+        },
+        "/mnt": {
+          "probed": "/mnt",
+          "device": 2049,
+          "total_bytes": 154993672192,
+          "used_bytes": 73754656768,
+          "free_bytes": 81222238208
+        },
+        "/home/runner/work/offload/offload": {
+          "probed": "/home/runner/work/offload/offload",
+          "device": 2049,
+          "total_bytes": 154993672192,
+          "used_bytes": 73754656768,
+          "free_bytes": 81222238208
+        },
+        "/home/runner/work/offload/offload/data/dpr": {
+          "probed": "/home/runner/work/offload/offload/data/dpr",
+          "device": 2049,
+          "total_bytes": 154993672192,
+          "used_bytes": 73754656768,
+          "free_bytes": 81222238208
+        },
+        "/home/runner/work/offload/offload/data/indexes": {
+          "probed": "/home/runner/work/offload/offload/data/indexes",
+          "device": 2049,
+          "total_bytes": 154993672192,
+          "used_bytes": 73754656768,
+          "free_bytes": 81222238208
+        }
+      },
+      "df_k": "Filesystem     1K-blocks     Used Available Use% Mounted on\n/dev/root      151361008 72026032  79318592  48% /\ntmpfs            8182808        0   8182808   0% /dev/shm\ntmpfs            3273124     1024   3272100   1% /run\nefivarfs          131072       32    131036   1% /sys/firmware/efi/efivars\nnone                1024        0      1024   0% /run/credentials/systemd-journald.service\nnone                1024        0      1024   0% /run/credentials/systemd-resolved.service\n/dev/sda13       1012140    85552    857828  10% /boot\n/dev/sda15        106832     6414    100418   7% /boot/efi\nnone                1024        0      1024   0% /run/credentials/systemd-networkd.service\ntmpfs            1636560        8   1636552   1% /run/user/1001\nnone                1024        0      1024   0% /run/credentials/getty@tty1.service\nnone                1024        0      1024   0% /run/credentials/serial-getty@ttyS0.service\n"
+    },
+    "end": {
+      "paths": {
+        "/": {
+          "probed": "/",
+          "device": 2049,
+          "total_bytes": 154993672192,
+          "used_bytes": 65417560064,
+          "free_bytes": 89559334912
+        },
+        "/mnt": {
+          "probed": "/mnt",
+          "device": 2049,
+          "total_bytes": 154993672192,
+          "used_bytes": 65417560064,
+          "free_bytes": 89559334912
+        },
+        "/home/runner/work/offload/offload": {
+          "probed": "/home/runner/work/offload/offload",
+          "device": 2049,
+          "total_bytes": 154993672192,
+          "used_bytes": 65417560064,
+          "free_bytes": 89559334912
+        },
+        "/home/runner/work/offload/offload/data/dpr": {
+          "probed": "/home/runner/work/offload/offload/data/dpr",
+          "device": 2049,
+          "total_bytes": 154993672192,
+          "used_bytes": 65417560064,
+          "free_bytes": 89559334912
+        },
+        "/home/runner/work/offload/offload/data/indexes": {
+          "probed": "/home/runner/work/offload/offload/data/indexes",
+          "device": 2049,
+          "total_bytes": 154993672192,
+          "used_bytes": 65417560064,
+          "free_bytes": 89559334912
+        }
+      },
+      "df_k": "Filesystem     1K-blocks     Used Available Use% Mounted on\n/dev/root      151361008 63884336  87460288  43% /\ntmpfs            8182808        0   8182808   0% /dev/shm\ntmpfs            3273124     1024   3272100   1% /run\nefivarfs          131072       32    131036   1% /sys/firmware/efi/efivars\nnone                1024        0      1024   0% /run/credentials/systemd-journald.service\nnone                1024        0      1024   0% /run/credentials/systemd-resolved.service\n/dev/sda13       1012140    85552    857828  10% /boot\n/dev/sda15        106832     6414    100418   7% /boot/efi\nnone                1024        0      1024   0% /run/credentials/systemd-networkd.service\ntmpfs            1636560        8   1636552   1% /run/user/1001\nnone                1024        0      1024   0% /run/credentials/getty@tty1.service\nnone                1024        0      1024   0% /run/credentials/serial-getty@ttyS0.service\n"
+    }
+  },
+  "memory": {
+    "start": {
+      "peak_rss_bytes": 34820096,
+      "rss_bytes": 31965184,
+      "anon_bytes": 17289216,
+      "file_bytes": 14675968
+    },
+    "after_search": {
+      "peak_rss_bytes": 3369693184,
+      "rss_bytes": 3369693184,
+      "anon_bytes": 495808512,
+      "file_bytes": 2873884672
+    },
+    "end": {
+      "peak_rss_bytes": 3388243968,
+      "rss_bytes": 3388243968,
+      "anon_bytes": 514195456,
+      "file_bytes": 2874048512
+    }
+  },
+  "phases": {
+    "parts": {
+      "wall_s": 1115.420439583,
+      "cpu_s": 1114.523673979,
+      "peak_is_phase": true,
+      "peak_rss_bytes": 467415040,
+      "rss_bytes": 467415040,
+      "anon_bytes": 450453504,
+      "file_bytes": 16961536
+    },
+    "merge": {
+      "wall_s": 43.75002005600004,
+      "cpu_s": 36.874465110000074,
+      "peak_is_phase": true,
+      "peak_rss_bytes": 4917415936,
+      "rss_bytes": 433070080,
+      "anon_bytes": 416145408,
+      "file_bytes": 16924672,
+      "samples": 438,
+      "sampled_peak_rss_bytes": 4917936128,
+      "sampled_peak_anon_bytes": 1487728640,
+      "sampled_peak_file_bytes": 3430207488
+    },
+    "load": {
+      "wall_s": 1.897309180000093,
+      "cpu_s": 1.8968210640000507,
+      "peak_is_phase": true,
+      "peak_rss_bytes": 3094007808,
+      "rss_bytes": 3094007808,
+      "anon_bytes": 416141312,
+      "file_bytes": 2677866496
+    },
+    "search": {
+      "wall_s": 60.3903473769999,
+      "cpu_s": 233.95815311899992,
+      "peak_is_phase": true,
+      "peak_rss_bytes": 3369455616,
+      "rss_bytes": 3369455616,
+      "anon_bytes": 495570944,
+      "file_bytes": 2873884672
+    },
+    "texts": {
+      "wall_s": 157.968184394,
+      "cpu_s": 157.95314853499985,
+      "peak_is_phase": true,
+      "peak_rss_bytes": 3387826176,
+      "rss_bytes": 3387826176,
+      "anon_bytes": 513941504,
+      "file_bytes": 2873884672
+    },
+    "match": {
+      "wall_s": 4.6113044960000025,
+      "cpu_s": 4.610930714999995,
+      "peak_is_phase": true,
+      "peak_rss_bytes": 3388141568,
+      "rss_bytes": 3388141568,
+      "anon_bytes": 514088960,
+      "file_bytes": 2874052608
+    }
+  },
+  "corpus": {
+    "passages_file": "psgs_w100.tsv.gz",
+    "passages_gz_bytes": 4694541059,
+    "questions_file": "nq-test.qa.csv",
+    "download_s": 66.524799187,
+    "docs": 21015324,
+    "text_chars": 13318869419
+  },
+  "parts": [
+    {
+      "part": 0,
+      "path": "/home/runner/work/offload/offload/data/indexes/wiki_scale.idx.parts/part00000.idx",
+      "docs": 500000,
+      "file_bytes": 80793112,
+      "add_s": 25.263577763000015,
+      "build_s": 0.6055279689999793,
+      "save_s": 0.2620260040000062,
+      "peak_rss_bytes": 710197248,
+      "rss_bytes": 362037248,
+      "anon_bytes": 345075712,
+      "rss_file_bytes": 16961536,
+      "peak_is_part": true
+    },
+    {
+      "part": 1,
+      "path": "/home/runner/work/offload/offload/data/indexes/wiki_scale.idx.parts/part00001.idx",
+      "docs": 500000,
+      "file_bytes": 82885112,
+      "add_s": 24.983065072000016,
+      "build_s": 0.6055191179999895,
+      "save_s": 0.2618234249999887,
+      "peak_rss_bytes": 702103552,
+      "rss_bytes": 425197568,
+      "anon_bytes": 408236032,
+      "rss_file_bytes": 16961536,
+      "peak_is_part": true
+    },
+    {
+      "part": 2,
+      "path": "/home/runner/work/offload/offload/data/indexes/wiki_scale.idx.parts/part00002.idx",
+      "docs": 500000,
+      "file_bytes": 79057256,
+      "add_s": 23.873433758000004,
+      "build_s": 0.5553423750000093,
+      "save_s": 0.2573901049999847,
+      "peak_rss_bytes": 727265280,
+      "rss_bytes": 465797120,
+      "anon_bytes": 448835584,
+      "rss_file_bytes": 16961536,
+      "peak_is_part": true
+    },
+    {
+      "part": 3,
+      "path": "/home/runner/work/offload/offload/data/indexes/wiki_scale.idx.parts/part00003.idx",
+      "docs": 500000,
+      "file_bytes": 83348000,
+      "add_s": 25.20030291399999,
+      "build_s": 0.5544796050000116,
+      "save_s": 0.2630938179999873,
+      "peak_rss_bytes": 729268224,
+      "rss_bytes": 440184832,
+      "anon_bytes": 423223296,
+      "rss_file_bytes": 16961536,
+      "peak_is_part": true
+    },
+    {
+      "part": 4,
+      "path": "/home/runner/work/offload/offload/data/indexes/wiki_scale.idx.parts/part00004.idx",
+      "docs": 500000,
+      "file_bytes": 83838344,
+      "add_s": 25.345922109000014,
+      "build_s": 0.5839200759999983,
+      "save_s": 0.2657436419999897,
+      "peak_rss_bytes": 724889600,
+      "rss_bytes": 446672896,
+      "anon_bytes": 429711360,
+      "rss_file_bytes": 16961536,
+      "peak_is_part": true
+    },
+    {
+      "part": 5,
+      "path": "/home/runner/work/offload/offload/data/indexes/wiki_scale.idx.parts/part00005.idx",
+      "docs": 500000,
+      "file_bytes": 84021424,
+      "add_s": 25.284808931000015,
+      "build_s": 0.5930300529999499,
+      "save_s": 0.2693887490000293,
+      "peak_rss_bytes": 742973440,
+      "rss_bytes": 454115328,
+      "anon_bytes": 437153792,
+      "rss_file_bytes": 16961536,
+      "peak_is_part": true
+    },
+    {
+      "part": 6,
+      "path": "/home/runner/work/offload/offload/data/indexes/wiki_scale.idx.parts/part00006.idx",
+      "docs": 500000,
+      "file_bytes": 83648336,
+      "add_s": 25.321776655000008,
+      "build_s": 0.5616358060000266,
+      "save_s": 0.2702889130000017,
+      "peak_rss_bytes": 728596480,
+      "rss_bytes": 456409088,
+      "anon_bytes": 439447552,
+      "rss_file_bytes": 16961536,
+      "peak_is_part": true
+    },
+    {
+      "part": 7,
+      "path": "/home/runner/work/offload/offload/data/indexes/wiki_scale.idx.parts/part00007.idx",
+      "docs": 500000,
+      "file_bytes": 85083328,
+      "add_s": 25.67535172500004,
+      "build_s": 0.5991377450000073,
+      "save_s": 0.27688609299997324,
+      "peak_rss_bytes": 737095680,
+      "rss_bytes": 466239488,
+      "anon_bytes": 449277952,
+      "rss_file_bytes": 16961536,
+      "peak_is_part": true
+    },
+    {
+      "part": 8,
+      "path": "/home/runner/work/offload/offload/data/indexes/wiki_scale.idx.parts/part00008.idx",
+      "docs": 500000,
+      "file_bytes": 84738440,
+      "add_s": 25.590280108,
+      "build_s": 0.590681834999998,
+      "save_s": 0.26968981199996733,
+      "peak_rss_bytes": 732119040,
+      "rss_bytes": 437329920,
+      "anon_bytes": 420368384,
+      "rss_file_bytes": 16961536,
+      "peak_is_part": true
+    },
+    {
+      "part": 9,
+      "path": "/home/runner/work/offload/offload/data/indexes/wiki_scale.idx.parts/part00009.idx",
+      "docs": 500000,
+      "file_bytes": 84947024,
+      "add_s": 25.529991509000013,
+      "build_s": 0.6102266190000023,
+      "save_s": 0.26379343899998275,
+      "peak_rss_bytes": 729571328,
+      "rss_bytes": 459534336,
+      "anon_bytes": 442572800,
+      "rss_file_bytes": 16961536,
+      "peak_is_part": true
+    },
+    {
+      "part": 10,
+      "path": "/home/runner/work/offload/offload/data/indexes/wiki_scale.idx.parts/part00010.idx",
+      "docs": 500000,
+      "file_bytes": 85438544,
+      "add_s": 25.582457197999986,
+      "build_s": 0.6149840859999927,
+      "save_s": 0.26991839699996945,
+      "peak_rss_bytes": 743383040,
+      "rss_bytes": 473374720,
+      "anon_bytes": 456413184,
+      "rss_file_bytes": 16961536,
+      "peak_is_part": true
+    },
+    {
+      "part": 11,
+      "path": "/home/runner/work/offload/offload/data/indexes/wiki_scale.idx.parts/part00011.idx",
+      "docs": 500000,
+      "file_bytes": 85871160,
+      "add_s": 25.630661497000006,
+      "build_s": 0.6287835779999682,
+      "save_s": 0.26859511200001407,
+      "peak_rss_bytes": 738725888,
+      "rss_bytes": 468250624,
+      "anon_bytes": 451289088,
+      "rss_file_bytes": 16961536,
+      "peak_is_part": true
+    },
+    {
+      "part": 12,
+      "path": "/home/runner/work/offload/offload/data/indexes/wiki_scale.idx.parts/part00012.idx",
+      "docs": 500000,
+      "file_bytes": 86003240,
+      "add_s": 25.630369218999988,
+      "build_s": 0.6304290900000069,
+      "save_s": 0.27664310199998,
+      "peak_rss_bytes": 744353792,
+      "rss_bytes": 456802304,
+      "anon_bytes": 439840768,
+      "rss_file_bytes": 16961536,
+      "peak_is_part": true
+    },
+    {
+      "part": 13,
+      "path": "/home/runner/work/offload/offload/data/indexes/wiki_scale.idx.parts/part00013.idx",
+      "docs": 500000,
+      "file_bytes": 86091328,
+      "add_s": 25.52103011500003,
+      "build_s": 0.634012064999979,
+      "save_s": 0.2692898760000162,
+      "peak_rss_bytes": 737546240,
+      "rss_bytes": 468684800,
+      "anon_bytes": 451723264,
+      "rss_file_bytes": 16961536,
+      "peak_is_part": true
+    },
+    {
+      "part": 14,
+      "path": "/home/runner/work/offload/offload/data/indexes/wiki_scale.idx.parts/part00014.idx",
+      "docs": 500000,
+      "file_bytes": 86326008,
+      "add_s": 25.615694938000047,
+      "build_s": 0.6311235579999561,
+      "save_s": 0.2780762550000304,
+      "peak_rss_bytes": 754327552,
+      "rss_bytes": 433078272,
+      "anon_bytes": 416116736,
+      "rss_file_bytes": 16961536,
+      "peak_is_part": true
+    },
+    {
+      "part": 15,
+      "path": "/home/runner/work/offload/offload/data/indexes/wiki_scale.idx.parts/part00015.idx",
+      "docs": 500000,
+      "file_bytes": 85882400,
+      "add_s": 25.504738644999975,
+      "build_s": 0.620316649000074,
+      "save_s": 0.2773413929999151,
+      "peak_rss_bytes": 754294784,
+      "rss_bytes": 433078272,
+      "anon_bytes": 416116736,
+      "rss_file_bytes": 16961536,
+      "peak_is_part": true
+    },
+    {
+      "part": 16,
+      "path": "/home/runner/work/offload/offload/data/indexes/wiki_scale.idx.parts/part00016.idx",
+      "docs": 500000,
+      "file_bytes": 87350000,
+      "add_s": 25.581281443999956,
+      "build_s": 0.6540690100000575,
+      "save_s": 0.278090620999933,
+      "peak_rss_bytes": 745091072,
+      "rss_bytes": 467746816,
+      "anon_bytes": 450785280,
+      "rss_file_bytes": 16961536,
+      "peak_is_part": true
+    },
+    {
+      "part": 17,
+      "path": "/home/runner/work/offload/offload/data/indexes/wiki_scale.idx.parts/part00017.idx",
+      "docs": 500000,
+      "file_bytes": 86806936,
+      "add_s": 25.515422137999963,
+      "build_s": 0.6130109949999678,
+      "save_s": 0.2669869530000142,
+      "peak_rss_bytes": 777007104,
+      "rss_bytes": 433078272,
+      "anon_bytes": 416116736,
+      "rss_file_bytes": 16961536,
+      "peak_is_part": true
+    },
+    {
+      "part": 18,
+      "path": "/home/runner/work/offload/offload/data/indexes/wiki_scale.idx.parts/part00018.idx",
+      "docs": 500000,
+      "file_bytes": 86469616,
+      "add_s": 25.726047746000063,
+      "build_s": 0.6377678269999478,
+      "save_s": 0.27037535300007676,
+      "peak_rss_bytes": 730161152,
+      "rss_bytes": 461185024,
+      "anon_bytes": 444223488,
+      "rss_file_bytes": 16961536,
+      "peak_is_part": true
+    },
+    {
+      "part": 19,
+      "path": "/home/runner/work/offload/offload/data/indexes/wiki_scale.idx.parts/part00019.idx",
+      "docs": 500000,
+      "file_bytes": 86948624,
+      "add_s": 25.67205233599998,
+      "build_s": 0.6678886349999402,
+      "save_s": 0.28435445900004197,
+      "peak_rss_bytes": 754728960,
+      "rss_bytes": 433078272,
+      "anon_bytes": 416116736,
+      "rss_file_bytes": 16961536,
+      "peak_is_part": true
+    },
+    {
+      "part": 20,
+      "path": "/home/runner/work/offload/offload/data/indexes/wiki_scale.idx.parts/part00020.idx",
+      "docs": 500000,
+      "file_bytes": 87014408,
+      "add_s": 25.674939170000016,
+      "build_s": 0.6362958959999787,
+      "save_s": 0.2687313559999893,
+      "peak_rss_bytes": 730079232,
+      "rss_bytes": 461180928,
+      "anon_bytes": 444219392,
+      "rss_file_bytes": 16961536,
+      "peak_is_part": true
+    },
+    {
+      "part": 21,
+      "path": "/home/runner/work/offload/offload/data/indexes/wiki_scale.idx.parts/part00021.idx",
+      "docs": 500000,
+      "file_bytes": 87645872,
+      "add_s": 25.731942681000078,
+      "build_s": 0.6418156779999435,
+      "save_s": 0.2794717719999653,
+      "peak_rss_bytes": 753807360,
+      "rss_bytes": 433078272,
+      "anon_bytes": 416116736,
+      "rss_file_bytes": 16961536,
+      "peak_is_part": true
+    },
+    {
+      "part": 22,
+      "path": "/home/runner/work/offload/offload/data/indexes/wiki_scale.idx.parts/part00022.idx",
+      "docs": 500000,
+      "file_bytes": 89114192,
+      "add_s": 25.808632496999962,
+      "build_s": 0.6529334829999698,
+      "save_s": 0.28218179800001053,
+      "peak_rss_bytes": 746401792,
+      "rss_bytes": 458244096,
+      "anon_bytes": 441282560,
+      "rss_file_bytes": 16961536,
+      "peak_is_part": true
+    },
+    {
+      "part": 23,
+      "path": "/home/runner/work/offload/offload/data/indexes/wiki_scale.idx.parts/part00023.idx",
+      "docs": 500000,
+      "file_bytes": 87604888,
+      "add_s": 25.803722549999975,
+      "build_s": 0.6297806219999984,
+      "save_s": 0.27484818400000677,
+      "peak_rss_bytes": 734560256,
+      "rss_bytes": 465719296,
+      "anon_bytes": 448757760,
+      "rss_file_bytes": 16961536,
+      "peak_is_part": true
+    },
+    {
+      "part": 24,
+      "path": "/home/runner/work/offload/offload/data/indexes/wiki_scale.idx.parts/part00024.idx",
+      "docs": 500000,
+      "file_bytes": 87385424,
+      "add_s": 25.720093219999967,
+      "build_s": 0.6237670230000276,
+      "save_s": 0.2672149979999858,
+      "peak_rss_bytes": 734195712,
+      "rss_bytes": 465428480,
+      "anon_bytes": 448466944,
+      "rss_file_bytes": 16961536,
+      "peak_is_part": true
+    },
+    {
+      "part": 25,
+      "path": "/home/runner/work/offload/offload/data/indexes/wiki_scale.idx.parts/part00025.idx",
+      "docs": 500000,
+      "file_bytes": 87948216,
+      "add_s": 25.767816304000007,
+      "build_s": 0.6308196669999688,
+      "save_s": 0.2818128730000353,
+      "peak_rss_bytes": 743247872,
+      "rss_bytes": 474279936,
+      "anon_bytes": 457318400,
+      "rss_file_bytes": 16961536,
+      "peak_is_part": true
+    },
+    {
+      "part": 26,
+      "path": "/home/runner/work/offload/offload/data/indexes/wiki_scale.idx.parts/part00026.idx",
+      "docs": 500000,
+      "file_bytes": 87235544,
+      "add_s": 25.869889157999978,
+      "build_s": 0.6115085150000823,
+      "save_s": 0.2684104609999167,
+      "peak_rss_bytes": 772399104,
+      "rss_bytes": 445464576,
+      "anon_bytes": 428503040,
+      "rss_file_bytes": 16961536,
+      "peak_is_part": true
+    },
+    {
+      "part": 27,
+      "path": "/home/runner/work/offload/offload/data/indexes/wiki_scale.idx.parts/part00027.idx",
+      "docs": 500000,
+      "file_bytes": 88186728,
+      "add_s": 25.791507329999945,
+      "build_s": 0.6417259420001074,
+      "save_s": 0.2714039599999296,
+      "peak_rss_bytes": 745644032,
+      "rss_bytes": 433078272,
+      "anon_bytes": 416116736,
+      "rss_file_bytes": 16961536,
+      "peak_is_part": true
+    },
+    {
+      "part": 28,
+      "path": "/home/runner/work/offload/offload/data/indexes/wiki_scale.idx.parts/part00028.idx",
+      "docs": 500000,
+      "file_bytes": 88060176,
+      "add_s": 25.736781963,
+      "build_s": 0.6564432019999913,
+      "save_s": 0.2703332980000823,
+      "peak_rss_bytes": 730468352,
+      "rss_bytes": 462139392,
+      "anon_bytes": 445177856,
+      "rss_file_bytes": 16961536,
+      "peak_is_part": true
+    },
+    {
+      "part": 29,
+      "path": "/home/runner/work/offload/offload/data/indexes/wiki_scale.idx.parts/part00029.idx",
+      "docs": 500000,
+      "file_bytes": 88092664,
+      "add_s": 25.784875419999935,
+      "build_s": 0.6482965630000308,
+      "save_s": 0.27040716900000916,
+      "peak_rss_bytes": 734810112,
+      "rss_bytes": 465952768,
+      "anon_bytes": 448991232,
+      "rss_file_bytes": 16961536,
+      "peak_is_part": true
+    },
+    {
+      "part": 30,
+      "path": "/home/runner/work/offload/offload/data/indexes/wiki_scale.idx.parts/part00030.idx",
+      "docs": 500000,
+      "file_bytes": 88469520,
+      "add_s": 25.844884330000014,
+      "build_s": 0.6349442289999843,
+      "save_s": 0.26839612200001284,
+      "peak_rss_bytes": 739672064,
+      "rss_bytes": 470913024,
+      "anon_bytes": 453951488,
+      "rss_file_bytes": 16961536,
+      "peak_is_part": true
+    },
+    {
+      "part": 31,
+      "path": "/home/runner/work/offload/offload/data/indexes/wiki_scale.idx.parts/part00031.idx",
+      "docs": 500000,
+      "file_bytes": 89015136,
+      "add_s": 25.966419707,
+      "build_s": 0.6436090129999457,
+      "save_s": 0.27519119200007935,
+      "peak_rss_bytes": 776859648,
+      "rss_bytes": 433078272,
+      "anon_bytes": 416116736,
+      "rss_file_bytes": 16961536,
+      "peak_is_part": true
+    },
+    {
+      "part": 32,
+      "path": "/home/runner/work/offload/offload/data/indexes/wiki_scale.idx.parts/part00032.idx",
+      "docs": 500000,
+      "file_bytes": 88190568,
+      "add_s": 25.973096639999994,
+      "build_s": 0.6263063679999732,
+      "save_s": 0.2732583380000051,
+      "peak_rss_bytes": 776904704,
+      "rss_bytes": 433078272,
+      "anon_bytes": 416116736,
+      "rss_file_bytes": 16961536,
+      "peak_is_part": true
+    },
+    {
+      "part": 33,
+      "path": "/home/runner/work/offload/offload/data/indexes/wiki_scale.idx.parts/part00033.idx",
+      "docs": 500000,
+      "file_bytes": 88563072,
+      "add_s": 25.83735389399999,
+      "build_s": 0.6686535430000049,
+      "save_s": 0.272644463000006,
+      "peak_rss_bytes": 731283456,
+      "rss_bytes": 462577664,
+      "anon_bytes": 445616128,
+      "rss_file_bytes": 16961536,
+      "peak_is_part": true
+    },
+    {
+      "part": 34,
+      "path": "/home/runner/work/offload/offload/data/indexes/wiki_scale.idx.parts/part00034.idx",
+      "docs": 500000,
+      "file_bytes": 88050208,
+      "add_s": 25.88173270199991,
+      "build_s": 0.644971643999952,
+      "save_s": 0.2656392860001233,
+      "peak_rss_bytes": 735080448,
+      "rss_bytes": 466137088,
+      "anon_bytes": 449175552,
+      "rss_file_bytes": 16961536,
+      "peak_is_part": true
+    },
+    {
+      "part": 35,
+      "path": "/home/runner/work/offload/offload/data/indexes/wiki_scale.idx.parts/part00035.idx",
+      "docs": 500000,
+      "file_bytes": 88445936,
+      "add_s": 25.893232142999977,
+      "build_s": 0.631566611999915,
+      "save_s": 0.2906386700001349,
+      "peak_rss_bytes": 752803840,
+      "rss_bytes": 484167680,
+      "anon_bytes": 467206144,
+      "rss_file_bytes": 16961536,
+      "peak_is_part": true
+    },
+    {
+      "part": 36,
+      "path": "/home/runner/work/offload/offload/data/indexes/wiki_scale.idx.parts/part00036.idx",
+      "docs": 500000,
+      "file_bytes": 88173656,
+      "add_s": 25.811351303000038,
+      "build_s": 0.6338452120000966,
+      "save_s": 0.27643652500000826,
+      "peak_rss_bytes": 773369856,
+      "rss_bytes": 433078272,
+      "anon_bytes": 416116736,
+      "rss_file_bytes": 16961536,
+      "peak_is_part": true
+    },
+    {
+      "part": 37,
+      "path": "/home/runner/work/offload/offload/data/indexes/wiki_scale.idx.parts/part00037.idx",
+      "docs": 500000,
+      "file_bytes": 88226200,
+      "add_s": 25.787693030000128,
+      "build_s": 0.6416583640000226,
+      "save_s": 0.26879760799988617,
+      "peak_rss_bytes": 730718208,
+      "rss_bytes": 462348288,
+      "anon_bytes": 445386752,
+      "rss_file_bytes": 16961536,
+      "peak_is_part": true
+    },
+    {
+      "part": 38,
+      "path": "/home/runner/work/offload/offload/data/indexes/wiki_scale.idx.parts/part00038.idx",
+      "docs": 500000,
+      "file_bytes": 88979616,
+      "add_s": 25.77755916199999,
+      "build_s": 0.6254347530000359,
+      "save_s": 0.27219865799997933,
+      "peak_rss_bytes": 776974336,
+      "rss_bytes": 437272576,
+      "anon_bytes": 420311040,
+      "rss_file_bytes": 16961536,
+      "peak_is_part": true
+    },
+    {
+      "part": 39,
+      "path": "/home/runner/work/offload/offload/data/indexes/wiki_scale.idx.parts/part00039.idx",
+      "docs": 500000,
+      "file_bytes": 89480904,
+      "add_s": 25.907400317999873,
+      "build_s": 0.6545593190001,
+      "save_s": 0.2789627049999126,
+      "peak_rss_bytes": 752119808,
+      "rss_bytes": 484503552,
+      "anon_bytes": 467542016,
+      "rss_file_bytes": 16961536,
+      "peak_is_part": true
+    },
+    {
+      "part": 40,
+      "path": "/home/runner/work/offload/offload/data/indexes/wiki_scale.idx.parts/part00040.idx",
+      "docs": 500000,
+      "file_bytes": 89549464,
+      "add_s": 26.009490408000147,
+      "build_s": 0.6530455029999302,
+      "save_s": 0.28570211000010204,
+      "peak_rss_bytes": 733143040,
+      "rss_bytes": 465715200,
+      "anon_bytes": 448753664,
+      "rss_file_bytes": 16961536,
+      "peak_is_part": true
+    },
+    {
+      "part": 41,
+      "path": "/home/runner/work/offload/offload/data/indexes/wiki_scale.idx.parts/part00041.idx",
+      "docs": 500000,
+      "file_bytes": 88833320,
+      "add_s": 25.80358891800006,
+      "build_s": 0.6413351479998255,
+      "save_s": 0.267724520999991,
+      "peak_rss_bytes": 733712384,
+      "rss_bytes": 467415040,
+      "anon_bytes": 450453504,
+      "rss_file_bytes": 16961536,
+      "peak_is_part": true
+    },
+    {
+      "part": 42,
+      "path": "/home/runner/work/offload/offload/data/indexes/wiki_scale.idx.parts/part00042.idx",
+      "docs": 15324,
+      "file_bytes": 4728136,
+      "add_s": 0.7552680009998767,
+      "build_s": 0.02523444300004485,
+      "save_s": 0.011852728999883766,
+      "peak_rss_bytes": 467415040,
+      "rss_bytes": 467415040,
+      "anon_bytes": 450453504,
+      "rss_file_bytes": 16961536,
+      "peak_is_part": true
+    }
+  ],
+  "merge": {
+    "parts": 43,
+    "docs": 21015324,
+    "terms": 5341107,
+    "postings": 1183143089,
+    "blocks": 14275940,
+    "file_bytes": 2857249192,
+    "longest_list": 8270284
+  },
+  "index": {
+    "file_bytes": 2857249192,
+    "docs": 21015324,
+    "terms": 5341107,
+    "postings": 1183143089,
+    "blocks": 14275940,
+    "total_len": 1513020094,
+    "postings_per_doc": 56.29906486333496,
+    "file_bytes_per_doc": 135.96027317970447,
+    "sections": {
+      "dict_bytes": 45163825,
+      "dict_ends": 42728856,
+      "offsets": 42728864,
+      "packed_bytes": 1876571277,
+      "packed_starts": 114207528,
+      "packed_widths": 28551880,
+      "doc_len": 84061296,
+      "ext_ids_bytes": 157011489,
+      "ext_ids_ends": 168122592,
+      "ext_order": 84061296,
+      "blocks_offsets": 42728864,
+      "blocks_last_doc": 57103760,
+      "blocks_max_tf": 57103760,
+      "blocks_min_len": 57103760
+    },
+    "is_packed": true
+  },
+  "build_summary": {
+    "add_build_save_s": 1158.4700484779999,
+    "parts": 43,
+    "parts_s": 1114.7200284219998,
+    "merge_s": 43.75002005600004,
+    "part_peak_rss_bytes": 777007104,
+    "merge_peak_rss_bytes": 4917415936,
+    "merge_anon_peak_bytes": 1487728640,
+    "peak_rss_bytes": 4917415936,
+    "peak_rss_bytes_per_posting": 4.156230959482873,
+    "peak_over_file": 1.7210315256255044,
+    "parts_bytes": 3642542080
+  },
+  "loaded": {
+    "is_mapped": true,
+    "is_packed": true,
+    "heap_bytes": 0
+  },
+  "retrieval": {
+    "questions": 3610,
+    "depth": 100,
+    "hit_passages": 323745,
+    "questions_with_fewer_hits": 0,
+    "top1": 0.2224376731301939,
+    "top5": 0.43878116343490303,
+    "top20": 0.6301939058171745,
+    "top100": 0.7825484764542936
+  },
+  "query_time": {
+    "k10": {
+      "queries": 1000,
+      "k": 10,
+      "rounds": 3,
+      "mean_ms_by_round": [
+        28.464079770999888,
+        28.38986444300008,
+        28.472002714999913
+      ],
+      "mean_ms_median": 28.464079770999888,
+      "mean_ms_min": 28.38986444300008,
+      "mean_ms_max": 28.472002714999913
+    },
+    "k100": {
+      "queries": 1000,
+      "k": 100,
+      "rounds": 3,
+      "mean_ms_by_round": [
+        41.528035456999994,
+        41.554983615999845,
+        41.61924369999997
+      ],
+      "mean_ms_median": 41.554983615999845,
+      "mean_ms_min": 41.528035456999994,
+      "mean_ms_max": 41.61924369999997
+    }
+  }
+}
