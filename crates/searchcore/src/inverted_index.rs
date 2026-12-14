@@ -1138,6 +1138,12 @@ impl InvertedIndex {
     }
 
     /// The top `k` of the documents the cursors' lists hold, best first.
+    ///
+    /// Kept out of line: inlined, both copies (raw and packed lists, three
+    /// evaluators each) land in `search_weighted_stats` as one function, and
+    /// the raw path measured 5.6% slower than before the evaluators were
+    /// generic (`results/raw_path_check.json`).
+    #[inline(never)]
     fn evaluate<L: List>(
         &self,
         mut cursors: Vec<Cursor<L>>,
