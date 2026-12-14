@@ -142,6 +142,10 @@ def test_serve_switches_are_off_by_default_and_change_no_hit(tmp_path: Path, mon
     assert all(len(h) == 10 for h in want)
     assert new.lexical.norm_table_bytes == 4 * new.lexical.num_docs
     assert plain.lexical.norm_table_bytes == 0
+    # the loaded index is a memory map shared between worker processes: nothing of it
+    # is on the heap except the table, once the new arm has searched
+    assert plain.lexical.is_mapped and plain.lexical.heap_bytes == 0
+    assert new.lexical.is_mapped and new.lexical.heap_bytes == new.lexical.norm_table_bytes
     # each switch is read on its own, and an empty value is off
     monkeypatch.setenv("SE_NORM_TABLE", "")
     only_prefetch = Engine.from_env().lexical
@@ -537,6 +541,11 @@ def test_outcome_follows_from_the_two_committed_runs() -> None:
         assert run["phase"] == "done" and run["machine"]["extension_build"] == "release"
         assert len(run["layouts"]) == 12 and run["dataset"] == "nq"
     assert out["cost_of_the_table"]["bytes"] == scored["norm_table"]["bytes"]
+    # the served index is mapped: the only index bytes on the heap are the table's
+    for run in (scored, repeat):
+        assert run["norm_table"]["index_heap_bytes"] == run["norm_table"]["bytes"]
+    assert not any("own copy of the index" in x for x in out["limits"])
+    assert any("share one memory-mapped copy" in x for x in out["limits"])
 
 
 def test_what_the_outcome_says_in_words_holds_in_the_runs() -> None:
