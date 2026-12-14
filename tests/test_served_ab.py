@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -635,6 +636,8 @@ def test_the_figures_in_the_outcomes_prose_come_from_the_runs() -> None:
     top = max(x["cpu_ratio_max"] for x in (s32, s1, r32, r1))
     by, rby = s32["cpu_ratio_by_first"], r32["cpu_ratio_by_first"]
     over = s32w["cpu_ratio_by_first"][BASE]
+    l3s = scored["machine"]["lscpu"]["L3 cache"].split(" (")[0]
+    l3r = repeat["machine"]["lscpu"]["L3 cache"].split(" (")[0]
     expected = [
         f"used {s32['cpu_ratio_mean']:.3f} of plain MaxScore's server CPU per query at 32 clients "
         f"(pairs {s32['cpu_ratio_min']:.3f} to {s32['cpu_ratio_max']:.3f}) "
@@ -655,17 +658,81 @@ def test_the_figures_in_the_outcomes_prose_come_from_the_runs() -> None:
         f"five; block {rtop} was the most expensive)",
         f"the served gain is {gain[0]:.1f}% to {gain[1]:.1f}% of server CPU per query at 32 "
         f"clients, by runner, and {more[0]:.1f}% to {more[1]:.1f}% more QPS",
-        f"(48 MiB: {gain[1]:.1f}%; 260 MiB: {gain[0]:.1f}%)",
+        f"({l3s}: {gain[1]:.1f}%; {l3r}: {gain[0]:.1f}%)",
         f"a median {sa[NEW]['first_search_ms']['median']:.1f} ms (scored) and "
         f"{ra[NEW]['first_search_ms']['median']:.1f} ms (repeat) with the table against "
         f"{sa[BASE]['first_search_ms']['median']:.1f} and "
         f"{ra[BASE]['first_search_ms']['median']:.1f} ms without",
         f"first search took {sa[NEW]['first_search_ms']['max']:.1f} ms",
     ]
-    for fragment in expected:
-        assert fragment in text, fragment
-    assert len(rest) == len(rrest) == 5
-    assert (out["summary"]["scored"]["l3_cache"], out["summary"]["repeat"]["l3_cache"]) == (
-        "48 MiB (1 instance)",
-        "260 MiB (1 instance)",
+    # counts, in digits or in words as the prose has them
+    word = {1: "one", 2: "two", 5: "five"}
+    pairs = s32["pairs"] + r32["pairs"]
+    blocks = len(scored["layouts"]) + len(repeat["layouts"])
+    each_order = [
+        {c["id"]: c["held"] for c in score_claims(run)}["cpu_c32_each_order"]
+        for run in (scored, repeat)
+    ]
+    expected += [
+        f"(Xeon 8370C, {l3s} L3)",
+        f"(Xeon 8573C, {l3r} L3)",
+        f"cheaper in all {pairs} pairs at both client counts on both runs",
+        f"in the first {scored['hits_identical']['queries']} queries across the {blocks} blocks",
+        f"Of the {word[out['repeat_of']]} expectations set for the repeat, "
+        f"{word[out['repeat_held']]} held",
+        f"held on {word[sum(each_order)]} runner of {word[len(each_order)]}",
+        f"three workers on a {l3s} cache",
+    ]
+    assert "8370C" in scored["machine"]["cpu"] and "8573C" in repeat["machine"]["cpu"]
+    assert scored["hits_identical"]["queries"] == repeat["hits_identical"]["queries"]
+    assert scored["workers"] == repeat["workers"] == 3
+    # figures taken from other result files
+    from search_engine import readme
+
+    share = next(
+        c["value"]
+        for c in result("query_cost_outcome")["claims"]
+        if c["id"] == "rust_dominates_perf"
     )
+    # the one NQ run whose plain-MaxScore rounds were steady (the README's own reading of
+    # PR 97: "4.5% to 6.7% with a steady baseline"), at k = 100 and k = 10
+    steady = sorted(
+        (1 - readme.ab_design("nq_both2", "rounds", k)["ratio"]) * 100 for k in (10, 100)
+    )
+    low, high = share * steady[0], share * steady[-1]
+    expected += [
+        f"The evaluation was {share * 100:.0f}% of a serve process's CPU",
+        f"the steady single-thread gain of {steady[0]:.1f}% to {steady[-1]:.1f}% "
+        f"predicted about {low:.0f}% to {high:.0f}% of server CPU",
+    ]
+    # "the repeat is inside that band and the scored run above it"
+    assert low <= gain[0] <= high < gain[1]
+    # thresholds and rounded bands, quoted as written: the prediction's lines, and the
+    # interleaved single-thread gains of PR 97 on the small-cache runners
+    paired = [
+        (1 - readme.ab_design(name, "paired", 10)["ratio"]) * 100
+        for name in ("nq_paired", "nq_both1")
+    ]
+    assert all(20 <= g <= 30 for g in paired)
+    expected += [
+        "(at most 0.93 at 32 clients in each order)",
+        "'At least 7% less in each order'",
+        "put the small-cache gain at 10% or more",
+        "do not reproduce the 20% to 30% of the interleaved single-thread runs",
+        "the direction PR 97's single-thread runs showed",
+    ]
+    spans = []
+    for fragment in expected:
+        assert text.count(fragment) == 1, fragment
+        at = text.index(fragment)
+        spans.append((at, at + len(fragment)))
+    assert len(rest) == len(rrest) == 5
+    # every number written in digits in the reading and the cost note lies inside one
+    # of the fragments above, so none of them can be edited without a test failing
+    # (a digit that follows a letter, as in L3, is a name and not a number)
+    loose = [
+        text[max(0, m.start() - 30) : m.end() + 10]
+        for m in re.finditer(r"(?<![A-Za-z])\d+(?:\.\d+)?", text)
+        if not any(a <= m.start() and m.end() <= b for a, b in spans)
+    ]
+    assert loose == []
