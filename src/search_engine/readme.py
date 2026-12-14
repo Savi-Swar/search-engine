@@ -1234,7 +1234,7 @@ def wiki_scale_sizes() -> str:
         b, ix = r["build_summary"], r["index"]
         postings = r["merge"]["postings"]
         q = r["query_time"]
-        ms = (q["k10"] if "k10" in q else q)["mean_ms_median"]
+        ms = q.get("k10", q)["mean_ms_median"]  # index_scale times one k, wiki_scale two
         rows.append(
             f"| {label} | {ix['docs']:,} | {postings:,} | {b['parts']} "
             f"| {ix['file_bytes'] / 1e9:.2f} "
