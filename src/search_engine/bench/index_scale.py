@@ -27,6 +27,7 @@ import shutil
 import statistics
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -37,6 +38,7 @@ from search_engine.beir import DATA_DIR, ZIP_NAMES, download, iter_corpus, judge
 from search_engine.bench.evaluator_ab import keep
 from search_engine.bench.util import RESULTS_DIR, machine
 from search_engine.evaluation import mrr_at_k, ndcg_at_k, recall_at_k
+from search_engine.parts import write_parts
 
 # The fields of /proc/self/status this reads, in kB there.
 STATUS_FIELDS = {
@@ -389,6 +391,159 @@ def build_and_save(
     keep(args.out, payload)
 
 
+class Sampler:
+    """The largest resident, anonymous and file-backed memory seen while a
+    block ran, read from ``/proc/self/status`` every ``every`` seconds on a
+    thread. The kernel keeps a high-water mark only for the total; a merge's
+    total includes the pages of the part files it has mapped, which the kernel
+    can drop, so the anonymous part is the one that has to fit. Empty where
+    ``/proc`` does not exist. The work must release the GIL to be sampled."""
+
+    def __init__(self, every: float = 0.1, read: Callable[[], dict[str, int]] | None = None):
+        self.every, self.read = every, read or memory
+        self.peak: dict[str, int] = {}
+        self.samples = 0
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._run, daemon=True)
+
+    def _take(self) -> None:
+        now = self.read()
+        for key in ("rss_bytes", "anon_bytes", "file_bytes"):
+            if key in now:
+                self.peak[key] = max(self.peak.get(key, 0), now[key])
+        self.samples += 1
+
+    def _run(self) -> None:
+        while not self._stop.wait(self.every):
+            self._take()
+
+    def __enter__(self) -> Sampler:
+        self._take()
+        self._thread.start()
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self._stop.set()
+        self._thread.join()
+        self._take()
+
+    def summary(self) -> dict[str, Any]:
+        return {"samples": self.samples, **{f"sampled_peak_{k}": v for k, v in self.peak.items()}}
+
+
+def file_sha256(path: Path) -> str:
+    import hashlib
+
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def parts_summary(
+    parts: list[dict[str, Any]], merge: dict[str, Any], postings: int, file_bytes: int
+) -> dict[str, Any]:
+    """``build_summary`` of a build in parts: seconds over every part and the
+    merge, and the peak resident memory, which is the larger of the heaviest
+    part's and the merge's. ``merge_anon_peak_bytes`` is the merge's sampled
+    anonymous peak where it was sampled (its total counts mapped part files)."""
+    part_peak = max(p["peak_rss_bytes"] for p in parts)
+    peak = max(part_peak, merge["peak_rss_bytes"])
+    return {
+        "add_build_save_s": sum(p["add_s"] + p["build_s"] + p["save_s"] for p in parts)
+        + merge["wall_s"],
+        "parts": len(parts),
+        "parts_s": sum(p["add_s"] + p["build_s"] + p["save_s"] for p in parts),
+        "merge_s": merge["wall_s"],
+        "part_peak_rss_bytes": part_peak,
+        "merge_peak_rss_bytes": merge["peak_rss_bytes"],
+        "merge_anon_peak_bytes": merge.get("sampled_peak_anon_bytes"),
+        "peak_rss_bytes": peak,
+        "peak_rss_bytes_per_posting": peak / postings if postings else 0.0,
+        "peak_over_file": peak / file_bytes if file_bytes else 0.0,
+        "parts_bytes": sum(p["file_bytes"] for p in parts),
+    }
+
+
+def build_in_parts_and_save(
+    args: argparse.Namespace, d: Path, path: Path, payload: dict[str, Any], watched: list[Path]
+) -> None:
+    """The bounded-memory build: parts of ``--part-docs`` documents saved
+    packed, then one streaming merge. Fills the keys ``build_and_save`` fills,
+    except the packed estimate (the file is already packed)."""
+    work = path.with_name(path.name + ".parts")
+    parts: list[dict[str, Any]] = []
+    chars = 0
+
+    def docs() -> Any:
+        nonlocal chars
+        for doc_id, text in iter_corpus(d):
+            chars += len(text)
+            yield doc_id, text
+
+    def on_part(info: dict[str, Any]) -> None:
+        gc.collect()
+        info.update(memory())
+        info["peak_is_part"] = reset_peak()
+        parts.append(info)
+        print(f"part {info['part']}: {info['docs']} docs, {info['file_bytes']} bytes", flush=True)
+        payload["parts"] = parts
+        keep(args.out, payload)
+
+    reset_peak()
+    paths, payload["phases"]["parts"] = phase(
+        lambda: write_parts(docs(), work, args.part_docs, limit=args.limit, on_part=on_part)
+    )
+    n = sum(p["docs"] for p in parts)
+    payload["corpus"].update({"docs": n, "text_chars": chars})
+    payload["parts"] = parts
+    payload["disk"]["after_parts"] = disk(watched)
+    payload["phase"] = "parts"
+    keep(args.out, payload)
+
+    gc.collect()
+    with Sampler() as sampler:
+        stats, merged = phase(lambda: InvertedIndex.merge_files([str(p) for p in paths], str(path)))
+    merged.update(sampler.summary())
+    payload["phases"]["merge"] = merged
+    payload["merge"] = stats
+    payload["disk"]["after_merge"] = disk(watched)
+    shutil.rmtree(work)
+    payload["phase"] = "merge"
+    keep(args.out, payload)
+
+    file_bytes = path.stat().st_size
+    one = InvertedIndex.load(str(path))
+    payload["index"] = {
+        "file_bytes": file_bytes,
+        "docs": one.num_docs,
+        "terms": one.num_terms,
+        "postings": one.num_postings,
+        "blocks": one.num_blocks,
+        "total_len": one.total_len,
+        "postings_per_doc": one.num_postings / n if n else 0.0,
+        "file_bytes_per_doc": file_bytes / n if n else 0.0,
+        "sections": dict(one.section_bytes()),
+        "is_packed": one.is_packed,
+    }
+    del one
+    payload["build_summary"] = parts_summary(parts, merged, stats["postings"], file_bytes)
+    if args.same_as:
+        t0 = time.perf_counter()
+        ours, theirs = file_sha256(path), file_sha256(args.same_as)
+        payload["same_as"] = {
+            "other": str(args.same_as),
+            "other_bytes": args.same_as.stat().st_size,
+            "sha256": ours,
+            "other_sha256": theirs,
+            "identical": ours == theirs,
+            "seconds": time.perf_counter() - t0,
+        }
+    payload["phase"] = "save"
+    keep(args.out, payload)
+
+
 def measure_loaded(args: argparse.Namespace, d: Path, path: Path, payload: dict[str, Any]) -> None:
     """Load the saved file (memory-mapped), then quality and query time on it."""
     # --- drop the built index, load the file (memory-mapped) ---
@@ -436,6 +591,18 @@ def main() -> None:
     ap.add_argument("--drop-zip", action="store_true", help="delete the archive after unpacking")
     ap.add_argument("--drop-index", action="store_true", help="delete the index file at the end")
     ap.add_argument("--no-quality", action="store_true")
+    ap.add_argument(
+        "--part-docs",
+        type=int,
+        default=0,
+        help="build in parts of N documents and merge them (bounded memory); 0 builds in one go",
+    )
+    ap.add_argument(
+        "--same-as",
+        type=Path,
+        default=None,
+        help="with --part-docs: a version-3 file of the same corpus built in one go, to compare",
+    )
     args = ap.parse_args()
     if args.dataset == "outcome":
         # score the committed runs; the notes of an existing outcome file are kept
@@ -487,7 +654,10 @@ def main() -> None:
 
     index_dir.mkdir(parents=True, exist_ok=True)
     path = index_dir / f"{args.out}.idx"
-    build_and_save(args, d, path, payload, watched)
+    if args.part_docs:
+        build_in_parts_and_save(args, d, path, payload, watched)
+    else:
+        build_and_save(args, d, path, payload, watched)
     measure_loaded(args, d, path, payload)
     gc.collect()
     if args.drop_index:
@@ -496,12 +666,15 @@ def main() -> None:
     payload["phase"] = "done"
     keep(args.out, payload)
     b, ix = payload["build_summary"], payload["index"]
-    p = payload["packed_estimate"]["128"]
+    tail = (
+        f"{b['parts']} parts, same as one build: {payload.get('same_as', {}).get('identical')}"
+        if args.part_docs
+        else f"packed {payload['packed_estimate']['128']['bits_per_posting']:.2f} bits a posting"
+    )
     print(
         f"{args.dataset}: {ix['docs']} docs, {ix['postings']} postings, "
         f"file {ix['file_bytes']} bytes; add+build+save {b['add_build_save_s']:.1f} s, "
-        f"peak {b['peak_rss_bytes'] / 2**30:.2f} GiB; "
-        f"packed {p['bits_per_posting']:.2f} bits a posting"
+        f"peak {b['peak_rss_bytes'] / 2**30:.2f} GiB; {tail}"
     )
 
 

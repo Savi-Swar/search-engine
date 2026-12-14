@@ -336,6 +336,33 @@ impl PyInvertedIndex {
         })
     }
 
+    /// Merge saved index files into one version-3 file at `out`, without
+    /// holding their postings on the heap. The parts' documents follow one
+    /// another in the order given; the result is the file one index over all
+    /// of them would save with `packed=True`, byte for byte. Returns a dict:
+    /// `parts`, `docs`, `terms`, `postings`, `blocks`, `file_bytes`,
+    /// `longest_list` (the postings the merge buffers at once).
+    #[staticmethod]
+    fn merge_files<'py>(
+        py: Python<'py>,
+        paths: Vec<String>,
+        out: &str,
+    ) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
+        let parts: Vec<&std::path::Path> = paths.iter().map(std::path::Path::new).collect();
+        let stats = py
+            .detach(|| RsIndex::merge_files(&parts, std::path::Path::new(out)))
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let d = pyo3::types::PyDict::new(py);
+        d.set_item("parts", stats.parts)?;
+        d.set_item("docs", stats.docs)?;
+        d.set_item("terms", stats.terms)?;
+        d.set_item("postings", stats.postings)?;
+        d.set_item("blocks", stats.blocks)?;
+        d.set_item("file_bytes", stats.file_bytes)?;
+        d.set_item("longest_list", stats.longest_list)?;
+        Ok(d)
+    }
+
     /// Whether the postings are read from a memory map of the file (an index
     /// loaded from a version-2 or version-3 file) rather than held on the heap.
     #[getter]

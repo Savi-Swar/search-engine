@@ -212,6 +212,22 @@ impl<W: Write> Writer<W> {
         t.write(self)
     }
 
+    /// A `u8` section whose `len` bytes are read from `r`: what `arr` writes
+    /// for a byte slice, for a payload too large to hold. An `r` that ends
+    /// early is an error.
+    pub fn bytes_from(&mut self, len: u64, r: impl io::Read) -> io::Result<()> {
+        self.w.write_all(&len.to_le_bytes())?;
+        let copied = io::copy(&mut r.take(len), &mut self.w)?;
+        if copied != len {
+            return Err(invalid("section source ended early"));
+        }
+        let n = 8 + len as usize;
+        let pad = (8 - n % 8) % 8;
+        self.w.write_all(&[0u8; 8][..pad])?;
+        self.pos += n + pad;
+        Ok(())
+    }
+
     pub fn into_inner(self) -> W {
         self.w
     }

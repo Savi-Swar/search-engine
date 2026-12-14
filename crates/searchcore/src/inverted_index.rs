@@ -28,6 +28,9 @@ use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::Path;
 use std::sync::{Arc, RwLock};
 
+mod merge;
+pub use merge::MergeStats;
+
 const MAGIC: &[u8; 4] = b"SEII";
 /// Version 1: length-prefixed strings and arrays back to back, read into the
 /// heap. Version 2: 8-byte aligned sections (`storage`), memory-mapped on

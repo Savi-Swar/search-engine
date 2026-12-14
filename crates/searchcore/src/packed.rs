@@ -56,29 +56,15 @@ impl Packed {
             let mut i = start;
             while i < end {
                 let j = (i + size).min(end);
-                gaps.clear();
-                freqs.clear();
-                let (mut max_gap, mut max_freq) = (0u32, 0u32);
-                for p in i..j {
-                    let d = docs[p] as i64;
-                    if d <= prev {
-                        return Err("doc ids of a posting list are not increasing");
-                    }
-                    let gap = (d - prev - 1) as u32;
-                    prev = d;
-                    let freq = tfs[p]
-                        .checked_sub(1)
-                        .ok_or("a posting with frequency 0 cannot be packed")?;
-                    max_gap = max_gap.max(gap);
-                    max_freq = max_freq.max(freq);
-                    gaps.push(gap);
-                    freqs.push(freq);
-                }
-                let (wd, wt) = (bit_width(max_gap), bit_width(max_freq));
-                pack(&gaps, wd, &mut bytes);
-                pack(&freqs, wt, &mut bytes);
-                widths.push(wd as u8);
-                widths.push(wt as u8);
+                let (wd, wt) = encode_block(
+                    &docs[i..j],
+                    &tfs[i..j],
+                    &mut prev,
+                    (&mut gaps, &mut freqs),
+                    &mut bytes,
+                )?;
+                widths.push(wd);
+                widths.push(wt);
                 starts.push(bytes.len() as u64);
                 i = j;
             }
@@ -211,6 +197,45 @@ impl Packed {
     pub(crate) fn is_mapped(&self) -> bool {
         self.bytes.is_mapped()
     }
+}
+
+/// Append one block of a posting list to `bytes`: `doc - previous doc - 1`
+/// of each posting at the widest one's bit width, then `tf - 1` at its
+/// widest, each part padded to a byte. `prev` is the doc id before the
+/// block's first (-1 at the start of a list) and is left at the block's
+/// last. `scratch` is two buffers reused between calls. Returns the two
+/// widths. The one encoder: `Packed::from_raw` and the streaming merge both
+/// write through it, so their files agree byte for byte.
+pub(crate) fn encode_block(
+    docs: &[u32],
+    tfs: &[u32],
+    prev: &mut i64,
+    scratch: (&mut Vec<u32>, &mut Vec<u32>),
+    bytes: &mut Vec<u8>,
+) -> Result<(u8, u8), &'static str> {
+    let (gaps, freqs) = scratch;
+    gaps.clear();
+    freqs.clear();
+    let (mut max_gap, mut max_freq) = (0u32, 0u32);
+    for (&d, &tf) in docs.iter().zip(tfs) {
+        let d = d as i64;
+        if d <= *prev {
+            return Err("doc ids of a posting list are not increasing");
+        }
+        let gap = (d - *prev - 1) as u32;
+        *prev = d;
+        let freq = tf
+            .checked_sub(1)
+            .ok_or("a posting with frequency 0 cannot be packed")?;
+        max_gap = max_gap.max(gap);
+        max_freq = max_freq.max(freq);
+        gaps.push(gap);
+        freqs.push(freq);
+    }
+    let (wd, wt) = (bit_width(max_gap), bit_width(max_freq));
+    pack(gaps, wd, bytes);
+    pack(freqs, wt, bytes);
+    Ok((wd as u8, wt as u8))
 }
 
 /// A cursor over one term's packed postings. It holds one decoded block of
