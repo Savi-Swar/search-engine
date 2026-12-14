@@ -265,7 +265,7 @@ The count above is now a file format. Format version 3 stores each block of 128 
 | MS MARCO passage, repeat with `evaluate` out of line | 8,841,823 | 6,980 | 2,476.2 | 830.8 (0.335) | 0 | 0 / 0 | 1.056 / 1.053 | 1.074 | 5.33 / 5.60 | 0.15 / 0.33 | AMD EPYC 9V45 96-Core Processor |
 <!-- END GENERATED: packed_format -->
 
-The packed file is the size the baseline counted, to the byte, and no query returned a different top 10 from it. What it costs in query time depends on the machine: nothing on one CPU (1.01 at most) and between 1.05 and 1.19 times the raw file's time on three others. Each row is one run on one runner, and the four rows are four CPUs.
+The packed file is the size the baseline counted, to the byte, and no query returned a different top 10 from it. What it costs in query time depends on the machine: nothing on one CPU (1.01 at most, against a raw path that was itself 5.6% slow in that build; 1.07 against main's raw path) and between 1.05 and 1.19 times the raw file's time on three others. Each row is one run on one runner, and the four rows are four CPUs.
 
 Of 6 claims scored on the first two rows, 4 held (`results/packed_v3_outcome.json`):
 
@@ -303,7 +303,7 @@ That fix changed the build, so both corpora were run again, with claims written 
 
 NQ's repeat read 1.19 where its first run read 1.01, with a different build on a different CPU. A third check, planned before it ran (`results/packed_v3_fix_check_plan.json`), timed the build before the fix and the build after it on one runner. The fix made the raw path faster (0.965 of its time before) and did not make the packed path faster (1.014), so on that runner the packed file cost 10% over the raw one before the fix and 16% after it.
 
-The decision: the packed format is opt-in. `save` writes the raw format unless asked, and `load` reads either. The rule written in advance made the packed format the default at 1.15 times the raw path's time or less. NQ's first run is under that; MS MARCO's first run, at 1.151, and NQ's repeat are over it, and I took the stricter reading before the repeat ran. A faster block decode comes before the default changes. The demo's base index converts offline from 1,209 MB to 299 MB, and the packed file written back raw is the source byte for byte; the running demo was not touched.
+The decision: the packed format is opt-in. `save` writes the format the index is held in, which is raw for an index just built and packed after `pack()` or after loading a packed file; `save(path, packed=True)` asks for the packed one, and `load` reads either. The rule written in advance made the packed format the default at 1.15 times the raw path's time or less. NQ's first run is under that; MS MARCO's first run, at 1.151, and NQ's repeat are over it, and I took the stricter reading before the repeat ran. A faster block decode comes before the default changes. The demo's base index converts offline from 1,209 MB to 299 MB, and the packed file written back raw is the source byte for byte; the running demo was not touched.
 
 Limits: one run per row, on whatever CPU the runner had, so the corpora's difference is not separated from the machines'. Everything is in memory: both files are mapped and every posting has been read before timing, so nothing here measures an index larger than memory, the case the format is for. The raw-path fix is shown to work, not explained. The block decode is scalar.
 

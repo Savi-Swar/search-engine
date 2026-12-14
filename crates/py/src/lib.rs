@@ -539,8 +539,11 @@ impl PyInvertedIndex {
     /// this is refused while a search (on any thread) is running.
     #[setter]
     fn set_block_size(slf: &Bound<'_, Self>, size: usize) -> PyResult<()> {
-        if size == 0 {
-            return Err(PyValueError::new_err("block size must be positive"));
+        if !(1..=searchcore::inverted_index::MAX_BLOCK).contains(&size) {
+            return Err(PyValueError::new_err(format!(
+                "block size must be from 1 to {}",
+                searchcore::inverted_index::MAX_BLOCK
+            )));
         }
         let mut this = slf.try_borrow_mut().map_err(|_| {
             PyRuntimeError::new_err(

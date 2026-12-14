@@ -5890,9 +5890,21 @@ expr = "J('packed_ab_nq')['params']['k']"
 fmt = "d"
 
 [[n]]
-near = "nothing on one CPU (1.01 at most)"
+near = "nothing on one CPU (1.01 at most,"
 text = "1.01"
 expr = "max(J('packed_ab_nq')['rounds']['ratio_by_first'].values())"
+fmt = ".2f"
+
+[[n]]
+near = "that was itself 5.6% slow in that build"
+text = "5.6%"
+expr = "J('raw_path_check')['ratio_median'] - 1"
+fmt = ".1%"
+
+[[n]]
+near = "1.07 against main's raw path"
+text = "1.07"
+expr = "J('packed_v3_outcome')['default_format']['ratio']"
 fmt = ".2f"
 
 [[n]]

@@ -541,6 +541,48 @@ mod tests {
         assert!(!good().valid(&offsets, &fewer, &last, 128, m));
     }
 
+    /// Three files that one check each stands against; with that check gone,
+    /// the first two panic in `unpack` and the third reads past `widths` in
+    /// a query.
+    #[test]
+    fn valid_refuses_what_only_one_check_stops() {
+        // one posting whose doc-id width is 40 bits, with the 5 bytes that
+        // width would take: everything agrees but the width itself
+        let wide = Packed {
+            bytes: vec![0u8; 5].into(),
+            starts: vec![0u64, 5].into(),
+            widths: vec![40u8, 0].into(),
+        };
+        assert!(!wide.valid(&[0, 1], &[0, 1], &[0], 128, 1));
+        // the same posting at the widest width there is, to show the shape
+        // is otherwise a valid one
+        let widest = Packed {
+            bytes: vec![0u8; 4].into(),
+            starts: vec![0u64, 4].into(),
+            widths: vec![32u8, 0].into(),
+        };
+        assert!(widest.valid(&[0, 1], &[0, 1], &[0], 128, 1));
+
+        // one posting at 8 bits whose block is given no bytes
+        let empty = Packed {
+            bytes: Vec::new().into(),
+            starts: vec![0u64, 0].into(),
+            widths: vec![8u8, 0].into(),
+        };
+        assert!(!empty.valid(&[0, 1], &[0, 1], &[0], 128, 1));
+
+        // 200 postings in blocks of 128 need two blocks; the metadata holds
+        // one, a valid block of documents 0..=127
+        let short = Packed {
+            bytes: Vec::new().into(),
+            starts: vec![0u64, 0].into(),
+            widths: vec![0u8, 0].into(),
+        };
+        assert!(!short.valid(&[0, 200], &[0, 1], &[127], 128, 200));
+        // with the 128 postings that one block holds, the same data is valid
+        assert!(short.valid(&[0, 128], &[0, 1], &[127], 128, 200));
+    }
+
     /// A list of 2^40 consecutive documents takes no bytes at width 0, so
     /// only the doc count can refuse it; the check must not allocate a
     /// buffer of that length first.

@@ -813,3 +813,16 @@ def test_the_figures_in_the_outcomes_prose_come_from_the_runs() -> None:
     assert rule["decision"] == "version 3 by default" and rule["ratio"] <= packed_ab.DEFAULT_AT_MOST
     assert largest["ms"] > packed_ab.DEFAULT_AT_MOST and largest["nqr"] > packed_ab.DEFAULT_AT_MOST
     assert all(r["machine"]["extension_build"] == "release" for r in runs)
+
+
+def test_the_readme_says_four_cpus_and_the_four_runs_have_four() -> None:
+    """The count is a word in the README, so the number check does not see it."""
+    from search_engine.readme import PACKED_RUNS
+
+    cpus = [
+        json.loads((RESULTS / f"{name}.json").read_text())["machine"]["cpu"]
+        for name, _ in PACKED_RUNS
+    ]
+    assert len(cpus) == len(set(cpus)) == 4
+    readme = (RESULTS.parent / "README.md").read_text()
+    assert "Each row is one run on one runner, and the four rows are four CPUs." in readme
