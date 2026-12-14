@@ -322,7 +322,7 @@ The merged file is the file one build of the same documents saves packed, byte f
 | MS MARCO passage, rerun | 8,841,823 | 9 (1,000,000) | yes | 0.79 | 0.72 | 1.58 / 5.26 (0.300) | 175.6 / 179.9 (0.976) | 8.6 | 1.149 | AMD EPYC 9V45 96-Core Processor |
 <!-- END GENERATED: parts_build -->
 
-Built in parts, a corpus peaks at 0.28 to 0.30 of the one-go build's resident memory and takes no more time (0.98 to 1.00 of it). A part's peak stays where it started: the largest later part is at most 1.12 times the first. The merged file equals the one-build file in every run.
+Built in parts, a corpus peaks at 0.28 to 0.30 of the one-go build's resident memory and takes no more time (0.98 to 1.00 of it). A part's peak grows little as parts go by: the largest later part is at most 1.12 times the first. On NQ the peaks are level after the second part; on MS MARCO they rise part by part, the last full part's peak 1.07 to 1.08 times the second's, and the memory still held after a part is dropped rises with them. What holds it is not known yet. The merged file equals the one-build file in every run.
 
 <!-- BEGIN GENERATED: parts_build_claims -->
 | Claim, written before the runs | Probability given | Measured | Held |
@@ -354,7 +354,7 @@ Of the plan's claims, 14 held and none missed. The other two, the part files' si
 | parts_over_file on MS MARCO is at most 1.35 | 0.75 | 1.149 | yes |
 <!-- END GENERATED: parts_build_rerun_claims -->
 
-By the rule written in the plan, the run over the 21,015,324 Wikipedia passages goes ahead on a standard runner: the merge's anonymous memory scales to 2.3 GiB against the rule's limit of 8 GiB. Limits: each corpus ran twice, on whatever CPU the runner had, so times compare only within a job; the merge's anonymous memory is read every 0.1 s by a sampling thread, not from a kernel high-water mark; and nothing here is larger than MS MARCO's 8.8M passages.
+By the rule written in the plan, the run over the 21,015,324 Wikipedia passages goes ahead on a standard runner: the merge's anonymous memory scales to 2.3 GiB on the first runs, which the rule reads, and 2.7 GiB on the reruns, against the rule's limit of 8 GiB. Limits: each corpus ran twice, on whatever CPU the runner had, so times compare only within a job; the merge's anonymous memory is read every 0.1 s by a sampling thread, not from a kernel high-water mark; and nothing here is larger than MS MARCO's 8.8M passages.
 
 ### Hybrid fusion and reranking on BEIR (nDCG@10)
 
