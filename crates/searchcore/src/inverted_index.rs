@@ -18,6 +18,7 @@
 
 use crate::analyzer::Analyzer;
 use crate::io::*;
+use crate::packed::{Packed, PackedList};
 use crate::storage::{Arr, Reader, StrTable, Writer, heap, invalid};
 use memmap2::{Mmap, MmapMut};
 use std::cmp::Ordering;
@@ -32,8 +33,14 @@ const MAGIC: &[u8; 4] = b"SEII";
 /// heap. Version 2: 8-byte aligned sections (`storage`), memory-mapped on
 /// load, with the block-max metadata and the sorted external-id order stored
 /// so loading reads nothing but the small headers and string tables.
+///
+/// Version 3 is version 2 with the two posting arrays (`docs`, `tfs`: 8 bytes
+/// a posting) replaced by the bit-packed blocks of `packed`: the blocks'
+/// bytes, a start offset per block and two width bytes per block. Everything
+/// else, the block-max metadata included, is laid out as in version 2.
 const VERSION_V1: u32 = 1;
 const VERSION: u32 = 2;
+const VERSION_V3: u32 = 3;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Bm25Params {
@@ -96,6 +103,9 @@ impl Default for Bm25Params {
 /// Postings per block for block-max WAND, by default
 /// (`InvertedIndex::set_block_size` changes it).
 pub const BLOCK: usize = 128;
+
+/// The two raw posting arrays, `docs` and `tfs`.
+type RawPostings<'a> = (&'a [u32], &'a [u32]);
 
 /// Per-block metadata, computed from the postings (not stored in the file).
 /// Term `i`'s blocks are `offsets[i]..offsets[i + 1]` in the other vectors.
@@ -210,7 +220,7 @@ fn postings_valid(offsets: &[u64], docs: &[u32], m: usize, blocks: Option<&Block
 /// exponentially from the front: O(log distance) rather than O(log len), which
 /// is what block-max WAND's many short cursor moves need.
 #[inline]
-fn gallop(xs: &[u32], target: u32) -> usize {
+pub(crate) fn gallop(xs: &[u32], target: u32) -> usize {
     if xs.first().is_none_or(|&x| x >= target) {
         return 0;
     }
@@ -325,6 +335,7 @@ impl IndexBuilder {
             offsets: offsets.into(),
             docs: docs.into(),
             tfs: tfs.into(),
+            packed: None,
             doc_len: self.doc_len.into(),
             avg_doc_len: avg as f32,
             ext_order: sorted_order(&self.ext_ids).into(),
@@ -336,7 +347,7 @@ impl IndexBuilder {
 }
 
 /// Every array is an `Arr`: on the heap after a build or a version-1 load,
-/// a window into the file's memory map after a version-2 load.
+/// a window into the file's memory map after a version-2 or version-3 load.
 pub struct InvertedIndex {
     analyzer: Analyzer,
     /// terms in sorted order
@@ -345,6 +356,9 @@ pub struct InvertedIndex {
     offsets: Arr<u64>,
     docs: Arr<u32>,
     tfs: Arr<u32>,
+    /// the postings bit-packed instead (`pack`, or a version-3 load); `docs`
+    /// and `tfs` are then empty
+    packed: Option<Packed>,
     doc_len: Arr<u32>,
     avg_doc_len: f32,
     ext_ids: StrTable,
@@ -470,15 +484,23 @@ fn sorted_order<S: AsRef<str>>(ids: &[S]) -> Vec<u32> {
 }
 
 impl InvertedIndex {
-    /// Write the index to one file (format version 2). The file is written
-    /// next to `path` and renamed over it, so a process that has the old file
-    /// mapped keeps reading the old contents.
+    /// Write the index to one file, in the format it is held in: version 3
+    /// when the postings are packed (`pack`, or a version-3 load), version 2
+    /// otherwise. The file is written next to `path` and renamed over it, so
+    /// a process that has the old file mapped keeps reading the old contents.
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
+        self.save_as(path, self.is_packed())
+    }
+
+    /// `save`, choosing the format: version 3 (`packed`) or version 2. An
+    /// index held the other way is converted on the way out and does not
+    /// change itself.
+    pub fn save_as(&self, path: &Path, packed: bool) -> std::io::Result<()> {
         let mut tmp_name = path.file_name().unwrap_or_default().to_os_string();
         tmp_name.push(format!(".tmp{}", std::process::id()));
         let tmp = path.with_file_name(tmp_name);
         let result = self
-            .write_v2(&tmp)
+            .write_file(&tmp, packed)
             .and_then(|()| std::fs::rename(&tmp, path));
         if result.is_err() {
             let _ = std::fs::remove_file(&tmp);
@@ -486,24 +508,52 @@ impl InvertedIndex {
         result
     }
 
-    fn write_v2(&self, path: &Path) -> std::io::Result<()> {
+    fn write_file(&self, path: &Path, packed: bool) -> std::io::Result<()> {
         let mut f = BufWriter::new(File::create(path)?);
-        self.save_to(&mut f)?;
+        self.save_to_as(&mut f, packed)?;
+        f.flush()?;
         f.get_ref().sync_all()
     }
 
-    /// Write the index (format version 2) to any writer: the bytes `save`
-    /// puts in a file, so a segment can be one value in another store.
+    /// Write the index to any writer in the format it is held in: the bytes
+    /// `save` puts in a file, so a segment can be one value in another store.
     pub fn save_to(&self, w: &mut impl Write) -> std::io::Result<()> {
+        self.save_to_as(w, self.is_packed())
+    }
+
+    /// `save_to`, choosing the format as `save_as` does.
+    pub fn save_to_as(&self, w: &mut impl Write, packed: bool) -> std::io::Result<()> {
+        let (made_packed, made_raw);
+        let (raw, pk): (Option<RawPostings>, Option<&Packed>) = match (&self.packed, packed) {
+            (None, false) => (Some((&self.docs, &self.tfs)), None),
+            (Some(p), true) => (None, Some(p)),
+            (None, true) => {
+                made_packed =
+                    Packed::from_raw(&self.offsets, &self.docs, &self.tfs, self.blocks.size)
+                        .map_err(invalid)?;
+                (None, Some(&made_packed))
+            }
+            (Some(p), false) => {
+                made_raw = p.to_raw(&self.offsets, &self.blocks.offsets, self.blocks.size);
+                (Some((&made_raw.0, &made_raw.1)), None)
+            }
+        };
         w.write_all(MAGIC)?;
-        write_u32(w, VERSION)?;
+        write_u32(w, if packed { VERSION_V3 } else { VERSION })?;
         write_f32(w, self.avg_doc_len)?;
         write_u32(w, self.blocks.size as u32)?;
         let mut wr = Writer::new(&mut *w, 16);
         wr.strings(&self.dict)?;
         wr.arr(&self.offsets)?;
-        wr.arr(&self.docs)?;
-        wr.arr(&self.tfs)?;
+        if let Some((docs, tfs)) = raw {
+            wr.arr(docs)?;
+            wr.arr(tfs)?;
+        }
+        if let Some(p) = pk {
+            wr.arr(&p.bytes)?;
+            wr.arr(&p.starts)?;
+            wr.arr(&p.widths)?;
+        }
         wr.arr(&self.doc_len)?;
         wr.strings(&self.ext_ids)?;
         wr.arr(&self.ext_order)?;
@@ -515,10 +565,11 @@ impl InvertedIndex {
         w.flush()
     }
 
-    /// Load an index. A version-2 file is memory-mapped: its arrays stay in
-    /// the page cache, not on the heap, and only the string tables, the
-    /// array offsets and the external-id order are read to validate them.
-    /// A version-1 file is read into the heap as before.
+    /// Load an index. A version-2 or version-3 file is memory-mapped: its
+    /// arrays stay in the page cache, not on the heap, and loading reads the
+    /// string tables, the array offsets, the external-id order and every
+    /// posting once to validate them. A version-1 file is read into the heap
+    /// as before.
     pub fn load(path: &Path) -> std::io::Result<InvertedIndex> {
         let mut head = [0u8; 8];
         File::open(path)?.read_exact(&mut head)?;
@@ -530,7 +581,9 @@ impl InvertedIndex {
             // SAFETY: the map is read-only and shared; `save` never writes an
             // existing file in place (it renames a new one over it). Another
             // program truncating the file under us is outside what this guards.
-            VERSION => Self::load_v2(Arc::new(unsafe { Mmap::map(&File::open(path)?)? })),
+            v @ (VERSION | VERSION_V3) => {
+                Self::load_mapped(Arc::new(unsafe { Mmap::map(&File::open(path)?)? }), v)
+            }
             v => Err(invalid(&format!("unsupported index version {v}"))),
         }
     }
@@ -543,26 +596,27 @@ impl InvertedIndex {
         Self::from_bytes(&bytes)
     }
 
-    /// Load an index from its serialised bytes. A version-2 index is copied
-    /// once into an anonymous memory map and validated like a file, so
-    /// `is_mapped` is true for it too, but its pages are this process's own
-    /// memory, not page cache.
+    /// Load an index from its serialised bytes. A version-2 or version-3
+    /// index is copied once into an anonymous memory map and validated like
+    /// a file, so `is_mapped` is true for it too, but its pages are this
+    /// process's own memory, not page cache.
     pub fn from_bytes(bytes: &[u8]) -> std::io::Result<InvertedIndex> {
         if bytes.len() < 8 || &bytes[..4] != MAGIC {
             return Err(invalid("not an index file"));
         }
         match u32::from_le_bytes(bytes[4..8].try_into().unwrap()) {
             VERSION_V1 => Self::load_v1(&mut &bytes[..]),
-            VERSION => {
+            v @ (VERSION | VERSION_V3) => {
                 let mut map = MmapMut::map_anon(bytes.len())?;
                 map.copy_from_slice(bytes);
-                Self::load_v2(Arc::new(map.make_read_only()?))
+                Self::load_mapped(Arc::new(map.make_read_only()?), v)
             }
             v => Err(invalid(&format!("unsupported index version {v}"))),
         }
     }
 
-    fn load_v2(map: Arc<Mmap>) -> std::io::Result<InvertedIndex> {
+    /// A version-2 or version-3 file from its map.
+    fn load_mapped(map: Arc<Mmap>, version: u32) -> std::io::Result<InvertedIndex> {
         if map.len() < 16 {
             return Err(invalid("index file truncated"));
         }
@@ -571,8 +625,16 @@ impl InvertedIndex {
         let mut r = Reader::new(map, 16);
         let dict = r.strings()?;
         let offsets: Arr<u64> = r.arr()?;
-        let docs: Arr<u32> = r.arr()?;
-        let tfs: Arr<u32> = r.arr()?;
+        let (docs, tfs, packed): (Arr<u32>, Arr<u32>, Option<Packed>) = if version == VERSION_V3 {
+            let packed = Packed {
+                bytes: r.arr()?,
+                starts: r.arr()?,
+                widths: r.arr()?,
+            };
+            (Arr::default(), Arr::default(), Some(packed))
+        } else {
+            (r.arr()?, r.arr()?, None)
+        };
         let doc_len: Arr<u32> = r.arr()?;
         let ext_ids = r.strings()?;
         let ext_order: Arr<u32> = r.arr()?;
@@ -591,8 +653,6 @@ impl InvertedIndex {
             && offsets.len() == dict.len() + 1
             && offsets.first() == Some(&0)
             && offsets.windows(2).all(|w| w[0] <= w[1])
-            && offsets.last().copied() == Some(docs.len() as u64)
-            && docs.len() == tfs.len()
             && ext_ids.len() == m
             && ext_order.len() == m
             && ext_order.iter().all(|&d| (d as usize) < m)
@@ -602,7 +662,14 @@ impl InvertedIndex {
             && blocks.offsets.last().copied() == Some(blocks.last_doc.len() as u64)
             && blocks.max_tf.len() == blocks.last_doc.len()
             && blocks.min_len.len() == blocks.last_doc.len()
-            && postings_valid(&offsets, &docs, m, Some(&blocks));
+            && match &packed {
+                None => {
+                    offsets.last().copied() == Some(docs.len() as u64)
+                        && docs.len() == tfs.len()
+                        && postings_valid(&offsets, &docs, m, Some(&blocks))
+                }
+                Some(p) => p.valid(&offsets, &blocks.offsets, &blocks.last_doc, block_size, m),
+            };
         // That last check reads every posting once (and so brings the file
         // into the page cache): a corrupt posting is a load error rather than
         // a panic in the middle of a query.
@@ -615,6 +682,7 @@ impl InvertedIndex {
             offsets,
             docs,
             tfs,
+            packed,
             doc_len,
             avg_doc_len,
             ext_ids,
@@ -658,6 +726,7 @@ impl InvertedIndex {
             offsets: offsets.into(),
             docs: docs.into(),
             tfs: tfs.into(),
+            packed: None,
             doc_len: doc_len.into(),
             avg_doc_len,
             ext_order: sorted_order(&ext_ids).into(),
@@ -669,7 +738,37 @@ impl InvertedIndex {
 
     /// Number of postings (document, term) pairs in the index.
     pub fn num_postings(&self) -> usize {
-        self.docs.len()
+        self.offsets.last().copied().unwrap_or(0) as usize
+    }
+
+    /// Whether the postings are held bit-packed (what a version-3 file holds).
+    pub fn is_packed(&self) -> bool {
+        self.packed.is_some()
+    }
+
+    /// Bit-pack the postings in place (see `packed`): searches return the
+    /// same hits with the same work counters, and `save` then writes format
+    /// version 3. Nothing happens to an index that is already packed. A
+    /// posting with frequency 0, which no build produces, is an error.
+    pub fn pack(&mut self) -> std::io::Result<()> {
+        if self.packed.is_none() {
+            let packed = Packed::from_raw(&self.offsets, &self.docs, &self.tfs, self.blocks.size)
+                .map_err(invalid)?;
+            self.packed = Some(packed);
+            self.docs = Arr::default();
+            self.tfs = Arr::default();
+        }
+        Ok(())
+    }
+
+    /// Unpack the postings in place onto the heap, 8 bytes each; the reverse
+    /// of `pack`. Nothing happens to an index that is not packed.
+    pub fn unpack(&mut self) {
+        if let Some(p) = self.packed.take() {
+            let (docs, tfs) = p.to_raw(&self.offsets, &self.blocks.offsets, self.blocks.size);
+            self.docs = docs.into();
+            self.tfs = tfs.into();
+        }
     }
 
     /// Number of block-max blocks over all terms.
@@ -678,14 +777,24 @@ impl InvertedIndex {
     }
 
     /// Bytes of each array as `save` writes it (the payload, without the
-    /// 8-byte length each section carries), in file order.
+    /// 8-byte length each section carries), in file order. A packed index
+    /// has `packed_bytes`, `packed_starts` and `packed_widths` where a raw
+    /// one has `docs` and `tfs`.
     pub fn section_bytes(&self) -> Vec<(&'static str, usize)> {
-        vec![
+        let mut sections = vec![
             ("dict_bytes", self.dict.payload_bytes().0),
             ("dict_ends", self.dict.payload_bytes().1),
             ("offsets", self.offsets.len() * 8),
-            ("docs", self.docs.len() * 4),
-            ("tfs", self.tfs.len() * 4),
+        ];
+        match &self.packed {
+            None => sections.extend([("docs", self.docs.len() * 4), ("tfs", self.tfs.len() * 4)]),
+            Some(p) => sections.extend([
+                ("packed_bytes", p.bytes.len()),
+                ("packed_starts", p.starts.len() * 8),
+                ("packed_widths", p.widths.len()),
+            ]),
+        }
+        sections.extend([
             ("doc_len", self.doc_len.len() * 4),
             ("ext_ids_bytes", self.ext_ids.payload_bytes().0),
             ("ext_ids_ends", self.ext_ids.payload_bytes().1),
@@ -694,7 +803,8 @@ impl InvertedIndex {
             ("blocks_last_doc", self.blocks.last_doc.len() * 4),
             ("blocks_max_tf", self.blocks.max_tf.len() * 4),
             ("blocks_min_len", self.blocks.min_len.len() * 4),
-        ]
+        ]);
+        sections
     }
 
     /// What the postings would take delta-encoded and bit-packed in blocks of
@@ -704,11 +814,20 @@ impl InvertedIndex {
     /// previous doc of a term's first posting is -1, so that value is the doc
     /// id itself) at the width of the block's largest such value, and
     /// `tf - 1` at the width of the block's largest. A width of 0 stores
-    /// nothing. Each part is padded to a whole byte per block.
+    /// nothing. Each part is padded to a whole byte per block. On a packed
+    /// index this unpacks every posting into a temporary copy first.
     pub fn packed_estimate(&self, size: usize) -> PackedEstimate {
         assert!(size > 0, "block size must be positive");
+        let unpacked = self
+            .packed
+            .as_ref()
+            .map(|p| p.to_raw(&self.offsets, &self.blocks.offsets, self.blocks.size));
+        let (docs, tfs): (&[u32], &[u32]) = match &unpacked {
+            Some((d, t)) => (d, t),
+            None => (&self.docs, &self.tfs),
+        };
         let mut est = PackedEstimate {
-            postings: self.docs.len() as u64,
+            postings: docs.len() as u64,
             ..PackedEstimate::default()
         };
         for w in self.offsets.windows(2) {
@@ -719,10 +838,10 @@ impl InvertedIndex {
                 let j = (i + size).min(end);
                 let (mut max_gap, mut max_tf) = (0u32, 0u32);
                 for p in i..j {
-                    let d = self.docs[p] as i64;
+                    let d = docs[p] as i64;
                     max_gap = max_gap.max((d - prev - 1) as u32);
                     prev = d;
-                    max_tf = max_tf.max(self.tfs[p].saturating_sub(1));
+                    max_tf = max_tf.max(tfs[p].saturating_sub(1));
                 }
                 let (wd, wt) = (bit_width(max_gap), bit_width(max_tf));
                 let n = (j - i) as u64;
@@ -737,9 +856,13 @@ impl InvertedIndex {
         est
     }
 
-    /// Whether the postings are read from a memory map (a version-2 load).
+    /// Whether the postings are read from a memory map (a version-2 or
+    /// version-3 load).
     pub fn is_mapped(&self) -> bool {
-        self.docs.is_mapped()
+        match &self.packed {
+            Some(p) => p.is_mapped(),
+            None => self.docs.is_mapped(),
+        }
     }
 
     /// Bytes of index data on the heap; a mapped index has only what was
@@ -749,6 +872,7 @@ impl InvertedIndex {
             + heap(&self.offsets)
             + heap(&self.docs)
             + heap(&self.tfs)
+            + self.packed.as_ref().map_or(0, Packed::heap_bytes)
             + heap(&self.doc_len)
             + self.ext_ids.heap_bytes()
             + heap(&self.ext_order)
@@ -828,14 +952,10 @@ impl InvertedIndex {
             if seen.iter().any(|(s, _)| *s == t) {
                 continue;
             }
-            let df = self.postings(&t).map_or(0, |(d, _)| d.len() as u64);
+            let df = self.term_id(&t).map_or(0, |i| self.df(i));
             seen.push((t, df));
         }
         seen
-    }
-
-    fn postings(&self, term: &str) -> Option<(&[u32], &[u32])> {
-        self.term_id(term).map(|i| self.postings_of(i))
     }
 
     fn term_id(&self, term: &str) -> Option<usize> {
@@ -851,9 +971,30 @@ impl InvertedIndex {
         None
     }
 
+    /// Postings of term `i`.
+    fn df(&self, i: usize) -> u64 {
+        self.offsets[i + 1] - self.offsets[i]
+    }
+
+    /// Term `i`'s postings of an index that is not packed.
     fn postings_of(&self, i: usize) -> (&[u32], &[u32]) {
         let (s, e) = (self.offsets[i] as usize, self.offsets[i + 1] as usize);
         (&self.docs[s..e], &self.tfs[s..e])
+    }
+
+    /// A cursor at the start of term `i`'s packed postings.
+    fn packed_list<'a>(&'a self, packed: &'a Packed, i: usize) -> PackedList<'a> {
+        let (bs, be) = (
+            self.blocks.offsets[i] as usize,
+            self.blocks.offsets[i + 1] as usize,
+        );
+        PackedList::new(
+            packed,
+            &self.blocks.last_doc[bs..be],
+            bs,
+            self.blocks.size,
+            self.df(i) as usize,
+        )
     }
 
     /// Lucene's BM25 idf: ln(1 + (N - n + 0.5) / (n + 0.5)).
@@ -912,10 +1053,17 @@ impl InvertedIndex {
     }
 
     /// Recompute the block-max metadata with `size` postings per block.
-    /// Results do not change, only how much block-max WAND can skip.
+    /// Results do not change, only how much block-max WAND can skip. A
+    /// packed index is unpacked, recut and packed again in blocks of `size`.
     pub fn set_block_size(&mut self, size: usize) {
         assert!(size > 0, "block size must be positive");
+        let was_packed = self.is_packed();
+        self.unpack();
         self.blocks = compute_blocks(&self.offsets, &self.docs, &self.tfs, &self.doc_len, size);
+        if was_packed {
+            self.pack()
+                .expect("postings that were packed can be packed again");
+        }
     }
 
     /// BM25 over already-analyzed terms with a query weight each: a term
@@ -950,23 +1098,55 @@ impl InvertedIndex {
             Some(s) if s.num_docs > 0 => (s.num_docs, s.total_len as f32 / s.num_docs as f32),
             _ => (self.num_docs() as u64, self.avg_doc_len),
         };
-        let counts = terms.iter().filter(|(_, w)| *w > 0.0);
-        let mut cursors: Vec<Cursor<RawList>> = counts
-            .filter_map(|(t, c)| {
-                self.term_id(t).map(|id| {
-                    let (docs, tfs) = self.postings_of(id);
-                    let df = stats
-                        .and_then(|s| s.df.get(*t).copied())
-                        .unwrap_or(docs.len() as u64);
-                    Cursor {
-                        list: RawList { docs, tfs, pos: 0 },
-                        w: c * Self::idf(n, df),
-                        term: id,
-                        rank: 0,
-                    }
-                })
+        let weighted = terms.iter().filter(|(_, w)| *w > 0.0).filter_map(|(t, c)| {
+            self.term_id(t).map(|id| {
+                let df = stats
+                    .and_then(|s| s.df.get(*t).copied())
+                    .unwrap_or(self.df(id));
+                (id, c * Self::idf(n, df))
             })
-            .collect();
+        });
+        // One copy of the evaluators per kind of list, chosen once a query.
+        match &self.packed {
+            None => {
+                let cursors = weighted
+                    .map(|(term, w)| {
+                        let (docs, tfs) = self.postings_of(term);
+                        let list = RawList { docs, tfs, pos: 0 };
+                        Cursor {
+                            list,
+                            w,
+                            term,
+                            rank: 0,
+                        }
+                    })
+                    .collect();
+                self.evaluate(cursors, k, params, avg, deleted, work)
+            }
+            Some(p) => {
+                let cursors = weighted
+                    .map(|(term, w)| Cursor {
+                        list: self.packed_list(p, term),
+                        w,
+                        term,
+                        rank: 0,
+                    })
+                    .collect();
+                self.evaluate(cursors, k, params, avg, deleted, work)
+            }
+        }
+    }
+
+    /// The top `k` of the documents the cursors' lists hold, best first.
+    fn evaluate<L: List>(
+        &self,
+        mut cursors: Vec<Cursor<L>>,
+        k: usize,
+        params: Bm25Params,
+        avg: f32,
+        deleted: Option<&[bool]>,
+        work: &mut EvalStats,
+    ) -> Vec<Hit> {
         // Sum term scores in dictionary order, not in the order the terms
         // arrived: callers build them from a HashMap, whose order differs
         // between calls, and float addition is not associative.
@@ -1436,7 +1616,7 @@ impl InvertedIndex {
 
 /// One term's posting list as the evaluators read it: a position in a list
 /// of (document, frequency) pairs in increasing document order.
-trait List {
+pub(crate) trait List {
     /// Postings in the list.
     fn len(&self) -> usize;
     /// Postings before the current one.
@@ -2049,7 +2229,7 @@ mod tests {
         let dir = temp_dir(&format!("rej-v{version}-{tag}"));
         let path = dir.join("x.idx");
         match version {
-            VERSION => idx.write_v2(&path).unwrap(),
+            VERSION => idx.write_file(&path, false).unwrap(),
             VERSION_V1 => save_v1(&idx, &path),
             _ => unreachable!(),
         }
@@ -2148,7 +2328,7 @@ mod tests {
         let (idx, _) = random_index(15, 400);
         let dir = temp_dir("rej-control");
         let path = dir.join("ok.idx");
-        idx.write_v2(&path).unwrap();
+        idx.write_file(&path, false).unwrap();
         assert!(InvertedIndex::load(&path).is_ok());
         save_v1(&idx, &path);
         assert!(InvertedIndex::load(&path).is_ok());
@@ -2192,9 +2372,16 @@ mod tests {
 
     /// Corrupted copies of a saved index (bit flips, overwritten words,
     /// truncation, from a fixed seed) either fail to load or load and answer
-    /// every query with every evaluator without panicking.
+    /// every query with every evaluator without panicking, in format
+    /// version 2 and in version 3.
     #[test]
     fn fuzzed_files_fail_to_load_or_answer_without_panicking() {
+        for packed in [false, true] {
+            fuzz_one_format(packed);
+        }
+    }
+
+    fn fuzz_one_format(packed: bool) {
         use rand::{RngExt, SeedableRng};
         const CASES: usize = 600;
         let (idx, mut rng) = random_index(16, 400);
@@ -2206,9 +2393,9 @@ mod tests {
                     .join(" ")
             })
             .collect();
-        let dir = temp_dir("fuzz");
+        let dir = temp_dir(&format!("fuzz-{packed}"));
         let (path, bad) = (dir.join("good.idx"), dir.join("bad.idx"));
-        idx.save(&path).unwrap();
+        idx.save_as(&path, packed).unwrap();
         let good = std::fs::read(&path).unwrap();
         let mut rng = rand::rngs::StdRng::seed_from_u64(7);
         let (mut rejected, mut panicked) = (0, Vec::new());
@@ -2249,12 +2436,302 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
         assert!(
             panicked.is_empty(),
-            "query-time panics in cases {panicked:?}"
+            "query-time panics in cases {panicked:?} (packed {packed})"
         );
         assert!(
             rejected > CASES / 4,
-            "only {rejected} of {CASES} corruptions rejected"
+            "only {rejected} of {CASES} corruptions rejected (packed {packed})"
         );
+    }
+
+    /// Every evaluator and switch, on the raw index and on its packed twin:
+    /// the same hits (ids and score bits) and the same work counters, with
+    /// and without deleted documents, at several block sizes.
+    #[test]
+    fn a_packed_index_returns_the_same_hits_and_does_the_same_work() {
+        use rand::RngExt;
+        for size in [1usize, 7, 128, 256] {
+            let (mut raw, mut rng) = random_index(31, 2500);
+            let (mut packed, _) = random_index(31, 2500);
+            raw.set_block_size(size);
+            packed.set_block_size(size);
+            packed.pack().unwrap();
+            assert!(packed.is_packed() && !raw.is_packed());
+            assert_eq!(packed.block_size(), size);
+            assert_eq!(packed.num_postings(), raw.num_postings());
+            let deleted: Vec<bool> = (0..raw.num_docs())
+                .map(|_| rng.random_range(0..5) == 0)
+                .collect();
+            let strategies = [
+                (false, false, false, 0u8, false),
+                (true, false, false, 0, false),
+                (false, true, false, 0, false),
+                (false, true, true, 0, false),
+                (false, true, false, 8, true),
+            ];
+            for qi in 0..40 {
+                let q: Vec<String> = (0..1 + qi % 6).map(|_| random_word(&mut rng)).collect();
+                let q = q.join(" ");
+                assert_eq!(raw.term_stats(&q), packed.term_stats(&q), "{q}");
+                for (block_max, maxscore, block_maxscore, prefetch, norm_table) in strategies {
+                    let p = Bm25Params {
+                        block_max,
+                        maxscore,
+                        block_maxscore,
+                        prefetch,
+                        norm_table,
+                        ..Bm25Params::default()
+                    };
+                    for k in [1usize, 10, 100] {
+                        for del in [None, Some(deleted.as_slice())] {
+                            let (mut wr, mut wp) = (EvalStats::default(), EvalStats::default());
+                            let hr = raw.search_with_stats(&q, k, p, None, del, &mut wr);
+                            let hp = packed.search_with_stats(&q, k, p, None, del, &mut wp);
+                            let what = format!("{q:?} k {k} size {size} {p:?}");
+                            assert_eq!(hr.len(), hp.len(), "{what}");
+                            for (a, b) in hr.iter().zip(&hp) {
+                                assert_eq!(
+                                    (a.doc, a.score.to_bits()),
+                                    (b.doc, b.score.to_bits()),
+                                    "{what}"
+                                );
+                            }
+                            assert_eq!(wr, wp, "work for {what}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn pack_and_unpack_are_inverses() {
+        let (mut idx, mut rng) = random_index(32, 1200);
+        let (same, _) = random_index(32, 1200);
+        let (docs, tfs) = (idx.docs.to_vec(), idx.tfs.to_vec());
+        let raw_heap = idx.heap_bytes();
+        idx.pack().unwrap();
+        assert!(idx.docs.is_empty() && idx.tfs.is_empty());
+        assert!(
+            idx.heap_bytes() < raw_heap / 2,
+            "packed {} raw {raw_heap}",
+            idx.heap_bytes()
+        );
+        idx.pack().unwrap(); // nothing to do
+        assert_same_results(&same, &idx, &mut rng);
+        // a packed index recut at another block size is still packed
+        idx.set_block_size(50);
+        assert!(idx.is_packed());
+        assert_same_results(&same, &idx, &mut rng);
+        idx.unpack();
+        assert!(!idx.is_packed());
+        assert_eq!((idx.docs.to_vec(), idx.tfs.to_vec()), (docs, tfs));
+        idx.unpack(); // nothing to do
+        assert_same_results(&same, &idx, &mut rng);
+    }
+
+    /// The numbers of a section-size list by name.
+    fn section(ix: &InvertedIndex, name: &str) -> usize {
+        let found: Vec<usize> = ix
+            .section_bytes()
+            .into_iter()
+            .filter(|(n, _)| *n == name)
+            .map(|(_, b)| b)
+            .collect();
+        assert_eq!(found.len(), 1, "{name}");
+        found[0]
+    }
+
+    /// A version-3 file: written from a raw index, mapped on load, the same
+    /// answers, and exactly the size the estimate counts.
+    #[test]
+    fn version_3_round_trip_is_mapped_and_the_estimated_size() {
+        let (idx, mut rng) = random_index(33, 3000);
+        let dir = temp_dir("v3");
+        let (v2, v3) = (dir.join("raw.idx"), dir.join("packed.idx"));
+        idx.save(&v2).unwrap();
+        idx.save_as(&v3, true).unwrap();
+        assert!(!idx.is_packed(), "save_as does not change the index");
+        let (raw_bytes, packed_bytes) = (std::fs::read(&v2).unwrap(), std::fs::read(&v3).unwrap());
+        assert_eq!(raw_bytes[4..8], VERSION.to_le_bytes());
+        assert_eq!(packed_bytes[4..8], VERSION_V3.to_le_bytes());
+
+        let back = InvertedIndex::load(&v3).unwrap();
+        assert!(back.is_packed() && back.is_mapped());
+        assert_eq!(back.heap_bytes(), 0);
+        assert_eq!(
+            (back.num_docs(), back.num_terms(), back.num_postings()),
+            (idx.num_docs(), idx.num_terms(), idx.num_postings())
+        );
+        assert_eq!(back.block_size(), BLOCK);
+        assert_same_results(&idx, &back, &mut rng);
+        for d in [0u32, 1234, 2999] {
+            assert_eq!(back.find(idx.ext_id(d)), Some(d));
+        }
+
+        // the size: what packed_estimate counted on the raw index
+        let est = idx.packed_estimate(BLOCK);
+        assert_eq!(est.blocks as usize, idx.num_blocks());
+        assert_eq!(
+            section(&back, "packed_bytes"),
+            (est.doc_bytes + est.tf_bytes) as usize
+        );
+        assert_eq!(section(&back, "packed_widths"), 2 * idx.num_blocks());
+        assert_eq!(section(&back, "packed_starts"), 8 * (idx.num_blocks() + 1));
+        // the estimate read back from the packed index is the same
+        assert_eq!(back.packed_estimate(BLOCK), est);
+        // and the sections account for the whole file: 16 header bytes, and
+        // per section an 8-byte count and padding to a multiple of 8
+        let sections = back.section_bytes();
+        assert!(!sections.iter().any(|(n, _)| *n == "docs" || *n == "tfs"));
+        let total: usize = sections.iter().map(|(_, b)| 8 + b.div_ceil(8) * 8).sum();
+        assert_eq!(16 + total, packed_bytes.len());
+        assert!(
+            packed_bytes.len() < raw_bytes.len() * 6 / 10,
+            "packed file {} raw file {}",
+            packed_bytes.len(),
+            raw_bytes.len()
+        );
+
+        // saved again from the loaded index: the same bytes, and back to
+        // version 2: the bytes the raw index wrote
+        let (again, down) = (dir.join("again.idx"), dir.join("down.idx"));
+        back.save(&again).unwrap();
+        assert_eq!(std::fs::read(&again).unwrap(), packed_bytes);
+        back.save_as(&down, false).unwrap();
+        assert_eq!(std::fs::read(&down).unwrap(), raw_bytes);
+        // through bytes, with no file
+        let mut out = Vec::new();
+        back.save_to(&mut out).unwrap();
+        assert_eq!(out, packed_bytes);
+        let from = InvertedIndex::from_bytes(&out).unwrap();
+        assert!(from.is_packed());
+        assert_same_results(&idx, &from, &mut rng);
+        // a loaded version-3 index recut at another block size
+        let mut resized = InvertedIndex::load(&v3).unwrap();
+        resized.set_block_size(32);
+        assert!(resized.is_packed() && resized.heap_bytes() > 0);
+        assert_same_results(&idx, &resized, &mut rng);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Saves a packed `idx` after `corrupt` breaks it and expects `load` to
+    /// refuse the version-3 file.
+    fn assert_v3_rejected(tag: &str, corrupt: impl FnOnce(&mut InvertedIndex)) {
+        let (mut idx, _) = random_index(15, 400);
+        idx.pack().unwrap();
+        corrupt(&mut idx);
+        let dir = temp_dir(&format!("rej-v3-{tag}"));
+        let path = dir.join("x.idx");
+        idx.write_file(&path, true).unwrap();
+        assert!(InvertedIndex::load(&path).is_err(), "v3 {tag} loaded");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn each_load_check_rejects_its_corruption_in_version_3() {
+        // the control: the same index, not corrupted, loads
+        let (mut idx, _) = random_index(15, 400);
+        idx.pack().unwrap();
+        let dir = temp_dir("rej-v3-control");
+        let path = dir.join("ok.idx");
+        idx.write_file(&path, true).unwrap();
+        let good = std::fs::read(&path).unwrap();
+        assert!(InvertedIndex::load(&path).is_ok());
+        for cut in [3, 15, 16, 100, good.len() / 2, good.len() - 8] {
+            std::fs::write(&path, &good[..cut]).unwrap();
+            assert!(InvertedIndex::load(&path).is_err(), "cut at {cut}");
+        }
+        let mut extra = good.clone();
+        extra.extend_from_slice(&[0u8; 8]);
+        std::fs::write(&path, &extra).unwrap();
+        assert!(InvertedIndex::load(&path).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+
+        fn packed(ix: &mut InvertedIndex) -> &mut Packed {
+            ix.packed.as_mut().unwrap()
+        }
+        assert_v3_rejected("gap-bit", |ix| {
+            // the first block of a term with several postings has a gap
+            // width above 0; flipping a gap bit moves the block's last doc
+            let t = term_with(ix, 3);
+            let g = ix.blocks.offsets[t] as usize;
+            let p = packed(ix);
+            assert!(p.widths[2 * g] > 0);
+            let mut b = p.bytes.to_vec();
+            b[p.starts[g] as usize] ^= 1;
+            p.bytes = b.into();
+        });
+        assert_v3_rejected("width-above-32", |ix| {
+            let p = packed(ix);
+            let mut w = p.widths.to_vec();
+            w[1] = 40;
+            p.widths = w.into();
+        });
+        assert_v3_rejected("width-changed", |ix| {
+            let p = packed(ix);
+            let mut w = p.widths.to_vec();
+            w[0] += 1;
+            p.widths = w.into();
+        });
+        assert_v3_rejected("start-moved", |ix| {
+            let p = packed(ix);
+            let mut s = p.starts.to_vec();
+            s[1] += 1;
+            p.starts = s.into();
+        });
+        assert_v3_rejected("starts-short", |ix| {
+            let p = packed(ix);
+            let mut s = p.starts.to_vec();
+            s.pop();
+            p.starts = s.into();
+        });
+        assert_v3_rejected("bytes-extra", |ix| {
+            let p = packed(ix);
+            let mut b = p.bytes.to_vec();
+            b.push(0);
+            p.bytes = b.into();
+        });
+        assert_v3_rejected("offsets-last", |ix| {
+            let mut o = ix.offsets.to_vec();
+            *o.last_mut().unwrap() -= 1;
+            ix.offsets = o.into();
+        });
+        assert_v3_rejected("offsets-step-back", |ix| {
+            let mut o = ix.offsets.to_vec();
+            o[2] = o[1] - 1;
+            ix.offsets = o.into();
+        });
+        assert_v3_rejected("block-last-doc", |ix| {
+            let mut l = ix.blocks.last_doc.to_vec();
+            l[0] += 1;
+            ix.blocks.last_doc = l.into();
+        });
+        assert_v3_rejected("one-block-too-many", one_block_too_many);
+        assert_v3_rejected("block-size-zero", |ix| ix.blocks.size = 0);
+        assert_v3_rejected("block-size-other", |ix| ix.blocks.size = 64);
+        assert_v3_rejected("ext-order-range", |ix| {
+            let mut e = ix.ext_order.to_vec();
+            e[0] = ix.num_docs() as u32;
+            ix.ext_order = e.into();
+        });
+        // one document fewer than the largest doc id needs
+        assert_v3_rejected("doc-count", |ix| {
+            let mut l = ix.doc_len.to_vec();
+            l.pop();
+            ix.doc_len = l.into();
+        });
+    }
+
+    /// A header that claims a block size far beyond the postings must not
+    /// make the loader allocate by it.
+    #[test]
+    fn a_huge_block_size_in_a_version_3_header_is_refused_cheaply() {
+        let (idx, _) = random_index(15, 400);
+        let mut bytes = Vec::new();
+        idx.save_to_as(&mut bytes, true).unwrap();
+        bytes[12..16].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert!(InvertedIndex::from_bytes(&bytes).is_err());
     }
 
     #[test]
