@@ -1,0 +1,88 @@
+{
+  "generated_at": "2026-12-14T09:08:18+00:00",
+  "bench": "packed_ab convert",
+  "machine": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "python": "3.12.16",
+    "machine": "arm64",
+    "cpu_busy_at_start": 1.9,
+    "loadavg_at_start": [
+      4.25732421875,
+      7.13134765625,
+      6.24462890625
+    ],
+    "rayon_threads": "4",
+    "extension_build": "release",
+    "cpu": "Apple M4",
+    "cores": 10,
+    "memory_gb": 16.0,
+    "swap_used_gb": 4.04009765625,
+    "memory_free_pct": 52,
+    "heavy_processes": [
+      {
+        "command": "python",
+        "cpu_pct": 85.8,
+        "rss_gb": 0.17
+      }
+    ],
+    "power_source": "Battery Power",
+    "battery_pct": 69,
+    "battery_state": "discharging"
+  },
+  "source": "bm25.idx",
+  "docs": 1999486,
+  "terms": 648956,
+  "postings": 139395345,
+  "block_size": 128,
+  "v2_file_bytes": 1209138288,
+  "v3_file_bytes": 298729568,
+  "v3_over_v2": 0.24705988633783135,
+  "v2_sections": {
+    "dict_bytes": 4620959,
+    "dict_ends": 5191648,
+    "offsets": 5191656,
+    "docs": 557581380,
+    "tfs": 557581380,
+    "doc_len": 7997944,
+    "ext_ids_bytes": 21315436,
+    "ext_ids_ends": 15995888,
+    "ext_order": 7997944,
+    "blocks_offsets": 5191656,
+    "blocks_last_doc": 6824084,
+    "blocks_max_tf": 6824084,
+    "blocks_min_len": 6824084
+  },
+  "v3_sections": {
+    "dict_bytes": 4620959,
+    "dict_ends": 5191648,
+    "offsets": 5191656,
+    "packed_bytes": 187693814,
+    "packed_starts": 13648176,
+    "packed_widths": 3412042,
+    "doc_len": 7997944,
+    "ext_ids_bytes": 21315436,
+    "ext_ids_ends": 15995888,
+    "ext_order": 7997944,
+    "blocks_offsets": 5191656,
+    "blocks_last_doc": 6824084,
+    "blocks_max_tf": 6824084,
+    "blocks_min_len": 6824084
+  },
+  "blocks": 1706021,
+  "estimated_packed_bytes": 191105856,
+  "packed_bytes_and_widths": 191105856,
+  "packed_minus_estimate": 0,
+  "packed_starts_bytes": 13648176,
+  "raw_postings_bytes": 1115162760,
+  "v3_other_bytes": 93975383,
+  "v3_other_share": 0.3145836274609917,
+  "v3_is_mapped": true,
+  "v3_heap_bytes": 0,
+  "round_trip": {
+    "source_sha256": "b6d8c0077ad95f390262dd72e7a4748112059ffcf927e7d2236c916ec0795ba3",
+    "back_to_v2_sha256": "b6d8c0077ad95f390262dd72e7a4748112059ffcf927e7d2236c916ec0795ba3",
+    "identical": true
+  },
+  "seconds": 9.486433750018477,
+  "phase": "done"
+}
