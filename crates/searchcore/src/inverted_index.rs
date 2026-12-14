@@ -146,6 +146,40 @@ fn compute_blocks(
     }
 }
 
+/// Bits needed to store `v`: 0 for 0, 32 for `u32::MAX`.
+#[inline]
+pub fn bit_width(v: u32) -> u32 {
+    32 - v.leading_zeros()
+}
+
+/// `InvertedIndex::packed_estimate`'s answer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PackedEstimate {
+    pub postings: u64,
+    pub blocks: u64,
+    /// bytes of the packed doc-id gaps, each block padded to a byte
+    pub doc_bytes: u64,
+    /// bytes of the packed term frequencies, each block padded to a byte
+    pub tf_bytes: u64,
+    /// postings stored at each doc-gap width, 0 to 32 bits
+    pub doc_width_hist: [u64; 33],
+    /// postings stored at each frequency width, 0 to 32 bits
+    pub tf_width_hist: [u64; 33],
+}
+
+impl Default for PackedEstimate {
+    fn default() -> Self {
+        PackedEstimate {
+            postings: 0,
+            blocks: 0,
+            doc_bytes: 0,
+            tf_bytes: 0,
+            doc_width_hist: [0; 33],
+            tf_width_hist: [0; 33],
+        }
+    }
+}
+
 /// Whether every term's postings are strictly increasing doc ids below `m`
 /// and, given block metadata, every term has one block per `size` postings
 /// whose `last_doc` is that block's last posting. The evaluators rely on all
@@ -631,6 +665,76 @@ impl InvertedIndex {
             blocks,
             norm_cache: RwLock::default(),
         })
+    }
+
+    /// Number of postings (document, term) pairs in the index.
+    pub fn num_postings(&self) -> usize {
+        self.docs.len()
+    }
+
+    /// Number of block-max blocks over all terms.
+    pub fn num_blocks(&self) -> usize {
+        self.blocks.last_doc.len()
+    }
+
+    /// Bytes of each array as `save` writes it (the payload, without the
+    /// 8-byte length each section carries), in file order.
+    pub fn section_bytes(&self) -> Vec<(&'static str, usize)> {
+        vec![
+            ("dict_bytes", self.dict.payload_bytes().0),
+            ("dict_ends", self.dict.payload_bytes().1),
+            ("offsets", self.offsets.len() * 8),
+            ("docs", self.docs.len() * 4),
+            ("tfs", self.tfs.len() * 4),
+            ("doc_len", self.doc_len.len() * 4),
+            ("ext_ids_bytes", self.ext_ids.payload_bytes().0),
+            ("ext_ids_ends", self.ext_ids.payload_bytes().1),
+            ("ext_order", self.ext_order.len() * 4),
+            ("blocks_offsets", self.blocks.offsets.len() * 8),
+            ("blocks_last_doc", self.blocks.last_doc.len() * 4),
+            ("blocks_max_tf", self.blocks.max_tf.len() * 4),
+            ("blocks_min_len", self.blocks.min_len.len() * 4),
+        ]
+    }
+
+    /// What the postings would take delta-encoded and bit-packed in blocks of
+    /// `size` postings per term (the last block of a term is shorter).
+    ///
+    /// A block stores, for each posting, `doc - previous doc - 1` (the
+    /// previous doc of a term's first posting is -1, so that value is the doc
+    /// id itself) at the width of the block's largest such value, and
+    /// `tf - 1` at the width of the block's largest. A width of 0 stores
+    /// nothing. Each part is padded to a whole byte per block.
+    pub fn packed_estimate(&self, size: usize) -> PackedEstimate {
+        assert!(size > 0, "block size must be positive");
+        let mut est = PackedEstimate {
+            postings: self.docs.len() as u64,
+            ..PackedEstimate::default()
+        };
+        for w in self.offsets.windows(2) {
+            let (start, end) = (w[0] as usize, w[1] as usize);
+            let mut prev: i64 = -1;
+            let mut i = start;
+            while i < end {
+                let j = (i + size).min(end);
+                let (mut max_gap, mut max_tf) = (0u32, 0u32);
+                for p in i..j {
+                    let d = self.docs[p] as i64;
+                    max_gap = max_gap.max((d - prev - 1) as u32);
+                    prev = d;
+                    max_tf = max_tf.max(self.tfs[p].saturating_sub(1));
+                }
+                let (wd, wt) = (bit_width(max_gap), bit_width(max_tf));
+                let n = (j - i) as u64;
+                est.doc_bytes += (n * wd as u64).div_ceil(8);
+                est.tf_bytes += (n * wt as u64).div_ceil(8);
+                est.doc_width_hist[wd as usize] += n;
+                est.tf_width_hist[wt as usize] += n;
+                est.blocks += 1;
+                i = j;
+            }
+        }
+        est
     }
 
     /// Whether the postings are read from a memory map (a version-2 load).
@@ -1396,6 +1500,99 @@ mod tests {
             assert!((a.score / 2.0 - b.score).abs() < 1e-5);
         }
         assert!(ix.search_weighted(&[], 3, p, None, None).is_empty());
+    }
+
+    #[test]
+    fn bit_width_is_the_bits_needed() {
+        assert_eq!(bit_width(0), 0);
+        assert_eq!(bit_width(1), 1);
+        assert_eq!(bit_width(2), 2);
+        assert_eq!(bit_width(3), 2);
+        assert_eq!(bit_width(255), 8);
+        assert_eq!(bit_width(256), 9);
+        assert_eq!(bit_width(u32::MAX), 32);
+    }
+
+    /// One term in every document of 300: every gap is 1 (stored as 0, width
+    /// 0) and every frequency 1 (stored as 0), so the packed postings take no
+    /// bytes at all; a second term in every other document needs 1 bit a gap.
+    #[test]
+    fn packed_estimate_on_lists_with_known_gaps() {
+        let mut b = IndexBuilder::new();
+        for i in 0..300 {
+            let text = if i % 2 == 0 {
+                "alpha beta beta beta"
+            } else {
+                "alpha"
+            };
+            b.add(&format!("d{i}"), text);
+        }
+        let ix = b.build();
+        assert_eq!(ix.num_postings(), 450);
+        let est = ix.packed_estimate(128);
+        assert_eq!(est.postings, 450);
+        // alpha: 300 postings in blocks of 128, 128, 44; beta: 150 in 128, 22
+        assert_eq!(est.blocks, 5);
+        assert_eq!(ix.num_blocks(), 5);
+        // alpha stores nothing. beta: doc ids 0, 2, 4, ...: the first value is
+        // 0 and every later one 1 (gap 2 minus 1), so 1 bit each; tf 3 is
+        // stored as 2, 2 bits each.
+        assert_eq!(est.doc_bytes, 128 / 8 + 22u64.div_ceil(8));
+        assert_eq!(est.tf_bytes, 128 * 2 / 8 + (22u64 * 2).div_ceil(8));
+        assert_eq!(est.doc_width_hist[0], 300);
+        assert_eq!(est.doc_width_hist[1], 150);
+        assert_eq!(est.tf_width_hist[0], 300);
+        assert_eq!(est.tf_width_hist[2], 150);
+        assert_eq!(est.doc_width_hist.iter().sum::<u64>(), 450);
+        // one block per term: a block's first gap is taken from the previous
+        // posting of the same term, not from the block's start
+        let one = ix.packed_estimate(1000);
+        assert_eq!(one.blocks, 2);
+        assert_eq!(one.doc_bytes, 150u64.div_ceil(8));
+        // blocks of one posting: each stores its own gap at its own width
+        let each = ix.packed_estimate(1);
+        assert_eq!(each.blocks, 450);
+        assert_eq!(each.doc_width_hist[0], 301);
+        assert_eq!(each.doc_bytes, 149);
+    }
+
+    /// The first posting of a term is stored as its doc id, so a term that
+    /// starts late in the collection pays for the distance.
+    #[test]
+    fn packed_estimate_counts_the_first_doc_id_of_a_term() {
+        let mut b = IndexBuilder::new();
+        for i in 0..1000 {
+            b.add(&format!("d{i}"), if i == 999 { "late" } else { "early" });
+        }
+        let est = b.build().packed_estimate(128);
+        // late: one posting, value 999, 10 bits, padded to 2 bytes
+        assert_eq!(est.doc_width_hist[10], 1);
+        assert_eq!(est.doc_bytes, 2);
+        assert_eq!(est.tf_bytes, 0);
+    }
+
+    /// The sections add up to the saved file: 16 fixed bytes, then each
+    /// section's 8-byte count and its payload padded to 8 bytes.
+    #[test]
+    fn section_bytes_add_up_to_the_saved_file() {
+        // magic, version, average length, block size: 4 bytes each
+        const FIXED_BYTES: usize = 16;
+        let ix = tiny();
+        let dir = std::env::temp_dir().join(format!("se-sections-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("tiny.idx");
+        ix.save(&path).unwrap();
+        let file = std::fs::metadata(&path).unwrap().len() as usize;
+        let sections = ix.section_bytes();
+        assert_eq!(sections.len(), 13);
+        let padded: usize = sections.iter().map(|(_, n)| 8 + n.div_ceil(8) * 8).sum();
+        assert_eq!(file - padded, FIXED_BYTES, "{sections:?}");
+        let get = |name: &str| sections.iter().find(|s| s.0 == name).unwrap().1;
+        assert_eq!(get("docs"), ix.num_postings() * 4);
+        assert_eq!(get("tfs"), get("docs"));
+        assert_eq!(get("doc_len"), ix.num_docs() * 4);
+        assert_eq!(get("blocks_last_doc"), ix.num_blocks() * 4);
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

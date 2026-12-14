@@ -44,6 +44,7 @@ def machine() -> dict[str, Any]:
     except (OSError, subprocess.CalledProcessError, ValueError):
         pass
     info.update(linux_cpu())
+    info.update(linux_memory())
     # Which logical CPUs share a core and how big the caches are: without it a
     # result cannot say whether "4 CPUs" were 4 cores or 2 hyperthread pairs.
     info.update(lscpu_topology())
@@ -189,6 +190,22 @@ def linux_cpu(cpuinfo: str | None = None) -> dict[str, Any]:
     if flags:
         out["cpu_simd_flags"] = [f for f in simd if f in flags]
     return out
+
+
+def linux_memory(meminfo: str | None = None) -> dict[str, Any]:
+    """Total memory in GiB from ``/proc/meminfo`` (Linux runners, where
+    ``sysctl hw.memsize`` does not exist). Empty elsewhere."""
+    if meminfo is None:
+        try:
+            meminfo = Path("/proc/meminfo").read_text()
+        except OSError:
+            return {}
+    for line in meminfo.splitlines():
+        key, _, value = line.partition(":")
+        parts = value.split()
+        if key == "MemTotal" and len(parts) == 2 and parts[1] == "kB":
+            return {"memory_gb": int(parts[0]) * 1024 / 2**30}
+    return {}
 
 
 def box() -> dict[str, Any]:

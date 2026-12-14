@@ -197,6 +197,61 @@ Of 8 claims pre-registered for the scored run (`results/served_ab_prediction.jso
 
 What the table costs: 4 bytes per document, 10.7 MB for NQ, in each worker. The three workers' resident memory after the load was 30 MiB higher with it on the scored run. Building it took 1.9 ms and 2.2 ms in the bench process, and a fresh server's first search took a median 17.1 ms with it against 11.2 ms without on the scored run. On a live or sharded index the table is rebuilt whenever the average document length changes, which is every refresh; that was not measured under load. The switches stay off unless set, and plain MaxScore remains the evaluator behind every published speed. By the rule written before the run, the scored result proposes the new arm as the default for a static index; the repeat says the bar it cleared does not carry to a second runner. The decision taken on both runs is to leave the default alone and close this lever: plain MaxScore stays the library default, and the two switches stay available for a static index (`results/served_ab_outcome.json` has the case each way). They do not reach a live index, which is what the public demo serves: the server reads them only for a static one, and a live index would rebuild the table after every refresh that changes the average document length. Limits: two runs on two shared runners; the server's three CPUs are hyperthreads of two cores, one of them shared with the generator; closed loop, BM25 only, one static index. The workers share one memory-mapped copy of the index file; each builds its own table.
 
+### What one index costs as the collection grows: 2.7M and 8.8M passages
+
+The index file is memory-mapped on load, so serving processes share one copy of it. What stands between one node and tens of millions of documents is the file's size (doc ids and frequencies are stored raw, 8 bytes a posting) and the builder's memory (every posting is on the heap until the file is written). `bench/index_scale.py` measures both: it streams a corpus into the builder and records seconds and resident memory per phase, the file's bytes by section, and what the postings would take delta-encoded and bit-packed in the blocks of 128 postings the pruning metadata already uses. The prediction (`results/packed_postings_prediction.json`) was pushed before either run. Each run is one free GitHub Actions runner (4 vCPU, 16 GB).
+
+<!-- BEGIN GENERATED: index_scale -->
+| Corpus | Passages | Postings (per passage) | Index file, MB | Postings' share of the file | Add + build + save, s | Peak resident memory while building, GiB (bytes per posting) | Postings packed, bits each: doc-id gaps + frequencies + widths = total | File with the postings packed, MB (share of the current file) | What is not postings, share of that file | Runner CPU |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| NQ | 2,681,468 | 118,640,084 (44.2) | 1,071.8 | 88.6% | 99.3 | 2.31 (20.9) | 10.63 + 2.41 + 0.25 = 13.29 | 334.7 (0.312) | 36.7% | AMD EPYC 7763 64-Core Processor |
+| MS MARCO passage | 8,841,823 | 266,126,090 (30.1) | 2,476.2 | 86.0% | 155.2 | 5.26 (21.2) | 10.74 + 2.40 + 0.28 = 13.42 | 830.8 (0.335) | 41.8% | AMD EPYC 9V45 96-Core Processor |
+<!-- END GENERATED: index_scale -->
+
+Packed, the postings are about a fifth of their raw size and each file about a third of what it is now. That is a count over the postings, not a file yet: the format is the next step, with its own claims in the same prediction.
+
+The builder's memory peaked at 2.3 times the finished file on both corpora. The peak is in `build()`, which copies every posting into two flat arrays while the builder's map still holds its pages. Scaled to the 21,015,324 passages of the Wikipedia split DPR uses, at NQ's postings per passage, that is 18.4 GiB: more than the runner has. The prediction's first decision rule (an estimate above 12 GiB) therefore puts a bounded-memory builder ahead of that run. Disk does not bind: the runners started with 92 GB free.
+
+Retrieval quality at this size, against Pyserini's published BM25 on the same dev queries (the reference and its source are in the prediction file):
+
+<!-- BEGIN GENERATED: index_scale_quality -->
+| BM25, k1 = 0.9, b = 0.4, 6,980 dev queries | MRR@10 | Recall@1000 |
+|---|---:|---:|
+| Pyserini, published | 0.1840 | 0.8526 |
+| Ours, exact lengths | 0.1842 | 0.8526 |
+| Ours, Lucene's one-byte norms | 0.1839 | 0.8525 |
+<!-- END GENERATED: index_scale_quality -->
+
+The table ranks tied scores the way `trec_eval` does; in our own tie order MRR@10 with exact lengths is 0.1845.
+
+Of 17 claims written before the runs, 15 held (`results/packed_postings_outcome.json`):
+
+<!-- BEGIN GENERATED: packed_postings_claims -->
+| Claim, written before the runs | Probability given | Measured | Held |
+|---|---:|---:|---|
+| NQ has between 100M and 125M postings | 0.75 | 118.6M | yes |
+| postings_share on NQ is between 0.80 and 0.90 | 0.75 | 0.886 | yes |
+| bits_per_posting on NQ is between 10 and 15 | 0.70 | 13.29 | yes |
+| bits_per_posting on MS MARCO is between 11 and 16 | 0.65 | 13.42 | yes |
+| planned_over_current on NQ is between 0.28 and 0.42 | 0.70 | 0.312 | yes |
+| other_share_of_planned on NQ is at least 0.40: once the postings are packed, the dictionary, ids and block metadata are two fifths of the file or more | 0.60 | 0.367 | **no** |
+| peak on NQ is between 1.5 and 2.6 GiB | 0.70 | 2.31 GiB | yes |
+| peak_per_posting is between 13 and 23 bytes on both corpora | 0.65 | 20.92 and 21.22 | yes |
+| MS MARCO has between 230M and 300M postings | 0.70 | 266.1M | yes |
+| MS MARCO's version-2 file is between 2.1 and 3.0 GB (10^9 bytes) | 0.70 | 2.48 GB | yes |
+| peak on MS MARCO is below 8 GiB, so 8.8M passages build on a 16 GB runner with the current builder | 0.85 | 5.26 GiB | yes |
+| peak on MS MARCO is between 3.5 and 6.5 GiB | 0.60 | 5.26 GiB | yes |
+| build_s on NQ is between 80 and 150 s | 0.70 | 99.3 s | yes |
+| build_s on MS MARCO is between 200 and 420 s | 0.65 | 155.2 s | **no** |
+| mrr on MS MARCO dev with exact lengths is within 0.003 of Pyserini's 0.1840 | 0.80 | 0.1842 | yes |
+| mrr on MS MARCO dev with Lucene's one-byte norms is within 0.002 of Pyserini's 0.1840 | 0.70 | 0.1839 | yes |
+| recall@1000 on MS MARCO dev with exact lengths is within 0.005 of Pyserini's 0.8526 | 0.75 | 0.8526 | yes |
+<!-- END GENERATED: packed_postings_claims -->
+
+The two misses: the sections that are not postings are 36.7% of NQ's packed file where I predicted two fifths or more (41.8% on MS MARCO), and MS MARCO built in 155 s where I predicted 200 to 420.
+
+Limits: one run per corpus, on different runner CPUs, so the seconds do not compare between rows. The peak is the whole Python process's resident memory. The corpus is BEIR's copy of MS MARCO, not the collection Pyserini indexed. The 21M estimate assumes the peak stays proportional to postings, which two sizes support and do not prove.
+
 ### Hybrid fusion and reranking on BEIR (nDCG@10)
 
 Dense retrieval: `BAAI/bge-small-en-v1.5` (`384`-dimensional) encoded on MPS, served from our HNSW (`M = 16`, `ef_construction = 200`, `ef = 256`, `k = 100`). Fusion: reciprocal rank fusion, `k = 60`, over the BM25 and dense top-100. Convex fusion is implemented and unit-tested but not tuned or reported. Reranker: zero-shot `cross-encoder/ms-marco-MiniLM-L-6-v2` over the top-100 of the list named. Deltas are nDCG@10 points over our BM25. Quality numbers are deterministic given the model weights; no timing is claimed here.

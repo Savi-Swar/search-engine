@@ -298,6 +298,49 @@ impl PyInvertedIndex {
         Ok(self.built()?.heap_bytes())
     }
 
+    /// Number of postings (document, term pairs).
+    #[getter]
+    fn num_postings(&self) -> PyResult<usize> {
+        Ok(self.built()?.num_postings())
+    }
+
+    /// Number of block-max blocks over all terms, at the current block size.
+    #[getter]
+    fn num_blocks(&self) -> PyResult<usize> {
+        Ok(self.built()?.num_blocks())
+    }
+
+    /// `(name, bytes)` of each array as `save` writes it, in file order.
+    fn section_bytes(&self) -> PyResult<Vec<(&'static str, usize)>> {
+        Ok(self.built()?.section_bytes())
+    }
+
+    /// What the postings would take delta-encoded and bit-packed in blocks of
+    /// `size` postings: a dict with `postings`, `blocks`, `doc_bytes`,
+    /// `tf_bytes` and the postings stored at each bit width
+    /// (`doc_width_hist`, `tf_width_hist`, 33 entries each).
+    #[pyo3(signature = (size=128))]
+    fn packed_estimate<'py>(
+        &self,
+        py: Python<'py>,
+        size: usize,
+    ) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
+        if size == 0 {
+            return Err(PyValueError::new_err("size must be positive"));
+        }
+        let idx = self.built()?;
+        let est = py.detach(|| idx.packed_estimate(size));
+        let d = pyo3::types::PyDict::new(py);
+        d.set_item("block_size", size)?;
+        d.set_item("postings", est.postings)?;
+        d.set_item("blocks", est.blocks)?;
+        d.set_item("doc_bytes", est.doc_bytes)?;
+        d.set_item("tf_bytes", est.tf_bytes)?;
+        d.set_item("doc_width_hist", est.doc_width_hist.to_vec())?;
+        d.set_item("tf_width_hist", est.tf_width_hist.to_vec())?;
+        Ok(d)
+    }
+
     /// Bytes of the cached per-document norm table (0 until a search runs
     /// with `norm_table` on); included in `heap_bytes`.
     #[getter]

@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from search_engine.bench import util
-from search_engine.bench.util import linux_cpu, lscpu_topology, machine
+from search_engine.bench.util import linux_cpu, linux_memory, lscpu_topology, machine
 
 CPUINFO = """processor\t: 0
 model name\t: AMD EPYC 7763 64-Core Processor
@@ -80,3 +80,11 @@ def test_lscpu_topology_is_empty_without_lscpu_and_machine_carries_it(monkeypatc
     monkeypatch.setattr(util, "lscpu_topology", lambda: lscpu_topology(LSCPU, LSCPU_E))
     info = machine()
     assert info["lscpu"]["Thread(s) per core"] == "2" and info["cpu_topology"]
+
+
+def test_linux_memory_reads_total_memory_in_gib():
+    text = "MemTotal:       16373292 kB\nMemFree:        13000000 kB\nSwapTotal: 4194300 kB\n"
+    assert linux_memory(text) == {"memory_gb": 16373292 * 1024 / 2**30}
+    assert linux_memory("MemFree: 5 kB\n") == {}
+    assert linux_memory("MemTotal: 5 pages\n") == {}
+    assert linux_memory("") == {}
