@@ -583,3 +583,67 @@ def test_the_repeat_plan_quotes_the_development_run_from_its_files() -> None:
     assert scored["nq_ratio_by_first"] == nq["rounds"]["ratio_by_first"]
     assert scored["msmarco_ratio_by_first"] == ms["rounds"]["ratio_by_first"]
     assert scored["raw_path_ratio_median"] == check["ratio_median"]
+
+
+# ---- the same-runner check of the fix on each path ----
+
+FIX_PLAN = json.loads((RESULTS / "packed_v3_fix_check_plan.json").read_text())
+
+
+def _pairs(ratio: float, base: tuple[float, ...] = (2.0, 2.2, 2.4, 2.6), same: bool = True) -> dict:
+    return {
+        "ratio_median": ratio,
+        "ratio_by_first": {"base": ratio, "new": ratio},
+        "same_top_k": same,
+        "pairs": [{"base_ms": b, "new_ms": b * ratio} for b in base],
+        "machine": {"cpu": "a cpu"},
+    }
+
+
+def test_the_fix_check_scores_each_path_at_its_bounds() -> None:
+    bounds = {c["id"]: (c.get("low"), c.get("high")) for c in FIX_PLAN["claims"]}
+    assert bounds == {"fix_on_packed_path": (None, 1.03), "fix_on_raw_path": (0.90, 0.97)}
+
+    def held(v3: dict | None, v2: dict | None) -> dict:
+        return {c["id"]: c["held"] for c in packed_ab.score_fix_check(FIX_PLAN, v3, v2)["claims"]}
+
+    assert held(_pairs(1.03), _pairs(0.93)) == {
+        "fix_on_packed_path": True,
+        "fix_on_raw_path": True,
+    }
+    assert held(_pairs(1.031), _pairs(0.93))["fix_on_packed_path"] is False
+    assert held(_pairs(1.0, same=False), _pairs(0.93))["fix_on_packed_path"] is False
+    assert held(_pairs(1.0), _pairs(0.971))["fix_on_raw_path"] is False
+    assert held(_pairs(1.0), _pairs(0.899))["fix_on_raw_path"] is False
+    assert held(_pairs(1.0), _pairs(0.93, same=False))["fix_on_raw_path"] is False
+    assert held(None, _pairs(0.93)) == {"fix_on_packed_path": None, "fix_on_raw_path": True}
+
+
+def test_the_fix_check_reads_version_3_over_version_2_per_build() -> None:
+    # version-3 file: base 3.0 (middle two of four), new 3.3; version-2 file: base 2.0, new 1.8
+    on_v3 = _pairs(1.1, base=(2.0, 2.9, 3.1, 9.0))
+    on_v2 = _pairs(0.9, base=(1.0, 1.9, 2.1, 9.0))
+    got = packed_ab.score_fix_check(FIX_PLAN, on_v3, on_v2)
+    assert got["v3_over_v2_by_build"]["base"] == pytest.approx(3.0 / 2.0)
+    assert got["v3_over_v2_by_build"]["new"] == pytest.approx(3.3 / 1.8)
+    assert got["cpu"] == "a cpu" and got["of"] == 2
+    assert packed_ab.score_fix_check(FIX_PLAN, on_v3, None)["v3_over_v2_by_build"] is None
+
+
+def test_the_fix_check_plan_quotes_the_repeat_from_its_files() -> None:
+    known = FIX_PLAN["known_when_written"]
+    rep = json.loads((RESULTS / "packed_ab_nq_repeat.json").read_text())
+    nq = json.loads((RESULTS / "packed_ab_nq.json").read_text())
+    assert known["nq_repeat_ratio_by_first"] == rep["rounds"]["ratio_by_first"]
+    assert known["nq_repeat_cpu"] == rep["machine"]["cpu"]
+    assert known["nq_repeat_ms"] == {
+        "v2": rep["rounds"]["v2_ms_median"],
+        "v3": rep["rounds"]["v3_ms_median"],
+    }
+    assert known["scored_nq_ratio_by_first"] == nq["rounds"]["ratio_by_first"]
+    assert known["scored_nq_cpu"] == nq["machine"]["cpu"]
+    for key, name in (
+        ("raw_path_repeat_ratio_median", "raw_path_check_repeat"),
+        ("scored_raw_path_ratio_median", "raw_path_check"),
+    ):
+        assert known[key] == json.loads((RESULTS / f"{name}.json").read_text())["ratio_median"]

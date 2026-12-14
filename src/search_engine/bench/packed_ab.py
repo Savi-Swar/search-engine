@@ -405,6 +405,45 @@ def score_repeat(
     return out
 
 
+def score_fix_check(
+    plan: dict[str, Any], on_v3: dict[str, Any] | None, on_v2: dict[str, Any] | None
+) -> dict[str, Any]:
+    """``results/packed_v3_fix_check_plan.json`` scored: the build with
+    ``evaluate`` out of line over the build before it, on the version-3 file
+    and on the version-2 file of one runner; and what version 3 costs over
+    version 2 with each build there (median ms per query of a build's four
+    processes on one file over the same on the other)."""
+    checks = {"fix_on_packed_path": on_v3, "fix_on_raw_path": on_v2}
+    claims = []
+    for c in plan["claims"]:
+        check = checks[c["id"]]
+        if check is None:
+            claims.append({**c, "value": None, "held": None})
+            continue
+        v = check["ratio_median"]
+        low, high = c.get("low", float("-inf")), c.get("high", float("inf"))
+        held = low <= v <= high and check["same_top_k"] is True
+        claims.append({**c, "value": v, "by_first": check["ratio_by_first"], "held": held})
+
+    def ms(check: dict[str, Any], arm: str) -> float:
+        xs = sorted(p[f"{arm}_ms"] for p in check["pairs"])
+        return (xs[1] + xs[2]) / 2
+
+    both = on_v3 is not None and on_v2 is not None
+    return {
+        "plan": "results/packed_v3_fix_check_plan.json",
+        "runs": {"on_v3": "results/fix_check_v3.json", "on_v2": "results/fix_check_v2.json"},
+        "claims": claims,
+        "held": sum(c["held"] is True for c in claims),
+        "missed": [c["id"] for c in claims if c["held"] is False],
+        "of": len(claims),
+        "v3_over_v2_by_build": (
+            {arm: ms(on_v3, arm) / ms(on_v2, arm) for arm in ("base", "new")} if both else None
+        ),
+        "cpu": on_v3["machine"]["cpu"] if on_v3 else None,
+    }
+
+
 def repeat_outcome(
     plan: dict[str, Any],
     nq: dict[str, Any] | None,
@@ -625,6 +664,9 @@ def main() -> None:
                 read("packed_ab_msmarco_repeat"),
                 read("raw_path_check_repeat"),
             )
+        fix_plan = read("packed_v3_fix_check_plan")
+        if fix_plan is not None:
+            out["fix_check"] = score_fix_check(fix_plan, read("fix_check_v3"), read("fix_check_v2"))
         path = RESULTS_DIR / "packed_v3_outcome.json"
         if path.exists():
             out.update({k: v for k, v in json.loads(path.read_text()).items() if k not in out})

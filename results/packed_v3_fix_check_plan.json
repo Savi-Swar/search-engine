@@ -1,0 +1,54 @@
+{
+ "written_at": "2026-12-14T13:00Z",
+ "addendum_to": "results/packed_v3_repeat_plan.json, unchanged. Its claims are scored from the repeat as they stand; this file is one more check, made because the NQ repeat cannot be read on its own.",
+ "written_before": "the check below, which runs at the commit that holds this file. MS MARCO's repeat was still running when this was written and its result was not known.",
+ "why": "The NQ repeat at fcaea40 read version 3 at 1.19 and 1.18 of version 2, where the scored run at 9f11e52 read 0.99 and 1.01. Two things differ between them: the build (evaluate out of line) and the runner's CPU. The raw path gained about 7% from the change (1.056 of main's build before, 0.980 after), which alone would move the ratio to about 1.08, not 1.19. Either the change slowed the packed path, or this CPU decodes blocks more slowly relative to reading raw arrays. Timing both builds on one runner separates them.",
+ "known_when_written": {
+  "nq_repeat_ratio_by_first": {
+   "v2": 1.1866998138363392,
+   "v3": 1.1789825663420959
+  },
+  "nq_repeat_cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+  "nq_repeat_ms": {
+   "v2": 3.0065085207126305,
+   "v3": 3.566605206691773
+  },
+  "raw_path_repeat_ratio_median": 0.9799637483750362,
+  "scored_nq_ratio_by_first": {
+   "v2": 0.9910936265834418,
+   "v3": 1.0126608283698393
+  },
+  "scored_nq_cpu": "Intel(R) Xeon(R) 6973P-C",
+  "scored_raw_path_ratio_median": 1.0557960002994355
+ },
+ "command": "uv run --no-sync python -m search_engine.bench.packed_ab nq --out _scratch_build --rounds 2 --paired-passes 1 --max-queries 100 (only to build the two files); RAW_PATH_BASE_DIR=$RUNNER_TEMP/base-9f11e52 scripts/raw-path-check.sh 9f11e52dabf5b99b3251161207c66b6f65810096 data/packed_ab/nq.v3.idx data/beir/nq \"$OUT/fix_on_v3\"; the same on data/packed_ab/nq.v2.idx into \"$OUT/fix_on_v2\". Each is eight processes in the order base new new base new base base new, base being the build at 9f11e52 and new the build at this commit.",
+ "committed_as": [
+  "results/fix_check_v3.json",
+  "results/fix_check_v2.json"
+ ],
+ "claims": [
+  {
+   "id": "fix_on_packed_path",
+   "claim": "on NQ's version-3 file the build with evaluate out of line takes at most 1.03 times the time per query of the build at 9f11e52 (median over the four pairs of processes, same top-k)",
+   "high": 1.03,
+   "p": 0.6
+  },
+  {
+   "id": "fix_on_raw_path",
+   "claim": "on NQ's version-2 file it takes between 0.90 and 0.97 times the time per query of the build at 9f11e52",
+   "low": 0.9,
+   "high": 0.97,
+   "p": 0.6
+  }
+ ],
+ "how_each_claim_is_read": "bench.packed_ab.score_fix_check: ratio_median and same_top_k of each check's raw_path_check.json.",
+ "reported_not_scored": [
+  "version 3 over version 2 for each build on this one runner: the median ms per query of each build's four processes on the version-3 file over the same on the version-2 file",
+  "the runner's CPU"
+ ],
+ "what_each_answer_means": "If fix_on_packed_path holds, the change did not cost the packed path and the 1.19 belongs to the CPU (and to the raw path's gain). If it misses, the change traded packed time for raw time and the next step is to look at how the packed copy of the evaluators is compiled, before this is merged.",
+ "limits": [
+  "One runner, one CPU; it says nothing about the CPU of the scored run.",
+  "The two checks run one after the other, so the version 3 over version 2 figures for a build come from processes minutes apart."
+ ]
+}
