@@ -1,0 +1,156 @@
+{
+ "written_at": "2026-12-14",
+ "written_before": "any run of scripts/parts-build-check.sh, any build in parts on a whole corpus, and any memory reading of a build in parts or of a merge on Linux. The merge's tests ran on made-up corpora of at most 1,200 documents.",
+ "question": "The one-go builder holds every posting on the heap, about 21 bytes a posting at its peak, and by the rule of results/packed_postings_prediction.json the 21,015,324 Wikipedia passages would need 18.4 GiB, over the 12 GiB limit (results/packed_postings_outcome.json, streaming_build). So the index is built as parts of a fixed number of documents, each saved packed and dropped, and the part files are merged into one version-3 file with the postings streamed through disk (InvertedIndex.merge_files, search_engine.parts). This plan covers the builder's check at the two sizes already measured: is the merged file the one-build file, what the build costs in memory and time, and whether the memory stays flat as parts go by. The 21M run gets its own prediction once these numbers exist.",
+ "known_when_written": [
+  "on the first 300,000 NQ passages on the Mac, 70,000 a part (5 parts): the merged file has the SHA-256 of the one-build file saved packed (44,830,760 bytes); the parts took 55,157,288 bytes on disk (1.230 of the file); parts and merge took 5.81 s against 5.51 s for add, build and save in one go (1.055); the merge took 0.25 s for 14,080,617 postings",
+  "macOS keeps one resident high-water mark for the whole process, so that run says nothing about a part's or the merge's memory",
+  "one build on a runner: NQ 2,681,468 passages, 118,640,084 postings, peak 2.31 GiB, 99.3 s (EPYC 7763); MS MARCO 8,841,823 passages, 266,126,090 postings, peak 5.26 GiB, 155.2 s (EPYC 9V45); the process is at 30 MiB resident before the first document (results/index_scale_*.json)",
+  "what the merge holds on the heap by design: every section of the output file but the packed postings (dictionary, offsets, block starts and widths, block metadata, document lengths, external ids and their order), and one posting list at a time, 8 bytes a posting",
+  "not known: how much of a dropped part's heap the allocator returns to the system, so whether resident memory climbs part after part"
+ ],
+ "commands": {
+  "nq": "scripts/parts-build-check.sh nq 500000",
+  "msmarco": "scripts/parts-build-check.sh msmarco 1000000",
+  "where": "one GitHub Actions ubuntu-latest runner each (4 vCPU, 16 GB), through ~/Projects/bin/offload -L; the CPU model is whatever GitHub assigns. Each check builds the corpus twice on its runner, in one go and in parts, in separate processes"
+ },
+ "definitions": {
+  "one build": "results/parts_one_<corpus>.json: bench/index_scale without --part-docs, in the same job on the same runner",
+  "parts build": "results/parts_build_<corpus>.json: bench/index_scale --part-docs N",
+  "identical": "same_as.identical of the parts build: the merged file's SHA-256 equals that of the one build's file converted to version 3 by bench/packed_ab convert",
+  "quality_same": "the six numbers queries, depth, mrr@10, mrr@10_trec_ties, ndcg@10, recall@1000 of quality.exact_lengths and of quality.lucene_norms, each equal to the committed results/index_scale_<corpus>.json",
+  "part_peak": "build_summary.part_peak_rss_bytes: the largest resident high-water mark of any one part (add, build, save packed), the mark reset after each part",
+  "merge_anon": "build_summary.merge_anon_peak_bytes: the largest anonymous resident memory (RssAnon) sampled every 0.1 s during the merge. The merge's total resident memory also counts the pages of the part files it has mapped, which the kernel can drop",
+  "peak_over_one_build": "the parts build's build_summary.peak_rss_bytes (the larger of part_peak and the merge's total resident high-water mark) over the one build's build_summary.peak_rss_bytes",
+  "growth": "the largest resident high-water mark of a later part over the first part's, over the parts with as many documents as the first",
+  "time_over_one_build": "the parts build's seconds (every part's add, build and save, plus the merge) over the one build's add, build and save (which writes the raw version-2 file)",
+  "parts_over_file": "the part files' bytes together over the merged file's bytes"
+ },
+ "claims": [
+  {
+   "id": "identical_nq",
+   "claim": "the file merged from NQ's parts has the SHA-256 of the one-build file saved packed",
+   "is": true,
+   "p": 0.97
+  },
+  {
+   "id": "quality_same_nq",
+   "claim": "the quality run on NQ's merged file gives exactly the committed one-build run's numbers (results/index_scale_nq.json), with exact lengths and with Lucene's norms",
+   "is": true,
+   "p": 0.95
+  },
+  {
+   "id": "identical_msmarco",
+   "claim": "the file merged from MS MARCO's parts has the SHA-256 of the one-build file saved packed",
+   "is": true,
+   "p": 0.97
+  },
+  {
+   "id": "quality_same_msmarco",
+   "claim": "the quality run on MS MARCO's merged file gives exactly the committed one-build run's numbers (results/index_scale_msmarco.json), with exact lengths and with Lucene's norms",
+   "is": true,
+   "p": 0.95
+  },
+  {
+   "id": "part_peak_gib_nq",
+   "claim": "part_peak on NQ, 500,000 passages a part, is at most 0.9 GiB",
+   "high": 0.9,
+   "p": 0.8,
+   "expect": 0.6
+  },
+  {
+   "id": "part_peak_gib_msmarco",
+   "claim": "part_peak on MS MARCO, 1,000,000 passages a part, is at most 1.1 GiB",
+   "high": 1.1,
+   "p": 0.8,
+   "expect": 0.8
+  },
+  {
+   "id": "merge_anon_gib_nq",
+   "claim": "merge_anon on NQ is at most 1.0 GiB",
+   "high": 1.0,
+   "p": 0.8,
+   "expect": 0.5
+  },
+  {
+   "id": "merge_anon_gib_msmarco",
+   "claim": "merge_anon on MS MARCO is at most 1.5 GiB",
+   "high": 1.5,
+   "p": 0.8,
+   "expect": 0.7
+  },
+  {
+   "id": "peak_over_one_build_nq",
+   "claim": "peak_over_one_build on NQ is at most 0.6",
+   "high": 0.6,
+   "p": 0.75,
+   "expect": 0.4
+  },
+  {
+   "id": "peak_over_one_build_msmarco",
+   "claim": "peak_over_one_build on MS MARCO is at most 0.5",
+   "high": 0.5,
+   "p": 0.75,
+   "expect": 0.3
+  },
+  {
+   "id": "growth_nq",
+   "claim": "growth on NQ is at most 1.25: the parts' memory does not climb with the collection",
+   "high": 1.25,
+   "p": 0.7,
+   "expect": 1.1
+  },
+  {
+   "id": "time_over_one_build_nq",
+   "claim": "time_over_one_build on NQ is at most 1.25",
+   "high": 1.25,
+   "p": 0.75,
+   "expect": 1.1
+  },
+  {
+   "id": "parts_over_file_nq",
+   "claim": "parts_over_file on NQ is at most 1.35",
+   "high": 1.35,
+   "p": 0.75,
+   "expect": 1.2
+  },
+  {
+   "id": "growth_msmarco",
+   "claim": "growth on MS MARCO is at most 1.25: the parts' memory does not climb with the collection",
+   "high": 1.25,
+   "p": 0.7,
+   "expect": 1.1
+  },
+  {
+   "id": "time_over_one_build_msmarco",
+   "claim": "time_over_one_build on MS MARCO is at most 1.25",
+   "high": 1.25,
+   "p": 0.75,
+   "expect": 1.1
+  },
+  {
+   "id": "parts_over_file_msmarco",
+   "claim": "parts_over_file on MS MARCO is at most 1.35",
+   "high": 1.35,
+   "p": 0.75,
+   "expect": 1.2
+  }
+ ],
+ "reported_not_scored": [
+  "the merge's seconds, its total and file-backed resident peaks, and the longest posting list it buffered",
+  "each part's seconds, file size and resident peak",
+  "free disk after the parts and after the merge",
+  "the seconds bench/packed_ab convert takes to pack the one-build file"
+ ],
+ "wiki_rule": {
+  "passages": 21015324,
+  "growth_at_most": 1.25,
+  "merge_anon_limit_gib": 8.0,
+  "rule": "The 21,015,324-passage Wikipedia run goes ahead on a standard runner, 500,000 passages a part (the part size measured on NQ, whose passages are the same kind), when all three hold: both merged files are identical to their one-build files; growth is at most 1.25 on both corpora; and merge_anon scaled to 21,015,324 passages, by documents from the corpus where it is larger a document, is at most 8 GiB. If growth is over 1.25, the parts are built in a process each before the run. If the scaled merge_anon is over 8 GiB, the merge writes its block metadata and document sections to disk as it goes before the run. If a merged file differs, nothing larger runs until the difference is found."
+ },
+ "limits": [
+  "two corpora, one run each; the runner's CPU differs between jobs, so times are compared only within a job",
+  "RssAnon is sampled, not a kernel high-water mark: a peak shorter than 0.1 s can be missed",
+  "the scaling to 21M passages by documents assumes Wikipedia passages cost what NQ's do per document; NQ's corpus is Wikipedia passages, cut differently from DPR's"
+ ]
+}
