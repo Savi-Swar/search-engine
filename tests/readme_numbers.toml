@@ -6368,3 +6368,15 @@ near = "inside the tolerance of 0.01 set in the prediction"
 text = "0.01"
 expr = "max(c['tolerance'] for c in J('wiki_scale_prediction')['claims'] if 'tolerance' in c)"
 fmt = ".2f"
+
+[[n]]
+near = "Of that anonymous memory, 0.42 GiB was already held"
+text = "0.42"
+expr = "J('wiki_scale')['parts'][-1]['anon_bytes'] / 2**30"
+fmt = ".2f"
+
+[[n]]
+near = "the merge itself added 0.97 GiB"
+text = "0.97"
+expr = "(J('wiki_scale')['build_summary']['merge_anon_peak_bytes'] - J('wiki_scale')['parts'][-1]['anon_bytes']) / 2**30"
+fmt = ".2f"

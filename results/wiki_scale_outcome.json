@@ -136,7 +136,7 @@
   "merge_anon_limit_gib": 8.0,
   "go": true
  },
- "written_at": "2026-12-14T15:30Z",
+ "written_at": "2026-12-14T15:24Z",
  "prediction": "results/wiki_scale_prediction.json",
  "run": "results/wiki_scale.json (raw first-answer ranks and top hits in results/wiki_scale_raw.json.gz)",
  "pushed": {
@@ -150,7 +150,7 @@
  ],
  "reading": [
   "Size. The index holds 21,015,324 passages and 1,183,143,089 postings (56.3 a passage) over 5,341,107 terms, in one packed file of 2,857,249,192 bytes (136 bytes a passage). The 43 part files together were 1.275 of it.",
-  "Build. Parts and merge took 1,158 s, of which the merge 44 s; the download took 67 s more. The largest resident peak of a part was 0.72 GiB. The merge held 1.39 GiB of anonymous memory, 71 bytes a passage, and with the part files it had mapped its resident peak was 4.58 GiB, the build's peak.",
+  "Build. Parts and merge took 1,158 s, of which the merge 44 s; the download took 67 s more. The largest resident peak of a part was 0.72 GiB. The merge held 1.39 GiB of anonymous memory, 71 bytes a passage, and with the part files it had mapped its resident peak was 4.58 GiB, the build's peak. Of the merge's anonymous memory, 0.42 GiB was already held when the last part had been saved and dropped; the merge itself added 0.97 GiB, 49 bytes a passage.",
   "Parts. The largest peak of a later full part was 1.094 times the first's, and the last ten full parts averaged 1.027 times the ten after the first; the anonymous memory still held after a part was dropped was 0.32 GiB after the first part and 0.42 GiB after the last full one, 0.44 GiB at most (1.016 by the same average). So neither rose with the number of parts here, as both had on MS MARCO (results/parts_build_outcome.json).",
   "Disk. Free space on / went from 92.4 GB at the start to 81.2 GB after the merge, the lowest reading, with the download, the parts and the merged file all present.",
   "Retrieval. Over the 3,610 questions, top-20 accuracy is 0.6302 against Pyserini's 0.6294 and top-100 is 0.7825 against 0.7825; top-1 and top-5 are 0.2224 and 0.4388. Every question got 100 passages. The search batch of all questions at that depth took 60 s on the runner's 4 CPUs.",
@@ -159,7 +159,7 @@
  ],
  "decisions": [
   "Quality: both accuracies are within 0.01 of the reference (top-20 0.0008 above it, top-100 0.0000 from it), so by the prediction's rule the README says the index reproduces Pyserini's published BM25 on this test.",
-  "Next size: 71 bytes a passage times 50,000,000 passages is 3.30 GiB, under the rule's 8 GiB, so the next collection is built with this merge as it is. The collection is not chosen yet."
+  "Next size: 71 bytes a passage times 50,000,000 passages is 3.30 GiB, under the rule's 8 GiB, so the next collection is built with this merge as it is. The 71 bytes include what the parts left behind (0.42 GiB here, which did not grow with the parts); on the merge's own 49 bytes a passage the merge would add 2.30 GiB, the verifier's point from the parts-build runs. The collection is not chosen yet."
  ],
  "against_my_expectations": [
   "Build time: 1,158 s against my 800, 1.45 times it and 42 s inside the bound of 1,200. The parts ran at 0.94 microseconds a posting; in the first runs on NQ and MS MARCO they had run at 0.63 and 0.70. This runner's CPU is a different model from theirs, and I have not separated the CPU from the collection.",

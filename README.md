@@ -323,7 +323,7 @@ The merged file is the file one build of the same documents saves packed, byte f
 | MS MARCO passage, rerun | 8,841,823 | 9 (1,000,000) | yes | 0.79 | 0.72 | 1.58 / 5.26 (0.300) | 175.6 / 179.9 (0.976) | 8.6 | 1.149 | AMD EPYC 9V45 96-Core Processor |
 <!-- END GENERATED: parts_build -->
 
-Built in parts, a corpus peaks at 0.28 to 0.30 of the one-go build's resident memory and takes no more time (0.98 to 1.00 of it). A part's peak grows little as parts go by: the largest later part is at most 1.12 times the first. On NQ the peaks are level after the second part; on MS MARCO they rise part by part, the last full part's peak 1.07 to 1.08 times the second's, and the memory still held after a part is dropped rises with them. What holds it is not known yet. The merged file equals the one-build file in every run.
+Built in parts, a corpus peaks at 0.28 to 0.30 of the one-go build's resident memory and takes no more time (0.98 to 1.00 of it). A part's peak grows little as parts go by: the largest later part is at most 1.12 times the first. On NQ the peaks are level after the second part; on MS MARCO they rise over the parts, the last full part's peak 1.07 to 1.08 times the second's, and the memory still held after a part is dropped rises with them. What holds it is not known yet. The merged file equals the one-build file in every run.
 
 <!-- BEGIN GENERATED: parts_build_claims -->
 | Claim, written before the runs | Probability given | Measured | Held |
@@ -369,7 +369,7 @@ The 21,015,324 passages of DPR's Wikipedia split (100-word passages of the Decem
 | Wikipedia (DPR, 100-word passages) | 21,015,324 | 1,183,143,089 | 43 | 2.86 | 1,158 (44) | 0.72 | 1.39 | 4.58 | 28.5 | Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz |
 <!-- END GENERATED: wiki_scale_sizes -->
 
-The three rows are three runs on three CPU models, so the times are not a scaling curve. In the Wikipedia row the build's time includes reading and parsing the compressed file, and its peak is the merge's: 1.39 GiB of anonymous memory plus the part files it has mapped.
+The three rows are three runs on three CPU models, so the times are not a scaling curve. In the Wikipedia row the build's time includes reading and parsing the compressed file, and its peak is the merge's: 1.39 GiB of anonymous memory plus the part files it has mapped. Of that anonymous memory, 0.42 GiB was already held when the last part had been dropped; the merge itself added 0.97 GiB.
 
 Retrieval is scored the way DPR and Pyserini score this collection: the share of the 3,610 Natural Questions test questions with an answer string in one of the first 20 and the first 100 passages. The reference is Pyserini's published BM25 at the same parameters, quoted with its source in the prediction; I did not run Pyserini here.
 

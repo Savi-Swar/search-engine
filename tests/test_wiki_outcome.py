@@ -192,6 +192,9 @@ def outcome_fragments() -> dict[str, list[str]]:
     assert min(free, key=free.get) == "after_merge"
     k10, k100 = q["k10"], q["k100"]
     peaks_late = late_over_early(run, "peak_rss_bytes")
+    held = run["parts"][-1]["anon_bytes"]
+    added = run["phases"]["merge"]["sampled_peak_anon_bytes"] - held
+    assert run["phases"]["merge"]["sampled_peak_anon_bytes"] == b["merge_anon_peak_bytes"]
 
     def per_posting(x: dict) -> float:
         return x["build_summary"]["parts_s"] / x["index"]["postings"] * 1e6
@@ -209,6 +212,9 @@ def outcome_fragments() -> dict[str, list[str]]:
             f"{v['merge_anon_gib']:.2f} GiB of anonymous memory, "
             f"{nxt['merge_anon_bytes_per_doc']:.0f} bytes a passage, and with the part files it "
             f"had mapped its resident peak was {v['build_peak_gib']:.2f} GiB, the build's peak.",
+            f"Of the merge's anonymous memory, {held / GIB:.2f} GiB was already held when the last "
+            f"part had been saved and dropped; the merge itself added {added / GIB:.2f} GiB, "
+            f"{added / ix['docs']:.0f} bytes a passage.",
             f"The largest peak of a later full part was {v['growth']:.3f} times the first's, and "
             f"the last {WORDS[10]} full parts averaged {peaks_late:.3f} "
             f"times the {WORDS[10]} after the first; the anonymous memory still held after a part "
@@ -236,6 +242,10 @@ def outcome_fragments() -> dict[str, list[str]]:
             f"{nxt['merge_anon_bytes_per_doc']:.0f} bytes a passage times {nxt['passages']:,} "
             f"passages is {nxt['estimated_merge_anon_gib']:.2f} GiB, under the rule's "
             f"{nxt['merge_anon_limit_gib']:.0f} GiB",
+            f"The {nxt['merge_anon_bytes_per_doc']:.0f} bytes include what the parts left behind "
+            f"({held / GIB:.2f} GiB here, which did not grow with the parts); on the merge's own "
+            f"{added / ix['docs']:.0f} bytes a passage the merge would add "
+            f"{added / ix['docs'] * nxt['passages'] / GIB:.2f} GiB",
             "Pyserini's published BM25",  # a name, not a measurement
         ],
         "against_my_expectations": [

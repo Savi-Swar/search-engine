@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import itertools
 import json
 from pathlib import Path
 
@@ -329,7 +330,7 @@ def gib(b: float) -> str:
     return f"{b / GIB:.2f}"
 
 
-WORDS = {0: "none", 1: "one", 2: "two", 3: "three", 4: "four"}
+WORDS = {0: "none", 1: "one", 2: "two", 3: "three", 4: "four", 7: "seven"}
 OF_TWO = {0: "neither", 1: "one", 2: "both"}
 RUN_NAMES = {
     ("nq", "first"): "NQ's first run",
@@ -352,6 +353,18 @@ def last_over_second(parts: dict) -> float:
 def last_is_largest(parts: dict) -> bool:
     peaks = [p["peak_rss_bytes"] for p in full_parts(parts)]
     return peaks.index(max(peaks)) == len(peaks) - 1
+
+
+def merge_added(parts: dict) -> int:
+    """The merge's sampled anonymous peak over what was already held when
+    the last part had been saved and dropped, in bytes."""
+    return parts["phases"]["merge"]["sampled_peak_anon_bytes"] - parts["parts"][-1]["anon_bytes"]
+
+
+def steps_down(parts: dict) -> tuple[int, int]:
+    """How many steps from one full part's peak to the next go down, of how many."""
+    peaks = [p["peak_rss_bytes"] for p in full_parts(parts)]
+    return sum(b < a for a, b in itertools.pairwise(peaks)), len(peaks) - 1
 
 
 def side(value: float, guess: float) -> str:
@@ -428,6 +441,11 @@ def outcome_fragments() -> dict[str, list[str]]:
         assert guess[f"{key}_nq"] == guess[f"{key}_msmarco"]
         return guess[f"{key}_nq"]
 
+    down = {k: steps_down(b) for k, b in builds.items()}
+
+    def added(ds: str, run: str) -> str:
+        return f"{merge_added(builds[ds, run]) / 2**20:.2f}"
+
     def on_disk(ds: str) -> str:
         return side(v[ds]["rerun"]["parts_over_file"], guessed("parts_over_file"))
 
@@ -474,6 +492,7 @@ def outcome_fragments() -> dict[str, list[str]]:
             f"(NQ on {both('nq', lambda a, b: b['machine']['cpu'])}; MS MARCO on "
             f"{both('msmarco', lambda a, b: b['machine']['cpu'])})",
             "SHA-256",  # a name, not a measurement
+            "so the merge itself needs less than those figures say",
             f"Machines: {WORDS[len(set(cpus))]} CPU models over the {WORDS[len(cpus)]} runs",
             f"It was no slower in any of the {WORDS[len(cpus)]} runs.",
         ],
@@ -488,6 +507,16 @@ def outcome_fragments() -> dict[str, list[str]]:
             f"{wr['merge_anon_bytes_per_doc']['nq']:.0f} bytes a passage on NQ and "
             f"{wr['merge_anon_bytes_per_doc']['msmarco']:.0f} on MS MARCO, and "
             f"{wr['estimated_merge_anon_gib']:.2f} GiB.",
+        ],
+        "addendum": [
+            f"{WORDS[down['msmarco', 'first'][0]]} of the {WORDS[down['msmarco', 'first'][1]]} "
+            "steps from one full part's peak to the next is down in MS MARCO's first run and "
+            f"{WORDS[down['msmarco', 'rerun'][0]]} in the rerun",
+            f"{added('nq', 'first')} and {added('nq', 'rerun')} MiB on NQ, "
+            f"{added('msmarco', 'first')} and {added('msmarco', 'rerun')} MiB on MS MARCO",
+            f"on the NQ rerun the merge added {merge_added(builds['nq', 'rerun']) // 1024} KiB",
+            "2026-12-14, from the verifier's second read",  # a date and a name
+            "the 21M rule",
         ],
         "against_my_expectations": [
             f"Time: I guessed {guessed('time_over_one_build'):.1f} times one build's time on "
@@ -599,7 +628,8 @@ def test_the_figures_in_the_outcomes_prose_come_from_the_runs() -> None:
     for (ds, _tag), b in builds.items():
         full = full_parts(b)
         assert full[-1]["anon_bytes"] > full[0]["anon_bytes"]  # "rose as well"
-        if ds == "msmarco":  # "rise part by part"
+        assert 0 <= merge_added(b) < b["phases"]["merge"]["sampled_peak_anon_bytes"]  # "less"
+        if ds == "msmarco":  # "rise part by part"; the addendum says it is not strict
             assert last_over_second(b) > 1.05 and last_is_largest(b)
         else:  # "level after the second part"
             assert 0.97 < last_over_second(b) < 1 and not last_is_largest(b)
@@ -641,13 +671,17 @@ def test_the_readmes_words_about_the_parts_build_are_what_the_outcome_says() -> 
         "On NQ the peaks are level after the second part;": all(
             last_over_second(b) < 1 and not last_is_largest(b) for b in builds["nq"]
         ),
-        "on MS MARCO they rise part by part,": all(
+        "on MS MARCO they rise over the parts,": all(
             last_over_second(b) > 1 and last_is_largest(b) for b in builds["msmarco"]
         ),
         "and the memory still held after a part is dropped rises with them.": all(
             full_parts(b)[-1]["anon_bytes"] > full_parts(b)[0]["anon_bytes"]
             for b in builds["msmarco"]
         ),
+        "A part's peak grows little as parts go by:": all(
+            1 < r["growth"] < PLAN["wiki_rule"]["growth_at_most"] for r in runs
+        ),
+        "What holds it is not known yet.": any("what holds the memory" in x for x in out["limits"]),
         "was pushed before the first run,": all(
             committed(f"parts_{kind}_{ds}")["generated_at"].replace("+00:00", "Z")
             > out["pushed"]["plan"]
