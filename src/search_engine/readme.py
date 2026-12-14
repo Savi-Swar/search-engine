@@ -1214,9 +1214,8 @@ def parts_build_rerun_claims() -> str:
     return parts_claim_rows(J("parts_build_outcome")["rerun"]["claims"], "the rerun")
 
 
-def wiki_scale_sizes() -> str:
-    """Build cost at each size measured: the two parts-build first runs and
-    the Wikipedia run, all built in parts on a GitHub runner."""
+def scale_size_rows(runs: tuple[tuple[str, str], ...]) -> str:
+    """Build cost of each run named, all built in parts on a GitHub runner."""
     gib = 2**30
     rows = [
         "| Collection | Passages | Postings | Parts | Merged file, GB | Build, s (of which merge) "
@@ -1225,22 +1224,59 @@ def wiki_scale_sizes() -> str:
         "| Runner CPU |",
         "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|",
     ]
-    for name, label in (
-        ("parts_build_nq", "NQ"),
-        ("parts_build_msmarco", "MS MARCO passage"),
-        ("wiki_scale", "Wikipedia (DPR, 100-word passages)"),
-    ):
+    for name, label in runs:
         r = J(name)
         b, ix = r["build_summary"], r["index"]
         postings = r["merge"]["postings"]
         q = r["query_time"]
-        ms = q.get("k10", q)["mean_ms_median"]  # index_scale times one k, wiki_scale two
+        ms = q.get("k10", q)["mean_ms_median"]  # index_scale times one k, the others two
         rows.append(
             f"| {label} | {ix['docs']:,} | {postings:,} | {b['parts']} "
             f"| {ix['file_bytes'] / 1e9:.2f} "
             f"| {b['add_build_save_s']:,.0f} ({b['merge_s']:.0f}) "
             f"| {b['part_peak_rss_bytes'] / gib:.2f} | {b['merge_anon_peak_bytes'] / gib:.2f} "
             f"| {b['peak_rss_bytes'] / gib:.2f} | {ms:.1f} | {r['machine']['cpu']} |"
+        )
+    return "\n".join(rows)
+
+
+BUILT_IN_PARTS = (
+    ("parts_build_nq", "NQ"),
+    ("parts_build_msmarco", "MS MARCO passage"),
+    ("wiki_scale", "Wikipedia (DPR, 100-word passages)"),
+)
+
+
+def wiki_scale_sizes() -> str:
+    """Build cost at each size measured: the two parts-build first runs and
+    the Wikipedia run, all built in parts on a GitHub runner."""
+    return scale_size_rows(BUILT_IN_PARTS)
+
+
+def marco_v2_sizes() -> str:
+    """The same table with the MS MARCO v2 prefix run added."""
+    return scale_size_rows((*BUILT_IN_PARTS, ("marco_v2_scale", "MS MARCO v2 passage, first 50M")))
+
+
+def marco_v2_quality() -> str:
+    """MRR@100 and recall on the dev queries judged in the prefix, beside the
+    whole collection's published BM25 (context, not a reference for the prefix)."""
+    ref, r = J("marco_v2_scale_prediction")["reference"], J("marco_v2_scale")["retrieval"]
+    rows = [
+        "| BM25, k1 = 0.9, b = 0.4 | Queries | MRR@100 | R@100 | R@1000 |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    for s in ("dev", "dev2"):
+        rows.append(
+            f"| Anserini, published, whole collection "
+            f"({J('marco_v2_scale_prediction')['next_size_rule']['passages']:,} passages), {s} "
+            f"| {r[s]['queries']:,} | {ref[s]['mrr100']:.4f} | {ref[s]['r100']:.4f} "
+            f"| {ref[s]['r1000']:.4f} |"
+        )
+        rows.append(
+            f"| Ours, first {J('marco_v2_scale')['index']['docs']:,} passages, {s} queries "
+            f"judged in them | {r[s]['kept']:,} | {r[s]['rr100']:.4f} | {r[s]['r100']:.4f} "
+            f"| {r[s]['r1000']:.4f} |"
         )
     return "\n".join(rows)
 
@@ -1260,18 +1296,18 @@ def wiki_scale_quality() -> str:
     )
 
 
-def wiki_scale_claims() -> str:
+def scale_claim_rows(name: str, four_places: tuple[str, ...]) -> str:
     rows = [
         "| Claim, written before the run | Probability given | Measured | Held |",
         "|---|---:|---:|---|",
     ]
-    for c in J("wiki_scale_outcome")["claims"]:
+    for c in J(name)["claims"]:
         v = c["value"]
         if v is None:
             shown = "not measured"
         elif isinstance(v, int) or c["id"] == "postings":
             shown = f"{v:,.0f}"
-        elif c["id"] in ("top20", "top100"):
+        elif c["id"] in four_places:
             shown = f"{v:.4f}"
         elif c["id"] == "build_s":
             shown = f"{v:,.0f}"
@@ -1280,6 +1316,14 @@ def wiki_scale_claims() -> str:
         held = {True: "yes", False: "**no**", None: "not scored"}[c["held"]]
         rows.append(f"| {c['claim']} | {c['p']:.2f} | {shown} | {held} |")
     return "\n".join(rows)
+
+
+def wiki_scale_claims() -> str:
+    return scale_claim_rows("wiki_scale_outcome", ("top20", "top100"))
+
+
+def marco_v2_claims() -> str:
+    return scale_claim_rows("marco_v2_scale_outcome", ("dev_mrr100", "dev_r1000"))
 
 
 def packed_v3_repeat_claims() -> str:
@@ -1394,6 +1438,9 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "wiki_scale_sizes": wiki_scale_sizes,
     "wiki_scale_quality": wiki_scale_quality,
     "wiki_scale_claims": wiki_scale_claims,
+    "marco_v2_sizes": marco_v2_sizes,
+    "marco_v2_quality": marco_v2_quality,
+    "marco_v2_claims": marco_v2_claims,
     "packed_v3_claims": packed_v3_claims,
     "packed_v3_repeat_claims": packed_v3_repeat_claims,
     "raw_path": raw_path,
