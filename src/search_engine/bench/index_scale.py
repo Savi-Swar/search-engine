@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import gc
+import json
 import os
 import resource
 import shutil
@@ -34,7 +35,7 @@ from typing import Any
 from search_engine import InvertedIndex
 from search_engine.beir import DATA_DIR, ZIP_NAMES, download, iter_corpus, judged_queries, split_for
 from search_engine.bench.evaluator_ab import keep
-from search_engine.bench.util import machine
+from search_engine.bench.util import RESULTS_DIR, machine
 from search_engine.evaluation import mrr_at_k, ndcg_at_k, recall_at_k
 
 # The fields of /proc/self/status this reads, in kB there.
@@ -287,6 +288,34 @@ def streaming_build_needed(
     }
 
 
+def outcome(
+    prediction: dict[str, Any], nq: dict[str, Any], msmarco: dict[str, Any]
+) -> dict[str, Any]:
+    """What ``results/packed_postings_outcome.json`` holds: every baseline
+    claim scored from the two runs, and the two decision rules they settle."""
+    claims = score_claims(prediction, nq, msmarco)
+    other = nq["file_plan"]["other_share_of_planned"]
+    return {
+        "prediction": "results/packed_postings_prediction.json",
+        "runs": {
+            "nq": "results/index_scale_nq.json",
+            "msmarco": "results/index_scale_msmarco.json",
+        },
+        "claims": claims,
+        "held": sum(c["held"] is True for c in claims),
+        "missed": [c["id"] for c in claims if c["held"] is False],
+        "not_scored": [c["id"] for c in claims if c["held"] is None],
+        "of": len(claims),
+        "streaming_build": streaming_build_needed(nq, msmarco),
+        "pack_other_sections_first": {
+            "nq_other_share_of_planned": other,
+            "msmarco_other_share_of_planned": msmarco["file_plan"]["other_share_of_planned"],
+            "threshold": 0.40,
+            "by_the_rule": other >= 0.40,
+        },
+    }
+
+
 def build_and_save(
     args: argparse.Namespace, d: Path, path: Path, payload: dict[str, Any], watched: list[Path]
 ) -> None:
@@ -393,8 +422,8 @@ def measure_loaded(args: argparse.Namespace, d: Path, path: Path, payload: dict[
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("dataset", help="a BEIR dataset name (nq, msmarco, ...)")
-    ap.add_argument("--out", required=True, help="results/<out>.json")
+    ap.add_argument("dataset", help="a BEIR dataset name (nq, msmarco, ...), or 'outcome'")
+    ap.add_argument("--out", help="results/<out>.json")
     ap.add_argument("--limit", type=int, default=0, help="index only the first N documents")
     ap.add_argument("--data-root", type=Path, default=DATA_DIR)
     ap.add_argument("--index-dir", type=Path, default=None, help="default: <data-root>/../indexes")
@@ -408,6 +437,20 @@ def main() -> None:
     ap.add_argument("--drop-index", action="store_true", help="delete the index file at the end")
     ap.add_argument("--no-quality", action="store_true")
     args = ap.parse_args()
+    if args.dataset == "outcome":
+        # score the committed runs; the notes of an existing outcome file are kept
+        read = lambda n: json.loads((RESULTS_DIR / f"{n}.json").read_text())  # noqa: E731
+        out = outcome(
+            read("packed_postings_prediction"), read("index_scale_nq"), read("index_scale_msmarco")
+        )
+        path = RESULTS_DIR / "packed_postings_outcome.json"
+        if path.exists():
+            out.update({k: v for k, v in json.loads(path.read_text()).items() if k not in out})
+        path.write_text(json.dumps(out, indent=1) + "\n")
+        print(f"{out['held']} of {out['of']} held; missed {out['missed']}")
+        return
+    if not args.out:
+        ap.error("--out is required")
 
     index_dir = args.index_dir or args.data_root.parent / "indexes"
     watched = [Path("/"), Path("/mnt"), args.data_root, index_dir, Path.cwd()]

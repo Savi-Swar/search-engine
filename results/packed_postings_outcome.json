@@ -1,0 +1,221 @@
+{
+ "prediction": "results/packed_postings_prediction.json",
+ "runs": {
+  "nq": "results/index_scale_nq.json",
+  "msmarco": "results/index_scale_msmarco.json"
+ },
+ "claims": [
+  {
+   "id": "nq_postings",
+   "claim": "NQ has between 100M and 125M postings",
+   "low": 100000000,
+   "high": 125000000,
+   "p": 0.75,
+   "value": 118640084,
+   "held": true
+  },
+  {
+   "id": "nq_postings_share",
+   "claim": "postings_share on NQ is between 0.80 and 0.90",
+   "low": 0.8,
+   "high": 0.9,
+   "p": 0.75,
+   "value": 0.8855380541109776,
+   "held": true
+  },
+  {
+   "id": "nq_bits",
+   "claim": "bits_per_posting on NQ is between 10 and 15",
+   "low": 10,
+   "high": 15,
+   "p": 0.7,
+   "value": 13.289133611874382,
+   "held": true
+  },
+  {
+   "id": "msmarco_bits",
+   "claim": "bits_per_posting on MS MARCO is between 11 and 16",
+   "low": 11,
+   "high": 16,
+   "p": 0.65,
+   "value": 13.41917368567659,
+   "held": true
+  },
+  {
+   "id": "nq_plan",
+   "claim": "planned_over_current on NQ is between 0.28 and 0.42",
+   "low": 0.28,
+   "high": 0.42,
+   "p": 0.7,
+   "value": 0.3122900507754931,
+   "held": true
+  },
+  {
+   "id": "nq_other_share",
+   "claim": "other_share_of_planned on NQ is at least 0.40: once the postings are packed, the dictionary, ids and block metadata are two fifths of the file or more",
+   "low": 0.4,
+   "p": 0.6,
+   "value": 0.3665244717364041,
+   "held": false
+  },
+  {
+   "id": "nq_peak",
+   "claim": "peak on NQ is between 1.5 and 2.6 GiB",
+   "low": 1610612736.0,
+   "high": 2791728742.4,
+   "p": 0.7,
+   "value": 2482327552,
+   "held": true
+  },
+  {
+   "id": "peak_per_posting",
+   "claim": "peak_per_posting is between 13 and 23 bytes on both corpora",
+   "low": 13,
+   "high": 23,
+   "p": 0.65,
+   "value": [
+    20.92317763362339,
+    21.21535384974844
+   ],
+   "held": true
+  },
+  {
+   "id": "msmarco_postings",
+   "claim": "MS MARCO has between 230M and 300M postings",
+   "low": 230000000,
+   "high": 300000000,
+   "p": 0.7,
+   "value": 266126090,
+   "held": true
+  },
+  {
+   "id": "msmarco_file",
+   "claim": "MS MARCO's version-2 file is between 2.1 and 3.0 GB (10^9 bytes)",
+   "low": 2100000000.0,
+   "high": 3000000000.0,
+   "p": 0.7,
+   "value": 2476200688,
+   "held": true
+  },
+  {
+   "id": "msmarco_peak_fits",
+   "claim": "peak on MS MARCO is below 8 GiB, so 8.8M passages build on a 16 GB runner with the current builder",
+   "high": 8589934592,
+   "p": 0.85,
+   "value": 5645959168,
+   "held": true
+  },
+  {
+   "id": "msmarco_peak",
+   "claim": "peak on MS MARCO is between 3.5 and 6.5 GiB",
+   "low": 3758096384.0,
+   "high": 6979321856.0,
+   "p": 0.6,
+   "value": 5645959168,
+   "held": true
+  },
+  {
+   "id": "nq_build_s",
+   "claim": "build_s on NQ is between 80 and 150 s",
+   "low": 80,
+   "high": 150,
+   "p": 0.7,
+   "value": 99.33940860499999,
+   "held": true
+  },
+  {
+   "id": "msmarco_build_s",
+   "claim": "build_s on MS MARCO is between 200 and 420 s",
+   "low": 200,
+   "high": 420,
+   "p": 0.65,
+   "value": 155.2102826859999,
+   "held": false
+  },
+  {
+   "id": "msmarco_mrr",
+   "claim": "mrr on MS MARCO dev with exact lengths is within 0.003 of Pyserini's 0.1840",
+   "reference": 0.184,
+   "tolerance": 0.003,
+   "p": 0.8,
+   "value": 0.1841972529221814,
+   "held": true
+  },
+  {
+   "id": "msmarco_mrr_lucene_norms",
+   "claim": "mrr on MS MARCO dev with Lucene's one-byte norms is within 0.002 of Pyserini's 0.1840",
+   "reference": 0.184,
+   "tolerance": 0.002,
+   "p": 0.7,
+   "value": 0.1838809296402421,
+   "held": true
+  },
+  {
+   "id": "msmarco_recall",
+   "claim": "recall@1000 on MS MARCO dev with exact lengths is within 0.005 of Pyserini's 0.8526",
+   "reference": 0.8526,
+   "tolerance": 0.005,
+   "p": 0.75,
+   "value": 0.852614613180516,
+   "held": true
+  }
+ ],
+ "held": 15,
+ "missed": [
+  "nq_other_share",
+  "msmarco_build_s"
+ ],
+ "not_scored": [],
+ "of": 17,
+ "streaming_build": {
+  "passages": 21015324,
+  "postings_per_passage": 44.24445266548025,
+  "peak_bytes_per_posting": 21.21535384974844,
+  "estimated_postings": 929811507.9677311,
+  "estimated_peak_gib": 18.371530021637312,
+  "limit_gib": 12.0,
+  "streaming_build_first": true
+ },
+ "pack_other_sections_first": {
+  "nq_other_share_of_planned": 0.3665244717364041,
+  "msmarco_other_share_of_planned": 0.4179202859281502,
+  "threshold": 0.4,
+  "by_the_rule": false
+ },
+ "written_at": "2026-12-14",
+ "order_of_events": [
+  "prediction and tool committed 2026-12-14T02:04:35Z as 3bf9d5e and pushed to claude/packed-postings before either run; both runs checked out that commit",
+  "NQ: offload run 49196517360 (GitHub Actions ubuntu-latest, 4 vCPU, AMD EPYC 7763); MS MARCO: offload run 49196527904 (AMD EPYC 9V45). The runner reported 15 GiB of memory (free -g in the log); the JSON of these two runs has no total, which machine() records from the next run on",
+  "the scorer (score_claims, streaming_build_needed) was in the pushed commit; this file is its output plus the prose keys"
+ ],
+ "reading": [
+  "Measured. NQ's 2,681,468 passages are 118,640,084 postings (44.2 a passage) in a 1,071.8 MB file; MS MARCO's 8,841,823 are 266,126,090 (30.1 a passage) in 2,476.2 MB. The raw doc ids and frequencies are 88.6% and 86.0% of the two files.",
+  "Measured. Delta-encoded and bit-packed in blocks of 128, the postings take 13.29 bits each on NQ and 13.42 on MS MARCO against 64 raw: 10.63 and 10.74 bits of doc-id gaps, 2.41 and 2.40 of frequencies, the rest the two width bytes a block. Blocks of 64 take 12.78 and 13.03 bits, blocks of 256 take 13.74 and 13.81.",
+  "Measured. With the postings packed and nothing else changed the files would be 334.7 MB and 830.8 MB, 0.312 and 0.335 of what they are. What is not postings (dictionary, external ids, lengths, block metadata) is then 36.7% of NQ's file and 41.8% of MS MARCO's.",
+  "Measured. The builder's peak resident memory was 2.31 GiB on NQ and 5.26 GiB on MS MARCO, 20.9 and 21.2 bytes a posting, 2.3 times the finished file in both. Memory grew in step with the documents added (1.41 and 3.24 GiB when the last one was in) and the peak came in build(), which copies every posting into the two flat arrays while the builder's map still holds its pages: the step from add to peak is 0.91 and 2.01 GiB, the size of those arrays (0.88 and 1.98 GiB).",
+  "Measured. Add, build and save took 99.3 s on NQ and 155.2 s on MS MARCO, one thread, on different runner CPUs.",
+  "Measured. BM25 at k1 = 0.9, b = 0.4 on the 6,980 MS MARCO dev queries: MRR@10 0.1842 with exact lengths and 0.1839 with Lucene's one-byte norms against Pyserini's published 0.1840, and recall@1000 0.8526 against 0.8526. In our own tie order MRR@10 is 0.1845.",
+  "Measured. Free disk on the runner was 92.4 GB at the start of both runs, on one filesystem (/ and /mnt are the same device), and never fell below 86.3 GB.",
+  "So at these sizes neither disk nor the 16 GB runner's memory stops a build, and the estimate for the 21,015,324 Wikipedia passages is what does: 929.8M postings at 21.2 bytes each is 18.4 GiB."
+ ],
+ "decisions": {
+  "streaming_build": "By the first rule (an estimated peak above 12 GiB), a bounded-memory builder comes before the 21M run.",
+  "default_format": "Open: the second rule needs version 3 and its A/B.",
+  "pack_other_sections_first": "By the third rule as written (NQ's share, 0.367, is below 0.40) the other sections are not packed before the larger runs. MS MARCO's share is 0.418, so they are the next thing to pack once the postings are."
+ },
+ "against_my_expectations": [
+  "nq_other_share missed: 0.367 where I predicted 0.40 or more. I had the block metadata and the external ids larger than they are on NQ; on MS MARCO, with shorter passages and three times the ids, the share is 0.418.",
+  "msmarco_build_s missed on the fast side: 155 s where I predicted 200 to 420. MS MARCO's passages added at 65,000 a second against NQ's 28,000 on another CPU model; I scaled NQ's time by tokens and added too much for reading the file.",
+  "nq_peak held, but for a different reason than I wrote down: I expected the peak near the end of add with build() flat, since each term's vector is freed as it is copied. The peak is in build(), add's level plus the two flat arrays; the allocator does not hand the freed small vectors back while the arrays grow."
+ ],
+ "limits": [
+  "one run per corpus, each on one runner; the two CPUs differ, so the seconds do not compare between rows",
+  "the packed sizes are counts over the postings (packed_estimate), not a file; version 3's real size is a separate claim, still open",
+  "the peak is the Python process's resident memory, interpreter included; it is what a build needs, not what the Rust builder alone holds",
+  "the corpus is BEIR's copy of MS MARCO; Pyserini indexed the original collection",
+  "the 21M estimate takes NQ's postings a passage (the same 100-word Wikipedia passages) and assumes the peak stays proportional to postings, which two sizes support and do not prove"
+ ],
+ "notes": [
+  "The computed keys (claims, held, missed, not_scored, of, streaming_build, pack_other_sections_first) are recomputed from the prediction and the two run files by tests/test_index_scale.py. The same file's tests build every number written in digits in `reading` from the run files and fail on a number there that lies outside a checked fragment. The decisions, against_my_expectations, limits and order_of_events keys are prose the tests read only for the phrases the decisions test names and the prediction's commit."
+ ]
+}

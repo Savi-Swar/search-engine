@@ -5,6 +5,7 @@ small corpus written in BEIR's layout."""
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -19,6 +20,7 @@ from search_engine.bench.index_scale import (
     file_plan,
     maxrss_bytes,
     memory,
+    outcome,
     packed_summary,
     parse_status,
     score_claims,
@@ -413,3 +415,182 @@ def test_the_prediction_quotes_its_reference_and_its_rules() -> None:
     assert len(PREDICTION["decision_rules"]) == 3
     assert "12 GiB" in PREDICTION["decision_rules"][0]
     assert len(PREDICTION["claims_for_version_3"]["claims"]) == 5
+
+
+RESULTS = Path(__file__).resolve().parents[1] / "results"
+
+
+def committed(name: str) -> dict:
+    return json.loads((RESULTS / f"{name}.json").read_text())
+
+
+def test_the_committed_runs_are_whole_release_runs_of_the_predicted_commands() -> None:
+    for name, dataset, docs in (
+        ("index_scale_nq", "nq", 2_681_468),
+        ("index_scale_msmarco", "msmarco", 8_841_823),
+    ):
+        run = committed(name)
+        assert run["phase"] == "done" and run["dataset"] == dataset and run["limit"] is None
+        assert run["machine"]["extension_build"] == "release"
+        assert run["where"] == "GitHub Actions ubuntu-latest"
+        assert run["argv"] == [dataset, "--out", name, "--drop-zip", "--drop-index"]
+        assert PREDICTION["commands"][dataset].endswith(" ".join(run["argv"]))
+        assert run["corpus"]["docs"] == run["index"]["docs"] == docs
+        assert run["bm25"] == {"k1": 0.9, "b": 0.4}
+        assert run["loaded"] == {"is_mapped": True, "heap_bytes": 0}
+        # every phase's peak is its own (the high-water mark was reset), on Linux
+        assert all(p["peak_is_phase"] for p in run["phases"].values())
+        sections = run["index"]["sections"]
+        assert run["index"]["file_bytes"] == 16 + sum(8 + -(-n // 8) * 8 for n in sections.values())
+        assert sections["docs"] == sections["tfs"] == 4 * run["index"]["postings"]
+        for size, est in run["packed_estimate"].items():
+            assert est["block_size"] == int(size) and est["postings"] == run["index"]["postings"]
+            assert sum(est["doc_width_hist"]) == sum(est["tf_width_hist"]) == est["postings"]
+    assert committed("index_scale_msmarco")["quality"]["exact_lengths"]["queries"] == 6980
+    assert committed("index_scale_msmarco")["quality"]["split"] == "dev"
+
+
+def test_the_outcome_is_the_scorers_answer_on_the_committed_runs() -> None:
+    out = committed("packed_postings_outcome")
+    nq, ms = committed("index_scale_nq"), committed("index_scale_msmarco")
+    fresh = outcome(PREDICTION, nq, ms)
+    assert {k: out[k] for k in fresh} == json.loads(json.dumps(fresh))
+    assert (out["held"], out["of"]) == (15, 17)
+    assert out["missed"] == ["nq_other_share", "msmarco_build_s"] and out["not_scored"] == []
+    assert out["streaming_build"]["streaming_build_first"] is True
+    assert out["pack_other_sections_first"]["by_the_rule"] is False
+    # the decisions say what the rules gave
+    assert "comes before the 21M run" in out["decisions"]["streaming_build"]
+    assert "are not packed before the larger runs" in out["decisions"]["pack_other_sections_first"]
+    assert out["decisions"]["default_format"].startswith("Open")
+    # the prediction was committed before either run started
+    assert "3bf9d5e" in out["order_of_events"][0]
+    for run in (nq, ms):
+        assert run["generated_at"] > "2026-12-14T02:04:35"
+
+
+def test_the_figures_in_the_outcomes_reading_come_from_the_runs() -> None:
+    out = committed("packed_postings_outcome")
+    nq, ms = committed("index_scale_nq"), committed("index_scale_msmarco")
+    text = " ".join(out["reading"])
+    gib, mb = 2**30, 1e6
+
+    def each(fn, fmt: str) -> tuple[str, str]:
+        return format(fn(nq), fmt), format(fn(ms), fmt)
+
+    def packed(size: str, key: str):
+        return lambda r: r["packed_estimate"][size][key]
+
+    def peak(phase: str):
+        return lambda r: r["phases"][phase]["peak_rss_bytes"] / gib
+
+    docs = each(lambda r: r["index"]["docs"], ",")
+    posts = each(lambda r: r["index"]["postings"], ",")
+    per = each(lambda r: r["index"]["postings_per_doc"], ".1f")
+    size = each(lambda r: r["index"]["file_bytes"] / mb, ",.1f")
+    share = each(lambda r: r["file_plan"]["postings_share"] * 100, ".1f")
+    bits = each(packed("128", "bits_per_posting"), ".2f")
+    dbits = each(packed("128", "doc_bits_per_posting"), ".2f")
+    tbits = each(packed("128", "tf_bits_per_posting"), ".2f")
+    b64 = each(packed("64", "bits_per_posting"), ".2f")
+    b256 = each(packed("256", "bits_per_posting"), ".2f")
+    planned = each(lambda r: r["file_plan"]["planned_bytes"] / mb, ",.1f")
+    ratio = each(lambda r: r["file_plan"]["planned_over_current"], ".3f")
+    other = each(lambda r: r["file_plan"]["other_share_of_planned"] * 100, ".1f")
+    top = each(lambda r: r["build_summary"]["peak_rss_bytes"] / gib, ".2f")
+    perp = each(lambda r: r["build_summary"]["peak_rss_bytes_per_posting"], ".1f")
+    over = each(lambda r: r["build_summary"]["peak_over_file"], ".1f")
+    added = each(peak("add"), ".2f")
+    step = each(lambda r: peak("build")(r) - peak("add")(r), ".2f")
+    arrays = each(
+        lambda r: (r["index"]["sections"]["docs"] + r["index"]["sections"]["tfs"]) / gib, ".2f"
+    )
+    secs = each(lambda r: r["build_summary"]["add_build_save_s"], ".1f")
+    q, ref = ms["quality"], PREDICTION["reference"]["default_k1_0.9_b_0.4"]
+    exact, lucene = q["exact_lengths"], q["lucene_norms"]
+    start = {r["disk"]["start"]["paths"]["/"]["free_bytes"] / 1e9 for r in (nq, ms)}
+    low = min(
+        p["free_bytes"] for r in (nq, ms) for d in r["disk"].values() for p in d["paths"].values()
+    )
+    rule = out["streaming_build"]
+    assert over[0] == over[1] and len({f"{x:.1f}" for x in start}) == 1
+    expected = [
+        f"NQ's {docs[0]} passages are {posts[0]} postings ({per[0]} a passage) "
+        f"in a {size[0]} MB file; MS MARCO's {docs[1]} are {posts[1]} ({per[1]} a passage) "
+        f"in {size[1]} MB. The raw doc ids and frequencies are {share[0]}% and {share[1]}% "
+        "of the two files.",
+        f"bit-packed in blocks of {nq['packed_estimate']['128']['block_size']}, the postings take "
+        f"{bits[0]} bits each on NQ and {bits[1]} on MS MARCO against 64 raw: "
+        f"{dbits[0]} and {dbits[1]} bits of doc-id gaps, {tbits[0]} and {tbits[1]} of frequencies",
+        f"Blocks of 64 take {b64[0]} and {b64[1]} bits, "
+        f"blocks of 256 take {b256[0]} and {b256[1]}.",
+        f"the files would be {planned[0]} MB and {planned[1]} MB, "
+        f"{ratio[0]} and {ratio[1]} of what they are.",
+        f"is then {other[0]}% of NQ's file and {other[1]}% of MS MARCO's.",
+        f"was {top[0]} GiB on NQ and {top[1]} GiB on MS MARCO, {perp[0]} and {perp[1]} bytes "
+        f"a posting, {over[0]} times the finished file in both.",
+        f"({added[0]} and {added[1]} GiB when the last one was in) and the peak came in build()",
+        f"the step from add to peak is {step[0]} and {step[1]} GiB, "
+        f"the size of those arrays ({arrays[0]} and {arrays[1]} GiB).",
+        f"Add, build and save took {secs[0]} s on NQ and {secs[1]} s on MS MARCO",
+        f"BM25 at k1 = {ms['bm25']['k1']}, b = {ms['bm25']['b']} on the {exact['queries']:,} "
+        f"MS MARCO dev queries: MRR@10 {exact['mrr@10_trec_ties']:.4f} with exact lengths and "
+        f"{lucene['mrr@10_trec_ties']:.4f} with Lucene's one-byte norms against Pyserini's "
+        f"published {ref['rr@10']:.4f}, and recall@1000 {exact['recall@1000']:.4f} against "
+        f"{ref['recall@1000']:.4f}. In our own tie order MRR@10 is {exact['mrr@10']:.4f}.",
+        f"was {start.pop():.1f} GB at the start of both runs, on one filesystem "
+        f"(/ and /mnt are the same device), and never fell below {low / 1e9:.1f} GB.",
+        "neither disk nor the 16 GB runner's memory stops a build",
+        f"the estimate for the {rule['passages']:,} Wikipedia passages is what does: "
+        f"{rule['estimated_postings'] / 1e6:.1f}M postings at "
+        f"{rule['peak_bytes_per_posting']:.1f} bytes each is {rule['estimated_peak_gib']:.1f} GiB.",
+    ]
+    spans = []
+    for fragment in expected:
+        assert text.count(fragment) == 1, fragment
+        at = text.index(fragment)
+        spans.append((at, at + len(fragment)))
+    # what the sentences say beyond their numbers
+    for r in (nq, ms):
+        assert peak("build")(r) > peak("save")(r) > peak("add")(r)
+        assert (
+            r["packed_estimate"]["128"]["width_bytes"] == 2 * r["packed_estimate"]["128"]["blocks"]
+        )
+        for d in r["disk"].values():
+            assert d["paths"]["/"]["device"] == d["paths"]["/mnt"]["device"]
+    assert nq["machine"]["cpu"] != ms["machine"]["cpu"]
+    # every number in digits in the reading lies inside one of the fragments above
+    loose = [
+        text[max(0, m.start() - 30) : m.end() + 10]
+        for m in re.finditer(r"(?<![A-Za-z@])\d[\d,]*(?:\.\d+)?", text)
+        if not any(a <= m.start() and m.end() <= b for a, b in spans)
+    ]
+    assert loose == []
+
+
+def test_readme_tables_read_each_corpus_from_its_own_run() -> None:
+    from search_engine import readme
+
+    rows = readme.index_scale().splitlines()[2:]
+    assert [r.split("|")[1].strip() for r in rows] == ["NQ", "MS MARCO passage"]
+    for row, name in zip(rows, ("index_scale_nq", "index_scale_msmarco"), strict=True):
+        run = committed(name)
+        assert f"| {run['index']['docs']:,} |" in row
+        assert f"{run['index']['postings']:,}" in row
+        assert f"| {run['build_summary']['add_build_save_s']:.1f} |" in row
+        assert run["machine"]["cpu"] in row
+        p = run["packed_estimate"]["128"]
+        assert f"= {p['bits_per_posting']:.2f} |" in row
+    quality = readme.index_scale_quality()
+    assert "| Pyserini, published | 0.1840 | 0.8526 |" in quality
+    claims = readme.packed_postings_claims().splitlines()[2:]
+    assert len(claims) == 17
+    assert sum(r.endswith("| yes |") for r in claims) == 15
+    assert sum(r.endswith("| **no** |") for r in claims) == 2
+    assert readme.scale_value("nq_peak", 2**31) == "2.00 GiB"
+    assert readme.scale_value("peak_per_posting", [20.0, 21.5]) == "20.00 and 21.50"
+    assert readme.scale_value("msmarco_file", 2.5e9) == "2.50 GB"
+    assert readme.scale_value("nq_postings", 118_640_084) == "118.6M"
+    assert readme.scale_value("msmarco_mrr", None) == "not scored"
+    assert readme.scale_value("msmarco_build_s", 155.21) == "155.2 s"
+    assert readme.scale_value("nq_plan", 0.31234) == "0.312"

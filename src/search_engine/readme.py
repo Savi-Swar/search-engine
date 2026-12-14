@@ -968,6 +968,90 @@ def served_ab() -> str:
     return "\n".join(rows)
 
 
+SCALE_RUNS = (("index_scale_nq", "NQ"), ("index_scale_msmarco", "MS MARCO passage"))
+
+
+def index_scale() -> str:
+    """One row per corpus: what the index is, what building it took and what
+    its postings would take packed."""
+    rows = [
+        "| Corpus | Passages | Postings (per passage) | Index file, MB "
+        "| Postings' share of the file | Add + build + save, s "
+        "| Peak resident memory while building, GiB (bytes per posting) "
+        "| Postings packed, bits each: doc-id gaps + frequencies + widths = total "
+        "| File with the postings packed, MB (share of the current file) "
+        "| What is not postings, share of that file | Runner CPU |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|",
+    ]
+    for name, label in SCALE_RUNS:
+        d = J(name)
+        ix, plan, b, p = d["index"], d["file_plan"], d["build_summary"], d["packed_estimate"]["128"]
+        width_bits = 8 * p["width_bytes"] / p["postings"]
+        rows.append(
+            f"| {label} | {ix['docs']:,} | {ix['postings']:,} ({ix['postings_per_doc']:.1f}) "
+            f"| {ix['file_bytes'] / 1e6:,.1f} | {plan['postings_share'] * 100:.1f}% "
+            f"| {b['add_build_save_s']:.1f} "
+            f"| {b['peak_rss_bytes'] / 2**30:.2f} ({b['peak_rss_bytes_per_posting']:.1f}) "
+            f"| {p['doc_bits_per_posting']:.2f} + {p['tf_bits_per_posting']:.2f} "
+            f"+ {width_bits:.2f} = {p['bits_per_posting']:.2f} "
+            f"| {plan['planned_bytes'] / 1e6:,.1f} ({plan['planned_over_current']:.3f}) "
+            f"| {plan['other_share_of_planned'] * 100:.1f}% | {d['machine']['cpu']} |"
+        )
+    return "\n".join(rows)
+
+
+def index_scale_quality() -> str:
+    """BM25 on the MS MARCO dev queries against Pyserini's published numbers."""
+    ref = J("packed_postings_prediction")["reference"]["default_k1_0.9_b_0.4"]
+    q = J("index_scale_msmarco")["quality"]
+    exact, lucene = q["exact_lengths"], q["lucene_norms"]
+    rows = [
+        f"| BM25, k1 = 0.9, b = 0.4, {exact['queries']:,} dev queries | MRR@10 | Recall@1000 |",
+        "|---|---:|---:|",
+        f"| Pyserini, published | {ref['rr@10']:.4f} | {ref['recall@1000']:.4f} |",
+        f"| Ours, exact lengths | {exact['mrr@10_trec_ties']:.4f} | {exact['recall@1000']:.4f} |",
+        f"| Ours, Lucene's one-byte norms | {lucene['mrr@10_trec_ties']:.4f} "
+        f"| {lucene['recall@1000']:.4f} |",
+    ]
+    return "\n".join(rows)
+
+
+def scale_value(claim_id: str, v: Any) -> str:
+    """One measured value of a packed-postings claim, in the claim's unit."""
+    if v is None:
+        return "not scored"
+    if isinstance(v, list):
+        return " and ".join(scale_value(claim_id, x) for x in v)
+    if "peak" in claim_id and "per_posting" not in claim_id:
+        return f"{v / 2**30:.2f} GiB"
+    if claim_id.endswith("_file"):
+        return f"{v / 1e9:.2f} GB"
+    if claim_id.endswith("_postings"):
+        return f"{v / 1e6:.1f}M"
+    if claim_id.endswith("_build_s"):
+        return f"{v:.1f} s"
+    if "mrr" in claim_id or "recall" in claim_id:
+        return f"{v:.4f}"
+    if "bits" in claim_id or "per_posting" in claim_id:
+        return f"{v:.2f}"
+    return f"{v:.3f}"
+
+
+def packed_postings_claims() -> str:
+    """Every claim of the packed-postings prediction with what was measured."""
+    out = J("packed_postings_outcome")
+    rows = [
+        "| Claim, written before the runs | Probability given | Measured | Held |",
+        "|---|---:|---:|---|",
+    ]
+    for c in out["claims"]:
+        held = {True: "yes", False: "**no**", None: "not scored"}[c["held"]]
+        rows.append(
+            f"| {c['claim']} | {c['p']:.2f} | {scale_value(c['id'], c['value'])} | {held} |"
+        )
+    return "\n".join(rows)
+
+
 def hnsw_storage() -> str:
     """The demo's HNSW index with its vectors stored as float32, float16 and int8."""
     demo, beir = J("hnsw_storage_demo"), J("beir_dense_storage")
@@ -1066,6 +1150,9 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "evaluator_ab": evaluator_ab,
     "evaluator_ab_runs": evaluator_ab_runs,
     "served_ab": served_ab,
+    "index_scale": index_scale,
+    "index_scale_quality": index_scale_quality,
+    "packed_postings_claims": packed_postings_claims,
     "xproc_faults": xproc_faults,
 }
 

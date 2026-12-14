@@ -5754,3 +5754,118 @@ near = "against 11.2 ms without"
 text = "11.2"
 expr = "served_arms('served_ab_nq')['maxscore']['first_search_ms']['median']"
 fmt = ".1f"
+
+# what one index costs as the collection grows (results/index_scale_*.json, results/packed_postings_*.json)
+
+[[n]]
+near = "collection grows: 2.7M and"
+text = "2.7"
+expr = "J('index_scale_nq')['index']['docs'] / 1e6"
+fmt = ".1f"
+
+[[n]]
+near = "2.7M and 8.8M passages"
+text = "8.8"
+expr = "J('index_scale_msmarco')['index']['docs'] / 1e6"
+fmt = ".1f"
+
+[[n]]
+near = "stored raw, 8 bytes a posting"
+text = "8"
+expr = "(J('index_scale_nq')['index']['sections']['docs'] + J('index_scale_nq')['index']['sections']['tfs']) / J('index_scale_nq')['index']['postings']"
+fmt = ".0f"
+
+[[n]]
+near = "in the blocks of 128 postings"
+text = "128"
+expr = "J('index_scale_nq')['packed_estimate']['128']['block_size']"
+fmt = "d"
+
+[[n]]
+near = "Each run is one free GitHub Actions runner (4 vCPU, 16 GB)"
+kind = "definition"
+reason = "the size of a GitHub-hosted standard runner; the runs' logs show nproc 4 and 15 GiB"
+
+[[n]]
+near = "peaked at 2.3 times the finished file"
+text = "2.3"
+expr = "max(J(n)['build_summary']['peak_over_file'] for n in ('index_scale_nq', 'index_scale_msmarco'))"
+fmt = ".1f"
+
+[[n]]
+near = "Scaled to the 21,015,324 passages"
+text = "21,015,324"
+expr = "J('packed_postings_outcome')['streaming_build']['passages']"
+fmt = ","
+
+[[n]]
+near = "that is 18.4 GiB"
+text = "18.4"
+expr = "J('packed_postings_outcome')['streaming_build']['estimated_peak_gib']"
+fmt = ".1f"
+
+[[n]]
+near = "an estimate above 12 GiB"
+text = "12"
+expr = "J('packed_postings_outcome')['streaming_build']['limit_gib']"
+fmt = ".0f"
+
+[[n]]
+near = "started with 92 GB free"
+text = "92"
+expr = "min(J(n)['disk']['start']['paths']['/']['free_bytes'] for n in ('index_scale_nq', 'index_scale_msmarco')) / 1e9"
+fmt = ".0f"
+
+[[n]]
+near = "with exact lengths is 0.1845"
+text = "0.1845"
+expr = "J('index_scale_msmarco')['quality']['exact_lengths']['mrr@10']"
+fmt = ".4f"
+
+[[n]]
+near = "Of 17 claims written before the runs"
+text = "17"
+expr = "J('packed_postings_outcome')['of']"
+fmt = "d"
+
+[[n]]
+near = "before the runs, 15 held"
+text = "15"
+expr = "J('packed_postings_outcome')['held']"
+fmt = "d"
+
+[[n]]
+near = "not postings are 36.7% of NQ's packed file"
+text = "36.7"
+expr = "J('index_scale_nq')['file_plan']['other_share_of_planned'] * 100"
+fmt = ".1f"
+
+[[n]]
+near = "or more (41.8% on MS MARCO)"
+text = "41.8"
+expr = "J('index_scale_msmarco')['file_plan']['other_share_of_planned'] * 100"
+fmt = ".1f"
+
+[[n]]
+near = "MS MARCO built in 155 s"
+text = "155"
+expr = "J('index_scale_msmarco')['build_summary']['add_build_save_s']"
+fmt = ".0f"
+
+[[n]]
+near = "where I predicted 200 to"
+text = "200"
+expr = "[c for c in J('packed_postings_prediction')['claims'] if c['id'] == 'msmarco_build_s'][0]['low']"
+fmt = "d"
+
+[[n]]
+near = "predicted 200 to 420"
+text = "420"
+expr = "[c for c in J('packed_postings_prediction')['claims'] if c['id'] == 'msmarco_build_s'][0]['high']"
+fmt = "d"
+
+[[n]]
+near = "The 21M estimate assumes"
+text = "21"
+expr = "J('packed_postings_outcome')['streaming_build']['passages'] / 1e6"
+fmt = ".0f"
