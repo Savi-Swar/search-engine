@@ -1,0 +1,253 @@
+{
+ "claims": [
+  {
+   "id": "passages",
+   "claim": "the index holds 50,000,000 passages",
+   "is": 50000000,
+   "p": 0.97,
+   "value": 50000000,
+   "held": true
+  },
+  {
+   "id": "dev_kept",
+   "claim": "dev_kept is between 2,700 and 2,800",
+   "low": 2700,
+   "high": 2800,
+   "p": 0.9,
+   "expect": 2750,
+   "value": 2755,
+   "held": true
+  },
+  {
+   "id": "dev2_kept",
+   "claim": "dev2_kept is between 2,950 and 3,050",
+   "low": 2950,
+   "high": 3050,
+   "p": 0.9,
+   "expect": 3015,
+   "value": 3022,
+   "held": true
+  },
+  {
+   "id": "postings",
+   "claim": "postings is between 1.2 and 1.7 billion",
+   "low": 1200000000.0,
+   "high": 1700000000.0,
+   "p": 0.8,
+   "expect": 1410000000.0,
+   "value": 1389085780,
+   "held": true
+  },
+  {
+   "id": "file_gb",
+   "claim": "file_gb is between 4.2 and 6.5",
+   "low": 4.2,
+   "high": 6.5,
+   "p": 0.75,
+   "expect": 5.0,
+   "value": 5.056590656,
+   "held": true
+  },
+  {
+   "id": "part_peak_gib",
+   "claim": "part_peak_gib is at most 0.9",
+   "high": 0.9,
+   "p": 0.8,
+   "expect": 0.5,
+   "value": 0.438873291015625,
+   "held": true
+  },
+  {
+   "id": "growth",
+   "claim": "growth is at most 1.30 over the 100 parts",
+   "high": 1.3,
+   "p": 0.7,
+   "expect": 1.12,
+   "value": 1.1423578357875506,
+   "held": true
+  },
+  {
+   "id": "merge_anon_gib",
+   "claim": "merge_anon_gib is at most 6.0",
+   "high": 6.0,
+   "p": 0.75,
+   "expect": 3.9,
+   "value": 3.0164947509765625,
+   "held": true
+  },
+  {
+   "id": "build_peak_gib",
+   "claim": "build_peak_gib is at most 13.0",
+   "high": 13.0,
+   "p": 0.75,
+   "expect": 9.4,
+   "value": 8.283317565917969,
+   "held": true
+  },
+  {
+   "id": "build_s",
+   "claim": "build_s is at most 3,600",
+   "high": 3600,
+   "p": 0.75,
+   "expect": 1800,
+   "value": 1156.2440490169995,
+   "held": true
+  },
+  {
+   "id": "dev_mrr100",
+   "claim": "dev_mrr100 is above the whole collection's 0.0719 and at most 0.20",
+   "low": 0.0719,
+   "high": 0.2,
+   "p": 0.8,
+   "expect": 0.11,
+   "value": 0.1063650538289543,
+   "held": true
+  },
+  {
+   "id": "dev_r1000",
+   "claim": "dev_r1000 is above the whole collection's 0.5733 and at most 0.85",
+   "low": 0.5733,
+   "high": 0.85,
+   "p": 0.8,
+   "expect": 0.68,
+   "value": 0.6566243194192377,
+   "held": true
+  },
+  {
+   "id": "query_ms_k10",
+   "claim": "query_ms_k10 is at most 60",
+   "high": 60.0,
+   "p": 0.75,
+   "expect": 25.0,
+   "value": 20.836737904000074,
+   "held": true
+  }
+ ],
+ "held": 13,
+ "of": 13,
+ "missed": [],
+ "not_scored": [],
+ "values": {
+  "whole": true,
+  "passages": 50000000,
+  "dev_kept": 2755,
+  "dev2_kept": 3022,
+  "postings": 1389085780,
+  "file_gb": 5.056590656,
+  "part_peak_gib": 0.438873291015625,
+  "growth": 1.1423578357875506,
+  "merge_anon_gib": 3.0164947509765625,
+  "build_peak_gib": 8.283317565917969,
+  "build_s": 1156.2440490169995,
+  "dev_mrr100": 0.1063650538289543,
+  "dev_r1000": 0.6566243194192377,
+  "query_ms_k10": 20.836737904000074
+ },
+ "reported": {
+  "part_peaks": {
+   "parts": 100,
+   "first_gib": 0.3841819763183594,
+   "largest_gib": 0.438873291015625,
+   "largest_part": 79,
+   "thirds_sizes": [
+    33,
+    33,
+    34
+   ],
+   "thirds_mean_gib": [
+    0.40165167143850616,
+    0.40783240578391333,
+    0.41492753870346966
+   ],
+   "thirds_rank_correlation": [
+    0.4184491978609626,
+    -0.5645053475935828,
+    -0.18624904507257448
+   ],
+   "rank_correlation": 0.3695769576957696
+  },
+  "held_after_part": {
+   "parts": 100,
+   "first_gib": 0.19787979125976562,
+   "largest_gib": 0.29875946044921875,
+   "largest_part": 41,
+   "thirds_sizes": [
+    33,
+    33,
+    34
+   ],
+   "thirds_mean_gib": [
+    0.2598391446200284,
+    0.2468522967714252,
+    0.24550920374253216
+   ],
+   "thirds_rank_correlation": [
+    -0.20472967398294697,
+    -0.2270143891506457,
+    0.03988386354635716
+   ],
+   "rank_correlation": -0.1227512211867839
+  },
+  "merge_added_gib": 2.7347030639648438,
+  "held_after_last_part_gib": 0.28179168701171875,
+  "files_used": 25,
+  "fetched_during_build": 0,
+  "fetch_gb": 8.331598357,
+  "fetch_s": 70.45197385099999,
+  "over_reference": {
+   "dev": {
+    "mrr100": 1.4793470629896284,
+    "r100": 1.2656625067383573,
+    "r1000": 1.1453415653571213
+   },
+   "dev2": {
+    "mrr100": 1.4009343997543273,
+    "r100": 1.253854758337353,
+    "r1000": 1.143448170439479
+   }
+  }
+ },
+ "cpu": "AMD EPYC 9V74 80-Core Processor",
+ "next_size": {
+  "passages": 138364198,
+  "merge_anon_bytes_per_doc": 64.77873152,
+  "estimated_merge_anon_gib": 8.347497539801635,
+  "merge_anon_limit_gib": 10.0,
+  "go": true
+ },
+ "pushed": {
+  "prediction": "2026-12-14T18:53:17Z",
+  "run_created": "2026-12-14T18:53:25Z",
+  "run_finished": "2026-12-14T19:19:15Z",
+  "how": "the prediction's time is the branch's creation in the repository's activity (its head 9665687); the run's are the offload run's created_at and updated_at"
+ },
+ "order_of_events": [
+  "The prediction (9665687) reached GitHub at 18:53:17Z on 2026-12-14, when the branch was created with it as its head. The one runner run (offload 49365703120) was created at 18:53:25Z and finished at 19:19:15Z; its command returned 0.",
+  "Before it: the smoke run on the Mac over the first 400,000 passages that the prediction describes, and no other build of more passages."
+ ],
+ "reading": [
+  "13 of 13 claims held.",
+  "The first 50,000,000 passages are files 00 to 24 whole: each holds 2,000,000 passages, so the cut came at the end of file 24, and file 25, fetched ahead, was not read.",
+  "The parts' peaks went from 0.384 GiB in the first part to at most 0.439 GiB (part 79, counting from 0). By thirds of the 100 parts (33, 33 and 34) they average 0.402, 0.408 and 0.415 GiB; their rank correlation with part order is 0.37 over all parts and 0.42, -0.56 and -0.19 within the thirds.",
+  "The anonymous memory held after each dropped part averages 0.260, 0.247 and 0.246 GiB by thirds (rank correlation -0.12 over all parts): its thirds' means do not increase. What holds it is still not known.",
+  "The merge's anonymous memory peaked at 3.02 GiB, of which 0.28 GiB was held when the last part had been dropped; the merge added 2.73 GiB. The build's resident peak, 8.28 GiB, is the merge's: that anonymous memory plus the part files it maps.",
+  "On the 2,755 dev queries with a judged passage in the prefix, MRR@100 is 0.1064 and R@1000 0.6566; on dev2's 3,022, 0.1124 and 0.6677. Over the whole collection's published BM25 these are 1.48 and 1.15 times on dev and 1.40 and 1.14 times on dev2: higher, as expected with 2.8 times fewer passages, and not a match of any published number. One dev query returned fewer than 1,000 hits.",
+  "The build took 1,156 s (1,086 s for the parts, 70 s for the merge); the fetch of 8.33 GB, with the member table and the query and judgment files, took 70 s. A query took 20.8 ms at 10 results and 31.7 ms at 100, on one thread."
+ ],
+ "against_my_expectations": [
+  "Faster and smaller than I expected: the build took 1,156 s against my 1,800, the merge's anonymous memory 3.02 GiB against 3.9, the build's peak 8.28 GiB against 9.4, and a query 20.8 ms against 25.",
+  "The scores came out a little under what I expected (0.1064 against 0.11, 0.6566 against 0.68), and growth a little over (1.142 against 1.12).",
+  "This runner's CPU (AMD EPYC 9V74 80-Core Processor) is the model of the MS MARCO v1 parts-build run, not the Wikipedia run's, so the build's 0.83 microseconds a posting against the Wikipedia run's 0.98 does not separate the CPU from the collection."
+ ],
+ "decisions": [
+  "Quality: both score claims held, so by the prediction's rule the README gives the scores with the caveat that they are on a prefix and the queries judged in it, with the whole collection's numbers beside them as context, not as a match.",
+  "Next size: the merge's anonymous memory, 64.8 bytes a passage, scales to 8.35 GiB at 138,364,198 passages, under the rule's 10 GiB, so the next run is the whole MS MARCO v2 collection with this merge as it is, scored directly against Anserini's numbers. The rule reads anonymous memory alone: at that size the part files the merge maps would come to about 16 GB beside it, on a runner with 15.6 GiB of memory. Those are file pages the kernel can drop; the next prediction has to weigh them."
+ ],
+ "limits": [
+  "One run, on the CPU the runner happened to have.",
+  "No published number applies to the prefix: the comparison with the whole collection is directional, and the kept queries are those judged in the prefix, not a random sample of the dev sets.",
+  "Exact document lengths here, Lucene's one-byte norms in the reference.",
+  "Query time is one thread on the first 1,000 kept dev queries with the whole file in memory; nothing here is a served measurement.",
+  "The passages, the part files and the index were deleted at the end of the job, and the results hold no passage text. The index was unlinked while still mapped, so the free disk read at the end still counts it; the runner is discarded after the job."
+ ]
+}

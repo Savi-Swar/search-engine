@@ -1,0 +1,17 @@
+{
+ "theirs_url": "https://raw.githubusercontent.com/castorini/anserini-tools/master/topics/topics.dpr.nq.test.jsonl",
+ "source": "anserini-tools commit 4f6f950ce57acc16559f83bac23c21a335e19c7a (the last commit to touch the file), fetched 2026-12-14; nq-test.qa.csv fetched again from DPR's QUESTIONS_URL, the URL the run downloaded from",
+ "ours_file": "nq-test.qa.csv",
+ "ours_file_sha256": "480cfe1d5b81bedd879ffe7c6a9ec294d317811e71c44daabfe242ca9d719d46",
+ "theirs_file": "topics.dpr.nq.test.jsonl",
+ "theirs_file_sha256": "0f68cd23a950418d81f421557de00d702cdd2486bd4aec49b24ac4de999c0aca",
+ "ours_questions": 3610,
+ "theirs_questions": 3610,
+ "questions_sha256": {
+  "ours": "31000308586ff05ba7a7965c192649b553fcf440b331cf62d0d04de253e25999",
+  "theirs": "31000308586ff05ba7a7965c192649b553fcf440b331cf62d0d04de253e25999"
+ },
+ "same_questions_in_order": true,
+ "same_question_set": true,
+ "same_answers_in_order": true
+}

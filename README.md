@@ -12,6 +12,7 @@
 | HNSW on 1,000,000 arXiv abstract vectors (the target scale), `ef = 40`, all cores of an Apple M4 | recall@10 0.9661 at 29,360 queries/s | hnswlib on the same 1M vectors: 0.9626 at 24,635 queries/s, but its macOS arm64 build has no NEON kernels, so this is not a fair speed comparison |
 | HNSW against hnswlib on x86 (100,000 vectors, `ef = 40`, one GitHub Actions job with AVX-512) | hnswlib is faster: ours reaches 0.77x its queries/s (16,905 against 21,960) at recall@10 0.9849 against 0.9811 | hnswlib built with `-march=native`, ours built for the same CPU, one round |
 | One BM25 index over 21,015,324 Wikipedia passages, built on a free 16 GB GitHub runner | built in 1,158 s at a peak of 4.58 GiB by building parts and merging them on disk; top-20 accuracy 0.6302 and top-100 0.7825 on the 3,610 NQ test questions | Pyserini's published BM25 on the same collection: 0.6294 and 0.7825 |
+| One BM25 index over the first 50,000,000 MS MARCO v2 passages, built on one free 16 GB GitHub runner | built in 1,156 s at a peak of 8.28 GiB; MRR@100 0.1064 and R@1000 0.6566 on the 2,755 dev queries judged in those passages | Anserini's published BM25 on the whole 138,364,198-passage collection: 0.0719 and 0.5733 (context, not the same collection) |
 | Live demo | hybrid search (BM25 + dense vectors, fused), autocomplete and spelling correction over 2M arXiv documents: **https://saviturswarup.com/search-engine/**; the page's request answers at a p99 of 50.0 ms with one client, warm, against a 100 ms target | runs on a laptop behind a free tunnel; when it is down the page shows committed example results |
 
 With exact document lengths instead of Lucene's norms, the mean BM25 gap is -0.06 and the largest single gap is ArguAna's +0.62 (in this index's favour). Every number comes from a committed file in `results/`; CI fails if the README drifts from it.
@@ -404,6 +405,54 @@ Two claims held narrowly, and both were far from what I expected: the build took
 The parts' peaks rose over the first third of the 42 full parts and were level after it: by thirds they average 0.680, 0.697 and 0.697 GiB. The largest later part is 1.09 times the first, and the last ten full parts average 1.03 times the ten after the first. By the rule written in the prediction, the merge's anonymous memory (71 bytes a passage) scales to 3.3 GiB at 50 million passages, under its limit of 8 GiB, so the next size is built with this merge as it is.
 
 Limits: one run on whatever CPU the runner had. The comparison is of top-k accuracy by answer string against a published number, with exact document lengths where Lucene uses one-byte norms; it is not a comparison of rankings. Query time is one thread on the first 1,000 questions with the whole file in memory. The index file was deleted at the end of the job and is not served anywhere.
+
+### One index over the first 50M passages of MS MARCO v2, built on a free runner
+
+The first 50,000,000 passages of MS MARCO v2 passage (138,364,198 passages in 70 gzipped files inside one tar), taken in file and line order, were indexed on one standard GitHub Actions runner (4 vCPU, 16 GB): 100 parts of 500,000 passages each, merged into one packed file of 5.06 GB holding 1,389,085,780 postings. Each file was fetched by its own byte range of the tar: 8.33 GB, with the tar's member table and the query and judgment files, in 70 s. The build took 1,156 s and peaked at 8.28 GiB of resident memory. The prediction, with 13 claims, reached GitHub before the run started (`results/marco_v2_scale_prediction.json`); all 13 held. MS MARCO is for non-commercial research only (Microsoft's terms, in the README of `microsoft/msmarco`): the job deleted the passages and the index, and the results hold counts, times and passage ids.
+
+<!-- BEGIN GENERATED: marco_v2_sizes -->
+| Collection | Passages | Postings | Parts | Merged file, GB | Build, s (of which merge) | Largest peak of a part, GiB | Merge, anonymous memory, GiB | Peak resident memory of the build, GiB | Query, ms (10 results, one thread) | Runner CPU |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| NQ | 2,681,468 | 118,640,084 | 6 | 0.33 | 78 (4) | 0.57 | 0.30 | 0.65 | 3.3 | AMD EPYC 9V45 96-Core Processor |
+| MS MARCO passage | 8,841,823 | 266,126,090 | 9 | 0.83 | 194 (9) | 0.78 | 0.72 | 1.57 | 4.5 | AMD EPYC 9V74 80-Core Processor |
+| Wikipedia (DPR, 100-word passages) | 21,015,324 | 1,183,143,089 | 43 | 2.86 | 1,158 (44) | 0.72 | 1.39 | 4.58 | 28.5 | Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz |
+| MS MARCO v2 passage, first 50M | 50,000,000 | 1,389,085,780 | 100 | 5.06 | 1,156 (70) | 0.44 | 3.02 | 8.28 | 20.8 | AMD EPYC 9V74 80-Core Processor |
+<!-- END GENERATED: marco_v2_sizes -->
+
+The rows are four runs on three CPU models; the MS MARCO v2 run had the CPU model of the MS MARCO passage row. Its build's peak is the merge's: 3.02 GiB of anonymous memory, of which 0.28 GiB was held when the last part had been dropped and 2.73 GiB was added by the merge, plus the part files it maps. A part's peak went from 0.384 GiB in the first part to at most 0.439 GiB; by thirds of the 100 parts the peaks average 0.402, 0.408 and 0.415 GiB, with a rank correlation of 0.37 with part order.
+
+No published number exists for a prefix of the collection, so retrieval is scored on the dev and dev2 queries with at least one judged passage among the first 50,000,000, against the judged passages there: MRR@100, R@100 and R@1000 as trec_eval computes them. Anserini's BM25 on the whole collection, quoted with its source in the prediction, is beside them as context, not as a reference: with 2.8 times fewer passages competing, the prefix should score higher, and it does.
+
+<!-- BEGIN GENERATED: marco_v2_quality -->
+| BM25, k1 = 0.9, b = 0.4 | Queries | MRR@100 | R@100 | R@1000 |
+|---|---:|---:|---:|---:|
+| Anserini, published, whole collection (138,364,198 passages), dev | 3,903 | 0.0719 | 0.3397 | 0.5733 |
+| Ours, first 50,000,000 passages, dev queries judged in them | 2,755 | 0.1064 | 0.4299 | 0.6566 |
+| Anserini, published, whole collection (138,364,198 passages), dev2 | 4,281 | 0.0802 | 0.3459 | 0.5839 |
+| Ours, first 50,000,000 passages, dev2 queries judged in them | 3,022 | 0.1124 | 0.4337 | 0.6677 |
+<!-- END GENERATED: marco_v2_quality -->
+
+<!-- BEGIN GENERATED: marco_v2_claims -->
+| Claim, written before the run | Probability given | Measured | Held |
+|---|---:|---:|---|
+| the index holds 50,000,000 passages | 0.97 | 50,000,000 | yes |
+| dev_kept is between 2,700 and 2,800 | 0.90 | 2,755 | yes |
+| dev2_kept is between 2,950 and 3,050 | 0.90 | 3,022 | yes |
+| postings is between 1.2 and 1.7 billion | 0.80 | 1,389,085,780 | yes |
+| file_gb is between 4.2 and 6.5 | 0.75 | 5.06 | yes |
+| part_peak_gib is at most 0.9 | 0.80 | 0.44 | yes |
+| growth is at most 1.30 over the 100 parts | 0.70 | 1.14 | yes |
+| merge_anon_gib is at most 6.0 | 0.75 | 3.02 | yes |
+| build_peak_gib is at most 13.0 | 0.75 | 8.28 | yes |
+| build_s is at most 3,600 | 0.75 | 1,156 | yes |
+| dev_mrr100 is above the whole collection's 0.0719 and at most 0.20 | 0.80 | 0.1064 | yes |
+| dev_r1000 is above the whole collection's 0.5733 and at most 0.85 | 0.80 | 0.6566 | yes |
+| query_ms_k10 is at most 60 | 0.75 | 20.84 | yes |
+<!-- END GENERATED: marco_v2_claims -->
+
+By the rule written in the prediction, the merge's anonymous memory (64.8 bytes a passage) scales to 8.35 GiB at the whole collection's 138,364,198 passages, under its limit of 10 GiB, so the next run is the whole of MS MARCO v2, scored directly against Anserini's numbers. The rule reads anonymous memory alone; at that size the part files the merge maps would add about 16 GB of file pages beside it, on a runner with 15.6 GiB of memory, and the next prediction has to weigh that.
+
+Limits: one run on whatever CPU the runner had. The queries scored are those judged in the prefix, not a random sample of the dev sets. Exact document lengths here, Lucene's one-byte norms in the reference. Query time is one thread on the first 1,000 kept dev queries with the whole file in memory.
 
 ### Hybrid fusion and reranking on BEIR (nDCG@10)
 

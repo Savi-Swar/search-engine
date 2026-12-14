@@ -175,6 +175,9 @@
   "2026-12-14, after the verifier's read of 8e7c055: this outcome and the README first said that the parts' peaks did not rise over the 42 full parts. I read that from one ratio, the last ten full parts over the ten after the first, which was 1.027, under a line of 1.05 that I drew after the run. The ratio did show the rise (the later two thirds over the first give 1.024); the mistake was reading it as no rise. The series by thirds, now in the reading, shows a rise over the first third and none after it. It is the mistake of a summary ratio standing in for the series that I had made about MS MARCO earlier the same day.",
   "2026-12-14, after the verifier's read of c83020d: the entry above first said that ratio 'skips most of the first third'. It does not: the ten parts after the first are ten of the first third's fourteen. The entry is reworded; this note records that it was."
  ],
+ "addenda": [
+  "2026-12-14, after PR 105 was merged: the prediction took Pyserini's dpr-nq-test topics to be the questions this run scored by their name and count, without comparing them. Compared since (results/nq_topics_check.json): DPR's nq-test.qa.csv and anserini-tools' topics.dpr.nq.test.jsonl hold the same 3,610 questions in the same order, with the same answer lists. Whether the passages in Pyserini's index keep the doubled quotes of psgs_w100.tsv is still not checked."
+ ],
  "limits": [
   "One run, on the CPU the runner happened to have.",
   "The reference is Pyserini's published number, not a run of Pyserini on the same machine; its indexed contents and analyzer are taken from its documentation and scripts, as the prediction says.",

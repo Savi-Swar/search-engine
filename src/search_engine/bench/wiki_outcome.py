@@ -5,11 +5,20 @@
 reads ``results/wiki_scale_prediction.json`` and ``results/wiki_scale.json``
 and writes the computed part of ``results/wiki_scale_outcome.json``, keeping
 the notes written by hand in an existing file.
+
+    uv run python -m search_engine.bench.wiki_outcome topics OURS THEIRS
+
+compares DPR's ``nq-test.qa.csv`` (OURS, the questions the run scored) with
+Pyserini's ``dpr-nq-test`` topics (THEIRS, anserini-tools'
+``topics/topics.dpr.nq.test.jsonl``) and writes
+``results/nq_topics_check.json``.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -98,7 +107,46 @@ def outcome(prediction: dict[str, Any], run: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+TOPICS_URL = (
+    "https://raw.githubusercontent.com/castorini/anserini-tools/master/topics/"
+    "topics.dpr.nq.test.jsonl"
+)
+
+
+def topics_check(ours: Path, theirs: Path) -> dict[str, Any]:
+    """Whether the two files hold the same questions with the same answers, in order."""
+    from search_engine import dpr
+
+    a = dpr.load_questions(ours)
+    with theirs.open(encoding="utf-8") as f:
+        b = [json.loads(line) for line in f if line.strip()]
+    qa, qb = [q for q, _ in a], [r["question"] for r in b]
+
+    def digest(xs: list[str]) -> str:
+        return hashlib.sha256("\n".join(xs).encode()).hexdigest()
+
+    return {
+        "ours_file": ours.name,
+        "ours_file_sha256": hashlib.sha256(ours.read_bytes()).hexdigest(),
+        "theirs_file": theirs.name,
+        "theirs_file_sha256": hashlib.sha256(theirs.read_bytes()).hexdigest(),
+        "ours_questions": len(qa),
+        "theirs_questions": len(qb),
+        "questions_sha256": {"ours": digest(qa), "theirs": digest(qb)},
+        "same_questions_in_order": qa == qb,
+        "same_question_set": sorted(qa) == sorted(qb),
+        "same_answers_in_order": [list(x) for _, x in a] == [r["answer"] for r in b],
+    }
+
+
 def main() -> None:
+    if sys.argv[1:2] == ["topics"]:
+        ours, theirs, *source = sys.argv[2:]
+        out = {"theirs_url": TOPICS_URL, "source": " ".join(source)}
+        out.update(topics_check(Path(ours), Path(theirs)))
+        (RESULTS / "nq_topics_check.json").write_text(json.dumps(out, indent=1) + "\n")
+        print(json.dumps(out, indent=1))
+        return
     prediction = json.loads((RESULTS / "wiki_scale_prediction.json").read_text())
     run = json.loads((RESULTS / "wiki_scale.json").read_text())
     path = RESULTS / "wiki_scale_outcome.json"

@@ -1,0 +1,178 @@
+{
+ "written_at": "2026-12-14",
+ "written_before": "any run of bench/marco_v2_scale on a runner and any build of more than 400,000 MS MARCO v2 passages. What I had looked at: the tar's member headers (70 files, their sizes and order), the dev and dev2 judgments counted by the file their passages are in, Anserini's published numbers below, and one smoke run on the Mac over the first 400,000 passages of file 00.",
+ "question": "The roadmap's next size after the 21M Wikipedia index (results/wiki_scale_outcome.json, whose next-size rule said go at 50 million) is an index of 50 million documents on free hardware, with relevance scored. This run builds one index over the first 50,000,000 passages of MS MARCO v2 passage on a standard GitHub runner, 500,000 passages a part, and scores the dev and dev2 queries that have a judged passage among them. What it costs to build (time, memory, disk), how large the file is, how retrieval compares with BM25 on the whole collection, and how long a query takes.",
+ "collection": {
+  "what": "MS MARCO v2 passage: 138,364,198 passages in 70 gzipped JSON-lines files (msmarco_passage_00.gz to _69.gz) inside msmarco_v2_passage.tar, 21,768,192,000 bytes, at https://msmarco.z22.web.core.windows.net/msmarcoranking/msmarco_v2_passage.tar (Last-Modified 2023-11-09)",
+  "subset_rule": "the passages in file order (00, 01, ...) and line order within a file, the first 50,000,000. Fixed before any build; it is the 'first N by docid' rule control named, taken as it is. The indexed text is the passage field alone, as in Anserini's msmarco-v2-passage index.",
+  "licence": "Microsoft's terms, in the README of https://github.com/microsoft/msmarco (read 2026-12-14): the MS MARCO datasets are for non-commercial research purposes only, free of charge, without a licence to other rights. The run keeps no passage text and no index after it ends: the job deletes both, and the results hold counts, times and passage ids.",
+  "judgments": "passv2_dev_qrels.tsv (3,903 queries, 4,009 judgments) and passv2_dev2_qrels.tsv (4,281 queries, 4,411 judgments) from the same site; every judgment there is relevance 1. A query is kept when at least one of its judged passages is in the index, and is scored against the judged passages that are."
+ },
+ "reference": {
+  "what": "Anserini's BM25 (default, k1 = 0.9, b = 0.4) on the whole 138,364,198-passage collection",
+  "dev": {
+   "mrr100": 0.0719,
+   "r100": 0.3397,
+   "r1000": 0.5733
+  },
+  "dev2": {
+   "mrr100": 0.0802,
+   "r100": 0.3459,
+   "r1000": 0.5839
+  },
+  "source": "https://github.com/castorini/anserini/blob/master/docs/reproduce/from-document-collection/msmarco-v2-passage.md, the tables MRR@100, R@100 and R@1000, column 'BM25 (default)'. Read from the raw file on 2026-12-14.",
+  "not_comparable": "No published number exists for this prefix. The reference is the whole collection with every dev query: 2.8 times the passages, and all queries rather than those judged in the prefix. Fewer passages compete with each judged one here, so I expect higher scores than the reference; the claims below say only that, with an upper bound of my own. This is not a reproduction check like the 21M run's."
+ },
+ "known_when_written": [
+  "smoke run on the Mac over the first 400,000 passages, 100,000 a part (not a result, not committed): 11,271,555 postings (28.18 a passage), 236,011 terms, a 49,710,704-byte file (124.3 bytes a passage; ids 27.4 bytes a passage, 10,942,746 bytes), 113,549,594 characters of text (284 a passage), parts and merge 5.0 s, 0.25 ms a query at 10 results; it kept 35 dev and 40 dev2 queries, too few to say anything about the whole prefix",
+  "the 21M run (results/wiki_scale.json): 0.98 microseconds a posting for parts and merge (1,158 s for 1,183,143,089 postings), merge anonymous memory 1.52 times the file's sections other than the packed postings, a part's peak 0.68 to 0.73 GiB at 56 postings a passage, growth 1.094 over 42 full parts (the peaks rose over the first third and were level after), 28.5 ms a query at 10 results on a CPU slower than the earlier runs'",
+  "the merge keeps on the heap every section of the output but the packed postings: for ids that is the id bytes, an 8-byte end and a 4-byte order entry a passage, plus a 4-byte length",
+  "the tar's members are in file order; by compressed size (157.3 bytes a passage on average) passage 50,000,000 falls in file 24, and files 00 to 25 are fetched before the build (8.33 GB); a file past those is fetched when the build reaches it, inside the build's time",
+  "counted from the judgments alone: through file 23, 2,743 dev and 3,008 dev2 queries have a judged passage; through file 24, 2,755 and 3,022",
+  "the runner in the 21M run showed 92 GB free on / and 15 GiB of memory"
+ ],
+ "command": "uv run --no-sync python -m search_engine.bench.marco_v2_scale --out marco_v2_scale --drop-index --drop-corpus, on one GitHub-hosted ubuntu-latest runner through offload, with SE_WHERE and SE_KEEP_DIR set as in the 21M run. The defaults are the run: 50,000,000 passages, 500,000 a part, files 00 to 25 fetched first with 4 threads, depth 1000, query time on the first 1,000 kept dev queries at 10 and 100 results, 3 rounds.",
+ "definitions": {
+  "passages": "index.docs of results/marco_v2_scale.json",
+  "dev_kept, dev2_kept": "retrieval.dev.kept, retrieval.dev2.kept",
+  "postings": "index.postings",
+  "file_gb": "index.file_bytes / 10^9: the merged version-3 file",
+  "part_peak_gib": "build_summary.part_peak_rss_bytes / 2^30: the largest resident peak of a part, the mark reset between parts",
+  "growth": "the largest peak of a later full part over the first part's (bench/parts_build.growth); here all 100 parts are full",
+  "merge_anon_gib": "build_summary.merge_anon_peak_bytes / 2^30: the merge's anonymous memory, sampled every 0.1 s",
+  "build_peak_gib": "build_summary.peak_rss_bytes / 2^30: the larger of the parts' and the merge's resident peaks, mapped part files included",
+  "build_s": "build_summary.add_build_save_s: reading and parsing the passages, any file fetched during the build, the parts and the merge; the fetch of files 00 to 25 is not in it",
+  "dev_mrr100, dev_r1000": "retrieval.dev.rr100, retrieval.dev.r1000",
+  "query_ms_k10": "query_time.k10.mean_ms_median: one thread, the first 1,000 kept dev queries, 10 results, the median of 3 rounds of the mean"
+ },
+ "claims": [
+  {
+   "id": "passages",
+   "claim": "the index holds 50,000,000 passages",
+   "is": 50000000,
+   "p": 0.97
+  },
+  {
+   "id": "dev_kept",
+   "claim": "dev_kept is between 2,700 and 2,800",
+   "low": 2700,
+   "high": 2800,
+   "p": 0.9,
+   "expect": 2750
+  },
+  {
+   "id": "dev2_kept",
+   "claim": "dev2_kept is between 2,950 and 3,050",
+   "low": 2950,
+   "high": 3050,
+   "p": 0.9,
+   "expect": 3015
+  },
+  {
+   "id": "postings",
+   "claim": "postings is between 1.2 and 1.7 billion",
+   "low": 1200000000.0,
+   "high": 1700000000.0,
+   "p": 0.8,
+   "expect": 1410000000.0
+  },
+  {
+   "id": "file_gb",
+   "claim": "file_gb is between 4.2 and 6.5",
+   "low": 4.2,
+   "high": 6.5,
+   "p": 0.75,
+   "expect": 5.0
+  },
+  {
+   "id": "part_peak_gib",
+   "claim": "part_peak_gib is at most 0.9",
+   "high": 0.9,
+   "p": 0.8,
+   "expect": 0.5
+  },
+  {
+   "id": "growth",
+   "claim": "growth is at most 1.30 over the 100 parts",
+   "high": 1.3,
+   "p": 0.7,
+   "expect": 1.12
+  },
+  {
+   "id": "merge_anon_gib",
+   "claim": "merge_anon_gib is at most 6.0",
+   "high": 6.0,
+   "p": 0.75,
+   "expect": 3.9
+  },
+  {
+   "id": "build_peak_gib",
+   "claim": "build_peak_gib is at most 13.0",
+   "high": 13.0,
+   "p": 0.75,
+   "expect": 9.4
+  },
+  {
+   "id": "build_s",
+   "claim": "build_s is at most 3,600",
+   "high": 3600,
+   "p": 0.75,
+   "expect": 1800
+  },
+  {
+   "id": "dev_mrr100",
+   "claim": "dev_mrr100 is above the whole collection's 0.0719 and at most 0.20",
+   "low": 0.0719,
+   "high": 0.2,
+   "p": 0.8,
+   "expect": 0.11
+  },
+  {
+   "id": "dev_r1000",
+   "claim": "dev_r1000 is above the whole collection's 0.5733 and at most 0.85",
+   "low": 0.5733,
+   "high": 0.85,
+   "p": 0.8,
+   "expect": 0.68
+  },
+  {
+   "id": "query_ms_k10",
+   "claim": "query_ms_k10 is at most 60",
+   "high": 60.0,
+   "p": 0.75,
+   "expect": 25.0
+  }
+ ],
+ "how_i_got_the_expectations": [
+  "passages: the rule takes exactly 50,000,000 of 138,364,198",
+  "dev_kept, dev2_kept: the counts through files 23 and 24 above, with the cut inside file 24",
+  "postings: 28.18 a passage on the smoke prefix times 50,000,000 is 1.41 billion; the prefix is one file's first fifth, so the range is wide",
+  "file_gb: packed postings at about 1.61 bytes a posting (the smoke file) is 2.27 GB; ids, their ends and order and the lengths at 43.4 bytes a passage are 2.17 GB; about 15 million blocks at 22 bytes is 0.34 GB; about 4 to 7 million terms (236,011 scaled by 125 times the passages at exponents 0.6 to 0.7) at about 32 bytes is 0.14 to 0.22 GB",
+  "part_peak_gib: about 21 bytes a posting for a part's 14 million postings, plus the process and its ids",
+  "growth: the 21M run's 1.094, with room for more parts",
+  "merge_anon_gib: the sections other than the packed postings, about 2.7 GB, times the 1.52 of the 21M run",
+  "build_peak_gib: the merge's anonymous memory plus the part files it maps (about 1.15 times the merged file)",
+  "build_s: 0.98 microseconds a posting as in the 21M run is 1,380 s, plus about 4 microseconds a passage to parse the JSON lines (200 s) and the merge's sort of 50 million ids",
+  "dev_mrr100, dev_r1000: with 2.8 times fewer passages, a judged passage's rank should shrink by about that much; R@1000 here is then about the whole collection's recall at 2,800, and MRR@100 rises less than that because rank 1 cannot improve",
+  "query_ms_k10: 4.5 to 4.9 ms on MS MARCO v1 (8.8 million passages) and 28.5 ms on the 21M index on a slower CPU; MS MARCO queries are shorter than NQ's"
+ ],
+ "reported_not_scored": [
+  "dev2's MRR@100, R@100 and R@1000, dev's R@100; the queries with fewer than 1,000 hits; the fetch's time and bytes, and each file fetched during the build; passages by file and the last passage id; free disk at start, after the fetch and at the end; the load's time; time of each search batch; each part's peak, by thirds with a rank correlation as for the 21M run; the merge's time and resident peak; bytes and postings a passage; the runner's CPU (lscpu)",
+  "alongside it in the README: index build time and peak build memory at each size measured so far (NQ 2.7M, MS MARCO 8.8M, Wikipedia 21M, MS MARCO v2 50M)"
+ ],
+ "decision_rules": [
+  "Quality: if dev_mrr100 and dev_r1000 both hold, the README gives the scores with the caveat that they are on a prefix and its judged queries, with the whole collection's numbers beside them as context, not as a match. If either misses, the README gives what was measured and says the cause is not known; the build's numbers stand either way.",
+  "Next size (next_size_rule): the merge's anonymous memory a passage measured here, times 138,364,198 passages, against 10.0 GiB. At or under it, the next run is the whole MS MARCO v2 collection with this merge as it is, scored directly against Anserini's numbers above; over it, the merge first learns to write the ids and other per-passage sections to disk as it goes.",
+  "If the run does not finish (memory, disk, time limit), its partial JSON is committed as a failed run with what it shows, and a second run needs a dated addendum pushed before it."
+ ],
+ "next_size_rule": {
+  "passages": 138364198,
+  "merge_anon_limit_gib": 10.0
+ },
+ "limits": [
+  "One run on whatever CPU the runner has.",
+  "No published reference applies to this prefix; the comparison with the whole collection is directional, and the upper bounds are mine.",
+  "The kept queries are those judged in the prefix, not a random sample of the dev set.",
+  "Exact document lengths here, Lucene's 1-byte norms in the reference."
+ ]
+}
