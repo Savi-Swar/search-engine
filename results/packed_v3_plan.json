@@ -1,0 +1,49 @@
+{
+ "written_at": "2026-12-14T05:40Z",
+ "addendum_to": "results/packed_postings_prediction.json (pushed 2026-12-14T02:04Z at 3bf9d5e, unchanged): its claims_for_version_3 and decision_rules stand as written; this file adds the commands, how each claim is read from the runs, and one claim the prediction did not make",
+ "written_before": "any run of bench/packed_ab.py or scripts/raw-path-check.sh on a runner, any version-3 file of NQ or MS MARCO, and the conversion of the demo's index",
+ "known_when_written": [
+  "The two baseline runs (results/index_scale_nq.json, results/index_scale_msmarco.json) and their outcome: 13.29 and 13.42 bits a posting by count, planned files 0.312 and 0.335 of the current ones.",
+  "Version 3 exists and its tests pass: on made-up corpora of at most 5,000 documents the packed index returns the same hits and work counters as the raw one, and the packed bytes equal packed_estimate's count.",
+  "One development run of bench/packed_ab.py on FiQA (57,638 documents, 648 queries) on the shared Mac while other work ran, to see that the benchmark runs end to end: no top-k or work mismatch, packed bytes equal to the estimate, file 0.302 of version 2's, version 3 over version 2 per round 1.14, 1.16, 1.22, 1.05, 1.19, 1.00 (plain MaxScore's own rounds varied 1.31 times), 1.18 interleaved inside each query. It is not a result: wrong corpus size (the whole index fits the cache), a busy machine, and it is not committed.",
+  "Nothing about version 3 on NQ or MS MARCO, and nothing about the raw path's time before and after the cursor change."
+ ],
+ "commands": {
+  "nq": "uv run python -m search_engine.bench.packed_ab nq --out packed_ab_nq, then scripts/raw-path-check.sh b4f611c68b719c7e6613bd147403190fc87f72c1 data/packed_ab/nq.v2.idx data/beir/nq \"$OUT\"",
+  "msmarco": "uv run python -m search_engine.bench.packed_ab msmarco --out packed_ab_msmarco",
+  "demo": "uv run python -m search_engine.bench.packed_ab convert ~/Projects/search-engine/data/demo/bm25.idx --dst <a scratch folder>/bm25.v3.idx --out packed_demo_file (on the Mac that serves the demo; the source file is only read and the demo is not restarted)",
+  "where": "nq and msmarco: one GitHub Actions ubuntu-latest runner each (4 vCPU, 16 GB), through ~/Projects/bin/offload -L, at the commit that adds this file; the CPU model is whatever GitHub assigns",
+  "defaults": "k = 10, plain MaxScore, 8 rounds over every judged query (NQ test: 3,452; MS MARCO dev: 6,980), 2 passes of the interleaved design"
+ },
+ "how_each_claim_is_read": {
+  "v3_identical": "identity.top_k_mismatches of the NQ run plus that of the MS MARCO run is 0: every judged query at k = 10 through the version-2 file and the version-3 file, internal doc ids and score bits compared (bench.packed_ab.compare)",
+  "v3_size_is_the_estimate": "size.packed_minus_estimate is 0 in both runs: the version-3 file's packed_bytes + packed_widths sections minus (doc_bytes + tf_bytes + 2 * blocks) of packed_estimate(128) taken on the raw index before saving",
+  "v3_query_time": "rounds.ratio_by_first of the NQ run: for the four rounds version 2 led and the four version 3 led, the median of (version 3's total time over the round) / (version 2's); both medians inside 1.00 to 1.30. Both files are memory-mapped and every posting has been read once by the loader and once by the identity pass before timing.",
+  "v3_not_much_slower": "the larger of those two medians is at most 1.30",
+  "demo_file": "v3_over_v2 of results/packed_demo_file.json is at most 0.40; the run must also show round_trip.identical (the version-3 file written back as version 2 has the source file's SHA-256), or the claim is not scored as held"
+ },
+ "claims": [
+  {
+   "id": "raw_path_unchanged",
+   "claim": "on the same NQ version-2 file and runner, the build at the measured commit takes between 0.97 and 1.03 times the time per query of the build at main b4f611c (plain MaxScore, k = 10, every judged query, 3 rounds a process, 8 processes in the order base new new base new base base new): the median over the four pairs of processes, with the same top-k from both builds",
+   "low": 0.97,
+   "high": 1.03,
+   "p": 0.6,
+   "why": "the evaluators became generic over a List cursor so that a packed list can stand in for the two slices; for raw postings the compiled code should be the same loops, but inlining can go either way and I have not timed it"
+  }
+ ],
+ "reported_not_scored": [
+  "identity.work_mismatches of both runs (the tests require 0; a nonzero count would be a bug to fix before anything else is read)",
+  "version 3 over version 2 on MS MARCO, round by round and interleaved",
+  "the interleaved ratio on NQ next to the rounds, with each format's ms per query in each design",
+  "each format's round-to-round spread and the ratio of per-query minimums",
+  "load seconds of each format (version 3's load decodes every block)",
+  "the version-3 file's size over version 2's on both corpora, against the planned 0.312 and 0.335"
+ ],
+ "decision_rule_reading": "Default format (the prediction's second rule) is read on the larger of the two NQ round-by-round medians. If raw_path_unchanged misses on the slow side (the ratio above 1.03), version 3 is compared with the raw path as it was on main: that larger median times the raw-path ratio (bench.packed_ab.outcome), and the raw path's loss is reported as its own finding. If any top-k differs, no time is read until it is fixed.",
+ "limits": [
+  "One runner run per corpus; a time ratio from one runner is one draw of GitHub's CPU models. The baseline runs landed on an AMD EPYC 7763 and an EPYC 9V45.",
+  "In memory only: both files fit the runner's page cache. What version 3 is for (an index that does not fit) is not measured here.",
+  "The raw-path check compares two builds in separate processes, so each process pays its own load and warm-up; the ratio is between medians of three timed rounds."
+ ]
+}
