@@ -1052,6 +1052,109 @@ def packed_postings_claims() -> str:
     return "\n".join(rows)
 
 
+PACKED_RUNS = (
+    ("packed_ab_nq", "NQ"),
+    ("packed_ab_msmarco", "MS MARCO passage"),
+    ("packed_ab_nq_repeat", "NQ, repeat with `evaluate` out of line"),
+    ("packed_ab_msmarco_repeat", "MS MARCO passage, repeat with `evaluate` out of line"),
+)
+RAW_PATH_RUNS = (
+    ("raw_path_check", "as first measured"),
+    ("raw_path_check_repeat", "with `evaluate` out of line"),
+)
+
+
+def packed_format() -> str:
+    """One row per corpus: the version-3 file against the version-2 file of
+    the same index, in bytes, in results and in query time."""
+    rows = [
+        "| Corpus | Passages | Queries | Version-2 file, MB | Version-3 file, MB (share) "
+        "| Packed postings minus the estimate, bytes "
+        "| Queries with a different top 10 / different work counters "
+        "| Version 3 over version 2, time per query: rounds version 2 led / rounds version 3 led "
+        "| Interleaved inside each query | ms per query, version 2 / version 3 "
+        "| Load, s, version 2 / version 3 | Runner CPU |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|",
+    ]
+    for name, label in PACKED_RUNS:
+        d = J(name)
+        size, ident, r, ph = d["size"], d["identity"], d["rounds"], d["phases"]
+        by = r["ratio_by_first"]
+        rows.append(
+            f"| {label} | {d['build']['docs']:,} | {ident['queries']:,} "
+            f"| {size['v2_file_bytes'] / 1e6:,.1f} "
+            f"| {size['v3_file_bytes'] / 1e6:,.1f} ({size['v3_over_v2']:.3f}) "
+            f"| {size['packed_minus_estimate']} "
+            f"| {ident['top_k_mismatches']} / {ident['work_mismatches']} "
+            f"| {by['v2']:.3f} / {by['v3']:.3f} | {d['paired']['ratio']:.3f} "
+            f"| {r['v2_ms_median']:.2f} / {r['v3_ms_median']:.2f} "
+            f"| {ph['load_v2']['wall_s']:.2f} / {ph['load_v3']['wall_s']:.2f} "
+            f"| {d['machine']['cpu']} |"
+        )
+    return "\n".join(rows)
+
+
+def raw_path() -> str:
+    """The raw (version-2) path at this branch against main's build: one row
+    per check, eight processes each."""
+    rows = [
+        "| This branch's build | Commit | Time per query over main's build: median of four pairs "
+        "| Pairs main's build led / pairs this build led | The four pairs "
+        "| ms per query, main's build / this build | Same top 10 | Runner CPU |",
+        "|---|---|---:|---:|---|---:|---|---|",
+    ]
+    for name, label in RAW_PATH_RUNS:
+        c = J(name)
+        by, pairs = c["ratio_by_first"], c["pairs"]
+        base = sorted(p["base_ms"] for p in pairs)
+        new = sorted(p["new_ms"] for p in pairs)
+        rows.append(
+            f"| {label} | `{c['sha']['new'][0][:7]}` | {c['ratio_median']:.3f} "
+            f"| {by['base']:.3f} / {by['new']:.3f} "
+            f"| {', '.join(format(p['ratio'], '.3f') for p in pairs)} "
+            f"| {(base[1] + base[2]) / 2:.2f} / {(new[1] + new[2]) / 2:.2f} "
+            f"| {'yes' if c['same_top_k'] else '**no**'} | {c['machine']['cpu']} |"
+        )
+    return "\n".join(rows)
+
+
+def packed_value(claim_id: str, v: Any) -> str:
+    """One measured value of a version-3 claim, in the claim's unit."""
+    if v is None:
+        return "not scored"
+    if claim_id in ("v3_identical", "repeat_identical"):
+        return f"{v} queries differ"
+    if claim_id == "v3_size_is_the_estimate":
+        return " and ".join(str(x) for x in v) + " bytes apart"
+    if isinstance(v, list):
+        return " and ".join(f"{x:.3f}" for x in v)
+    return f"{v:.3f}"
+
+
+def packed_v3_claims() -> str:
+    """The version-3 claims of the prediction and the plan's raw-path claim
+    with what was measured."""
+    return packed_claim_rows(J("packed_v3_outcome")["claims"], "the runs")
+
+
+def packed_claim_rows(claims: list[dict[str, Any]], before: str) -> str:
+    rows = [
+        f"| Claim, written before {before} | Probability given | Measured | Held |",
+        "|---|---:|---:|---|",
+    ]
+    for c in claims:
+        held = {True: "yes", False: "**no**", None: "not scored"}[c["held"]]
+        rows.append(
+            f"| {c['claim']} | {c['p']:.2f} | {packed_value(c['id'], c['value'])} | {held} |"
+        )
+    return "\n".join(rows)
+
+
+def packed_v3_repeat_claims() -> str:
+    """The repeat plan's claims with what the repeat measured."""
+    return packed_claim_rows(J("packed_v3_outcome")["repeat"]["claims"], "the repeat")
+
+
 def hnsw_storage() -> str:
     """The demo's HNSW index with its vectors stored as float32, float16 and int8."""
     demo, beir = J("hnsw_storage_demo"), J("beir_dense_storage")
@@ -1152,6 +1255,10 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "served_ab": served_ab,
     "index_scale": index_scale,
     "index_scale_quality": index_scale_quality,
+    "packed_format": packed_format,
+    "packed_v3_claims": packed_v3_claims,
+    "packed_v3_repeat_claims": packed_v3_repeat_claims,
+    "raw_path": raw_path,
     "packed_postings_claims": packed_postings_claims,
     "xproc_faults": xproc_faults,
 }
