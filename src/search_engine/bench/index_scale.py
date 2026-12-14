@@ -29,7 +29,7 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
@@ -467,18 +467,23 @@ def parts_summary(
 
 
 def build_in_parts_and_save(
-    args: argparse.Namespace, d: Path, path: Path, payload: dict[str, Any], watched: list[Path]
+    args: argparse.Namespace,
+    source: Callable[[], Iterable[tuple[str, str]]],
+    path: Path,
+    payload: dict[str, Any],
+    watched: list[Path],
 ) -> None:
     """The bounded-memory build: parts of ``--part-docs`` documents saved
-    packed, then one streaming merge. Fills the keys ``build_and_save`` fills,
-    except the packed estimate (the file is already packed)."""
+    packed, then one streaming merge. ``source()`` gives the documents as
+    (id, text). Fills the keys ``build_and_save`` fills, except the packed
+    estimate (the file is already packed)."""
     work = path.with_name(path.name + ".parts")
     parts: list[dict[str, Any]] = []
     chars = 0
 
     def docs() -> Any:
         nonlocal chars
-        for doc_id, text in iter_corpus(d):
+        for doc_id, text in source():
             chars += len(text)
             yield doc_id, text
 
@@ -534,7 +539,7 @@ def build_in_parts_and_save(
     }
     del one
     payload["build_summary"] = parts_summary(parts, merged, stats["postings"], file_bytes)
-    if args.same_as:
+    if getattr(args, "same_as", None):
         t0 = time.perf_counter()
         ours, theirs = file_sha256(path), file_sha256(args.same_as)
         payload["same_as"] = {
@@ -660,7 +665,7 @@ def main() -> None:
     index_dir.mkdir(parents=True, exist_ok=True)
     path = index_dir / f"{args.out}.idx"
     if args.part_docs:
-        build_in_parts_and_save(args, d, path, payload, watched)
+        build_in_parts_and_save(args, lambda: iter_corpus(d), path, payload, watched)
     else:
         build_and_save(args, d, path, payload, watched)
     measure_loaded(args, d, path, payload)

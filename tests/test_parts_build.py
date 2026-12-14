@@ -297,3 +297,217 @@ def test_outcome_with_a_rerun_scores_it_apart_and_shows_both_runs() -> None:
     # the first runs' own scoring is what it was without the rerun
     alone = outcome(PLAN, first)
     assert "rerun" not in alone and {k: out[k] for k in alone} == alone
+
+
+# ------------------------------------------------- the committed runs and outcome
+
+
+def committed(name: str) -> dict:
+    return json.loads((RESULTS / f"{name}.json").read_text())
+
+
+def gib(b: float) -> str:
+    return f"{b / GIB:.2f}"
+
+
+WORDS = {2: "two", 3: "three", 4: "four"}
+
+
+def outcome_fragments() -> dict[str, list[str]]:
+    """Every sentence part of the outcome's prose that carries a number,
+    built from the run files, the plan and the scored outcome."""
+    out = committed("parts_build_outcome")
+    runs = {
+        (ds, tag): (committed(f"parts_one_{ds}{tag}"), committed(f"parts_build_{ds}{tag}"))
+        for ds in parts_build.DATASETS
+        for tag in ("", "_rerun")
+    }
+    v = out["rerun"]["values"]
+
+    def pair(ds: str, key: str, fmt: str = ".3f") -> str:
+        return f"{v[ds]['first'][key]:{fmt}} and {v[ds]['rerun'][key]:{fmt}}"
+
+    def both(ds: str, read) -> str:
+        return f"{read(*runs[ds, ''])} and {read(*runs[ds, '_rerun'])}"
+
+    def docs(ds: str) -> str:
+        p = runs[ds, ""][1]
+        n, parts, each = p["index"]["docs"], p["build_summary"]["parts"], p["parts"][0]["docs"]
+        return f"{n:,} passages in {parts} parts of {each:,}"
+
+    def seconds(ds: str) -> str:
+        return both(
+            ds,
+            lambda a, b: (
+                f"{b['build_summary']['add_build_save_s']:.1f} against "
+                f"{a['build_summary']['add_build_save_s']:.1f} s"
+            ),
+        )
+
+    def merge_peak(_one: dict, parts: dict) -> str:
+        return gib(parts["build_summary"]["merge_peak_rss_bytes"])
+
+    def merge_s(_one: dict, parts: dict) -> str:
+        return f"{parts['build_summary']['merge_s']:.1f}"
+
+    nq, ms = runs["nq", ""][1], runs["msmarco", ""][1]
+    cpus = [parts["machine"]["cpu"] for _one, parts in runs.values()]
+    rule, w = PLAN["wiki_rule"], out["wiki_run"]
+    per_doc = w["merge_anon_bytes_per_doc"]
+    largest_growth = max(c["value"] for c in out["claims"] if c["id"].startswith("growth_"))
+    return {
+        "reading": [
+            f"NQ's {docs('nq')} and MS MARCO's {docs('msmarco')}",
+            f"({nq['index']['file_bytes']:,} bytes for NQ, "
+            f"{ms['index']['file_bytes']:,} for MS MARCO)",
+            f"on the {nq['quality']['exact_lengths']['queries']:,} NQ test queries and the "
+            f"{ms['quality']['exact_lengths']['queries']:,} MS MARCO dev queries",
+            f"{pair('nq', 'part_peak_gib', '.2f')} GiB on NQ and "
+            f"{pair('msmarco', 'part_peak_gib', '.2f')} GiB on MS MARCO",
+            f"{pair('nq', 'merge_anon_gib', '.2f')} GiB of anonymous memory on NQ and "
+            f"{pair('msmarco', 'merge_anon_gib', '.2f')} GiB on MS MARCO",
+            f"{both('nq', merge_peak)} GiB on NQ and {both('msmarco', merge_peak)} GiB on MS MARCO",
+            f"{pair('nq', 'peak_over_one_build')} of the one-go build's on NQ "
+            f"({both('nq', lambda a, b: gib(a['build_summary']['peak_rss_bytes']))} GiB in one go) "
+            f"and {pair('msmarco', 'peak_over_one_build')} on MS MARCO "
+            f"({both('msmarco', lambda a, b: gib(a['build_summary']['peak_rss_bytes']))} GiB)",
+            f"{pair('nq', 'growth')} times the first part's on NQ and "
+            f"{pair('msmarco', 'growth')} on MS MARCO",
+            f"{pair('nq', 'time_over_one_build')} of the one-go build's time on NQ "
+            f"({seconds('nq')}) and {pair('msmarco', 'time_over_one_build')} on MS MARCO "
+            f"({seconds('msmarco')})",
+            f"{both('nq', merge_s)} s on NQ and {both('msmarco', merge_s)} s on MS MARCO",
+            f"{v['nq']['rerun']['parts_over_file']:.3f} of the merged file's size on NQ and "
+            f"{v['msmarco']['rerun']['parts_over_file']:.3f} on MS MARCO",
+            f"(NQ on {both('nq', lambda a, b: b['machine']['cpu'])}; MS MARCO on "
+            f"{both('msmarco', lambda a, b: b['machine']['cpu'])})",
+            "SHA-256",  # a name, not a measurement
+            f"Machines: {WORDS[len(set(cpus))]} CPU models over the {WORDS[len(cpus)]} runs",
+            f"It was no slower in any of the {WORDS[len(cpus)]} runs.",
+        ],
+        "decisions": [
+            f"The {rule['passages']:,}-passage run goes ahead on a standard runner, "
+            f"{nq['parts'][0]['docs']:,} passages a part",
+            f"at most {largest_growth:.3f} against the rule's {rule['growth_at_most']:.2f}",
+            f"{per_doc['nq']:.0f} bytes a passage on NQ and {per_doc['msmarco']:.0f} on MS MARCO",
+            f"{w['estimated_merge_anon_gib']:.2f} GiB against the rule's "
+            f"{rule['merge_anon_limit_gib']:.0f} GiB",
+        ],
+        "against_my_expectations": [],
+        "corrections": [
+            f"every part's file size read {nq['parts'][0]['file_bytes']:,} bytes, the "
+            f"{nq['parts'][-1]['docs']:,}-passage last part included",
+        ],
+    }
+
+
+def test_the_committed_outcome_is_recomputed_from_the_runs() -> None:
+    out = committed("parts_build_outcome")
+    again = outcome(
+        PLAN, parts_build.committed_runs(), RERUN_PLAN, parts_build.committed_runs("_rerun")
+    )
+    for key, value in again.items():
+        assert out[key] == value, key
+    assert (out["held"], out["of"], out["missed"]) == (14, 16, [])
+    assert out["not_scored"] == ["parts_over_file_nq", "parts_over_file_msmarco"]
+    r = out["rerun"]
+    assert (r["held"], r["of"], r["missed"], r["not_scored"]) == (2, 2, [], [])
+    assert out["wiki_run"]["go"] is True
+    # every run is whole, of the predicted command, on a release build on a runner
+    for ds, part_docs in (("nq", 500_000), ("msmarco", 1_000_000)):
+        for tag in ("", "_rerun"):
+            one, parts = committed(f"parts_one_{ds}{tag}"), committed(f"parts_build_{ds}{tag}")
+            assert values(one=one, parts=parts, committed=committed(f"index_scale_{ds}"))["whole"]
+            assert parts["argv"][:6] == [
+                ds,
+                "--out",
+                f"parts_build_{ds}{tag}",
+                "--limit",
+                "0",
+                "--part-docs",
+            ]
+            assert parts["argv"][6] == str(part_docs) and parts["argv"][-1] == "--drop-index"
+            assert one["argv"] == [
+                ds,
+                "--out",
+                f"parts_one_{ds}{tag}",
+                "--limit",
+                "0",
+                "--no-quality",
+                "--drop-zip",
+            ]
+            for run in (one, parts):
+                assert run["machine"]["extension_build"] == "release"
+                assert run["where"] == "GitHub Actions ubuntu-latest"
+                assert run["machine"]["cpu"] == one["machine"]["cpu"]  # one runner a check
+            # the first runs carry the collision's signature, the reruns the fix
+            assert parts_build.part_sizes_known(parts["parts"]) is (tag == "_rerun")
+            assert all(p["peak_is_part"] for p in parts["parts"])
+            assert parts["phases"]["merge"]["peak_is_phase"] is True
+
+
+def test_the_figures_in_the_outcomes_prose_come_from_the_runs() -> None:
+    import re
+
+    out = committed("parts_build_outcome")
+    for key, fragments in outcome_fragments().items():
+        value = out[key]
+        text = " ".join(value.values() if isinstance(value, dict) else value)
+        spans = []
+        for fragment in fragments:
+            assert text.count(fragment) == 1, fragment
+            at = text.index(fragment)
+            spans.append((at, at + len(fragment)))
+        loose = [
+            text[max(0, m.start() - 30) : m.end() + 10]
+            for m in re.finditer(r"(?<![A-Za-z@])\d[\d,]*(?:\.\d+)?", text)
+            if not any(a <= m.start() and m.end() <= b for a, b in spans)
+        ]
+        assert loose == [], key
+    # what the sentences say beyond their numbers
+    v = out["rerun"]["values"]
+    for ds in parts_build.DATASETS:
+        for run in ("first", "rerun"):
+            x = v[ds][run]
+            assert x["identical"] is True and x["quality_same"] is True
+            assert x["time_over_one_build"] < 1  # "no slower in any of the four runs"
+        # against my expectations: the plan's guesses, read as the prose reads them
+        guess = {
+            c["id"].rpartition("_")[0]: c.get("expect")
+            for c in PLAN["claims"]
+            if c["id"].endswith(f"_{ds}")
+        }
+        for run in ("first", "rerun"):
+            x = v[ds][run]
+            assert x["part_peak_gib"] < guess["part_peak_gib"]
+            assert x["time_over_one_build"] < 1 < guess["time_over_one_build"]
+            assert x["peak_over_one_build"] <= guess["peak_over_one_build"] + 0.0005
+        assert v[ds]["rerun"]["parts_over_file"] < guess["parts_over_file"]
+    for run in ("first", "rerun"):
+        assert v["nq"][run]["merge_anon_gib"] < 0.5 < 0.7 < v["msmarco"][run]["merge_anon_gib"]
+    first_nq = committed("parts_build_nq")["parts"]
+    assert len({p["file_bytes"] for p in first_nq}) == 1 and len(first_nq) == 6
+
+
+def test_the_readmes_words_about_the_parts_build_are_what_the_outcome_says() -> None:
+    """Counts written as words, which the README's number check does not see."""
+    readme = (RESULTS.parent / "README.md").read_text()
+    out = committed("parts_build_outcome")
+    v = out["rerun"]["values"]
+    runs = [v[ds][run] for ds in parts_build.DATASETS for run in ("first", "rerun")]
+    said = {
+        "and each corpus was run twice.": all(len(v[ds]) == 2 for ds in parts_build.DATASETS),
+        "held and none missed.": out["missed"] == [],
+        "The other two, the part files' size on disk,": out["not_scored"]
+        == ["parts_over_file_nq", "parts_over_file_msmarco"],
+        "The merged file equals the one-build file in every run.": all(
+            r["identical"] is True for r in runs
+        ),
+        "and takes no more time (": all(r["time_over_one_build"] <= 1 for r in runs),
+        "with its bound unchanged:": [(c["id"], c["high"]) for c in RERUN_PLAN["claims"]]
+        == [(c["id"], c["high"]) for c in PLAN["claims"] if c["id"].startswith("parts_over_file")],
+    }
+    for sentence, true in said.items():
+        assert readme.count(sentence) == 1, sentence
+        assert true, sentence
+    assert out["rerun"]["missed"] == [] and out["rerun"]["held"] == out["rerun"]["of"]

@@ -214,7 +214,10 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("what", choices=["outcome"])
     ap.parse_args()
-    again = (RESULTS_DIR / "parts_build_rerun_plan.json").exists()
+    # the rerun is scored once its plan and every one of its files are there
+    names = ["parts_build_rerun_plan"]
+    names += [f"parts_{kind}_{ds}_rerun" for ds in DATASETS for kind in ("one", "build")]
+    again = all((RESULTS_DIR / f"{n}.json").exists() for n in names)
     out = outcome(
         read("parts_build_plan"),
         committed_runs(),

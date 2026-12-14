@@ -6014,3 +6014,73 @@ text = "299"
 expr = "J('packed_demo_file')['v3_file_bytes'] / 1e6"
 fmt = ".0f"
 
+[[n]]
+near = "Its plan, with 16 claims"
+text = "16"
+expr = "J('parts_build_outcome')['of']"
+fmt = "d"
+
+[[n]]
+near = "a corpus peaks at 0.28 to"
+text = "0.28"
+expr = "min(J('parts_build_outcome')['rerun']['values'][d][r]['peak_over_one_build'] for d in ('nq', 'msmarco') for r in ('first', 'rerun'))"
+fmt = ".2f"
+
+[[n]]
+near = "to 0.30 of the one-go build's resident memory"
+text = "0.30"
+expr = "max(J('parts_build_outcome')['rerun']['values'][d][r]['peak_over_one_build'] for d in ('nq', 'msmarco') for r in ('first', 'rerun'))"
+fmt = ".2f"
+
+[[n]]
+near = "takes no more time (0.98 to"
+text = "0.98"
+expr = "min(J('parts_build_outcome')['rerun']['values'][d][r]['time_over_one_build'] for d in ('nq', 'msmarco') for r in ('first', 'rerun'))"
+fmt = ".2f"
+
+[[n]]
+near = "to 1.00 of it). A part's peak"
+text = "1.00"
+expr = "max(J('parts_build_outcome')['rerun']['values'][d][r]['time_over_one_build'] for d in ('nq', 'msmarco') for r in ('first', 'rerun'))"
+fmt = ".2f"
+
+[[n]]
+near = "the largest later part is at most 1.12 times the first"
+text = "1.12"
+expr = "max(J('parts_build_outcome')['rerun']['values'][d][r]['growth'] for d in ('nq', 'msmarco') for r in ('first', 'rerun'))"
+fmt = ".2f"
+
+[[n]]
+near = "Of the plan's claims, 14 held"
+text = "14"
+expr = "J('parts_build_outcome')['held']"
+fmt = "d"
+
+[[n]]
+near = "the run over the 21,015,324 Wikipedia passages"
+text = "21,015,324"
+expr = "J('parts_build_outcome')['wiki_run']['passages']"
+fmt = ","
+
+[[n]]
+near = "anonymous memory scales to 2.3 GiB"
+text = "2.3"
+expr = "J('parts_build_outcome')['wiki_run']['estimated_merge_anon_gib']"
+fmt = ".1f"
+
+[[n]]
+near = "the rule's limit of 8 GiB"
+text = "8"
+expr = "J('parts_build_outcome')['wiki_run']['merge_anon_limit_gib']"
+fmt = ".0f"
+
+[[n]]
+near = "larger than MS MARCO's 8.8M passages"
+text = "8.8"
+expr = "J('parts_build_msmarco')['index']['docs'] / 1e6"
+fmt = ".1f"
+
+[[n]]
+near = "is read every 0.1 s by a sampling thread"
+kind = "definition"
+reason = "the Sampler's default interval in bench/index_scale.py (every=0.1)"
