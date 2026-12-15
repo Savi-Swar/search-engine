@@ -370,6 +370,16 @@ impl PyInvertedIndex {
         Ok(self.built()?.is_mapped())
     }
 
+    /// Drop this process's mapping of the index file's pages so the kernel
+    /// can evict them from the page cache (``madvise(MADV_DONTNEED)``); the
+    /// next searches read them again. For cold-cache benchmarks, after
+    /// ``load``, which reads every posting. False (a no-op) on the heap.
+    fn release_pages(&self) -> PyResult<bool> {
+        self.built()?
+            .release_pages()
+            .map_err(|e| PyRuntimeError::new_err(e.to_string()))
+    }
+
     /// Bytes of index data on the heap (near 0 for a mapped index).
     #[getter]
     fn heap_bytes(&self) -> PyResult<usize> {

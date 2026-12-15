@@ -93,6 +93,14 @@ impl<T: Plain> Arr<T> {
     pub fn is_mapped(&self) -> bool {
         matches!(self, Arr::Mapped { .. })
     }
+
+    /// The file map a mapped array reads from.
+    pub fn map(&self) -> Option<&Arc<Mmap>> {
+        match self {
+            Arr::Mapped { map, .. } => Some(map),
+            Arr::Owned(_) => None,
+        }
+    }
 }
 
 /// Strings stored as one byte blob plus the end offset of each string.
