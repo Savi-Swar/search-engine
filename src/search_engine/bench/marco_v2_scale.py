@@ -44,6 +44,13 @@ from search_engine.bench.index_scale import (
     phase,
     query_time,
 )
+from search_engine.bench.tie_orders import (
+    PID_PREFIX,
+    anserini_order,
+    kept_hits,
+    short_pid,
+    short_score,
+)
 from search_engine.bench.util import machine
 from search_engine.evaluation import trec_order
 
@@ -176,6 +183,58 @@ def means(rows: list[dict[str, float]]) -> dict[str, float]:
     return {k: sum(r[k] for r in rows) / len(rows) if rows else 0.0 for k in keys}
 
 
+ORDERS = ("trec", "anserini")
+NORMS = ("exact", "lucene")
+
+
+def score_arms(
+    ix: InvertedIndex,
+    searched: dict[str, tuple[list[str], dict[str, set[str]], list[Any]]],
+    texts: dict[str, list[str]],
+    args: argparse.Namespace,
+    payload: dict[str, Any],
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+    """Score every set under each length norm and each tie order: the exact
+    lengths reuse the hits already searched; Lucene's one-byte norms search
+    again on the same index. Returns the means, the per-query values and the
+    hits kept per query (the top ``keep_hits`` and every hit within
+    ``hit_margin`` of the last of them, so a later re-sort needs no rebuild)."""
+    means_out: dict[str, Any] = {}
+    per_query_out: dict[str, Any] = {}
+    hits_out: dict[str, Any] = {}
+    depth = max(DEPTHS)
+    for norms in NORMS:
+        ix.lucene_norms = norms == "lucene"
+        hits_out[norms] = {}
+        for name, (kept, judged, exact_found) in searched.items():
+            if norms == "exact":
+                found = exact_found
+            else:
+                found, payload["phases"][f"search_{name}_lucene_norms"] = phase(
+                    lambda name=name: ix.search_batch(texts[name], k=depth)
+                )
+            for order in ORDERS:
+                sort = trec_order if order == "trec" else lambda h: anserini_order(h, args.k1)
+                rows = [
+                    per_query([pid for pid, _s in sort(h)], judged[q])
+                    for q, h in zip(kept, found, strict=True)
+                ]
+                arm = f"{norms}_{order}"
+                means_out.setdefault(arm, {})[name] = {"kept": len(kept), **means(rows)}
+                per_query_out.setdefault(arm, {})[name] = (
+                    {k: [r[k] for r in rows] for k in rows[0]} if rows else {}
+                )
+            kept_lists = [kept_hits(h, args.keep_hits, args.hit_margin) for h in found]
+            hits_out[norms][name] = {
+                "qid": kept,
+                "pid": [[short_pid(pid) for pid, _s in h] for h in kept_lists],
+                "score": [[short_score(s) for _pid, s in h] for h in kept_lists],
+            }
+    ix.lucene_norms = False
+    hits_out["pid_prefix"] = PID_PREFIX
+    return means_out, per_query_out, hits_out
+
+
 def run(args: argparse.Namespace) -> dict[str, Any]:
     data = args.data_root
     index_dir = args.index_dir or data.parent / "indexes"
@@ -272,6 +331,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     raw: dict[str, Any] = {}
     depth = max(DEPTHS)
     timing_texts: list[str] = []
+    searched: dict[str, tuple[list[str], dict[str, set[str]], list[Any]]] = {}
     for name, (queries, qrels) in sets.items():
         judged = {q: {p for p in ps if ix.contains(p)} for q, ps in qrels.items() if q in queries}
         kept = sorted((q for q, ps in judged.items() if ps), key=int)
@@ -282,6 +342,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         )
         # trec_eval ranks equal scores by passage id, highest first; duplicate
         # passages tie, so the hits are put in its order before scoring
+        searched[name] = (kept, judged, found)
         ordered = [trec_order(h) for h in found]
         rows = [
             per_query([pid for pid, _s in h], judged[q]) for q, h in zip(kept, ordered, strict=True)
@@ -305,6 +366,13 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     payload["memory"]["after_search"] = memory()
     payload["phase"] = "retrieval"
     keep(args.out, payload, raw)
+
+    # --- the arms: both tie orders, with exact lengths and with Lucene's norms ---
+    if args.arms:
+        texts = {name: [qs[q] for q in searched[name][0]] for name, (qs, _r) in sets.items()}
+        payload["arms"], raw["arms"], raw["hits"] = score_arms(ix, searched, texts, args, payload)
+        payload["phase"] = "arms"
+        keep(args.out, payload, raw)
 
     # --- one-thread query time on the first kept dev queries ---
     payload["query_time"] = {
@@ -340,6 +408,13 @@ def main() -> None:
     ap.add_argument("--rounds", type=int, default=3)
     ap.add_argument("--drop-index", action="store_true")
     ap.add_argument("--drop-corpus", action="store_true", help="delete the fetched files")
+    ap.add_argument(
+        "--arms",
+        action="store_true",
+        help="also score Anserini's tie order and Lucene's one-byte norms, and keep the top hits",
+    )
+    ap.add_argument("--keep-hits", type=int, default=100, help="hits kept per query and norm")
+    ap.add_argument("--hit-margin", type=float, default=0.01, help="also keep hits this close")
     args = ap.parse_args()
     out = run(args)
     b, ix, r = out["build_summary"], out["index"], out["retrieval"]

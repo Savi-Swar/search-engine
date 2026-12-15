@@ -246,3 +246,28 @@ def main(argv: list[str] | None = None) -> None:
 
 if __name__ == "__main__":
     main()
+
+
+def arm_claim(claim_id: str) -> tuple[str, str, str]:
+    """``exact_anserini_dev2_mrr100`` -> (``exact_anserini``, ``dev2``, ``mrr100``)."""
+    norms, order, name, kind = claim_id.split("_")
+    return f"{norms}_{order}", name, kind
+
+
+def score_ties(prediction: dict[str, Any], run: dict[str, Any]) -> list[dict[str, Any]]:
+    """The tie-order and norms prediction (results/marco_v2_ties_prediction.json)
+    scored on a run of ``bench.marco_v2_scale --arms``."""
+    arms = run["arms"]
+    out = []
+    for c in prediction["claims"]:
+        arm, name, kind = arm_claim(c["id"])
+        key = "r1000" if kind == "r1000" else "rr100"
+        value = arms[arm][name][key]
+        if kind == "above":
+            ok: bool | None = value > arms[c["low_arm"]][name]["rr100"]
+        elif kind == "shift":
+            ok = abs(value - arms[c["near_arm"]][name]["rr100"]) <= c["tolerance"]
+        else:
+            ok = claim_held(c, value)
+        out.append({**c, "value": value, "held": ok})
+    return out
