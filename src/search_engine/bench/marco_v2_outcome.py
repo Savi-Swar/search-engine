@@ -1,16 +1,19 @@
-"""Score the 50M MS MARCO v2 run against its prediction.
+"""Score the MS MARCO v2 runs against their predictions.
 
-    uv run python -m search_engine.bench.marco_v2_outcome
+    uv run python -m search_engine.bench.marco_v2_outcome        # the 50M prefix
+    uv run python -m search_engine.bench.marco_v2_outcome full   # the whole collection
 
-reads ``results/marco_v2_scale_prediction.json`` and
-``results/marco_v2_scale.json`` and writes the computed part of
-``results/marco_v2_scale_outcome.json``, keeping the notes written by hand in
-an existing file.
+reads ``results/<name>_prediction.json`` and ``results/<name>.json``
+(``marco_v2_scale`` or ``marco_v2_full``) and writes the computed part of
+``results/<name>_outcome.json``, keeping the notes written by hand in an
+existing file.
 """
 
 from __future__ import annotations
 
 import json
+import sys
+from collections.abc import Callable
 from typing import Any
 
 from search_engine.bench.parts_build import GIB, growth
@@ -93,8 +96,12 @@ def held(c: dict[str, Any], value: float | None) -> bool | None:
     return ok
 
 
-def score(prediction: dict[str, Any], run: dict[str, Any]) -> list[dict[str, Any]]:
-    v = values(run)
+def score(
+    prediction: dict[str, Any],
+    run: dict[str, Any],
+    read: Callable[[dict[str, Any]], dict[str, Any]] = values,
+) -> list[dict[str, Any]]:
+    v = read(run)
     return [{**c, "value": v[c["id"]], "held": held(c, v[c["id"]])} for c in prediction["claims"]]
 
 
@@ -163,33 +170,78 @@ def reported(run: dict[str, Any], prediction: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def outcome(prediction: dict[str, Any], run: dict[str, Any]) -> dict[str, Any]:
+def full_reported(run: dict[str, Any], prediction: dict[str, Any]) -> dict[str, Any]:
+    """``reported`` and what the whole-collection prediction also lists as
+    reported, not scored. The merge's anonymous memory is resident memory: a
+    page swapped out is not in it, so its peak plus the swap's peak bounds what
+    the merge held (the two peaks were sampled apart, so it is a bound)."""
+    b, m, r = run["build_summary"], run["phases"]["merge"], run["retrieval"]
+    ref = prediction["reference"]
+    stages = ("start", "after_download", "after_parts", "after_merge", "end")
+    return {
+        **reported(run, prediction),
+        "below_reference": {
+            s: {
+                m_: ref[s][m_] - r[s][key]
+                for m_, key in (("mrr100", "rr100"), ("r100", "r100"), ("r1000", "r1000"))
+            }
+            for s in ("dev", "dev2")
+        },
+        "queries_reordered_by_ties": {
+            s: r[s]["queries_reordered_by_ties"] for s in ("dev", "dev2")
+        },
+        "queries_with_fewer_hits": {s: r[s]["queries_with_fewer_hits"] for s in ("dev", "dev2")},
+        "query_ms_k100": run["query_time"]["k100"]["mean_ms_median"],
+        "parts_s": b["parts_s"],
+        "parts_gb": b["parts_bytes"] / 1e9,
+        "build_peak_gib": b["peak_rss_bytes"] / GIB,
+        "machine_memory_gib": run["machine"]["memory_gb"],
+        "merge_swap_peak_gib": m["sampled_peak_swap_bytes"] / GIB,
+        "merge_low_swap_free_gib": m["sampled_low_swap_free_bytes"] / GIB,
+        "merge_anon_plus_swap_bound_gib": (
+            b["merge_anon_peak_bytes"] + m["sampled_peak_swap_bytes"]
+        )
+        / GIB,
+        "merge_anon_bytes_per_doc": b["merge_anon_peak_bytes"] / run["index"]["docs"],
+        "disk_free_gb": {s: run["disk"][s]["paths"]["/"]["free_bytes"] / 1e9 for s in stages},
+    }
+
+
+def outcome(prediction: dict[str, Any], run: dict[str, Any], full: bool = False) -> dict[str, Any]:
     if not values(run)["whole"]:
         raise ValueError("the run is not whole: its phase is not done, or it has too few passages")
-    claims = score(prediction, run)
+    read = full_values if full else values
+    claims = score(prediction, run, read)
     return {
         "claims": claims,
         "held": sum(c["held"] is True for c in claims),
         "of": len(claims),
         "missed": [c["id"] for c in claims if c["held"] is False],
         "not_scored": [c["id"] for c in claims if c["held"] is None],
-        "values": values(run),
-        "reported": reported(run, prediction),
+        "values": read(run),
+        "reported": (full_reported if full else reported)(run, prediction),
         "cpu": run["machine"]["cpu"],
-        "next_size": next_size(prediction["next_size_rule"], run),
+        "next_size": None if full else next_size(prediction["next_size_rule"], run),
     }
 
 
-def main() -> None:
-    prediction = json.loads((RESULTS / "marco_v2_scale_prediction.json").read_text())
-    run = json.loads((RESULTS / "marco_v2_scale.json").read_text())
-    path = RESULTS / "marco_v2_scale_outcome.json"
+def main(argv: list[str] | None = None) -> None:
+    args = sys.argv[1:] if argv is None else argv
+    full = args == ["full"]
+    if args and not full:
+        raise SystemExit("usage: marco_v2_outcome [full]")
+    name = "marco_v2_full" if full else "marco_v2_scale"
+    prediction = json.loads((RESULTS / f"{name}_prediction.json").read_text())
+    run = json.loads((RESULTS / f"{name}.json").read_text())
+    path = RESULTS / f"{name}_outcome.json"
     notes = json.loads(path.read_text()) if path.exists() else {}
-    out = {**outcome(prediction, run), **{k: v for k, v in notes.items() if k not in COMPUTED}}
+    out = {
+        **outcome(prediction, run, full),
+        **{k: v for k, v in notes.items() if k not in COMPUTED},
+    }
     path.write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n")
-    print(
-        f"{out['held']} of {out['of']} held; missed {out['missed']}; next {out['next_size']['go']}"
-    )
+    nxt = out["next_size"]["go"] if out["next_size"] else "none"
+    print(f"{out['held']} of {out['of']} held; missed {out['missed']}; next {nxt}")
 
 
 if __name__ == "__main__":

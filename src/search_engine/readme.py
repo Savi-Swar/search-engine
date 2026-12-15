@@ -1281,6 +1281,36 @@ def marco_v2_quality() -> str:
     return "\n".join(rows)
 
 
+def marco_v2_full_sizes() -> str:
+    """Build cost of the 50M prefix and of the whole MS MARCO v2 collection."""
+    return scale_size_rows(
+        (
+            ("marco_v2_scale", "MS MARCO v2 passage, first 50M"),
+            ("marco_v2_full", "MS MARCO v2 passage, whole"),
+        )
+    )
+
+
+def marco_v2_full_quality() -> str:
+    """The whole collection against Anserini's published BM25 on it."""
+    ref, r = J("marco_v2_full_prediction")["reference"], J("marco_v2_full")["retrieval"]
+    docs = J("marco_v2_full")["index"]["docs"]
+    rows = [
+        "| BM25, k1 = 0.9, b = 0.4, all passages | Queries | MRR@100 | R@100 | R@1000 |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    for s in ("dev", "dev2"):
+        rows.append(
+            f"| Anserini, published, {s} | {r[s]['kept']:,} | {ref[s]['mrr100']:.4f} "
+            f"| {ref[s]['r100']:.4f} | {ref[s]['r1000']:.4f} |"
+        )
+        rows.append(
+            f"| Ours, {docs:,} passages, {s} | {r[s]['kept']:,} | {r[s]['rr100']:.4f} "
+            f"| {r[s]['r100']:.4f} | {r[s]['r1000']:.4f} |"
+        )
+    return "\n".join(rows)
+
+
 def wiki_scale_quality() -> str:
     """Top-k accuracy by answer match on the NQ test questions, beside the
     reference quoted in the prediction."""
@@ -1296,7 +1326,9 @@ def wiki_scale_quality() -> str:
     )
 
 
-def scale_claim_rows(name: str, four_places: tuple[str, ...]) -> str:
+def scale_claim_rows(
+    name: str, four_places: tuple[str, ...], five_places: tuple[str, ...] = ()
+) -> str:
     rows = [
         "| Claim, written before the run | Probability given | Measured | Held |",
         "|---|---:|---:|---|",
@@ -1307,6 +1339,8 @@ def scale_claim_rows(name: str, four_places: tuple[str, ...]) -> str:
             shown = "not measured"
         elif isinstance(v, int) or c["id"] == "postings":
             shown = f"{v:,.0f}"
+        elif c["id"] in five_places:
+            shown = f"{v:.5f}"
         elif c["id"] in four_places:
             shown = f"{v:.4f}"
         elif c["id"] == "build_s":
@@ -1324,6 +1358,14 @@ def wiki_scale_claims() -> str:
 
 def marco_v2_claims() -> str:
     return scale_claim_rows("marco_v2_scale_outcome", ("dev_mrr100", "dev_r1000"))
+
+
+def marco_v2_full_claims() -> str:
+    return scale_claim_rows(
+        "marco_v2_full_outcome",
+        ("dev_r1000", "dev2_r1000"),
+        five_places=("dev_mrr100", "dev2_mrr100"),
+    )
 
 
 def packed_v3_repeat_claims() -> str:
@@ -1441,6 +1483,9 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "marco_v2_sizes": marco_v2_sizes,
     "marco_v2_quality": marco_v2_quality,
     "marco_v2_claims": marco_v2_claims,
+    "marco_v2_full_sizes": marco_v2_full_sizes,
+    "marco_v2_full_quality": marco_v2_full_quality,
+    "marco_v2_full_claims": marco_v2_full_claims,
     "packed_v3_claims": packed_v3_claims,
     "packed_v3_repeat_claims": packed_v3_repeat_claims,
     "raw_path": raw_path,

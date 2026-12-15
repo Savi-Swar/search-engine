@@ -6400,65 +6400,6 @@ expr = "sum(x['peak_rss_bytes'] for x in [p for p in J('wiki_scale')['parts'] if
 fmt = ".3f"
 
 [[n]]
-near = "over the first 50,000,000 MS MARCO v2 passages, built on one"
-text = "50,000,000"
-expr = "J('marco_v2_scale')['index']['docs']"
-fmt = ","
-
-[[n]]
-near = "built on one free 16 GB GitHub runner | built in"
-kind = "definition"
-reason = "the size of a GitHub-hosted standard runner; the run's JSON records 4 CPUs and 15.6 GiB"
-
-[[n]]
-near = "runner | built in 1,156 s at a peak of 8.28 GiB; MRR"
-text = "1,156"
-expr = "J('marco_v2_scale')['build_summary']['add_build_save_s']"
-fmt = ",.0f"
-
-[[n]]
-near = "s at a peak of 8.28 GiB; MRR@100 0.1064"
-text = "8.28"
-expr = "J('marco_v2_scale')['build_summary']['peak_rss_bytes'] / (2**30)"
-fmt = ".2f"
-
-[[n]]
-near = "GiB; MRR@100 0.1064 and R@1000 0.6566 on"
-text = "0.1064"
-expr = "J('marco_v2_scale')['retrieval']['dev']['rr100']"
-fmt = ".4f"
-
-[[n]]
-near = "and R@1000 0.6566 on the 2,755 dev"
-text = "0.6566"
-expr = "J('marco_v2_scale')['retrieval']['dev']['r1000']"
-fmt = ".4f"
-
-[[n]]
-near = "on the 2,755 dev queries judged in those passages"
-text = "2,755"
-expr = "J('marco_v2_scale')['retrieval']['dev']['kept']"
-fmt = ","
-
-[[n]]
-near = "on the whole 138,364,198-passage collection"
-text = "138,364,198"
-expr = "J('marco_v2_scale_prediction')['next_size_rule']['passages']"
-fmt = ","
-
-[[n]]
-near = "collection: 0.0719 and 0.5733 (context"
-text = "0.0719"
-expr = "J('marco_v2_scale_prediction')['reference']['dev']['mrr100']"
-fmt = ".4f"
-
-[[n]]
-near = "0.0719 and 0.5733 (context, not"
-text = "0.5733"
-expr = "J('marco_v2_scale_prediction')['reference']['dev']['r1000']"
-fmt = ".4f"
-
-[[n]]
 near = "### One index over the first 50M passages"
 kind = "definition"
 reason = "the size the roadmap names for this step, a title"
@@ -6653,4 +6594,203 @@ fmt = ".1f"
 near = "on the first 1,000 kept dev queries"
 text = "1,000"
 expr = "J('marco_v2_scale')['query_time']['k10']['queries']"
+fmt = ","
+
+[[n]]
+near = "over all 138,364,198 MS MARCO v2 passages, built"
+text = "138,364,198"
+expr = "J('marco_v2_full')['index']['docs']"
+fmt = ","
+
+[[n]]
+near = "built on one free 16 GB GitHub runner | built in"
+kind = "definition"
+reason = "the size of a GitHub-hosted standard runner; the run's JSON records 4 CPUs and 15.6 GiB"
+
+[[n]]
+near = "runner | built in 3,812 s at a peak of 14.45 GiB; MRR"
+text = "3,812"
+expr = "J('marco_v2_full')['build_summary']['add_build_save_s']"
+fmt = ",.0f"
+
+[[n]]
+near = "s at a peak of 14.45 GiB; MRR@100 0.0699"
+text = "14.45"
+expr = "J('marco_v2_full')['build_summary']['peak_rss_bytes'] / (2**30)"
+fmt = ".2f"
+
+[[n]]
+near = "GiB; MRR@100 0.0699 and R@1000 0.5735 on"
+text = "0.0699"
+expr = "J('marco_v2_full')['retrieval']['dev']['rr100']"
+fmt = ".4f"
+
+[[n]]
+near = "and R@1000 0.5735 on the 3,903 dev"
+text = "0.5735"
+expr = "J('marco_v2_full')['retrieval']['dev']['r1000']"
+fmt = ".4f"
+
+[[n]]
+near = "on the 3,903 dev queries | Anserini"
+text = "3,903"
+expr = "J('marco_v2_full')['retrieval']['dev']['kept']"
+fmt = ","
+
+[[n]]
+near = "on the same collection: 0.0719 and 0.5733. Recall"
+text = "0.0719"
+expr = "J('marco_v2_full_prediction')['reference']['dev']['mrr100']"
+fmt = ".4f"
+
+[[n]]
+near = "0.0719 and 0.5733. Recall matches"
+text = "0.5733"
+expr = "J('marco_v2_full_prediction')['reference']['dev']['r1000']"
+fmt = ".4f"
+
+[[n]]
+near = "### One index over all 138M passages"
+kind = "definition"
+reason = "the whole collection's size in millions, a title"
+
+[[n]]
+near = "All 138,364,198 passages of MS MARCO v2 passage were"
+text = "138,364,198"
+expr = "J('marco_v2_full')['index']['docs']"
+fmt = ","
+
+[[n]]
+near = "the class the 50M run used"
+kind = "definition"
+reason = "the name of the earlier run, a title"
+
+[[n]]
+near = "the 50M run used: 277 parts"
+text = "277"
+expr = "J('marco_v2_full')['build_summary']['parts']"
+fmt = "d"
+
+[[n]]
+near = "one packed file of 13.52 GB holding 3,860,731,485"
+text = "13.52"
+expr = "J('marco_v2_full')['index']['file_bytes'] / 1e9"
+fmt = ".2f"
+
+[[n]]
+near = "GB holding 3,860,731,485 postings. The build took 3,812"
+text = "3,860,731,485"
+expr = "J('marco_v2_full')['index']['postings']"
+fmt = ","
+
+[[n]]
+near = "postings. The build took 3,812 s, of which"
+text = "3,812"
+expr = "J('marco_v2_full')['build_summary']['add_build_save_s']"
+fmt = ",.0f"
+
+[[n]]
+near = "of which 298 s was the merge"
+text = "298"
+expr = "J('marco_v2_full')['build_summary']['merge_s']"
+fmt = ".0f"
+
+[[n]]
+near = "and peaked at 14.45 GiB of resident memory. Before"
+text = "14.45"
+expr = "J('marco_v2_full')['build_summary']['peak_rss_bytes'] / (2**30)"
+fmt = ".2f"
+
+[[n]]
+near = "The prediction, with 17 claims, reached GitHub before the run started (`results/marco_v2_full"
+text = "17"
+expr = "len(J('marco_v2_full_prediction')['claims'])"
+fmt = "d"
+
+[[n]]
+near = "`); 15 held, and the two MRR@100 claims missed"
+text = "15"
+expr = "J('marco_v2_full_outcome')['held']"
+fmt = "d"
+
+[[n]]
+near = "anonymous memory peaked at 7.21 GiB, but resident"
+text = "7.21"
+expr = "J('marco_v2_full')['build_summary']['merge_anon_peak_bytes'] / (2**30)"
+fmt = ".2f"
+
+[[n]]
+near = "moved up to 2.76 GiB of the process to swap, and the runner's"
+text = "2.76"
+expr = "J('marco_v2_full')['phases']['merge']['sampled_peak_swap_bytes'] / (2**30)"
+fmt = ".2f"
+
+[[n]]
+near = "held at most 9.97 GiB, against the 10"
+text = "9.97"
+expr = "J('marco_v2_full_outcome')['reported']['merge_anon_plus_swap_bound_gib']"
+fmt = ".2f"
+
+[[n]]
+near = "against the 10 GiB limit the prediction set"
+text = "10"
+expr = "[c for c in J('marco_v2_full_prediction')['claims'] if c['id'] == 'merge_anon_gib'][0]['high']"
+fmt = ".0f"
+
+[[n]]
+near = "never sampled below 7.65 GiB (the mapped"
+text = "7.65"
+expr = "J('marco_v2_full')['phases']['merge']['sampled_low_mem_available_bytes'] / (2**30)"
+fmt = ".2f"
+
+[[n]]
+near = "lowest after the merge, at 41.52 GB"
+text = "41.52"
+expr = "J('marco_v2_full')['disk']['after_merge']['paths']['/']['free_bytes'] / 1e9"
+fmt = ".2f"
+
+[[n]]
+near = "R@1000 is 0.0002 above Anserini's on both sets"
+text = "0.0002"
+expr = "(lambda a, b: a if f'{a:.4f}' == f'{b:.4f}' else float('nan'))(J('marco_v2_full')['retrieval']['dev']['r1000'] - J('marco_v2_full_prediction')['reference']['dev']['r1000'], J('marco_v2_full')['retrieval']['dev2']['r1000'] - J('marco_v2_full_prediction')['reference']['dev2']['r1000'])"
+fmt = ".4f"
+
+[[n]]
+near = "MRR@100 is 0.0020 lower on dev and"
+text = "0.0020"
+expr = "J('marco_v2_full_prediction')['reference']['dev']['mrr100'] - J('marco_v2_full')['retrieval']['dev']['rr100']"
+fmt = ".4f"
+
+[[n]]
+near = "and 0.0025 lower on dev2, outside"
+text = "0.0025"
+expr = "J('marco_v2_full_prediction')['reference']['dev2']['mrr100'] - J('marco_v2_full')['retrieval']['dev2']['rr100']"
+fmt = ".4f"
+
+[[n]]
+near = "moved our MRR@10 by -0.0003, so"
+text = "-0.0003"
+expr = "J('index_scale_msmarco')['quality']['lucene_norms']['mrr@10_trec_ties'] - J('index_scale_msmarco')['quality']['exact_lengths']['mrr@10_trec_ties']"
+fmt = ".4f"
+
+[[n]]
+near = "on an Intel Xeon Platinum 8370C runner"
+kind = "definition"
+reason = "a CPU model name; the run's JSON records it under machine.cpu"
+
+[[n]]
+near = "Query time, 52.9 ms at 10 results"
+text = "52.9"
+expr = "J('marco_v2_full')['query_time']['k10']['mean_ms_median']"
+fmt = ".1f"
+
+[[n]]
+near = "52.9 ms at 10 results, is one thread"
+kind = "definition"
+reason = "the number of results asked for, a parameter"
+
+[[n]]
+near = "on the first 1,000 dev queries with the whole file in memory. The merge's"
+text = "1,000"
+expr = "J('marco_v2_full')['query_time']['k10']['queries']"
 fmt = ","

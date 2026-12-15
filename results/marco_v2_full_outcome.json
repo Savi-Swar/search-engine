@@ -1,0 +1,342 @@
+{
+ "claims": [
+  {
+   "id": "passages",
+   "claim": "the index holds 138,364,198 passages: the run finishes on one runner",
+   "is": 138364198,
+   "p": 0.85,
+   "value": 138364198,
+   "held": true
+  },
+  {
+   "id": "dev_kept",
+   "claim": "all 3,903 dev queries are scored",
+   "is": 3903,
+   "p": 0.95,
+   "value": 3903,
+   "held": true
+  },
+  {
+   "id": "dev2_kept",
+   "claim": "all 4,281 dev2 queries are scored",
+   "is": 4281,
+   "p": 0.95,
+   "value": 4281,
+   "held": true
+  },
+  {
+   "id": "postings",
+   "claim": "postings is between 3.4 and 4.3 billion",
+   "low": 3400000000.0,
+   "high": 4300000000.0,
+   "p": 0.8,
+   "expect": 3844000000.0,
+   "value": 3860731485,
+   "held": true
+  },
+  {
+   "id": "file_gb",
+   "claim": "file_gb is between 12.5 and 15.5",
+   "low": 12.5,
+   "high": 15.5,
+   "p": 0.8,
+   "expect": 13.99,
+   "value": 13.523496512,
+   "held": true
+  },
+  {
+   "id": "part_peak_gib",
+   "claim": "part_peak_gib is at most 0.9",
+   "high": 0.9,
+   "p": 0.9,
+   "expect": 0.45,
+   "value": 0.4440422058105469,
+   "held": true
+  },
+  {
+   "id": "growth",
+   "claim": "growth is at most 1.30",
+   "high": 1.3,
+   "p": 0.85,
+   "expect": 1.15,
+   "value": 1.148037832986498,
+   "held": true
+  },
+  {
+   "id": "merge_anon_gib",
+   "claim": "merge_anon_gib is at most 10.0",
+   "high": 10.0,
+   "p": 0.85,
+   "expect": 8.35,
+   "value": 7.214897155761719,
+   "held": true
+  },
+  {
+   "id": "merge_low_available_gib",
+   "claim": "merge_low_available_gib is at least 2.0",
+   "low": 2.0,
+   "p": 0.75,
+   "expect": 5.0,
+   "value": 7.646064758300781,
+   "held": true
+  },
+  {
+   "id": "merge_s",
+   "claim": "merge_s is at most 1,200",
+   "high": 1200,
+   "p": 0.8,
+   "expect": 400,
+   "value": 298.449333262,
+   "held": true
+  },
+  {
+   "id": "build_s",
+   "claim": "build_s is at most 5,400",
+   "high": 5400,
+   "p": 0.85,
+   "expect": 3400,
+   "value": 3812.2370518429993,
+   "held": true
+  },
+  {
+   "id": "disk_free_after_merge_gb",
+   "claim": "disk_free_after_merge_gb is at least 25",
+   "low": 25,
+   "p": 0.9,
+   "expect": 40.3,
+   "value": 41.519357952,
+   "held": true
+  },
+  {
+   "id": "dev_mrr100",
+   "claim": "dev_mrr100 is within 0.002 of Anserini's 0.0719",
+   "low": 0.0699,
+   "high": 0.0739,
+   "p": 0.85,
+   "expect": 0.0719,
+   "value": 0.0698618376580107,
+   "held": false
+  },
+  {
+   "id": "dev_r1000",
+   "claim": "dev_r1000 is within 0.003 of Anserini's 0.5733",
+   "low": 0.5703,
+   "high": 0.5763,
+   "p": 0.8,
+   "expect": 0.5733,
+   "value": 0.5735331796054317,
+   "held": true
+  },
+  {
+   "id": "dev2_mrr100",
+   "claim": "dev2_mrr100 is within 0.002 of Anserini's 0.0802",
+   "low": 0.0782,
+   "high": 0.0822,
+   "p": 0.85,
+   "expect": 0.0802,
+   "value": 0.07773268353167283,
+   "held": false
+  },
+  {
+   "id": "dev2_r1000",
+   "claim": "dev2_r1000 is within 0.003 of Anserini's 0.5839",
+   "low": 0.5809,
+   "high": 0.5869,
+   "p": 0.8,
+   "expect": 0.5839,
+   "value": 0.5841314334657012,
+   "held": true
+  },
+  {
+   "id": "query_ms_k10",
+   "claim": "query_ms_k10 is at most 120",
+   "high": 120,
+   "p": 0.8,
+   "expect": 55,
+   "value": 52.921021410999856,
+   "held": true
+  }
+ ],
+ "held": 15,
+ "of": 17,
+ "missed": [
+  "dev_mrr100",
+  "dev2_mrr100"
+ ],
+ "not_scored": [],
+ "values": {
+  "whole": true,
+  "passages": 138364198,
+  "dev_kept": 3903,
+  "dev2_kept": 4281,
+  "postings": 3860731485,
+  "file_gb": 13.523496512,
+  "part_peak_gib": 0.4440422058105469,
+  "growth": 1.148037832986498,
+  "merge_anon_gib": 7.214897155761719,
+  "build_peak_gib": 14.452777862548828,
+  "build_s": 3812.2370518429993,
+  "dev_mrr100": 0.0698618376580107,
+  "dev_r1000": 0.5735331796054317,
+  "query_ms_k10": 52.921021410999856,
+  "dev_r100": 0.33948244939789907,
+  "dev2_mrr100": 0.07773268353167283,
+  "dev2_r100": 0.3444678034727089,
+  "dev2_r1000": 0.5841314334657012,
+  "merge_s": 298.449333262,
+  "merge_low_available_gib": 7.646064758300781,
+  "disk_free_after_merge_gb": 41.519357952
+ },
+ "reported": {
+  "part_peaks": {
+   "parts": 277,
+   "first_gib": 0.3867835998535156,
+   "largest_gib": 0.4440422058105469,
+   "largest_part": 72,
+   "thirds_sizes": [
+    92,
+    92,
+    93
+   ],
+   "thirds_mean_gib": [
+    0.4140678903330927,
+    0.41774683413298236,
+    0.4196942647298177
+   ],
+   "thirds_rank_correlation": [
+    0.4500982545504125,
+    0.29810270956963825,
+    -0.1595998254549588
+   ],
+   "rank_correlation": 0.4513931607122785
+  },
+  "held_after_part": {
+   "parts": 277,
+   "first_gib": 0.20018386840820312,
+   "largest_gib": 0.2985801696777344,
+   "largest_part": 249,
+   "thirds_sizes": [
+    92,
+    92,
+    93
+   ],
+   "thirds_mean_gib": [
+    0.28028641576352326,
+    0.29656339728313946,
+    0.2973525754867061
+   ],
+   "thirds_rank_correlation": [
+    0.42638314943282507,
+    0.9997148307231173,
+    -0.18013843889183528
+   ],
+   "rank_correlation": 0.8332516748785015
+  },
+  "merge_added_gib": 6.9183349609375,
+  "held_after_last_part_gib": 0.29656219482421875,
+  "files_used": 70,
+  "fetched_during_build": 0,
+  "fetch_gb": 21.768126569,
+  "fetch_s": 56.204733514000004,
+  "over_reference": {
+   "dev": {
+    "mrr100": 0.9716528186093282,
+    "r100": 0.9993595802116546,
+    "r1000": 1.0004067322613495
+   },
+   "dev2": {
+    "mrr100": 0.9692354555071425,
+    "r100": 0.9958595070040731,
+    "r1000": 1.0003963580505244
+   }
+  },
+  "below_reference": {
+   "dev": {
+    "mrr100": 0.002038162341989308,
+    "r100": 0.00021755060210093546,
+    "r1000": -0.00023317960543167704
+   },
+   "dev2": {
+    "mrr100": 0.002467316468327166,
+    "r100": 0.0014321965272910964,
+    "r1000": -0.00023143346570120293
+   }
+  },
+  "queries_reordered_by_ties": {
+   "dev": 3903,
+   "dev2": 4281
+  },
+  "queries_with_fewer_hits": {
+   "dev": 1,
+   "dev2": 1
+  },
+  "query_ms_k100": 81.44523829799982,
+  "parts_s": 3513.7877185809994,
+  "parts_gb": 15.688352632,
+  "build_peak_gib": 14.452777862548828,
+  "machine_memory_gib": 15.607471466064453,
+  "merge_swap_peak_gib": 2.7576637268066406,
+  "merge_low_swap_free_gib": 0.0,
+  "merge_anon_plus_swap_bound_gib": 9.97256088256836,
+  "merge_anon_bytes_per_doc": 55.989460741860405,
+  "disk_free_gb": {
+   "start": 92.501331968,
+   "after_download": 70.732320768,
+   "after_parts": 55.042863104,
+   "after_merge": 41.519357952,
+   "end": 78.977171456
+  }
+ },
+ "cpu": "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
+ "next_size": null,
+ "pushed": {
+  "branch_created": "2026-12-15T18:19:07Z",
+  "prediction": "2026-12-15T18:30:55Z",
+  "run_created": "2026-12-15T18:31:01Z",
+  "run_finished": "2026-12-15T19:50:56Z",
+  "how": "the branch's creation (head e7015bc) and the push of the prediction (its head f788f4c) are from the repository's activity; the run's times are the offload run's created_at and updated_at"
+ },
+ "order_of_events": [
+  "The prediction (f788f4c) reached GitHub at 18:30:55Z on 2026-12-15, pushed onto the branch created at 18:19:07Z with the pins and the memory probe (e7015bc). The one runner run (offload 49615819213) was created at 18:31:01Z and finished at 19:50:56Z; its command returned 0.",
+  "Before it: the memory probe on a runner (offload 49613384994), which built no index, and no build of more than 50,000,000 MS MARCO v2 passages."
+ ],
+ "reading": [
+  "15 of 17 claims held; the two MRR@100 claims missed.",
+  "All 70 files were fetched before the build, 21.77 GB in 56 s, and all 138,364,198 passages were indexed: 276 parts of 500,000 and a last part of 364,198, merged into one packed file of 13.52 GB holding 3,860,731,485 postings.",
+  "The build took 3,812 s (3,514 s for the parts, 298 s for the merge) and peaked at 14.45 GiB of resident memory, on a runner with 15.61 GiB.",
+  "The parts' peaks went from 0.387 GiB in the first part to at most 0.444 GiB (part 72, counting from 0). By thirds of the 277 parts (92, 92 and 93) they average 0.414, 0.418 and 0.420 GiB; their rank correlation with part order is 0.45 over all parts and 0.45, 0.30 and -0.16 within the thirds.",
+  "The anonymous memory held after each dropped part averages 0.280, 0.297 and 0.297 GiB by thirds (rank correlation 0.83 over all parts, 1.00 within the middle third): it climbed through the first two thirds and by less than a thousandth of a GiB after. What holds it is still not known.",
+  "The merge's anonymous memory peaked at 7.21 GiB, of which 0.30 GiB was held when the last part had been dropped. That is resident memory only: during the merge the kernel moved up to 2.76 GiB of the process to swap, and the runner's swap file had no free space left at its fullest. The two peaks were sampled apart, so the merge held at most 9.97 GiB. The machine's available memory was never sampled below 7.65 GiB; the pages of the mapped part files count as available.",
+  "Free disk on the runner: 92.50 GB at the start, 70.73 GB after the fetch, 55.04 GB after the parts and 41.52 GB after the merge, the least of the job.",
+  "On all 3,903 dev queries MRR@100 is 0.0699, R@100 0.3395 and R@1000 0.5735; on all 4,281 dev2 queries, 0.0777, 0.3445 and 0.5841. One query in each set returned fewer than 1,000 hits.",
+  "A query took 52.9 ms at 10 results and 81.4 ms at 100, on one thread."
+ ],
+ "the_miss": [
+  "dev_mrr100 is 0.06986, under the claim's low end of 0.0699 and 0.0020 under Anserini's 0.0719; dev2_mrr100 is 0.07773, under the claim's low end of 0.0782 and 0.0025 under Anserini's 0.0802.",
+  "Recall is close: R@1000 is 0.0002 above Anserini's on dev and 0.0002 above on dev2, and R@100 is 0.0002 under on dev and 0.0014 under on dev2. The gap is in the order at the top of the ranking, not in which passages are found.",
+  "Checked: the reciprocal rank is taken in the first 100 hits after trec_eval's order, and the per-query file averages to the summary. That order changed the hits' order in every query (3,903 of 3,903 and 4,281 of 4,281), so tied scores are everywhere in this collection and how they are broken matters.",
+  "Not tested here: Lucene's one-byte norms, the one scoring difference the prediction names. On MS MARCO v1 they lowered our MRR@10 from 0.1842 to 0.1839, the other way and far less than this gap, so on that collection they do not account for it; this collection may differ.",
+  "The run kept each query's scores but not its hits, so it cannot be compared with Anserini's run query by query, and that comparison is what would find the cause. The cause is not found: the two misses stand as a negative result."
+ ],
+ "against_my_expectations": [
+  "Slower than I expected: the build took 3,812 s against my 3,400. This runner's CPU (Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz) is the Wikipedia run's model, and on it the build took 0.99 microseconds a posting against that run's 0.98.",
+  "The merge took 298 s against my 400, its resident anonymous memory 7.21 GiB against my 8.35, and the least available memory was 7.65 GiB against my 5.0. The 56.0 bytes a passage resident here against the 50M run's 64.8 do not show a smaller merge, since part of the process was in swap during it.",
+  "The file is 13.52 GB against my 13.99, free disk after the merge 41.52 GB against my 40.3, a query 52.9 ms against my 55, a part's peak 0.444 GiB against my 0.45 and growth 1.148 against my 1.15.",
+  "I expected the MRR@100 values to match Anserini's within the bounds, and they did not."
+ ],
+ "decisions": [
+  "Scale: one free 16 GB runner builds and searches the whole collection, with its swap full during the merge and 41.52 GB of disk at the tightest point. That is the edge of this design on one runner: the merge's memory with what it had in swap came to at most 9.97 GiB against the prediction's bound of 10 GiB. A larger collection needs a merge that does not keep every per-document section on the heap, or the index split across runners, not a larger runner.",
+  "Quality: the README gives the measured numbers beside Anserini's with the two misses marked. Finding the MRR@100 gap needs a run that keeps each query's top passage ids and scores (ids, not passage text), with Lucene's one-byte norms as a second arm, compared query by query with Anserini's run from its prebuilt index. That run needs its own prediction; this one is not rerun."
+ ],
+ "limits": [
+  "One run, on the CPU the runner happened to have.",
+  "The dev and dev2 sets are the ones Anserini reports, not a held-out test.",
+  "Exact document lengths here, Lucene's one-byte norms in the reference.",
+  "Query time is one thread on the first 1,000 dev queries with the whole file in memory; nothing here is a served measurement.",
+  "The merge's anonymous memory is resident memory; with the swap's peak added it is a bound, not a reading, because the two were sampled apart.",
+  "The passages, the part files and the index were deleted at the end of the job, and the results hold no passage text. The index was unlinked while still mapped, so the free disk read at the end still counts it; the runner is discarded after the job."
+ ],
+ "corrections": [
+  "2026-12-15: the prediction's probe record says the mapped part files were larger than the runner's memory. They were not: the probe's part files, 16.27 GB, were 0.97 of its runner's 16.76 GB of memory (MemTotal, results/mmap_probe_runner.json), so the probe showed mapped files close to the memory's size, not above it."
+ ]
+}
