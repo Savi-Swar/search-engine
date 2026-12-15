@@ -36,6 +36,8 @@ def make_tar(path: Path) -> None:
                     text += " the zebra quokka festival"
                 if (f, i) == (1, 3):
                     text += " the zebra quokka parade"
+                if (f, i) in ((0, 20), (0, 21)):
+                    text += " wombat twin"  # equal length, equal score
                 rec = {"pid": pid(f, i), "passage": text, "spans": "", "docid": "d"}
                 lines.append(json.dumps(rec))
             data = gzip.compress(("\n".join(lines) + "\n").encode())
@@ -55,8 +57,9 @@ def write_queries(d: Path) -> None:
         f"1 0 {pid(0, 7)} 1\n2 0 {pid(2, 5)} 1\n3 0 {pid(1, 3)} 1\n"
         f"3 0 {pid(2, 9)} 1\n4 0 {pid(0, 1)} 0\n"
     )
-    (d / "passv2_dev2_queries.tsv").write_text("9\tline11 file1\n")
-    (d / "passv2_dev2_qrels.tsv").write_text(f"9 0 {pid(1, 11)} 1\n")
+    # q10's two passages tie; trec_eval puts the higher id (0, 21) first
+    (d / "passv2_dev2_queries.tsv").write_text("9\tline11 file1\n10\twombat twin\n")
+    (d / "passv2_dev2_qrels.tsv").write_text(f"9 0 {pid(1, 11)} 1\n10 0 {pid(0, 20)} 1\n")
 
 
 def test_members_and_fetch_read_the_headers(tmp_path: Path) -> None:
@@ -138,7 +141,9 @@ def test_run_indexes_the_prefix_and_scores_what_is_judged_in_it(
     assert dev["rr100"] == pytest.approx(1.0)
     assert dev["r1000"] == pytest.approx(1.0)
     dev2 = out["retrieval"]["dev2"]
-    assert dev2["kept"] == 1 and dev2["r100"] == pytest.approx(1.0)
+    assert dev2["kept"] == 2 and dev2["r100"] == pytest.approx(1.0)
+    assert dev2["rr100"] == pytest.approx((1.0 + 0.5) / 2)
+    assert dev["queries_reordered_by_ties"] == 0
     assert out["phase"] == "done"
     # --drop-index removes the merged file, and the part files are gone after the merge
     assert not (tmp_path / "ix" / "marco_test.idx").exists()

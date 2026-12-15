@@ -289,3 +289,21 @@ def test_a_run_that_is_not_whole_is_not_scored() -> None:
         cut.update(change)
         with pytest.raises(ValueError, match="not whole"):
             outcome(pred, cut)
+
+
+def test_the_whole_collection_values_read_the_run() -> None:
+    from search_engine.bench.marco_v2_outcome import full_values, values
+
+    run = committed("marco_v2_scale")
+    v = full_values(run)
+    assert {k: v[k] for k in values(run)} == values(run)
+    assert v["dev2_mrr100"] == run["retrieval"]["dev2"]["rr100"]
+    assert v["dev_r100"] == run["retrieval"]["dev"]["r100"]
+    assert v["dev2_r100"] == run["retrieval"]["dev2"]["r100"]
+    assert v["dev2_r1000"] == run["retrieval"]["dev2"]["r1000"]
+    assert v["merge_s"] == run["build_summary"]["merge_s"]
+    assert v["merge_low_available_gib"] is None  # the 50M run predates the reading
+    assert (
+        v["disk_free_after_merge_gb"]
+        == run["disk"]["after_merge"]["paths"]["/"]["free_bytes"] / 1e9
+    )

@@ -55,6 +55,35 @@ def values(run: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def full_values(run: dict[str, Any]) -> dict[str, Any]:
+    """``values`` and what the whole-collection prediction
+    (results/marco_v2_full_prediction.json) also reads."""
+    b, r = run["build_summary"], run["retrieval"]
+    return {
+        **values(run),
+        "dev_r100": r["dev"]["r100"],
+        "dev2_mrr100": r["dev2"]["rr100"],
+        "dev2_r100": r["dev2"]["r100"],
+        "dev2_r1000": r["dev2"]["r1000"],
+        "merge_s": b["merge_s"],
+        "merge_low_available_gib": low_available(run),
+        "disk_free_after_merge_gb": free_after_merge(run),
+    }
+
+
+def low_available(run: dict[str, Any]) -> float | None:
+    """The machine's least available memory sampled during the merge, in GiB
+    (runs before the sampler read /proc/meminfo have none)."""
+    v = run["phases"]["merge"].get("sampled_low_mem_available_bytes")
+    return None if v is None else v / GIB
+
+
+def free_after_merge(run: dict[str, Any]) -> float | None:
+    """Free bytes on the runner's root file system after the merge, in GB."""
+    v = run["disk"].get("after_merge", {}).get("paths", {}).get("/", {}).get("free_bytes")
+    return None if v is None else v / 1e9
+
+
 def held(c: dict[str, Any], value: float | None) -> bool | None:
     """As ``claim_held``, except that a claim worded 'is above' its low end
     needs the value strictly above it."""

@@ -46,7 +46,9 @@ STATUS_FIELDS = {
     "VmHWM": "peak_rss_bytes",
     "RssAnon": "anon_bytes",
     "RssFile": "file_bytes",
+    "VmSwap": "swap_bytes",
 }
+MEMINFO_FIELDS = {"MemAvailable": "mem_available_bytes", "SwapFree": "swap_free_bytes"}
 PACKED_BLOCK_SIZES = (64, 128, 256)
 
 
@@ -61,6 +63,24 @@ def parse_status(text: str) -> dict[str, int]:
             if len(parts) == 2 and parts[1] == "kB":
                 out[STATUS_FIELDS[name]] = int(parts[0]) * 1024
     return out
+
+
+def parse_meminfo(text: str) -> dict[str, int]:
+    """The machine's available memory and free swap from ``/proc/meminfo``, in bytes."""
+    out: dict[str, int] = {}
+    for line in text.splitlines():
+        name, _, rest = line.partition(":")
+        parts = rest.split()
+        if name in MEMINFO_FIELDS and len(parts) == 2 and parts[1] == "kB":
+            out[MEMINFO_FIELDS[name]] = int(parts[0]) * 1024
+    return out
+
+
+def machine_memory() -> dict[str, int]:
+    try:
+        return parse_meminfo(Path("/proc/meminfo").read_text())
+    except OSError:
+        return {}
 
 
 def maxrss_bytes(ru_maxrss: int, platform: str) -> int:
@@ -392,25 +412,35 @@ def build_and_save(
 
 
 class Sampler:
-    """The largest resident, anonymous and file-backed memory seen while a
-    block ran, read from ``/proc/self/status`` every ``every`` seconds on a
-    thread. The kernel keeps a high-water mark only for the total; a merge's
+    """The largest resident, anonymous, file-backed and swapped memory seen
+    while a block ran, read from ``/proc/self/status`` every ``every`` seconds
+    on a thread, and the machine's least available memory and free swap
+    (``/proc/meminfo``). The kernel keeps a high-water mark only for the total; a merge's
     total includes the pages of the part files it has mapped, which the kernel
     can drop, so the anonymous part is the one that has to fit. Empty where
     ``/proc`` does not exist. The work must release the GIL to be sampled."""
 
-    def __init__(self, every: float = 0.1, read: Callable[[], dict[str, int]] | None = None):
+    def __init__(
+        self,
+        every: float = 0.1,
+        read: Callable[[], dict[str, int]] | None = None,
+        read_machine: Callable[[], dict[str, int]] | None = None,
+    ):
         self.every, self.read = every, read or memory
+        self.read_machine = read_machine or machine_memory
         self.peak: dict[str, int] = {}
+        self.low: dict[str, int] = {}
         self.samples = 0
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, daemon=True)
 
     def _take(self) -> None:
         now = self.read()
-        for key in ("rss_bytes", "anon_bytes", "file_bytes"):
+        for key in ("rss_bytes", "anon_bytes", "file_bytes", "swap_bytes"):
             if key in now:
                 self.peak[key] = max(self.peak.get(key, 0), now[key])
+        for key, value in self.read_machine().items():
+            self.low[key] = min(self.low.get(key, value), value)
         self.samples += 1
 
     def _run(self) -> None:
@@ -428,7 +458,11 @@ class Sampler:
         self._take()
 
     def summary(self) -> dict[str, Any]:
-        return {"samples": self.samples, **{f"sampled_peak_{k}": v for k, v in self.peak.items()}}
+        return {
+            "samples": self.samples,
+            **{f"sampled_peak_{k}": v for k, v in self.peak.items()},
+            **{f"sampled_low_{k}": v for k, v in self.low.items()},
+        }
 
 
 def file_sha256(path: Path) -> str:
