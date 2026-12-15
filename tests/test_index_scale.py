@@ -452,7 +452,8 @@ def test_the_sampler_keeps_the_largest_of_each_reading() -> None:
             {"rss_bytes": 20, "anon_bytes": 9, "file_bytes": 11},
         ]
     )
-    sampler = index_scale.Sampler(every=60.0, read=lambda: next(readings))
+    # the machine reading (/proc/meminfo on Linux) is left out: its lows are tested below
+    sampler = index_scale.Sampler(every=60.0, read=lambda: next(readings), read_machine=lambda: {})
     with sampler:
         sampler._take()  # the thread would not wake within the test
     assert sampler.summary() == {
@@ -462,7 +463,9 @@ def test_the_sampler_keeps_the_largest_of_each_reading() -> None:
         "sampled_peak_file_bytes": 25,
     }
     # where /proc is absent the reading has only the process peak: nothing is claimed
-    with index_scale.Sampler(every=60.0, read=lambda: {"peak_rss_bytes": 5}) as empty:
+    with index_scale.Sampler(
+        every=60.0, read=lambda: {"peak_rss_bytes": 5}, read_machine=lambda: {}
+    ) as empty:
         pass
     assert empty.summary() == {"samples": 2}
 
