@@ -125,6 +125,9 @@ def test_run_indexes_the_prefix_and_scores_what_is_judged_in_it(
         rounds=1,
         drop_index=True,
         drop_corpus=True,
+        arms=True,
+        keep_hits=3,
+        hit_margin=0.01,
     )
     out = marco_v2_scale.run(args)
     assert out["index"]["docs"] == limit
@@ -144,6 +147,18 @@ def test_run_indexes_the_prefix_and_scores_what_is_judged_in_it(
     assert dev2["kept"] == 2 and dev2["r100"] == pytest.approx(1.0)
     assert dev2["rr100"] == pytest.approx((1.0 + 0.5) / 2)
     assert dev["queries_reordered_by_ties"] == 0
+    # the arms: the exact lengths in trec_eval's order are the retrieval above;
+    # query 10's judged passage ties with a passage of a higher id, so trec_eval's
+    # order puts it second and Anserini's (lowest id first) puts it first
+    arms = out["arms"]
+    assert set(arms) == {"exact_trec", "exact_anserini", "lucene_trec", "lucene_anserini"}
+    for name in ("dev", "dev2"):
+        for k in ("kept", "rr100", "r100", "r1000"):
+            assert arms["exact_trec"][name][k] == out["retrieval"][name][k], (name, k)
+    assert arms["exact_anserini"]["dev2"]["rr100"] == pytest.approx(1.0)
+    assert arms["lucene_trec"]["dev2"]["rr100"] == pytest.approx(0.75)
+    assert arms["lucene_anserini"]["dev2"]["rr100"] == pytest.approx(1.0)
+    assert "search_dev2_lucene_norms" in out["phases"]
     assert out["phase"] == "done"
     # --drop-index removes the merged file, and the part files are gone after the merge
     assert not (tmp_path / "ix" / "marco_test.idx").exists()
@@ -155,6 +170,15 @@ def test_run_indexes_the_prefix_and_scores_what_is_judged_in_it(
     saved = json.loads((tmp_path / "results" / "marco_test.json").read_text())
     assert saved["phase"] == "done"
     assert (tmp_path / "kept" / "marco_test_raw.json.gz").exists()
+    with gzip.open(tmp_path / "kept" / "marco_test_raw.json.gz") as f:
+        raw = json.loads(f.read())
+    assert set(raw["arms"]) == set(arms)
+    hits = raw["hits"]["exact"]["dev2"]
+    assert hits["qid"] == ["9", "10"]
+    at = hits["qid"].index("10")
+    full = [raw["hits"]["pid_prefix"] + p for p in hits["pid"][at][:2]]
+    assert full == sorted(full) == [pid(0, 20), pid(0, 21)]
+    assert hits["score"][at][0] == hits["score"][at][1]
 
 
 def test_iter_passages_stops_at_the_limit(tmp_path: Path) -> None:

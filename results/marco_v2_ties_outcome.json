@@ -1,0 +1,397 @@
+{
+ "claims": [
+  {
+   "id": "exact_trec_dev_mrr100",
+   "claim": "exact_trec MRR@100 on dev is the whole-collection run's 0.0698618376580107, to the last bit",
+   "is": 0.0698618376580107,
+   "p": 0.95,
+   "value": 0.0698618376580107,
+   "held": true
+  },
+  {
+   "id": "exact_trec_dev2_mrr100",
+   "claim": "exact_trec MRR@100 on dev2 is the whole-collection run's 0.07773268353167283, to the last bit",
+   "is": 0.07773268353167283,
+   "p": 0.95,
+   "value": 0.07773268353167283,
+   "held": true
+  },
+  {
+   "id": "exact_anserini_dev_above",
+   "claim": "exact_anserini MRR@100 on dev is above exact_trec's",
+   "low_arm": "exact_trec",
+   "p": 0.75,
+   "value": 0.07181603983949383,
+   "held": true
+  },
+  {
+   "id": "exact_anserini_dev2_above",
+   "claim": "exact_anserini MRR@100 on dev2 is above exact_trec's",
+   "low_arm": "exact_trec",
+   "p": 0.75,
+   "value": 0.07985926147606613,
+   "held": true
+  },
+  {
+   "id": "exact_anserini_dev_mrr100",
+   "claim": "exact_anserini MRR@100 on dev is within 0.0005 of Anserini's 0.0719",
+   "reference": 0.0719,
+   "tolerance": 0.0005,
+   "p": 0.45,
+   "value": 0.07181603983949383,
+   "held": true
+  },
+  {
+   "id": "exact_anserini_dev2_mrr100",
+   "claim": "exact_anserini MRR@100 on dev2 is within 0.0005 of Anserini's 0.0802",
+   "reference": 0.0802,
+   "tolerance": 0.0005,
+   "p": 0.45,
+   "value": 0.07985926147606613,
+   "held": true
+  },
+  {
+   "id": "lucene_trec_dev_shift",
+   "claim": "lucene_trec MRR@100 on dev is within 0.0005 of exact_trec's: the one-byte norms alone do not close the gap",
+   "near_arm": "exact_trec",
+   "tolerance": 0.0005,
+   "p": 0.75,
+   "value": 0.0698562738456407,
+   "held": true
+  },
+  {
+   "id": "lucene_trec_dev2_shift",
+   "claim": "lucene_trec MRR@100 on dev2 is within 0.0005 of exact_trec's: the one-byte norms alone do not close the gap",
+   "near_arm": "exact_trec",
+   "tolerance": 0.0005,
+   "p": 0.75,
+   "value": 0.07784642399638836,
+   "held": true
+  },
+  {
+   "id": "lucene_trec_dev_mrr100",
+   "claim": "lucene_trec MRR@100 on dev is within 0.0005 of Anserini's 0.0719",
+   "reference": 0.0719,
+   "tolerance": 0.0005,
+   "p": 0.15,
+   "value": 0.0698562738456407,
+   "held": false
+  },
+  {
+   "id": "lucene_trec_dev2_mrr100",
+   "claim": "lucene_trec MRR@100 on dev2 is within 0.0005 of Anserini's 0.0802",
+   "reference": 0.0802,
+   "tolerance": 0.0005,
+   "p": 0.15,
+   "value": 0.07784642399638836,
+   "held": false
+  },
+  {
+   "id": "lucene_anserini_dev_mrr100",
+   "claim": "lucene_anserini MRR@100 on dev is within 0.0005 of Anserini's 0.0719",
+   "reference": 0.0719,
+   "tolerance": 0.0005,
+   "p": 0.55,
+   "value": 0.07181095554960204,
+   "held": true
+  },
+  {
+   "id": "lucene_anserini_dev2_mrr100",
+   "claim": "lucene_anserini MRR@100 on dev2 is within 0.0005 of Anserini's 0.0802",
+   "reference": 0.0802,
+   "tolerance": 0.0005,
+   "p": 0.55,
+   "value": 0.07997272193818382,
+   "held": true
+  },
+  {
+   "id": "exact_anserini_dev_r1000",
+   "claim": "exact_anserini R@1000 on dev is within 0.003 of Anserini's 0.5733",
+   "reference": 0.5733,
+   "tolerance": 0.003,
+   "p": 0.85,
+   "value": 0.5735331796054317,
+   "held": true
+  },
+  {
+   "id": "exact_anserini_dev2_r1000",
+   "claim": "exact_anserini R@1000 on dev2 is within 0.003 of Anserini's 0.5839",
+   "reference": 0.5839,
+   "tolerance": 0.003,
+   "p": 0.85,
+   "value": 0.5841314334657012,
+   "held": true
+  },
+  {
+   "id": "lucene_trec_dev_r1000",
+   "claim": "lucene_trec R@1000 on dev is within 0.003 of Anserini's 0.5733",
+   "reference": 0.5733,
+   "tolerance": 0.003,
+   "p": 0.85,
+   "value": 0.5732769664360748,
+   "held": true
+  },
+  {
+   "id": "lucene_trec_dev2_r1000",
+   "claim": "lucene_trec R@1000 on dev2 is within 0.003 of Anserini's 0.5839",
+   "reference": 0.5839,
+   "tolerance": 0.003,
+   "p": 0.85,
+   "value": 0.5841314334657012,
+   "held": true
+  },
+  {
+   "id": "lucene_anserini_dev_r1000",
+   "claim": "lucene_anserini R@1000 on dev is within 0.003 of Anserini's 0.5733",
+   "reference": 0.5733,
+   "tolerance": 0.003,
+   "p": 0.85,
+   "value": 0.5732769664360748,
+   "held": true
+  },
+  {
+   "id": "lucene_anserini_dev2_r1000",
+   "claim": "lucene_anserini R@1000 on dev2 is within 0.003 of Anserini's 0.5839",
+   "reference": 0.5839,
+   "tolerance": 0.003,
+   "p": 0.85,
+   "value": 0.5841314334657012,
+   "held": true
+  }
+ ],
+ "held": 16,
+ "of": 18,
+ "missed": [
+  "lucene_trec_dev_mrr100",
+  "lucene_trec_dev2_mrr100"
+ ],
+ "values": {
+  "exact_trec": {
+   "dev": {
+    "queries": 3903,
+    "mrr100": 0.0698618376580107,
+    "r100": 0.33948244939789907,
+    "r1000": 0.5735331796054317,
+    "mrr100_under_reference": 0.002038162341989308,
+    "r1000_minus_reference": 0.00023317960543167704,
+    "share_of_gap_closed": 0.0
+   },
+   "dev2": {
+    "queries": 4281,
+    "mrr100": 0.07773268353167283,
+    "r100": 0.3444678034727089,
+    "r1000": 0.5841314334657012,
+    "mrr100_under_reference": 0.002467316468327166,
+    "r1000_minus_reference": 0.00023143346570120293,
+    "share_of_gap_closed": 0.0
+   }
+  },
+  "exact_anserini": {
+   "dev": {
+    "queries": 3903,
+    "mrr100": 0.07181603983949383,
+    "r100": 0.33973866256725593,
+    "r1000": 0.5735331796054317,
+    "mrr100_under_reference": 8.396016050617183e-05,
+    "r1000_minus_reference": 0.00023317960543167704,
+    "share_of_gap_closed": 0.9588059504503336
+   },
+   "dev2": {
+    "queries": 4281,
+    "mrr100": 0.07985926147606613,
+    "r100": 0.3454021646032859,
+    "r1000": 0.5841314334657012,
+    "mrr100_under_reference": 0.0003407385239338617,
+    "r1000_minus_reference": 0.00023143346570120293,
+    "share_of_gap_closed": 0.8618991409055518
+   }
+  },
+  "lucene_trec": {
+   "dev": {
+    "queries": 3903,
+    "mrr100": 0.0698562738456407,
+    "r100": 0.33948244939789907,
+    "r1000": 0.5732769664360748,
+    "mrr100_under_reference": 0.002043726154359299,
+    "r1000_minus_reference": -2.303356392518996e-05,
+    "share_of_gap_closed": -0.002729818059811844
+   },
+   "dev2": {
+    "queries": 4281,
+    "mrr100": 0.07784642399638836,
+    "r100": 0.34470139375535314,
+    "r1000": 0.5841314334657012,
+    "mrr100_under_reference": 0.002353576003611635,
+    "r1000_minus_reference": 0.00023143346570120293,
+    "share_of_gap_closed": 0.04609885524439706
+   }
+  },
+  "lucene_anserini": {
+   "dev": {
+    "queries": 3903,
+    "mrr100": 0.07181095554960204,
+    "r100": 0.33973866256725593,
+    "r1000": 0.5732769664360748,
+    "mrr100_under_reference": 8.904445039796538e-05,
+    "r1000_minus_reference": -2.303356392518996e-05,
+    "share_of_gap_closed": 0.956311404364848
+   },
+   "dev2": {
+    "queries": 4281,
+    "mrr100": 0.07997272193818382,
+    "r100": 0.34563575488593007,
+    "r1000": 0.5841314334657012,
+    "mrr100_under_reference": 0.0002272780618161746,
+    "r1000_minus_reference": 0.00023143346570120293,
+    "share_of_gap_closed": 0.9078845114788746
+   }
+  }
+ },
+ "changed": {
+  "dev": {
+   "exact_trec->exact_anserini": {
+    "up": 283,
+    "down": 104,
+    "same": 3516
+   },
+   "exact_trec->lucene_trec": {
+    "up": 8,
+    "down": 22,
+    "same": 3873
+   },
+   "exact_anserini->lucene_anserini": {
+    "up": 8,
+    "down": 23,
+    "same": 3872
+   },
+   "exact_trec->lucene_anserini": {
+    "up": 284,
+    "down": 116,
+    "same": 3503
+   }
+  },
+  "dev2": {
+   "exact_trec->exact_anserini": {
+    "up": 288,
+    "down": 120,
+    "same": 3873
+   },
+   "exact_trec->lucene_trec": {
+    "up": 7,
+    "down": 12,
+    "same": 4262
+   },
+   "exact_anserini->lucene_anserini": {
+    "up": 7,
+    "down": 12,
+    "same": 4262
+   },
+   "exact_trec->lucene_anserini": {
+    "up": 291,
+    "down": 128,
+    "same": 3862
+   }
+  }
+ },
+ "resort_check": {
+  "exact": {
+   "dev": {
+    "queries": 1342,
+    "same_reciprocal_rank": 1342
+   },
+   "dev2": {
+    "queries": 1494,
+    "same_reciprocal_rank": 1494
+   }
+  },
+  "lucene": {
+   "dev": {
+    "queries": 1342,
+    "same_reciprocal_rank": 1342
+   },
+   "dev2": {
+    "queries": 1495,
+    "same_reciprocal_rank": 1495
+   }
+  }
+ },
+ "kept_hits": {
+  "exact": {
+   "dev": {
+    "queries": 3903,
+    "mean": 102.43658724058416,
+    "min": 100,
+    "max": 861
+   },
+   "dev2": {
+    "queries": 4281,
+    "mean": 102.35225414622752,
+    "min": 100,
+    "max": 502
+   }
+  },
+  "lucene": {
+   "dev": {
+    "queries": 3903,
+    "mean": 102.4250576479631,
+    "min": 100,
+    "max": 861
+   },
+   "dev2": {
+    "queries": 4281,
+    "mean": 102.35365568792338,
+    "min": 100,
+    "max": 502
+   }
+  }
+ },
+ "same_index_sizes_as_full_run": {
+  "docs": true,
+  "terms": true,
+  "postings": true,
+  "blocks": true,
+  "total_len": true,
+  "file_bytes": true,
+  "sections": true
+ },
+ "build_s": 3919.1989030459954,
+ "peak_gib": 14.491580963134766,
+ "search_s": {
+  "search_dev": 232.0371862750003,
+  "search_dev2": 243.296591712,
+  "search_dev_lucene_norms": 228.74603401100012,
+  "search_dev2_lucene_norms": 257.7117087809993
+ },
+ "cpu": "AMD EPYC 9V74 80-Core Processor",
+ "full_run_cpu": "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
+ "pushed": {
+  "prediction": "2026-12-15T21:07:28Z",
+  "run_created": "2026-12-15T21:07:37Z",
+  "run_finished": "2026-12-15T22:33:27Z"
+ },
+ "order_of_events": [
+  "The prediction (db69f73) reached GitHub at 21:07:28Z on 2026-12-15, in the push that created its branch. The run (offload 49647652237) was created on that commit at 21:07:37Z and finished at 22:33:27Z, and its command returned 0."
+ ],
+ "reading": [
+  "16 of 18 claims held. The two that missed are the claims that Lucene's one-byte norms alone bring MRR@100 to within 0.0005 of Anserini's, given 0.15 each.",
+  "The rebuild's index has the whole-collection run's recorded sizes: the same 138,364,198 passages, 11,869,098 terms, 3,860,731,485 postings and 13,523,496,512 bytes, and the same size for every section of the file (no hash of either file was kept), on another runner CPU (AMD EPYC 9V74 80-Core Processor; the first run had Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz). The exact_trec arm, that run's scoring, gave its MRR@100 to the last bit on both sets: 0.0698618376580107 on dev and 0.07773268353167283 on dev2.",
+  "In Anserini's tie order, with exact lengths, MRR@100 is 0.07182 on dev and 0.07986 on dev2: 0.00008 and 0.00034 under Anserini's 0.0719 and 0.0802, closing 96% and 86% of the gap. It changed the reciprocal rank of 387 dev queries (283 up, 104 down) and 408 dev2 queries (288 up, 120 down), and left R@1000 unchanged on both sets.",
+  "Lucene's one-byte norms in trec_eval's order moved MRR@100 by -0.00001 on dev and +0.00011 on dev2, changing the reciprocal rank of 30 and 19 queries.",
+  "Both together give 0.07181 on dev and 0.07997 on dev2, 0.00009 and 0.00023 under Anserini's, closing 96% and 91% of the gap. In that arm R@100 is 0.3397 and 0.3456 against Anserini's 0.3397 and 0.3459, and R@1000 0.5733 and 0.5841 against 0.5733 and 0.5839.",
+  "The tie order is the main cause of the whole-collection run's two misses. What is left, 0.0001 on dev and 0.0002 on dev2 with both changes, is not explained here.",
+  "The results keep each query's top hits under each norm: 102.4 hits a dev query on average (100 to 861), 15.7 MB compressed with the per-query values. Re-sorting the kept hits gives the Anserini-order reciprocal rank the run measured for every query with a judged passage in trec_eval's first 100 (1,342 dev and 1,494 dev2 queries with exact lengths, 1,342 and 1,495 with the norms), so a later question about the order is a re-sort, not a rebuild."
+ ],
+ "against_my_expectations": [
+  "I gave Anserini's tie order 0.45 to close the gap to within 0.0005 on each set, because I did not know whether the judged copy of a duplicated passage tends to have the lower id. It does often enough: on each set more queries moved up than down.",
+  "I gave the norms alone 0.15 to close it, from their small effect on MS MARCO v1; here too they moved MRR@100 by less than 0.0002.",
+  "I gave the exact arm 0.95 to reproduce the earlier run to the bit. It did, on a different CPU model."
+ ],
+ "decisions": [
+  "The README's section on the whole collection now gives each arm's MRR@100 and names the tie order as the main cause of the misses; the whole-collection outcome keeps its scored claims and gets a dated addendum."
+ ],
+ "limits": [
+  "One run. Anserini's order is emulated from its code (its main branch, read on 2026-12-15), not run, and the version behind the published numbers is not checked. The comparison is with Anserini's published averages, not with its run query by query.",
+  "The emulation divides this engine's 32-bit scores by k1 + 1, while Lucene computes its score in another order of operations, so a score at a rounding boundary can round the other way.",
+  "No passage text or index left the run: the results hold counts, times, passage ids without their shared prefix, and 32-bit scores."
+ ]
+}

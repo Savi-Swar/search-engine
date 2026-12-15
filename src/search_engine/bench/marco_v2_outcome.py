@@ -2,15 +2,17 @@
 
     uv run python -m search_engine.bench.marco_v2_outcome        # the 50M prefix
     uv run python -m search_engine.bench.marco_v2_outcome full   # the whole collection
+    uv run python -m search_engine.bench.marco_v2_outcome ties   # its rerun with the arms
 
 reads ``results/<name>_prediction.json`` and ``results/<name>.json``
-(``marco_v2_scale`` or ``marco_v2_full``) and writes the computed part of
+(``marco_v2_scale``, ``marco_v2_full`` or ``marco_v2_ties``) and writes the computed part of
 ``results/<name>_outcome.json``, keeping the notes written by hand in an
 existing file.
 """
 
 from __future__ import annotations
 
+import gzip
 import json
 import sys
 from collections.abc import Callable
@@ -227,21 +229,173 @@ def outcome(prediction: dict[str, Any], run: dict[str, Any], full: bool = False)
 
 def main(argv: list[str] | None = None) -> None:
     args = sys.argv[1:] if argv is None else argv
-    full = args == ["full"]
-    if args and not full:
-        raise SystemExit("usage: marco_v2_outcome [full]")
-    name = "marco_v2_full" if full else "marco_v2_scale"
+    if args not in ([], ["full"], ["ties"]):
+        raise SystemExit("usage: marco_v2_outcome [full | ties]")
+    which = args[0] if args else ""
+    name = {"": "marco_v2_scale", "full": "marco_v2_full", "ties": "marco_v2_ties"}[which]
     prediction = json.loads((RESULTS / f"{name}_prediction.json").read_text())
     run = json.loads((RESULTS / f"{name}.json").read_text())
     path = RESULTS / f"{name}_outcome.json"
     notes = json.loads(path.read_text()) if path.exists() else {}
+    if which == "ties":
+        with gzip.open(RESULTS / f"{name}_raw.json.gz") as f:
+            raw = json.loads(f.read())
+        computed = ties_outcome(prediction, run, raw)
+        out = {**computed, **{k: v for k, v in notes.items() if k not in computed}}
+        path.write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n")
+        print(f"{out['held']} of {out['of']} held; missed {out['missed']}")
+        return
     out = {
-        **outcome(prediction, run, full),
+        **outcome(prediction, run, which == "full"),
         **{k: v for k, v in notes.items() if k not in COMPUTED},
     }
     path.write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n")
     nxt = out["next_size"]["go"] if out["next_size"] else "none"
     print(f"{out['held']} of {out['of']} held; missed {out['missed']}; next {nxt}")
+
+
+def arm_claim(claim_id: str) -> tuple[str, str, str]:
+    """``exact_anserini_dev2_mrr100`` -> (``exact_anserini``, ``dev2``, ``mrr100``)."""
+    norms, order, name, kind = claim_id.split("_")
+    return f"{norms}_{order}", name, kind
+
+
+def score_ties(prediction: dict[str, Any], run: dict[str, Any]) -> list[dict[str, Any]]:
+    """The tie-order and norms prediction (results/marco_v2_ties_prediction.json)
+    scored on a run of ``bench.marco_v2_scale --arms``."""
+    arms = run["arms"]
+    out = []
+    for c in prediction["claims"]:
+        arm, name, kind = arm_claim(c["id"])
+        key = "r1000" if kind == "r1000" else "rr100"
+        value = arms[arm][name][key]
+        if kind == "above":
+            ok: bool | None = value > arms[c["low_arm"]][name]["rr100"]
+        elif kind == "shift":
+            ok = abs(value - arms[c["near_arm"]][name]["rr100"]) <= c["tolerance"]
+        else:
+            ok = claim_held(c, value)
+        out.append({**c, "value": value, "held": ok})
+    return out
+
+
+PAIRS = (
+    ("exact_trec", "exact_anserini"),
+    ("exact_trec", "lucene_trec"),
+    ("exact_anserini", "lucene_anserini"),
+    ("exact_trec", "lucene_anserini"),
+)
+
+
+def ties_values(prediction: dict[str, Any], run: dict[str, Any]) -> dict[str, Any]:
+    """Each arm's metrics on each set, how far its MRR@100 is under Anserini's,
+    and the share of the exact_trec arm's gap to Anserini that the arm closes."""
+    ref = prediction["reference"]
+    base = run["arms"]["exact_trec"]
+    out: dict[str, Any] = {}
+    for arm, sets in run["arms"].items():
+        for name, m in sets.items():
+            gap = ref[name]["mrr100"] - base[name]["rr100"]
+            out.setdefault(arm, {})[name] = {
+                "queries": m["kept"],
+                "mrr100": m["rr100"],
+                "r100": m["r100"],
+                "r1000": m["r1000"],
+                "mrr100_under_reference": ref[name]["mrr100"] - m["rr100"],
+                "r1000_minus_reference": m["r1000"] - ref[name]["r1000"],
+                "share_of_gap_closed": (m["rr100"] - base[name]["rr100"]) / gap,
+            }
+    return out
+
+
+def ties_changed(raw: dict[str, Any]) -> dict[str, Any]:
+    """Per set and pair of arms, the queries whose reciprocal rank (in the
+    first 100) goes up, down or stays from the first arm to the second."""
+    out: dict[str, Any] = {}
+    for name in ("dev", "dev2"):
+        for a, b in PAIRS:
+            xs, ys = raw["arms"][a][name]["rr100"], raw["arms"][b][name]["rr100"]
+            up = sum(y > x for x, y in zip(xs, ys, strict=True))
+            down = sum(y < x for x, y in zip(xs, ys, strict=True))
+            out.setdefault(name, {})[f"{a}->{b}"] = {
+                "up": up,
+                "down": down,
+                "same": len(xs) - up - down,
+            }
+    return out
+
+
+def resort_check(raw: dict[str, Any], k1: float) -> dict[str, Any]:
+    """Whether the kept hits are enough to re-sort a query without a rebuild,
+    checked without the judgments (which the results do not hold): for each
+    query with a judged passage in trec_eval's first 100, the passage at that
+    rank of the kept hits in trec_eval's order is judged; re-sorted into
+    Anserini's order, its rank must give the reciprocal rank the run measured
+    in that arm, or a higher one if another judged passage came first."""
+    from search_engine.bench.tie_orders import anserini_order
+    from search_engine.evaluation import trec_order
+
+    out: dict[str, Any] = {}
+    for norms in ("exact", "lucene"):
+        for name in ("dev", "dev2"):
+            hits = raw["hits"][norms][name]
+            trec = raw["arms"][f"{norms}_trec"][name]["rr100"]
+            ans = raw["arms"][f"{norms}_anserini"][name]["rr100"]
+            checked = equal = 0
+            for i, (pids, scores) in enumerate(zip(hits["pid"], hits["score"], strict=True)):
+                if trec[i] == 0:
+                    continue
+                kept = list(zip(pids, scores, strict=True))
+                judged = [p for p, _s in trec_order(kept)][round(1 / trec[i]) - 1]
+                rank = [p for p, _s in anserini_order(kept, k1)].index(judged) + 1
+                checked += 1
+                equal += abs((1 / rank if rank <= 100 else 0.0) - ans[i]) < 1e-12
+            out.setdefault(norms, {})[name] = {"queries": checked, "same_reciprocal_rank": equal}
+    return out
+
+
+def kept_hits_summary(raw: dict[str, Any]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for norms in ("exact", "lucene"):
+        for name in ("dev", "dev2"):
+            lens = [len(p) for p in raw["hits"][norms][name]["pid"]]
+            out.setdefault(norms, {})[name] = {
+                "queries": len(lens),
+                "mean": sum(lens) / len(lens),
+                "min": min(lens),
+                "max": max(lens),
+            }
+    return out
+
+
+def ties_outcome(
+    prediction: dict[str, Any], run: dict[str, Any], raw: dict[str, Any]
+) -> dict[str, Any]:
+    """The computed part of results/marco_v2_ties_outcome.json."""
+    if run["phase"] != "done" or "arms" not in run:
+        raise ValueError("the run did not finish its arms")
+    claims = score_ties(prediction, run)
+    full = json.loads((RESULTS / "marco_v2_full.json").read_text())
+    return {
+        "claims": claims,
+        "held": sum(c["held"] is True for c in claims),
+        "of": len(claims),
+        "missed": [c["id"] for c in claims if c["held"] is False],
+        "values": ties_values(prediction, run),
+        "changed": ties_changed(raw),
+        "resort_check": resort_check(raw, run["bm25"]["k1"]),
+        "kept_hits": kept_hits_summary(raw),
+        # no hash of either index file was kept: this compares what was recorded
+        "same_index_sizes_as_full_run": {
+            k: run["index"][k] == full["index"][k]
+            for k in ("docs", "terms", "postings", "blocks", "total_len", "file_bytes", "sections")
+        },
+        "build_s": run["build_summary"]["add_build_save_s"],
+        "peak_gib": run["build_summary"]["peak_rss_bytes"] / GIB,
+        "search_s": {k: v["wall_s"] for k, v in run["phases"].items() if k.startswith("search_")},
+        "cpu": run["machine"]["cpu"],
+        "full_run_cpu": full["machine"]["cpu"],
+    }
 
 
 if __name__ == "__main__":

@@ -1,0 +1,183 @@
+{
+ "written_at": "2026-12-15",
+ "written_before": "the rerun of the whole MS MARCO v2 collection with the arms (bench/marco_v2_scale --arms); no index of more than 50,000,000 passages has been searched under these arms, and the one run of the whole collection (offload 49615819213) kept per-query metric values, not hits",
+ "question": "The whole-collection run (results/marco_v2_full.json) matched Anserini's R@1000 but its MRR@100 was 0.0020 (dev) and 0.0025 (dev2) under Anserini's. Do the two known differences explain it: Anserini's tie order, and Lucene's one-byte length norms?",
+ "reference": {
+  "what": "Anserini's published BM25 on the whole collection, as quoted in results/marco_v2_full_prediction.json",
+  "dev": {
+   "mrr100": 0.0719,
+   "r100": 0.3397,
+   "r1000": 0.5733
+  },
+  "dev2": {
+   "mrr100": 0.0802,
+   "r100": 0.3459,
+   "r1000": 0.5839
+  }
+ },
+ "arms": {
+  "exact_trec": "exact document lengths, hits in trec_eval's order (equal scores highest passage id first): the whole-collection run's scoring",
+  "exact_anserini": "exact document lengths, hits in the order trec_eval gives Anserini's run file of them (bench/tie_orders.anserini_order: equal scores lowest passage id first, then each score on Lucene's scale rounded to four decimals, nudged a millionth per tied place in 32-bit floats and written with six decimals)",
+  "lucene_trec": "Lucene's one-byte length norms (the index's lucene_norms switch, the same index searched again), trec_eval's order",
+  "lucene_anserini": "Lucene's one-byte length norms and Anserini's order: the closest of the four to Anserini's run"
+ },
+ "command": "SE_WHERE=\"GitHub Actions ubuntu-latest\" SE_KEEP_DIR=\"$OUT\" uv run --no-sync python -m search_engine.bench.marco_v2_scale --out marco_v2_ties --limit 138364198 --prefetch 70 --drop-index --drop-corpus --arms --time-queries 0",
+ "definitions": {
+  "<arm>_<set>_mrr100": "arms.<arm>.<set>.rr100 of results/marco_v2_ties.json, over all of the set's queries (3,903 dev, 4,281 dev2)",
+  "<arm>_<set>_r1000": "arms.<arm>.<set>.r1000",
+  "'is' claims": "equal as floats",
+  "'within' claims": "|value - reference| <= tolerance",
+  "'above' claims": "strictly above the named arm's value on the same set",
+  "'shift' claims": "|value - the named arm's value| <= tolerance"
+ },
+ "claims": [
+  {
+   "id": "exact_trec_dev_mrr100",
+   "claim": "exact_trec MRR@100 on dev is the whole-collection run's 0.0698618376580107, to the last bit",
+   "is": 0.0698618376580107,
+   "p": 0.95
+  },
+  {
+   "id": "exact_trec_dev2_mrr100",
+   "claim": "exact_trec MRR@100 on dev2 is the whole-collection run's 0.07773268353167283, to the last bit",
+   "is": 0.07773268353167283,
+   "p": 0.95
+  },
+  {
+   "id": "exact_anserini_dev_above",
+   "claim": "exact_anserini MRR@100 on dev is above exact_trec's",
+   "low_arm": "exact_trec",
+   "p": 0.75
+  },
+  {
+   "id": "exact_anserini_dev2_above",
+   "claim": "exact_anserini MRR@100 on dev2 is above exact_trec's",
+   "low_arm": "exact_trec",
+   "p": 0.75
+  },
+  {
+   "id": "exact_anserini_dev_mrr100",
+   "claim": "exact_anserini MRR@100 on dev is within 0.0005 of Anserini's 0.0719",
+   "reference": 0.0719,
+   "tolerance": 0.0005,
+   "p": 0.45
+  },
+  {
+   "id": "exact_anserini_dev2_mrr100",
+   "claim": "exact_anserini MRR@100 on dev2 is within 0.0005 of Anserini's 0.0802",
+   "reference": 0.0802,
+   "tolerance": 0.0005,
+   "p": 0.45
+  },
+  {
+   "id": "lucene_trec_dev_shift",
+   "claim": "lucene_trec MRR@100 on dev is within 0.0005 of exact_trec's: the one-byte norms alone do not close the gap",
+   "near_arm": "exact_trec",
+   "tolerance": 0.0005,
+   "p": 0.75
+  },
+  {
+   "id": "lucene_trec_dev2_shift",
+   "claim": "lucene_trec MRR@100 on dev2 is within 0.0005 of exact_trec's: the one-byte norms alone do not close the gap",
+   "near_arm": "exact_trec",
+   "tolerance": 0.0005,
+   "p": 0.75
+  },
+  {
+   "id": "lucene_trec_dev_mrr100",
+   "claim": "lucene_trec MRR@100 on dev is within 0.0005 of Anserini's 0.0719",
+   "reference": 0.0719,
+   "tolerance": 0.0005,
+   "p": 0.15
+  },
+  {
+   "id": "lucene_trec_dev2_mrr100",
+   "claim": "lucene_trec MRR@100 on dev2 is within 0.0005 of Anserini's 0.0802",
+   "reference": 0.0802,
+   "tolerance": 0.0005,
+   "p": 0.15
+  },
+  {
+   "id": "lucene_anserini_dev_mrr100",
+   "claim": "lucene_anserini MRR@100 on dev is within 0.0005 of Anserini's 0.0719",
+   "reference": 0.0719,
+   "tolerance": 0.0005,
+   "p": 0.55
+  },
+  {
+   "id": "lucene_anserini_dev2_mrr100",
+   "claim": "lucene_anserini MRR@100 on dev2 is within 0.0005 of Anserini's 0.0802",
+   "reference": 0.0802,
+   "tolerance": 0.0005,
+   "p": 0.55
+  },
+  {
+   "id": "exact_anserini_dev_r1000",
+   "claim": "exact_anserini R@1000 on dev is within 0.003 of Anserini's 0.5733",
+   "reference": 0.5733,
+   "tolerance": 0.003,
+   "p": 0.85
+  },
+  {
+   "id": "exact_anserini_dev2_r1000",
+   "claim": "exact_anserini R@1000 on dev2 is within 0.003 of Anserini's 0.5839",
+   "reference": 0.5839,
+   "tolerance": 0.003,
+   "p": 0.85
+  },
+  {
+   "id": "lucene_trec_dev_r1000",
+   "claim": "lucene_trec R@1000 on dev is within 0.003 of Anserini's 0.5733",
+   "reference": 0.5733,
+   "tolerance": 0.003,
+   "p": 0.85
+  },
+  {
+   "id": "lucene_trec_dev2_r1000",
+   "claim": "lucene_trec R@1000 on dev2 is within 0.003 of Anserini's 0.5839",
+   "reference": 0.5839,
+   "tolerance": 0.003,
+   "p": 0.85
+  },
+  {
+   "id": "lucene_anserini_dev_r1000",
+   "claim": "lucene_anserini R@1000 on dev is within 0.003 of Anserini's 0.5733",
+   "reference": 0.5733,
+   "tolerance": 0.003,
+   "p": 0.85
+  },
+  {
+   "id": "lucene_anserini_dev2_r1000",
+   "claim": "lucene_anserini R@1000 on dev2 is within 0.003 of Anserini's 0.5839",
+   "reference": 0.5839,
+   "tolerance": 0.003,
+   "p": 0.85
+  }
+ ],
+ "how_i_got_the_expectations": [
+  "exact_trec: the build and the search are deterministic for the same passages and code, so the reproduction should be exact; a different runner CPU should not change the scores, which are 32-bit sums in a fixed order.",
+  "exact_anserini above exact_trec: the miss is in MRR@100 with R@1000 equal, which is what a different order among tied passages does; every query had ties. Whether Anserini's order lifts the judged passage depends on whether the judged copy of a duplicated passage tends to have the lower id, which I do not know, so 0.75 for the direction and 0.45 for closing to within 0.0005.",
+  "lucene_trec: on MS MARCO v1 the one-byte norms moved our MRR@10 by -0.0003 (results/index_scale_msmarco.json), so I expect a shift of that size here, not the gap. So 0.15 that the norms alone land within 0.0005 of Anserini's.",
+  "lucene_anserini: the closest emulation of Anserini's run; what is left after it would be Lucene's own float arithmetic and the Anserini version behind the published numbers. 0.55 that it lands within 0.0005 on a set.",
+  "R@1000: tie order and norms move few passages across rank 1,000; the whole-collection run was 0.0002 above Anserini's on both sets."
+ ],
+ "decision_rules": [
+  "If lucene_anserini is within 0.0005 of Anserini's MRR@100 on both sets, the README says the two differences explain the miss and gives each arm's share; otherwise it says what is left unexplained.",
+  "If exact_anserini closes the gap and lucene_trec moves little, the tie order is named as the cause; if neither arm moves MRR@100 by more than 0.0005, both are ruled out at that size and the miss stays unexplained.",
+  "exact_trec failing to reproduce the earlier run exactly is reported first: then the arms are compared with exact_trec of this run, not with the earlier run.",
+  "The claims are scored as written; a slip found later goes in a dated addendum to the outcome."
+ ],
+ "reported_not_scored": [
+  "each arm's R@100",
+  "the number of queries whose reciprocal rank changes between arms, and in which direction",
+  "the build's time and memory (the build is the whole-collection run's, repeated)",
+  "the kept hits' file size"
+ ],
+ "limits": [
+  "one run on one runner CPU",
+  "Anserini's order is emulated from its source on its main branch, read on 2026-12-15, not run; the version behind the published numbers is not checked",
+  "the emulation divides this engine's 32-bit scores by k1 + 1; Lucene computes its score in another operation order, so a score at a rounding boundary can fall on the other side",
+  "the top 1,000 hits are this engine's; where equal scores straddle rank 1,000, Anserini would keep lower ids, which can move R@1000 only",
+  "no passage text or index is kept: the run deletes both; the results hold counts, times, passage ids and scores"
+ ]
+}
