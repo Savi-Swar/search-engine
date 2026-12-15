@@ -467,7 +467,7 @@ All 138,364,198 passages of MS MARCO v2 passage were indexed on one standard Git
 
 The merge's resident anonymous memory peaked at 7.21 GiB, but resident memory leaves out swap: during the merge the kernel moved up to 2.76 GiB of the process to swap, and the runner's swap file filled. The merge therefore held at most 9.97 GiB, against the 10 GiB limit the prediction set, while the machine's available memory never sampled below 7.65 GiB (the mapped part files' pages count as available). Free disk was lowest after the merge, at 41.52 GB. This is the edge of the design on one runner: a larger collection needs a merge that does not hold every per-document section on the heap, or an index split across runners.
 
-The comparison with Anserini uses the same passages, queries, judgments, BM25 parameters, analyzer and metrics, with one difference in how tied scores are ranked. This run ranks equal scores as trec_eval does, highest passage id first. Anserini's code (read on its main branch, not run) rounds each score to four decimals, ranks scores that tie there lowest passage id first, and nudges the tied scores apart so that trec_eval keeps that order.
+The comparison with Anserini uses the same passages, queries, judgments, BM25 parameters, analyzer and metrics, with one difference in how tied scores are ranked. This run ranks equal scores as trec_eval does, highest passage id first. Anserini's code (read on its main branch, not run) ranks equal scores lowest passage id first, then rounds each score to four decimals and nudges scores that tie there apart, so that trec_eval keeps Anserini's order.
 
 <!-- BEGIN GENERATED: marco_v2_full_quality -->
 | BM25, k1 = 0.9, b = 0.4, all passages | Queries | MRR@100 | R@100 | R@1000 |

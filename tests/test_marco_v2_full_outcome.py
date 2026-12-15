@@ -277,6 +277,19 @@ def test_what_the_outcomes_sentences_say_beyond_their_numbers() -> None:
     assert lost == pytest.approx(run["index"]["file_bytes"], rel=0.01)
 
 
+def test_this_runs_tie_order_is_highest_passage_id_first() -> None:
+    """ "This run ranks equal scores by passage id, highest first": the order
+    the harness scores with (evaluation.trec_order, as trec_eval does)."""
+    from search_engine.evaluation import trec_order
+
+    hits = [("msmarco_passage_00_10", 5.0), ("msmarco_passage_00_9", 5.0), ("x", 6.0)]
+    assert [p for p, _s in trec_order(hits)] == [
+        "x",
+        "msmarco_passage_00_9",
+        "msmarco_passage_00_10",
+    ]
+
+
 def test_the_outcomes_words_checked_above_are_its_words() -> None:
     """The phrases whose meaning the test above checks against the data."""
     out = committed("marco_v2_full_outcome")
@@ -307,6 +320,10 @@ def test_the_outcomes_words_checked_above_are_its_words() -> None:
         "The cause is not found: the two misses",
         "Not tested here either: Anserini's tie order",
         "It is a candidate, not a finding",
+        "(its main branch, read on 2026-12-15, not run, and not checked against the version",
+        "ranks equal scores by passage id, lowest first, then rounds each score",
+        "This run ranks equal scores by passage id, highest first",
+        "scored under both tie orders and with Lucene's one-byte norms",
         "the free disk read at the end still counts it",
         "the results hold no passage text",
     ):
@@ -327,6 +344,8 @@ def test_the_readmes_words_about_the_whole_collection_are_what_the_run_says() ->
         "trec_eval's order changed the order of the hits in every query",
         "so on that collection they do not explain a gap this size",
         "This run ranks equal scores as trec_eval does, highest passage id first",
+        "Anserini's code (read on its main branch, not run) ranks equal scores lowest "
+        "passage id first",
         "Anserini's opposite tie order is the untested candidate",
         "held a large heap beside mapped files nearly as large as the runner's memory",
     ):
