@@ -203,16 +203,13 @@ def addenda_fragments() -> list[str]:
     """The numbers of the dated addenda come from the rerun with the arms."""
     v = committed("marco_v2_ties_outcome")["values"]
     ea = v["exact_anserini"]
-    most = max(
-        abs(v["lucene_trec"][s]["mrr100"] - v["exact_trec"][s]["mrr100"]) for s in ("dev", "dev2")
-    )
     return [
         "2026-12-15: a rerun",
         "(results/marco_v2_ties_outcome.json, offload 49647652237)",
         f"MRR@100 {ea['dev']['mrr100']:.4f} on dev and {ea['dev2']['mrr100']:.4f} on dev2, "
         f"{ea['dev']['mrr100_under_reference']:.4f} and "
         f"{ea['dev2']['mrr100_under_reference']:.4f} under Anserini's",
-        f"by at most {most:.4f}",
+        "by less than 0.0002",  # a bound, checked in test_marco_v2_ties_outcome
         "2026-12-15: where this outcome",
     ]
 
@@ -361,7 +358,8 @@ def test_the_readmes_words_about_the_whole_collection_are_what_the_run_says() ->
         "This is the edge of the design on one runner",
         "A rerun found the cause, the tie order",
         "**The miss, found: the tie order.**",
-        "byte for byte the same file on a different runner CPU",
+        "the same size for the file and for each of its sections, and the same scores to the "
+        "last bit; no hash of the file was kept",
         "The first arm repeats the whole-collection run's MRR@100 to the last bit",
         "and leaves R@1000 unchanged, so it is the main cause of the two misses",
         "a remainder this rerun does not explain",
@@ -384,7 +382,9 @@ def test_the_readmes_words_about_the_whole_collection_are_what_the_run_says() ->
     # order closes most of the gap and leaves R@1000, and something is left
     ties = committed("marco_v2_ties_outcome")
     tv = ties["values"]
-    assert all(ties["same_index_as_full_run"].values()) and ties["cpu"] != ties["full_run_cpu"]
+    assert (
+        all(ties["same_index_sizes_as_full_run"].values()) and ties["cpu"] != ties["full_run_cpu"]
+    )
     for s in ("dev", "dev2"):
         assert tv["exact_trec"][s]["mrr100"] == r[s]["rr100"]
         assert tv["exact_anserini"][s]["share_of_gap_closed"] > 0.8

@@ -166,8 +166,10 @@ def test_what_the_outcomes_sentences_say_beyond_their_numbers() -> None:
     assert (
         st["prediction"] < st["run_created"] < run["generated_at"][:19] + "Z" < st["run_finished"]
     )
-    # "made the whole-collection run's index again", "on another runner CPU"
-    assert all(out["same_index_as_full_run"].values())
+    # "has the whole-collection run's recorded sizes", "the same size for every
+    # section", "on another runner CPU"
+    assert all(out["same_index_sizes_as_full_run"].values())
+    assert set(out["same_index_sizes_as_full_run"]) >= {"file_bytes", "sections"}
     assert out["cpu"] != out["full_run_cpu"]
     # "gave its MRR@100 to the last bit"
     full = committed("marco_v2_full")["retrieval"]
@@ -223,6 +225,6 @@ def test_the_whole_collection_outcome_has_a_dated_addendum_from_this_run() -> No
     most = max(
         abs(v["lucene_trec"][s]["mrr100"] - v["exact_trec"][s]["mrr100"]) for s in ("dev", "dev2")
     )
-    assert f"by at most {most:.4f}" in text
+    assert most < 0.0002 and text.count("by less than 0.0002") == 1
     assert "the claims stay as scored" in text
     assert "each query's metric values" in text

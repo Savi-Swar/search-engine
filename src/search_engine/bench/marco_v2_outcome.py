@@ -385,9 +385,10 @@ def ties_outcome(
         "changed": ties_changed(raw),
         "resort_check": resort_check(raw, run["bm25"]["k1"]),
         "kept_hits": kept_hits_summary(raw),
-        "same_index_as_full_run": {
+        # no hash of either index file was kept: this compares what was recorded
+        "same_index_sizes_as_full_run": {
             k: run["index"][k] == full["index"][k]
-            for k in ("docs", "terms", "postings", "file_bytes")
+            for k in ("docs", "terms", "postings", "blocks", "total_len", "file_bytes", "sections")
         },
         "build_s": run["build_summary"]["add_build_save_s"],
         "peak_gib": run["build_summary"]["peak_rss_bytes"] / GIB,

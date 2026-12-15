@@ -345,11 +345,14 @@
    }
   }
  },
- "same_index_as_full_run": {
+ "same_index_sizes_as_full_run": {
   "docs": true,
   "terms": true,
   "postings": true,
-  "file_bytes": true
+  "blocks": true,
+  "total_len": true,
+  "file_bytes": true,
+  "sections": true
  },
  "build_s": 3919.1989030459954,
  "peak_gib": 14.491580963134766,
@@ -371,7 +374,7 @@
  ],
  "reading": [
   "16 of 18 claims held. The two that missed are the claims that Lucene's one-byte norms alone bring MRR@100 to within 0.0005 of Anserini's, given 0.15 each.",
-  "The rebuild made the whole-collection run's index again: the same 138,364,198 passages, 11,869,098 terms, 3,860,731,485 postings and 13,523,496,512 bytes, on another runner CPU (AMD EPYC 9V74 80-Core Processor; the first run had Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz). The exact_trec arm, that run's scoring, gave its MRR@100 to the last bit on both sets: 0.0698618376580107 on dev and 0.07773268353167283 on dev2.",
+  "The rebuild's index has the whole-collection run's recorded sizes: the same 138,364,198 passages, 11,869,098 terms, 3,860,731,485 postings and 13,523,496,512 bytes, and the same size for every section of the file (no hash of either file was kept), on another runner CPU (AMD EPYC 9V74 80-Core Processor; the first run had Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz). The exact_trec arm, that run's scoring, gave its MRR@100 to the last bit on both sets: 0.0698618376580107 on dev and 0.07773268353167283 on dev2.",
   "In Anserini's tie order, with exact lengths, MRR@100 is 0.07182 on dev and 0.07986 on dev2: 0.00008 and 0.00034 under Anserini's 0.0719 and 0.0802, closing 96% and 86% of the gap. It changed the reciprocal rank of 387 dev queries (283 up, 104 down) and 408 dev2 queries (288 up, 120 down), and left R@1000 unchanged on both sets.",
   "Lucene's one-byte norms in trec_eval's order moved MRR@100 by -0.00001 on dev and +0.00011 on dev2, changing the reciprocal rank of 30 and 19 queries.",
   "Both together give 0.07181 on dev and 0.07997 on dev2, 0.00009 and 0.00023 under Anserini's, closing 96% and 91% of the gap. In that arm R@100 is 0.3397 and 0.3456 against Anserini's 0.3397 and 0.3459, and R@1000 0.5733 and 0.5841 against 0.5733 and 0.5839.",
