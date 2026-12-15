@@ -6768,12 +6768,6 @@ expr = "J('marco_v2_full_prediction')['reference']['dev2']['mrr100'] - J('marco_
 fmt = ".4f"
 
 [[n]]
-near = "moved our MRR@10 by -0.0003, so"
-text = "-0.0003"
-expr = "J('index_scale_msmarco')['quality']['lucene_norms']['mrr@10_trec_ties'] - J('index_scale_msmarco')['quality']['exact_lengths']['mrr@10_trec_ties']"
-fmt = ".4f"
-
-[[n]]
 near = "on an Intel Xeon Platinum 8370C runner"
 kind = "definition"
 reason = "a CPU model name; the run's JSON records it under machine.cpu"
@@ -6794,3 +6788,63 @@ near = "on the first 1,000 dev queries with the whole file in memory. The merge'
 text = "1,000"
 expr = "J('marco_v2_full')['query_time']['k10']['queries']"
 fmt = ","
+
+[[n]]
+near = "ranked as Anserini ranks ties, MRR@100 is 0.0718,"
+text = "0.0718"
+expr = "J('marco_v2_ties_outcome')['values']['exact_anserini']['dev']['mrr100']"
+fmt = ".4f"
+
+[[n]]
+near = "MRR@100 is 0.0718, 0.0001 under Anserini's |"
+text = "0.0001"
+expr = "J('marco_v2_ties_outcome')['values']['exact_anserini']['dev']['mrr100_under_reference']"
+fmt = ".4f"
+
+[[n]]
+near = "`results/marco_v2_ties_prediction.json`, 18 claims;"
+text = "18"
+expr = "len(J('marco_v2_ties_prediction')['claims'])"
+fmt = "d"
+
+[[n]]
+near = "18 claims; 16 held)"
+text = "16"
+expr = "J('marco_v2_ties_outcome')['held']"
+fmt = "d"
+
+[[n]]
+near = "closes 95.9% of the gap on dev"
+text = "95.9"
+expr = "100 * J('marco_v2_ties_outcome')['values']['exact_anserini']['dev']['share_of_gap_closed']"
+fmt = ".1f"
+
+[[n]]
+near = "and 86.2% on dev2 and leaves R@1000"
+text = "86.2"
+expr = "100 * J('marco_v2_ties_outcome')['values']['exact_anserini']['dev2']['share_of_gap_closed']"
+fmt = ".1f"
+
+[[n]]
+near = "move MRR@100 by less than 0.0002. With"
+text = "0.0002"
+expr = "(lambda m: 0.0002 if m < 0.0002 else float('nan'))(max(abs(J('marco_v2_ties_outcome')['values']['lucene_trec'][s]['mrr100'] - J('marco_v2_ties_outcome')['values']['exact_trec'][s]['mrr100']) for s in ('dev', 'dev2')))"
+fmt = ".4f"
+
+[[n]]
+near = "With both, MRR@100 is 0.0001 under Anserini's on dev"
+text = "0.0001"
+expr = "J('marco_v2_ties_outcome')['values']['lucene_anserini']['dev']['mrr100_under_reference']"
+fmt = ".4f"
+
+[[n]]
+near = "on dev and 0.0002 under on dev2, a remainder"
+text = "0.0002"
+expr = "J('marco_v2_ties_outcome')['values']['lucene_anserini']['dev2']['mrr100_under_reference']"
+fmt = ".4f"
+
+[[n]]
+near = "would close the gap, given 0.15 each."
+text = "0.15"
+expr = "[c for c in J('marco_v2_ties_prediction')['claims'] if c['id'] == 'lucene_trec_dev_mrr100'][0]['p']"
+fmt = ".2f"

@@ -1368,6 +1368,49 @@ def marco_v2_full_claims() -> str:
     )
 
 
+TIE_ARMS = (
+    ("exact_trec", "trec_eval's (highest id first)", "exact"),
+    ("exact_anserini", "Anserini's (lowest id first)", "exact"),
+    ("lucene_trec", "trec_eval's (highest id first)", "Lucene's one byte"),
+    ("lucene_anserini", "Anserini's (lowest id first)", "Lucene's one byte"),
+)
+
+
+def marco_v2_ties() -> str:
+    """The rerun's four arms on the whole collection, against Anserini's BM25."""
+    ref = J("marco_v2_ties_prediction")["reference"]
+    v = J("marco_v2_ties_outcome")["values"]
+    rows = [
+        "| Tie order | Lengths | MRR@100, dev | MRR@100, dev2 | Share of the gap closed, "
+        "dev / dev2 | R@1000, dev | R@1000, dev2 |",
+        "|---|---|---:|---:|---:|---:|---:|",
+    ]
+    for arm, order, lengths in TIE_ARMS:
+        d, d2 = v[arm]["dev"], v[arm]["dev2"]
+        rows.append(
+            f"| {order} | {lengths} | {d['mrr100']:.5f} | {d2['mrr100']:.5f} "
+            f"| {100 * d['share_of_gap_closed']:.1f}% / {100 * d2['share_of_gap_closed']:.1f}% "
+            f"| {d['r1000']:.4f} | {d2['r1000']:.4f} |"
+        )
+    rows.append(
+        f"| Anserini, published | | {ref['dev']['mrr100']:.4f} | {ref['dev2']['mrr100']:.4f} "
+        f"| | {ref['dev']['r1000']:.4f} | {ref['dev2']['r1000']:.4f} |"
+    )
+    return "\n".join(rows)
+
+
+def marco_v2_ties_claims() -> str:
+    rows = [
+        "| Claim, written before the rerun | Probability given | Measured | Held |",
+        "|---|---:|---:|---|",
+    ]
+    for c in J("marco_v2_ties_outcome")["claims"]:
+        shown = f"{c['value']:.4f}" if c["id"].endswith("r1000") else f"{c['value']:.5f}"
+        held = {True: "yes", False: "**no**"}[c["held"]]
+        rows.append(f"| {c['claim']} | {c['p']:.2f} | {shown} | {held} |")
+    return "\n".join(rows)
+
+
 def packed_v3_repeat_claims() -> str:
     """The repeat plan's claims with what the repeat measured."""
     return packed_claim_rows(J("packed_v3_outcome")["repeat"]["claims"], "the repeat")
@@ -1486,6 +1529,8 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "marco_v2_full_sizes": marco_v2_full_sizes,
     "marco_v2_full_quality": marco_v2_full_quality,
     "marco_v2_full_claims": marco_v2_full_claims,
+    "marco_v2_ties": marco_v2_ties,
+    "marco_v2_ties_claims": marco_v2_ties_claims,
     "packed_v3_claims": packed_v3_claims,
     "packed_v3_repeat_claims": packed_v3_repeat_claims,
     "raw_path": raw_path,

@@ -12,7 +12,7 @@
 | HNSW on 1,000,000 arXiv abstract vectors (the target scale), `ef = 40`, all cores of an Apple M4 | recall@10 0.9661 at 29,360 queries/s | hnswlib on the same 1M vectors: 0.9626 at 24,635 queries/s, but its macOS arm64 build has no NEON kernels, so this is not a fair speed comparison |
 | HNSW against hnswlib on x86 (100,000 vectors, `ef = 40`, one GitHub Actions job with AVX-512) | hnswlib is faster: ours reaches 0.77x its queries/s (16,905 against 21,960) at recall@10 0.9849 against 0.9811 | hnswlib built with `-march=native`, ours built for the same CPU, one round |
 | One BM25 index over 21,015,324 Wikipedia passages, built on a free 16 GB GitHub runner | built in 1,158 s at a peak of 4.58 GiB by building parts and merging them on disk; top-20 accuracy 0.6302 and top-100 0.7825 on the 3,610 NQ test questions | Pyserini's published BM25 on the same collection: 0.6294 and 0.7825 |
-| One BM25 index over all 138,364,198 MS MARCO v2 passages, built on one free 16 GB GitHub runner | built in 3,812 s at a peak of 14.45 GiB; MRR@100 0.0699 and R@1000 0.5735 on the 3,903 dev queries | Anserini's published BM25 on the same collection: 0.0719 and 0.5733. Recall matches; our MRR@100 is lower and missed the bound written before the run |
+| One BM25 index over all 138,364,198 MS MARCO v2 passages, built on one free 16 GB GitHub runner | built in 3,812 s at a peak of 14.45 GiB; MRR@100 0.0699 and R@1000 0.5735 on the 3,903 dev queries | Anserini's published BM25 on the same collection: 0.0719 and 0.5733. Recall matches; our MRR@100 is lower and missed the bound written before the run. A rerun found the cause, the tie order: ranked as Anserini ranks ties, MRR@100 is 0.0718, 0.0001 under Anserini's |
 | Live demo | hybrid search (BM25 + dense vectors, fused), autocomplete and spelling correction over 2M arXiv documents: **https://saviturswarup.com/search-engine/**; the page's request answers at a p99 of 50.0 ms with one client, warm, against a 100 ms target | runs on a laptop behind a free tunnel; when it is down the page shows committed example results |
 
 With exact document lengths instead of Lucene's norms, the mean BM25 gap is -0.06 and the largest single gap is ArguAna's +0.62 (in this index's favour). Every number comes from a committed file in `results/`; CI fails if the README drifts from it.
@@ -500,7 +500,44 @@ The comparison with Anserini uses the same passages, queries, judgments, BM25 pa
 | query_ms_k10 is at most 120 | 0.80 | 52.92 | yes |
 <!-- END GENERATED: marco_v2_full_claims -->
 
-R@1000 is 0.0002 above Anserini's on both sets, but MRR@100 is 0.0020 lower on dev and 0.0025 lower on dev2, outside the bounds written before the run. The cause is not found, and the two misses stand as a negative result. One scoring difference is known: Lucene stores each length in one byte, and we keep exact lengths. On MS MARCO v1 switching to Lucene's one-byte norms moved our MRR@10 by -0.0003, so on that collection they do not explain a gap this size. Ties matter in this collection: trec_eval's order changed the order of the hits in every query. Anserini's opposite tie order is the untested candidate that fits the miss's shape: duplicate passages tie, so the two orders put a judged passage at different ranks among its copies, which moves MRR@100 and leaves R@1000 alone. The run kept each query's scores but not its hits, so the next step is a run that keeps the top hits per query, scores them under both tie orders and with Lucene's one-byte norms, and compares them with Anserini's run query by query, under its own prediction.
+R@1000 is 0.0002 above Anserini's on both sets, but MRR@100 is 0.0020 lower on dev and 0.0025 lower on dev2, outside the bounds written before the run. Ties matter in this collection: trec_eval's order changed the order of the hits in every query.
+
+**The miss, found: the tie order.** A rerun (`results/marco_v2_ties_outcome.json`) rebuilt the same index, byte for byte the same file on a different runner CPU, kept each query's top hits, and scored four arms: this run's tie order or Anserini's, with exact lengths or Lucene's one-byte length norms. Each arm was predicted before the run (`results/marco_v2_ties_prediction.json`, 18 claims; 16 held). Duplicate passages tie, so the two tie orders put a judged passage at different ranks among its copies.
+
+<!-- BEGIN GENERATED: marco_v2_ties -->
+| Tie order | Lengths | MRR@100, dev | MRR@100, dev2 | Share of the gap closed, dev / dev2 | R@1000, dev | R@1000, dev2 |
+|---|---|---:|---:|---:|---:|---:|
+| trec_eval's (highest id first) | exact | 0.06986 | 0.07773 | 0.0% / 0.0% | 0.5735 | 0.5841 |
+| Anserini's (lowest id first) | exact | 0.07182 | 0.07986 | 95.9% / 86.2% | 0.5735 | 0.5841 |
+| trec_eval's (highest id first) | Lucene's one byte | 0.06986 | 0.07785 | -0.3% / 4.6% | 0.5733 | 0.5841 |
+| Anserini's (lowest id first) | Lucene's one byte | 0.07181 | 0.07997 | 95.6% / 90.8% | 0.5733 | 0.5841 |
+| Anserini, published | | 0.0719 | 0.0802 | | 0.5733 | 0.5839 |
+<!-- END GENERATED: marco_v2_ties -->
+
+The first arm repeats the whole-collection run's MRR@100 to the last bit. Anserini's tie order closes 95.9% of the gap on dev and 86.2% on dev2 and leaves R@1000 unchanged, so it is the main cause of the two misses; Lucene's one-byte norms move MRR@100 by less than 0.0002. With both, MRR@100 is 0.0001 under Anserini's on dev and 0.0002 under on dev2, a remainder this rerun does not explain. Anserini's order is emulated from its code, not run, and the comparison is with its published averages, not its run query by query. The two claims that missed are the ones that the norms alone would close the gap, given 0.15 each. The results keep each query's top hits under both norms (passage ids and scores, no text), so a later question about the order is a re-sort, not a rebuild.
+
+<!-- BEGIN GENERATED: marco_v2_ties_claims -->
+| Claim, written before the rerun | Probability given | Measured | Held |
+|---|---:|---:|---|
+| exact_trec MRR@100 on dev is the whole-collection run's 0.0698618376580107, to the last bit | 0.95 | 0.06986 | yes |
+| exact_trec MRR@100 on dev2 is the whole-collection run's 0.07773268353167283, to the last bit | 0.95 | 0.07773 | yes |
+| exact_anserini MRR@100 on dev is above exact_trec's | 0.75 | 0.07182 | yes |
+| exact_anserini MRR@100 on dev2 is above exact_trec's | 0.75 | 0.07986 | yes |
+| exact_anserini MRR@100 on dev is within 0.0005 of Anserini's 0.0719 | 0.45 | 0.07182 | yes |
+| exact_anserini MRR@100 on dev2 is within 0.0005 of Anserini's 0.0802 | 0.45 | 0.07986 | yes |
+| lucene_trec MRR@100 on dev is within 0.0005 of exact_trec's: the one-byte norms alone do not close the gap | 0.75 | 0.06986 | yes |
+| lucene_trec MRR@100 on dev2 is within 0.0005 of exact_trec's: the one-byte norms alone do not close the gap | 0.75 | 0.07785 | yes |
+| lucene_trec MRR@100 on dev is within 0.0005 of Anserini's 0.0719 | 0.15 | 0.06986 | **no** |
+| lucene_trec MRR@100 on dev2 is within 0.0005 of Anserini's 0.0802 | 0.15 | 0.07785 | **no** |
+| lucene_anserini MRR@100 on dev is within 0.0005 of Anserini's 0.0719 | 0.55 | 0.07181 | yes |
+| lucene_anserini MRR@100 on dev2 is within 0.0005 of Anserini's 0.0802 | 0.55 | 0.07997 | yes |
+| exact_anserini R@1000 on dev is within 0.003 of Anserini's 0.5733 | 0.85 | 0.5735 | yes |
+| exact_anserini R@1000 on dev2 is within 0.003 of Anserini's 0.5839 | 0.85 | 0.5841 | yes |
+| lucene_trec R@1000 on dev is within 0.003 of Anserini's 0.5733 | 0.85 | 0.5733 | yes |
+| lucene_trec R@1000 on dev2 is within 0.003 of Anserini's 0.5839 | 0.85 | 0.5841 | yes |
+| lucene_anserini R@1000 on dev is within 0.003 of Anserini's 0.5733 | 0.85 | 0.5733 | yes |
+| lucene_anserini R@1000 on dev2 is within 0.003 of Anserini's 0.5839 | 0.85 | 0.5841 | yes |
+<!-- END GENERATED: marco_v2_ties_claims -->
 
 Limits: one run, on an Intel Xeon Platinum 8370C runner. Query time, 52.9 ms at 10 results, is one thread on the first 1,000 dev queries with the whole file in memory. The merge's memory with swap is a bound, not a reading, because the two peaks were sampled apart.
 

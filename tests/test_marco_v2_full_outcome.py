@@ -187,6 +187,7 @@ def outcome_fragments() -> dict[str, list[str]]:
             f"{claim['merge_anon_gib']['high']:.0f} GiB",
         ],
         "limits": [f"the first {q['k10']['queries']:,} dev queries"],
+        "addenda": addenda_fragments(),
         "corrections": [
             "2026-12-15: the prediction's probe record",  # dated as an addendum
             "2026-12-15: the prediction's reference",
@@ -196,6 +197,24 @@ def outcome_fragments() -> dict[str, list[str]]:
             f"{probe_memory() / 1e9:.2f} GB of memory",
         ],
     }
+
+
+def addenda_fragments() -> list[str]:
+    """The numbers of the dated addenda come from the rerun with the arms."""
+    v = committed("marco_v2_ties_outcome")["values"]
+    ea = v["exact_anserini"]
+    most = max(
+        abs(v["lucene_trec"][s]["mrr100"] - v["exact_trec"][s]["mrr100"]) for s in ("dev", "dev2")
+    )
+    return [
+        "2026-12-15: a rerun",
+        "(results/marco_v2_ties_outcome.json, offload 49647652237)",
+        f"MRR@100 {ea['dev']['mrr100']:.4f} on dev and {ea['dev2']['mrr100']:.4f} on dev2, "
+        f"{ea['dev']['mrr100_under_reference']:.4f} and "
+        f"{ea['dev2']['mrr100_under_reference']:.4f} under Anserini's",
+        f"by at most {most:.4f}",
+        "2026-12-15: where this outcome",
+    ]
 
 
 def probe() -> dict[str, Any]:
@@ -340,13 +359,19 @@ def test_the_readmes_words_about_the_whole_collection_are_what_the_run_says() ->
         "the runner's swap file filled",
         "Free disk was lowest after the merge",
         "This is the edge of the design on one runner",
-        "The cause is not found, and the two misses stand as a negative result",
+        "A rerun found the cause, the tie order",
+        "**The miss, found: the tie order.**",
+        "byte for byte the same file on a different runner CPU",
+        "The first arm repeats the whole-collection run's MRR@100 to the last bit",
+        "and leaves R@1000 unchanged, so it is the main cause of the two misses",
+        "a remainder this rerun does not explain",
+        "Anserini's order is emulated from its code, not run",
+        "not its run query by query",
+        "so a later question about the order is a re-sort, not a rebuild",
         "trec_eval's order changed the order of the hits in every query",
-        "so on that collection they do not explain a gap this size",
         "This run ranks equal scores as trec_eval does, highest passage id first",
         "Anserini's code (read on its main branch, not run) ranks equal scores lowest "
         "passage id first",
-        "Anserini's opposite tie order is the untested candidate",
         "held a large heap beside mapped files nearly as large as the runner's memory",
     ):
         assert readme.count(phrase) == 1, phrase
@@ -355,6 +380,16 @@ def test_the_readmes_words_about_the_whole_collection_are_what_the_run_says() ->
         assert r[s]["rr100"] < ref[s]["mrr100"]  # "is lower"
         assert r[s]["queries_reordered_by_ties"] == r[s]["kept"]
     assert out["missed"] == ["dev_mrr100", "dev2_mrr100"]
+    # the rerun: same file, another CPU, the exact arm repeats this run, the tie
+    # order closes most of the gap and leaves R@1000, and something is left
+    ties = committed("marco_v2_ties_outcome")
+    tv = ties["values"]
+    assert all(ties["same_index_as_full_run"].values()) and ties["cpu"] != ties["full_run_cpu"]
+    for s in ("dev", "dev2"):
+        assert tv["exact_trec"][s]["mrr100"] == r[s]["rr100"]
+        assert tv["exact_anserini"][s]["share_of_gap_closed"] > 0.8
+        assert tv["exact_anserini"][s]["r1000"] == tv["exact_trec"][s]["r1000"]
+        assert tv["lucene_anserini"][s]["mrr100_under_reference"] > 0
     assert m["sampled_low_swap_free_bytes"] == 0
     free = {k: run["disk"][k]["paths"]["/"]["free_bytes"] for k in run["disk"]}
     assert min(free, key=free.get) == "after_merge"
