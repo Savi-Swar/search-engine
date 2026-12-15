@@ -316,6 +316,7 @@
   "Recall is close: R@1000 is 0.0002 above Anserini's on dev and 0.0002 above on dev2, and R@100 is 0.0002 under on dev and 0.0014 under on dev2. The gap is in the order at the top of the ranking, not in which passages are found.",
   "Checked: the reciprocal rank is taken in the first 100 hits after trec_eval's order, and the per-query file averages to the summary. That order changed the hits' order in every query (3,903 of 3,903 and 4,281 of 4,281), so tied scores are everywhere in this collection and how they are broken matters.",
   "Not tested here: Lucene's one-byte norms, the one scoring difference the prediction names. On MS MARCO v1 they lowered our MRR@10 from 0.1842 to 0.1839, the other way and far less than this gap, so on that collection they do not account for it; this collection may differ.",
+  "Not tested here either: Anserini's tie order. Its code (its main branch, read on 2026-12-15, not run, and not checked against the version behind the published numbers) rounds each score to four decimals, ranks scores that tie there by passage id, lowest first, and subtracts a millionth from each tied score in turn so that trec_eval keeps that order. This run ranks exact ties by passage id, highest first. Duplicate passages tie in both, so the two orders put a judged passage at different ranks among its copies, which moves MRR@100 and leaves R@1000 alone: the shape of this miss. It is a candidate, not a finding.",
   "The run kept each query's scores but not its hits, so it cannot be compared with Anserini's run query by query, and that comparison is what would find the cause. The cause is not found: the two misses stand as a negative result."
  ],
  "against_my_expectations": [
@@ -326,7 +327,7 @@
  ],
  "decisions": [
   "Scale: one free 16 GB runner builds and searches the whole collection, with its swap full during the merge and 41.52 GB of disk at the tightest point. That is the edge of this design on one runner: the merge's memory with what it had in swap came to at most 9.97 GiB against the prediction's bound of 10 GiB. A larger collection needs a merge that does not keep every per-document section on the heap, or the index split across runners, not a larger runner.",
-  "Quality: the README gives the measured numbers beside Anserini's with the two misses marked. Finding the MRR@100 gap needs a run that keeps each query's top passage ids and scores (ids, not passage text), with Lucene's one-byte norms as a second arm, compared query by query with Anserini's run from its prebuilt index. That run needs its own prediction; this one is not rerun."
+  "Quality: the README gives the measured numbers beside Anserini's with the two misses marked. Finding the MRR@100 gap needs a run that keeps each query's top passage ids and scores (ids, not passage text), scored under both tie orders and with Lucene's one-byte norms, compared query by query with Anserini's run from its prebuilt index. That run needs its own prediction; this one is not rerun."
  ],
  "limits": [
   "One run, on the CPU the runner happened to have.",
@@ -337,6 +338,7 @@
   "The passages, the part files and the index were deleted at the end of the job, and the results hold no passage text. The index was unlinked while still mapped, so the free disk read at the end still counts it; the runner is discarded after the job."
  ],
  "corrections": [
-  "2026-12-15: the prediction's probe record says the mapped part files were larger than the runner's memory. They were not: the probe's part files, 16.27 GB, were 0.97 of its runner's 16.76 GB of memory (MemTotal, results/mmap_probe_runner.json), so the probe showed mapped files close to the memory's size, not above it."
+  "2026-12-15: the prediction's probe record says the mapped part files were larger than the runner's memory. They were not: the probe's part files, 16.27 GB, were 0.97 of its runner's 16.76 GB of memory (MemTotal, results/mmap_probe_runner.json), so the probe showed mapped files close to the memory's size, not above it.",
+  "2026-12-15: the prediction's reference calls the metrics the same, with ties ranked by passage id. They are not ranked the same way: Anserini's run ranks scores tied after rounding to four decimals lowest passage id first and writes scores that keep that order, while this run ranks exact ties highest passage id first, as trec_eval does with equal scores (Anserini's code on its main branch, read on 2026-12-15)."
  ]
 }

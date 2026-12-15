@@ -154,6 +154,8 @@ def outcome_fragments() -> dict[str, list[str]]:
             "in the first 100 hits",  # the cut of MRR@100
             f"({r['dev']['queries_reordered_by_ties']:,} of {r['dev']['kept']:,} and "
             f"{r['dev2']['queries_reordered_by_ties']:,} of {r['dev2']['kept']:,})",
+            "(its main branch, read on 2026-12-15,",  # when the source was read
+            "which moves MRR@100 and leaves R@1000 alone: the shape of this miss",
             f"lowered our MRR@10 from {v1['exact_lengths']['mrr@10_trec_ties']:.4f} to "
             f"{v1['lucene_norms']['mrr@10_trec_ties']:.4f}",
         ],
@@ -186,7 +188,9 @@ def outcome_fragments() -> dict[str, list[str]]:
         ],
         "limits": [f"the first {q['k10']['queries']:,} dev queries"],
         "corrections": [
-            "2026-12-15:",
+            "2026-12-15: the prediction's probe record",  # dated as an addendum
+            "2026-12-15: the prediction's reference",
+            "(Anserini's code on its main branch, read on 2026-12-15)",
             f"the probe's part files, {probe()['parts_bytes'] / 1e9:.2f} GB, were "
             f"{probe()['parts_bytes'] / probe_memory():.2f} of its runner's "
             f"{probe_memory() / 1e9:.2f} GB of memory",
@@ -300,6 +304,9 @@ def test_the_outcomes_words_checked_above_are_its_words() -> None:
         "since part of the process was in swap during it",
         "That is the edge of this design on one runner",
         "the two misses stand as a negative result",
+        "The cause is not found: the two misses",
+        "Not tested here either: Anserini's tie order",
+        "It is a candidate, not a finding",
         "the free disk read at the end still counts it",
         "the results hold no passage text",
     ):
@@ -319,6 +326,8 @@ def test_the_readmes_words_about_the_whole_collection_are_what_the_run_says() ->
         "The cause is not found, and the two misses stand as a negative result",
         "trec_eval's order changed the order of the hits in every query",
         "so on that collection they do not explain a gap this size",
+        "This run ranks equal scores as trec_eval does, highest passage id first",
+        "Anserini's opposite tie order is the untested candidate",
         "held a large heap beside mapped files nearly as large as the runner's memory",
     ):
         assert readme.count(phrase) == 1, phrase
