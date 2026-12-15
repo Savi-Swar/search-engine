@@ -278,3 +278,14 @@ def test_the_readmes_words_about_the_marco_v2_run_are_what_the_outcome_says() ->
     assert readme.count("the MS MARCO v2 run had the CPU model of the MS MARCO passage row") == 1
     assert readme.count("Its build's peak is the merge's") == 1
     assert readme.count("is beside them as context, not as a reference") == 1
+
+
+def test_a_run_that_is_not_whole_is_not_scored() -> None:
+    import copy
+
+    run, pred = committed("marco_v2_scale"), committed("marco_v2_scale_prediction")
+    for change in ({"phase": "retrieval"}, {"limit": run["limit"] + 1}):
+        cut = copy.deepcopy(run)
+        cut.update(change)
+        with pytest.raises(ValueError, match="not whole"):
+            outcome(pred, cut)

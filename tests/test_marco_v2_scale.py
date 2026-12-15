@@ -121,7 +121,7 @@ def test_run_indexes_the_prefix_and_scores_what_is_judged_in_it(
         time_k=[10],
         rounds=1,
         drop_index=True,
-        drop_corpus=False,
+        drop_corpus=True,
     )
     out = marco_v2_scale.run(args)
     assert out["index"]["docs"] == limit
@@ -143,7 +143,22 @@ def test_run_indexes_the_prefix_and_scores_what_is_judged_in_it(
     # --drop-index removes the merged file, and the part files are gone after the merge
     assert not (tmp_path / "ix" / "marco_test.idx").exists()
     assert list((tmp_path / "ix").iterdir()) == []
+    # --drop-corpus removes the fetched files
+    assert not (tmp_path / "data").exists()
+    assert tar.exists()
     assert out["query_time"]["k10"]["queries"] == 2
     saved = json.loads((tmp_path / "results" / "marco_test.json").read_text())
     assert saved["phase"] == "done"
     assert (tmp_path / "kept" / "marco_test_raw.json.gz").exists()
+
+
+def test_iter_passages_stops_at_the_limit(tmp_path: Path) -> None:
+    tar = tmp_path / "v2.tar"
+    make_tar(tar)
+    paths = [fetch_member(tar, m, tmp_path / "d" / m["name"]) for m in members(tar)]
+    counts: dict[str, int] = {}
+    got = list(marco_v2_scale.iter_passages(iter(paths), PER_FILE + 3, counts))
+    assert len(got) == PER_FILE + 3 and got[-1][0] == pid(1, 2)
+    assert counts == {"msmarco_passage_00.gz": PER_FILE, "msmarco_passage_01.gz": 3}
+    everything: dict[str, int] = {}
+    assert len(list(marco_v2_scale.iter_passages(iter(paths), 0, everything))) == FILES * PER_FILE

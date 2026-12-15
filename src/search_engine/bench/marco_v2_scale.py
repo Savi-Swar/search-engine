@@ -306,7 +306,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     payload["memory"]["end"] = memory()
     if args.drop_index:
         path.unlink()
-    if args.drop_corpus and not args.tar:
+    if args.drop_corpus:  # the fetched copies, also when they came from a local tar
         shutil.rmtree(data, ignore_errors=True)
     payload["disk"]["end"] = disk(watched)
     payload["phase"] = "done"
