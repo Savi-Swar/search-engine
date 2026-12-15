@@ -502,7 +502,7 @@ The comparison with Anserini uses the same passages, queries, judgments, BM25 pa
 
 R@1000 is 0.0002 above Anserini's on both sets, but MRR@100 is 0.0020 lower on dev and 0.0025 lower on dev2, outside the bounds written before the run. Ties matter in this collection: trec_eval's order changed the order of the hits in every query.
 
-**The miss, found: the tie order.** A rerun (`results/marco_v2_ties_outcome.json`) rebuilt the index on a different runner CPU (the same size for the file and for each of its sections, and the same scores to the last bit; no hash of the file was kept), kept each query's top hits, and scored four arms: this run's tie order or Anserini's, with exact lengths or Lucene's one-byte length norms. Each arm was predicted before the run (`results/marco_v2_ties_prediction.json`, 18 claims; 16 held). Duplicate passages tie, so the two tie orders put a judged passage at different ranks among its copies.
+**The miss, found: the tie order.** A rerun (`results/marco_v2_ties_outcome.json`) rebuilt the index on a different runner CPU (the same size for the file and for each of its sections, and the same per-query metric values to the last bit; no hash of the file was kept), kept each query's top hits, and scored four arms: this run's tie order or Anserini's, with exact lengths or Lucene's one-byte length norms. Each arm was predicted before the run (`results/marco_v2_ties_prediction.json`, 18 claims; 16 held). Duplicate passages tie, so the two tie orders put a judged passage at different ranks among its copies.
 
 <!-- BEGIN GENERATED: marco_v2_ties -->
 | Tie order | Lengths | MRR@100, dev | MRR@100, dev2 | Share of the gap closed, dev / dev2 | R@1000, dev | R@1000, dev2 |

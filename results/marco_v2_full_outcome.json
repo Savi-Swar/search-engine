@@ -342,7 +342,7 @@
   "2026-12-15: the prediction's reference calls the metrics the same, with ties ranked by passage id. They are not ranked the same way: Anserini's run ranks equal scores lowest passage id first and writes scores rounded to four decimals and nudged apart so that trec_eval keeps that order, while this run ranks equal scores highest passage id first, as trec_eval does with equal scores (Anserini's code on its main branch, read on 2026-12-15)."
  ],
  "addenda": [
-  "2026-12-15: a rerun with the scoring arms (results/marco_v2_ties_outcome.json, offload 49647652237) tested the candidate named above. Ranked in Anserini's tie order, the same index gives MRR@100 0.0718 on dev and 0.0799 on dev2, 0.0001 and 0.0003 under Anserini's; Lucene's one-byte norms move it by less than 0.0002. The tie order is the main cause of this run's two misses; the claims stay as scored.",
+  "2026-12-15: a rerun with the scoring arms (results/marco_v2_ties_outcome.json, offload 49647652237) tested the candidate named above. Ranked in Anserini's tie order, the rebuilt index gives MRR@100 0.0718 on dev and 0.0799 on dev2, 0.0001 and 0.0003 under Anserini's; Lucene's one-byte norms move it by less than 0.0002. The tie order is the main cause of this run's two misses; the claims stay as scored.",
   "2026-12-15: where this outcome says the run kept each query's scores, it means each query's metric values (its reciprocal rank and two recalls), not its passages' own scores."
  ]
 }

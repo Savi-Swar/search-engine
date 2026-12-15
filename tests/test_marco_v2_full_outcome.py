@@ -358,8 +358,8 @@ def test_the_readmes_words_about_the_whole_collection_are_what_the_run_says() ->
         "This is the edge of the design on one runner",
         "A rerun found the cause, the tie order",
         "**The miss, found: the tie order.**",
-        "the same size for the file and for each of its sections, and the same scores to the "
-        "last bit; no hash of the file was kept",
+        "the same size for the file and for each of its sections, and the same per-query "
+        "metric values to the last bit; no hash of the file was kept",
         "The first arm repeats the whole-collection run's MRR@100 to the last bit",
         "and leaves R@1000 unchanged, so it is the main cause of the two misses",
         "a remainder this rerun does not explain",
