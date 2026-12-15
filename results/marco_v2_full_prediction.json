@@ -1,0 +1,204 @@
+{
+ "written_at": "2026-12-15",
+ "written_before": "any build of more than 50,000,000 MS MARCO v2 passages. What I had: the 50M run (results/marco_v2_scale.json, offload 49365703120), the tar's member table, Anserini's published numbers below, and one runner probe of the merge's memory shape (offload 49613384994, below). No part of the whole collection had been indexed.",
+ "question": "The 50M run's next-size rule (results/marco_v2_scale_outcome.json: next_size, 64.78 bytes of merge heap a passage, 8.35 GiB at 138M against a 10 GiB limit) says the whole collection is next. This run builds one index over all 138,364,198 passages of MS MARCO v2 passage on one free GitHub runner, 500,000 passages a part, and scores every dev and dev2 query against Anserini's BM25 on the same collection, which is now a like-for-like comparison. Can one 16 GB runner build it, at what cost (time, memory, disk), and does retrieval match Anserini's?",
+ "collection": {
+  "what": "MS MARCO v2 passage: 138,364,198 passages in 70 gzipped JSON-lines files (msmarco_passage_00.gz to _69.gz) inside msmarco_v2_passage.tar, 21,768,192,000 bytes, at https://msmarco.z22.web.core.windows.net/msmarcoranking/msmarco_v2_passage.tar (Last-Modified 2023-11-09)",
+  "subset_rule": "none: every passage, files 00 to 69 in file and line order (--limit 138364198). The indexed text is the passage field alone, as in Anserini's msmarco-v2-passage index.",
+  "licence": "Microsoft's terms, in the README of https://github.com/microsoft/msmarco (read 2026-12-14): the MS MARCO datasets are for non-commercial research purposes only, free of charge, without a licence to other rights. The run keeps no passage text and no index after it ends: the job deletes both, and the results hold counts, times and passage ids.",
+  "judgments": "passv2_dev_qrels.tsv (3,903 queries, 4,009 judgments) and passv2_dev2_qrels.tsv (4,281 queries, 4,411 judgments) from the same site; every judgment there is relevance 1. Every judged passage is in the collection, so every judged query is scored against all its judgments."
+ },
+ "reference": {
+  "what": "Anserini's BM25 (default, k1 = 0.9, b = 0.4) on the whole 138,364,198-passage collection",
+  "dev": {
+   "mrr100": 0.0719,
+   "r100": 0.3397,
+   "r1000": 0.5733
+  },
+  "dev2": {
+   "mrr100": 0.0802,
+   "r100": 0.3459,
+   "r1000": 0.5839
+  },
+  "source": "https://github.com/castorini/anserini/blob/master/docs/reproduce/from-document-collection/msmarco-v2-passage.md, the tables MRR@100, R@100 and R@1000, column 'BM25 (default)'. Read from the raw file on 2026-12-14.",
+  "comparable": "Same passages, same queries and judgments, same BM25 (k1 = 0.9, b = 0.4, Lucene's English analyzer, which ours clones), same metrics (trec_eval's recip_rank cut at 100, recall at 100 and 1000, ties ranked by passage id). The differences left: Lucene stores each length in one byte and we keep exact lengths; Lucene's top-1000 and ours may pick differently among passages tied at the 1000th score. On MS MARCO v1 those left our MRR@10 0.0002 above Pyserini's and recall@1000 equal (README, the v1 table)."
+ },
+ "probe": {
+  "what": "bench/mmap_probe on ubuntu-latest (offload 49613384994, rc 0, AMD EPYC 9V45, 15 GiB RAM, a 3 GiB swap file, swappiness 60): 10 GiB of anonymous memory filled and held, 277 files of 16.27 GB in all written, mapped and read round-robin 1 MiB at a time while 14.0 GB were written to one output file, as the merge reads every part's lists in term order and writes the index.",
+  "result": "122 s; the machine's available memory never under 4.69 GiB; the process's anonymous memory went from 10.02 GiB to 7.11 GiB resident as the kernel moved 2.91 GiB of the idle buffer to swap (swap free reached 0), and the mapped files held at most 7.24 GiB resident; no process was killed. So mapped part files larger than RAM are not the risk: their pages are dropped as needed. The risk is the heap, which has the 3 GiB swap file and no more beyond RAM.",
+  "disk": "92.5 GB free on / at the start (the 50M run's runner had 92.4 GB)."
+ },
+ "command": "uv run --no-sync python -m search_engine.bench.marco_v2_scale --out marco_v2_full --limit 138364198 --prefetch 70 --drop-index --drop-corpus (all other options at their defaults: 500,000 passages a part, 4 fetch threads, k1 0.9, b 0.4, depth 1000, 1,000 timed queries at k 10 and 100, 3 rounds), on ubuntu-latest through ~/Projects/bin/offload, SE_KEEP_DIR=$OUT so the JSON is kept after every part, with lscpu, free and df before and after.",
+ "definitions": {
+  "passages": "index.docs of results/marco_v2_full.json",
+  "dev_kept, dev2_kept": "retrieval.dev.kept, retrieval.dev2.kept",
+  "postings": "index.postings",
+  "file_gb": "index.file_bytes / 10^9",
+  "part_peak_gib": "build_summary.part_peak_rss_bytes / 2^30: the largest resident peak of a part, the mark reset between parts",
+  "growth": "the largest peak of a later full part over the first part's (bench/parts_build.growth); the last part, of 364,198 passages, is left out",
+  "merge_anon_gib": "build_summary.merge_anon_peak_bytes / 2^30: the merge's anonymous memory, sampled every 0.1 s",
+  "merge_low_available_gib": "phases.merge.sampled_low_mem_available_bytes / 2^30: the machine's least MemAvailable sampled every 0.1 s during the merge",
+  "merge_s": "build_summary.merge_s",
+  "build_s": "build_summary.add_build_save_s: reading and parsing the passages, any file fetched during the build, the parts and the merge; the fetch of all 70 files comes before it and is not in it",
+  "disk_free_after_merge_gb": "disk.after_merge.paths['/'].free_bytes / 10^9: after the merge, before the part files are removed; the corpus, the parts and the index are all on disk then",
+  "dev_mrr100, dev_r1000, dev2_mrr100, dev2_r1000": "retrieval.<set>.rr100 and .r1000, the hits in trec_eval's order",
+  "query_ms_k10": "query_time.k10.mean_ms_median: one thread, the first 1,000 kept dev queries, 10 results, the median of 3 rounds of the mean",
+  "scored by": "bench/marco_v2_outcome.full_values and held (an 'is above' claim needs the value strictly above its low end)"
+ },
+ "claims": [
+  {
+   "id": "passages",
+   "claim": "the index holds 138,364,198 passages: the run finishes on one runner",
+   "is": 138364198,
+   "p": 0.85
+  },
+  {
+   "id": "dev_kept",
+   "claim": "all 3,903 dev queries are scored",
+   "is": 3903,
+   "p": 0.95
+  },
+  {
+   "id": "dev2_kept",
+   "claim": "all 4,281 dev2 queries are scored",
+   "is": 4281,
+   "p": 0.95
+  },
+  {
+   "id": "postings",
+   "claim": "postings is between 3.4 and 4.3 billion",
+   "low": 3400000000.0,
+   "high": 4300000000.0,
+   "p": 0.8,
+   "expect": 3844000000.0
+  },
+  {
+   "id": "file_gb",
+   "claim": "file_gb is between 12.5 and 15.5",
+   "low": 12.5,
+   "high": 15.5,
+   "p": 0.8,
+   "expect": 13.99
+  },
+  {
+   "id": "part_peak_gib",
+   "claim": "part_peak_gib is at most 0.9",
+   "high": 0.9,
+   "p": 0.9,
+   "expect": 0.45
+  },
+  {
+   "id": "growth",
+   "claim": "growth is at most 1.30",
+   "high": 1.3,
+   "p": 0.85,
+   "expect": 1.15
+  },
+  {
+   "id": "merge_anon_gib",
+   "claim": "merge_anon_gib is at most 10.0",
+   "high": 10.0,
+   "p": 0.85,
+   "expect": 8.35
+  },
+  {
+   "id": "merge_low_available_gib",
+   "claim": "merge_low_available_gib is at least 2.0",
+   "low": 2.0,
+   "p": 0.75,
+   "expect": 5.0
+  },
+  {
+   "id": "merge_s",
+   "claim": "merge_s is at most 1,200",
+   "high": 1200,
+   "p": 0.8,
+   "expect": 400
+  },
+  {
+   "id": "build_s",
+   "claim": "build_s is at most 5,400",
+   "high": 5400,
+   "p": 0.85,
+   "expect": 3400
+  },
+  {
+   "id": "disk_free_after_merge_gb",
+   "claim": "disk_free_after_merge_gb is at least 25",
+   "low": 25,
+   "p": 0.9,
+   "expect": 40.3
+  },
+  {
+   "id": "dev_mrr100",
+   "claim": "dev_mrr100 is within 0.002 of Anserini's 0.0719",
+   "low": 0.0699,
+   "high": 0.0739,
+   "p": 0.85,
+   "expect": 0.0719
+  },
+  {
+   "id": "dev_r1000",
+   "claim": "dev_r1000 is within 0.003 of Anserini's 0.5733",
+   "low": 0.5703,
+   "high": 0.5763,
+   "p": 0.8,
+   "expect": 0.5733
+  },
+  {
+   "id": "dev2_mrr100",
+   "claim": "dev2_mrr100 is within 0.002 of Anserini's 0.0802",
+   "low": 0.0782,
+   "high": 0.0822,
+   "p": 0.85,
+   "expect": 0.0802
+  },
+  {
+   "id": "dev2_r1000",
+   "claim": "dev2_r1000 is within 0.003 of Anserini's 0.5839",
+   "low": 0.5809,
+   "high": 0.5869,
+   "p": 0.8,
+   "expect": 0.5839
+  },
+  {
+   "id": "query_ms_k10",
+   "claim": "query_ms_k10 is at most 120",
+   "high": 120,
+   "p": 0.8,
+   "expect": 55
+  }
+ ],
+ "how_i_got_the_expectations": {
+  "scale": "138,364,198 / 50,000,000 = 2.767 times the 50M run, per passage: postings 27.78 a passage -> 3.84 billion; file 101.13 bytes -> 13.99 GB; part files 117.89 bytes -> 16.31 GB; merge heap 64.78 bytes -> 8.35 GiB; parts 21.7 s a million passages -> 3,000 s.",
+  "merge_s": "70 s at 50M, times 2.77 is 194 s; the probe needed 122 s only to read 16.3 GB of mapped files and write 14 GB, and the heap may come back from swap when the sections are written at the end, so 400 s.",
+  "disk": "92.4 GB free at the start, less the whole corpus (21.77 GB of gzip, all 70 files fetched first), the part files (16.31 GB) and the index (13.99 GB): 40.3 GB.",
+  "low_available": "the probe held 10 GiB and kept 4.69 GiB available; the merge's heap is 1.65 GiB smaller but grows while it runs, so 5 GiB, with the bound at 2.",
+  "quality": "the same collection, queries and BM25 as Anserini; on v1 the gap was 0.0002 (MRR@10) and 0 (recall@1000). The bounds allow ten times that on MRR and the larger sampling noise of 3,903 and 4,281 queries on recall.",
+  "query_ms_k10": "20.84 ms at 50M; lists 2.77 times longer and a file (14 GB) that no longer fits in the page cache beside the process, so 55 ms, bounded at 120."
+ },
+ "reported_not_scored": [
+  "R@100 on both sets against Anserini's 0.3397 and 0.3459",
+  "queries_reordered_by_ties",
+  "the fetch's bytes and seconds",
+  "the merge's sampled peak swap and least free swap",
+  "build_peak_gib, which counts mapped pages and is bounded by the machine",
+  "each part's resident peak, in order, as a series",
+  "query_ms_k100",
+  "lscpu, free and df before and after"
+ ],
+ "decision_rules": [
+  "If the run does not finish (killed, out of memory, out of time), the JSON kept after each part says how far it got; I report that with the numbers and do not rerun with changed bounds without a new prediction. Splitting the index across runners is then the next design, not a larger runner.",
+  "If a quality claim misses, I look for the cause (tie order, analyzer, the passages that tie at the cut) and report what I find, as a negative result if it stays one.",
+  "The claims are scored as written; a wording or arithmetic slip found later goes in a dated addendum to the outcome."
+ ],
+ "next_size_rule": {
+  "none": "138,364,198 passages is the whole collection; no larger public collection with judgments is in this series."
+ },
+ "limits": [
+  "one run on one runner CPU; times are that machine's",
+  "the dev and dev2 sets are the ones Anserini reports, not a held-out test",
+  "Lucene's one-byte lengths and ours differ, so agreement within the bounds is expected, not equality",
+  "no passage text or index is kept: the run deletes both and the results hold counts, times and passage ids"
+ ]
+}

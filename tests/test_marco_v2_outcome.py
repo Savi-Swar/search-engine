@@ -278,3 +278,32 @@ def test_the_readmes_words_about_the_marco_v2_run_are_what_the_outcome_says() ->
     assert readme.count("the MS MARCO v2 run had the CPU model of the MS MARCO passage row") == 1
     assert readme.count("Its build's peak is the merge's") == 1
     assert readme.count("is beside them as context, not as a reference") == 1
+
+
+def test_a_run_that_is_not_whole_is_not_scored() -> None:
+    import copy
+
+    run, pred = committed("marco_v2_scale"), committed("marco_v2_scale_prediction")
+    for change in ({"phase": "retrieval"}, {"limit": run["limit"] + 1}):
+        cut = copy.deepcopy(run)
+        cut.update(change)
+        with pytest.raises(ValueError, match="not whole"):
+            outcome(pred, cut)
+
+
+def test_the_whole_collection_values_read_the_run() -> None:
+    from search_engine.bench.marco_v2_outcome import full_values, values
+
+    run = committed("marco_v2_scale")
+    v = full_values(run)
+    assert {k: v[k] for k in values(run)} == values(run)
+    assert v["dev2_mrr100"] == run["retrieval"]["dev2"]["rr100"]
+    assert v["dev_r100"] == run["retrieval"]["dev"]["r100"]
+    assert v["dev2_r100"] == run["retrieval"]["dev2"]["r100"]
+    assert v["dev2_r1000"] == run["retrieval"]["dev2"]["r1000"]
+    assert v["merge_s"] == run["build_summary"]["merge_s"]
+    assert v["merge_low_available_gib"] is None  # the 50M run predates the reading
+    assert (
+        v["disk_free_after_merge_gb"]
+        == run["disk"]["after_merge"]["paths"]["/"]["free_bytes"] / 1e9
+    )

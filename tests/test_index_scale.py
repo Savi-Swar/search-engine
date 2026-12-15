@@ -35,6 +35,7 @@ VmRSS:\t   10240 kB
 RssAnon:\t    8192 kB
 RssFile:\t    2048 kB
 RssShmem:\t       0 kB
+VmSwap:\t     512 kB
 Threads:\t4
 """
 
@@ -45,6 +46,7 @@ def test_parse_status_reads_resident_memory_in_bytes() -> None:
         "rss_bytes": 10240 * 1024,
         "anon_bytes": 8192 * 1024,
         "file_bytes": 2048 * 1024,
+        "swap_bytes": 512 * 1024,
     }
     # VmPeak is virtual size, not resident: not read
     assert parse_status("VmPeak:\t 5 kB\n") == {}
@@ -450,7 +452,8 @@ def test_the_sampler_keeps_the_largest_of_each_reading() -> None:
             {"rss_bytes": 20, "anon_bytes": 9, "file_bytes": 11},
         ]
     )
-    sampler = index_scale.Sampler(every=60.0, read=lambda: next(readings))
+    # the machine reading (/proc/meminfo on Linux) is left out: its lows are tested below
+    sampler = index_scale.Sampler(every=60.0, read=lambda: next(readings), read_machine=lambda: {})
     with sampler:
         sampler._take()  # the thread would not wake within the test
     assert sampler.summary() == {
@@ -460,7 +463,9 @@ def test_the_sampler_keeps_the_largest_of_each_reading() -> None:
         "sampled_peak_file_bytes": 25,
     }
     # where /proc is absent the reading has only the process peak: nothing is claimed
-    with index_scale.Sampler(every=60.0, read=lambda: {"peak_rss_bytes": 5}) as empty:
+    with index_scale.Sampler(
+        every=60.0, read=lambda: {"peak_rss_bytes": 5}, read_machine=lambda: {}
+    ) as empty:
         pass
     assert empty.summary() == {"samples": 2}
 
@@ -826,3 +831,23 @@ def test_readme_tables_read_each_corpus_from_its_own_run() -> None:
     assert readme.scale_value("msmarco_mrr", None) == "not scored"
     assert readme.scale_value("msmarco_build_s", 155.21) == "155.2 s"
     assert readme.scale_value("nq_plan", 0.31234) == "0.312"
+
+
+def test_meminfo_and_the_sampler_keep_the_lows() -> None:
+    from search_engine.bench.index_scale import Sampler, parse_meminfo
+
+    text = "MemTotal: 100 kB\nMemAvailable:   40 kB\nSwapFree: 7 kB\nSwapTotal: 9 kB\n"
+    assert parse_meminfo(text) == {"mem_available_bytes": 40 * 1024, "swap_free_bytes": 7 * 1024}
+    seen = iter(
+        [
+            {"mem_available_bytes": 5, "swap_free_bytes": 9},
+            {"mem_available_bytes": 3, "swap_free_bytes": 10},
+        ]
+    )
+    s = Sampler(read=lambda: {"anon_bytes": 1, "swap_bytes": 4}, read_machine=lambda: next(seen))
+    s._take()
+    s._take()
+    out = s.summary()
+    assert out["sampled_low_mem_available_bytes"] == 3
+    assert out["sampled_low_swap_free_bytes"] == 9
+    assert out["sampled_peak_swap_bytes"] == 4

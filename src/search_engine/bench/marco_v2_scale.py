@@ -45,6 +45,7 @@ from search_engine.bench.index_scale import (
     query_time,
 )
 from search_engine.bench.util import machine
+from search_engine.evaluation import trec_order
 
 BASE = "https://msmarco.z22.web.core.windows.net/msmarcoranking/"
 TAR_URL = BASE + "msmarco_v2_passage.tar"
@@ -279,8 +280,11 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         found, payload["phases"][f"search_{name}"] = phase(
             lambda kept=kept, queries=queries: ix.search_batch([queries[q] for q in kept], k=depth)
         )
+        # trec_eval ranks equal scores by passage id, highest first; duplicate
+        # passages tie, so the hits are put in its order before scoring
+        ordered = [trec_order(h) for h in found]
         rows = [
-            per_query([pid for pid, _s in h], judged[q]) for q, h in zip(kept, found, strict=True)
+            per_query([pid for pid, _s in h], judged[q]) for q, h in zip(kept, ordered, strict=True)
         ]
         scored[name] = {
             "queries": len(queries),
@@ -289,6 +293,9 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             "judged_passages": sum(len(ps) for ps in qrels.values()),
             "judged_passages_in_index": sum(len(judged[q]) for q in kept),
             "queries_with_fewer_hits": sum(len(h) < depth for h in found),
+            "queries_reordered_by_ties": sum(
+                list(o) != list(h) for o, h in zip(ordered, found, strict=True)
+            ),
             **means(rows),
         }
         raw[name] = {"qid": kept, **{k: [r[k] for r in rows] for k in rows[0]}} if rows else {}
@@ -306,7 +313,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     payload["memory"]["end"] = memory()
     if args.drop_index:
         path.unlink()
-    if args.drop_corpus and not args.tar:
+    if args.drop_corpus:  # the fetched copies, also when they came from a local tar
         shutil.rmtree(data, ignore_errors=True)
     payload["disk"]["end"] = disk(watched)
     payload["phase"] = "done"

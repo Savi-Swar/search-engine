@@ -12,7 +12,7 @@
 | HNSW on 1,000,000 arXiv abstract vectors (the target scale), `ef = 40`, all cores of an Apple M4 | recall@10 0.9661 at 29,360 queries/s | hnswlib on the same 1M vectors: 0.9626 at 24,635 queries/s, but its macOS arm64 build has no NEON kernels, so this is not a fair speed comparison |
 | HNSW against hnswlib on x86 (100,000 vectors, `ef = 40`, one GitHub Actions job with AVX-512) | hnswlib is faster: ours reaches 0.77x its queries/s (16,905 against 21,960) at recall@10 0.9849 against 0.9811 | hnswlib built with `-march=native`, ours built for the same CPU, one round |
 | One BM25 index over 21,015,324 Wikipedia passages, built on a free 16 GB GitHub runner | built in 1,158 s at a peak of 4.58 GiB by building parts and merging them on disk; top-20 accuracy 0.6302 and top-100 0.7825 on the 3,610 NQ test questions | Pyserini's published BM25 on the same collection: 0.6294 and 0.7825 |
-| One BM25 index over the first 50,000,000 MS MARCO v2 passages, built on one free 16 GB GitHub runner | built in 1,156 s at a peak of 8.28 GiB; MRR@100 0.1064 and R@1000 0.6566 on the 2,755 dev queries judged in those passages | Anserini's published BM25 on the whole 138,364,198-passage collection: 0.0719 and 0.5733 (context, not the same collection) |
+| One BM25 index over all 138,364,198 MS MARCO v2 passages, built on one free 16 GB GitHub runner | built in 3,812 s at a peak of 14.45 GiB; MRR@100 0.0699 and R@1000 0.5735 on the 3,903 dev queries | Anserini's published BM25 on the same collection: 0.0719 and 0.5733. Recall matches; our MRR@100 is lower and missed the bound written before the run |
 | Live demo | hybrid search (BM25 + dense vectors, fused), autocomplete and spelling correction over 2M arXiv documents: **https://saviturswarup.com/search-engine/**; the page's request answers at a p99 of 50.0 ms with one client, warm, against a 100 ms target | runs on a laptop behind a free tunnel; when it is down the page shows committed example results |
 
 With exact document lengths instead of Lucene's norms, the mean BM25 gap is -0.06 and the largest single gap is ArguAna's +0.62 (in this index's favour). Every number comes from a committed file in `results/`; CI fails if the README drifts from it.
@@ -453,6 +453,56 @@ No published number exists for a prefix of the collection, so retrieval is score
 By the rule written in the prediction, the merge's anonymous memory (64.8 bytes a passage) scales to 8.35 GiB at the whole collection's 138,364,198 passages, under its limit of 10 GiB, so the next run is the whole of MS MARCO v2, scored directly against Anserini's numbers. The rule reads anonymous memory alone; at that size the part files the merge maps would add about 16 GB of file pages beside it, on a runner with 15.6 GiB of memory, and the next prediction has to weigh that.
 
 Limits: one run on whatever CPU the runner had. The queries scored are those judged in the prefix, not a random sample of the dev sets. Exact document lengths here, Lucene's one-byte norms in the reference. Query time is one thread on the first 1,000 kept dev queries with the whole file in memory.
+
+### One index over all 138M passages of MS MARCO v2, on one free runner
+
+All 138,364,198 passages of MS MARCO v2 passage were indexed on one standard GitHub Actions runner, the class the 50M run used: 277 parts, merged into one packed file of 13.52 GB holding 3,860,731,485 postings. The build took 3,812 s, of which 298 s was the merge, and peaked at 14.45 GiB of resident memory. Before the prediction, a probe on a runner (`bench/mmap_probe.py`, its readings in the prediction) held a large heap beside mapped files nearly as large as the runner's memory, to see whether the mapped part files or the heap would run out first. The prediction, with 17 claims, reached GitHub before the run started (`results/marco_v2_full_prediction.json`); 15 held, and the two MRR@100 claims missed. As before, the job deleted the passages and the index, and the results hold counts, times and passage ids.
+
+<!-- BEGIN GENERATED: marco_v2_full_sizes -->
+| Collection | Passages | Postings | Parts | Merged file, GB | Build, s (of which merge) | Largest peak of a part, GiB | Merge, anonymous memory, GiB | Peak resident memory of the build, GiB | Query, ms (10 results, one thread) | Runner CPU |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| MS MARCO v2 passage, first 50M | 50,000,000 | 1,389,085,780 | 100 | 5.06 | 1,156 (70) | 0.44 | 3.02 | 8.28 | 20.8 | AMD EPYC 9V74 80-Core Processor |
+| MS MARCO v2 passage, whole | 138,364,198 | 3,860,731,485 | 277 | 13.52 | 3,812 (298) | 0.44 | 7.21 | 14.45 | 52.9 | Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz |
+<!-- END GENERATED: marco_v2_full_sizes -->
+
+The merge's resident anonymous memory peaked at 7.21 GiB, but resident memory leaves out swap: during the merge the kernel moved up to 2.76 GiB of the process to swap, and the runner's swap file filled. The merge therefore held at most 9.97 GiB, against the 10 GiB limit the prediction set, while the machine's available memory never sampled below 7.65 GiB (the mapped part files' pages count as available). Free disk was lowest after the merge, at 41.52 GB. This is the edge of the design on one runner: a larger collection needs a merge that does not hold every per-document section on the heap, or an index split across runners.
+
+The comparison with Anserini uses the same passages, queries, judgments, BM25 parameters, analyzer and metrics, with one difference in how tied scores are ranked. This run ranks equal scores as trec_eval does, highest passage id first. Anserini's code (read on its main branch, not run) ranks equal scores lowest passage id first, then rounds each score to four decimals and nudges scores that tie there apart, so that trec_eval keeps Anserini's order.
+
+<!-- BEGIN GENERATED: marco_v2_full_quality -->
+| BM25, k1 = 0.9, b = 0.4, all passages | Queries | MRR@100 | R@100 | R@1000 |
+|---|---:|---:|---:|---:|
+| Anserini, published, dev | 3,903 | 0.0719 | 0.3397 | 0.5733 |
+| Ours, 138,364,198 passages, dev | 3,903 | 0.0699 | 0.3395 | 0.5735 |
+| Anserini, published, dev2 | 4,281 | 0.0802 | 0.3459 | 0.5839 |
+| Ours, 138,364,198 passages, dev2 | 4,281 | 0.0777 | 0.3445 | 0.5841 |
+<!-- END GENERATED: marco_v2_full_quality -->
+
+<!-- BEGIN GENERATED: marco_v2_full_claims -->
+| Claim, written before the run | Probability given | Measured | Held |
+|---|---:|---:|---|
+| the index holds 138,364,198 passages: the run finishes on one runner | 0.85 | 138,364,198 | yes |
+| all 3,903 dev queries are scored | 0.95 | 3,903 | yes |
+| all 4,281 dev2 queries are scored | 0.95 | 4,281 | yes |
+| postings is between 3.4 and 4.3 billion | 0.80 | 3,860,731,485 | yes |
+| file_gb is between 12.5 and 15.5 | 0.80 | 13.52 | yes |
+| part_peak_gib is at most 0.9 | 0.90 | 0.44 | yes |
+| growth is at most 1.30 | 0.85 | 1.15 | yes |
+| merge_anon_gib is at most 10.0 | 0.85 | 7.21 | yes |
+| merge_low_available_gib is at least 2.0 | 0.75 | 7.65 | yes |
+| merge_s is at most 1,200 | 0.80 | 298.45 | yes |
+| build_s is at most 5,400 | 0.85 | 3,812 | yes |
+| disk_free_after_merge_gb is at least 25 | 0.90 | 41.52 | yes |
+| dev_mrr100 is within 0.002 of Anserini's 0.0719 | 0.85 | 0.06986 | **no** |
+| dev_r1000 is within 0.003 of Anserini's 0.5733 | 0.80 | 0.5735 | yes |
+| dev2_mrr100 is within 0.002 of Anserini's 0.0802 | 0.85 | 0.07773 | **no** |
+| dev2_r1000 is within 0.003 of Anserini's 0.5839 | 0.80 | 0.5841 | yes |
+| query_ms_k10 is at most 120 | 0.80 | 52.92 | yes |
+<!-- END GENERATED: marco_v2_full_claims -->
+
+R@1000 is 0.0002 above Anserini's on both sets, but MRR@100 is 0.0020 lower on dev and 0.0025 lower on dev2, outside the bounds written before the run. The cause is not found, and the two misses stand as a negative result. One scoring difference is known: Lucene stores each length in one byte, and we keep exact lengths. On MS MARCO v1 switching to Lucene's one-byte norms moved our MRR@10 by -0.0003, so on that collection they do not explain a gap this size. Ties matter in this collection: trec_eval's order changed the order of the hits in every query. Anserini's opposite tie order is the untested candidate that fits the miss's shape: duplicate passages tie, so the two orders put a judged passage at different ranks among its copies, which moves MRR@100 and leaves R@1000 alone. The run kept each query's scores but not its hits, so the next step is a run that keeps the top hits per query, scores them under both tie orders and with Lucene's one-byte norms, and compares them with Anserini's run query by query, under its own prediction.
+
+Limits: one run, on an Intel Xeon Platinum 8370C runner. Query time, 52.9 ms at 10 results, is one thread on the first 1,000 dev queries with the whole file in memory. The merge's memory with swap is a bound, not a reading, because the two peaks were sampled apart.
 
 ### Hybrid fusion and reranking on BEIR (nDCG@10)
 
