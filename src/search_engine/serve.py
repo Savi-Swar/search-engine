@@ -200,6 +200,21 @@ class Engine:
             return self.lexical.global_stats(q)
         return (self.lexical.num_docs, self.lexical.total_len, dict(self.lexical.term_stats(q)))
 
+    def generation(self) -> int:
+        """Changes whenever this process's collection statistics can: always 0
+        for a static index, the live index's publish counter otherwise."""
+        live = self.live
+        return live.generation if live is not None else 0
+
+    def term_doc_freqs(self, terms: list[str]) -> tuple[int, int, int, list[int]]:
+        """``(generation, documents, total length, document frequencies)`` for
+        already-analyzed ``terms``: what a coordinator caches between queries."""
+        assert self.lexical is not None
+        if isinstance(self.lexical, LiveIndex):
+            return self.lexical.term_doc_freqs(terms)
+        ix = self.lexical
+        return (0, ix.num_docs, ix.total_len, list(ix.doc_freqs(terms)))
+
     @property
     def live(self) -> LiveIndex | None:
         return self.lexical if isinstance(self.lexical, LiveIndex) else None
@@ -461,7 +476,7 @@ def create_app(engine: Engine | None = None, public: PublicLimits | None = None)
                 problem = f"query longer than {public.max_query_chars} characters"
             elif k is not None and (not k.isdigit() or int(k) > public.max_k):
                 problem = f"k must be at most {public.max_k}"
-            elif "stats" in request.query_params:
+            elif "stats" in request.query_params or "gen" in request.query_params:
                 problem = "stats is not available in the public demo"
             if problem:
                 return JSONResponse({"detail": problem}, status_code=400)
@@ -649,14 +664,33 @@ def create_app(engine: Engine | None = None, public: PublicLimits | None = None)
         }
 
     @app.get("/stats")
-    def stats(q: str) -> dict[str, Any]:
-        """Collection statistics for the analyzed terms of ``q`` (shard side of
-        distributed scoring)."""
+    def stats(q: str | None = None, terms: str | None = None) -> dict[str, Any]:
+        """Collection statistics (shard side of distributed scoring): for the
+        analyzed terms of ``q``, or for ``terms``, a JSON list of terms already
+        analyzed (a coordinator's cache misses). ``generation`` changes whenever
+        these numbers can, so a coordinator may keep them until it does."""
         e = get_engine()
         if "bm25" not in e.modes():
             raise HTTPException(400, "no lexical index loaded")
-        n, total_len, df = e.term_stats(q)
-        return {"num_docs": n, "total_len": total_len, "df": df}
+        if (q is None) == (terms is None):
+            raise HTTPException(400, "give exactly one of q and terms")
+        if terms is not None:
+            try:
+                ts = json.loads(terms)
+                if not isinstance(ts, list) or not all(isinstance(t, str) for t in ts):
+                    raise ValueError("terms must be a JSON list of strings")
+            except ValueError as exc:
+                raise HTTPException(400, f"bad terms: {exc}") from exc
+            gen, n, total_len, dfs = e.term_doc_freqs(ts)
+            return {
+                "generation": gen,
+                "num_docs": n,
+                "total_len": total_len,
+                "df": dict(zip(ts, dfs, strict=True)),
+            }
+        gen = e.generation()
+        n, total_len, df = e.term_stats(q or "")
+        return {"generation": gen, "num_docs": n, "total_len": total_len, "df": df}
 
     @app.post("/click")
     def click(req: ClickRequest) -> dict[str, Any]:
@@ -686,6 +720,7 @@ def create_app(engine: Engine | None = None, public: PublicLimits | None = None)
         correct: bool = False,
         stats: str | None = None,
         interleave: str | None = None,
+        gen: int | None = None,
     ) -> SearchResponse:
         e = get_engine()
         if mode not in e.modes():
@@ -734,6 +769,12 @@ def create_app(engine: Engine | None = None, public: PublicLimits | None = None)
             except (ValueError, KeyError, TypeError) as exc:
                 raise HTTPException(400, f"bad stats: {exc}") from exc
         ranked = e.search(q, mode, k, global_stats)
+        if gen is not None and gen != e.generation():
+            # The caller's statistics were taken at another generation, or a
+            # refresh or merge published segments during this search (the
+            # generation only rises): these scores are not a single index's,
+            # so the caller asks again.
+            raise HTTPException(409, f"stale statistics: generation {gen}, now {e.generation()}")
         took = (time.perf_counter() - t0) * 1e3
         hits = []
         for doc_id, score in ranked:
