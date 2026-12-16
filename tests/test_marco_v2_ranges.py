@@ -287,3 +287,14 @@ def test_the_second_runs_prose_numbers_follow_from_its_values():
         assert "No query got slower" not in text and "slowed queries are gone" not in text
     assert "no query that took over 20 ms under the base took more than 1.2 times that" in readme
     assert "did not measure" in readme and "without having measured it" in prose
+    # the CPU ratio compares runs on two CPUs, so the README must not credit the fix alone
+    assert "not the fix's effect alone" in readme
+
+
+@pytest.mark.parametrize("name", ["ranges", "ranges2"])
+def test_scoring_each_committed_run_reproduces_its_committed_outcome(name: str) -> None:
+    committed = json.loads((RESULTS / f"marco_v2_{name}_outcome.json").read_text())
+    computed = ranges_outcome(*marco_v2_ranges.load_run(name))
+    kept = {k: v for k, v in committed.items() if k not in marco_v2_ranges.PROSE}
+    # through JSON, as main writes it, so tuples and floats compare as written
+    assert json.loads(json.dumps(computed)) == kept
