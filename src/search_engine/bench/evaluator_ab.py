@@ -53,18 +53,38 @@ from search_engine.bench.wand_profile import COUNTERS, bucket_of
 
 ARMS = ("maxscore", "block_maxscore", "block_max")
 BASE = "maxscore"
-EXTRA_COUNTERS = ("range_skips", "doc_skips")
+EXTRA_COUNTERS = ("range_skips", "doc_skips", "ranges")
+
+
+def _is_number(x: str) -> bool:
+    try:
+        return float(x) >= 0 and x.replace(".", "", 1).isdigit()
+    except ValueError:
+        return False
 
 
 def parse_arm(arm: str) -> dict:
     """``exhaustive``, ``maxscore``, ``block_maxscore`` or ``block_max``, with
     optional ``+pfN`` (prefetch N postings ahead) and ``+nt`` (norm table) on
-    the two MaxScore evaluators: ``maxscore+nt+pf8``; ``+fp`` (fused pivot) and
-    ``+tN`` (high tiers of 1/N, N >= 2) on plain MaxScore only."""
+    the two MaxScore evaluators: ``maxscore+nt+pf8``; ``+fp`` (fused pivot),
+    ``+tN`` (high tiers of 1/N, N >= 2), ``+rN`` (a long query as N doc-id
+    ranges at once, N >= 2; ``+rNp`` cuts them by postings) and ``+lX`` (with
+    ``+rN``: split only queries holding at least X postings a document) on
+    plain MaxScore only, ``+rN`` not with ``+tN``."""
     base, *mods = arm.split("+")
     if base not in ("exhaustive", *ARMS):
         raise ValueError(f"unknown evaluator in arm {arm!r}")
-    out = {"base": base, "prefetch": 0, "norm_table": False, "fused_pivot": False, "tiers": 0}
+    out = {
+        "base": base,
+        "prefetch": 0,
+        "norm_table": False,
+        "fused_pivot": False,
+        "tiers": 0,
+        "ranges": 0,
+        "range_mass": False,
+        "range_min": 0.0,
+    }
+    has_min = False
     for m in mods:
         if m == "nt":
             out["norm_table"] = True
@@ -76,10 +96,22 @@ def parse_arm(arm: str) -> dict:
             if base != "maxscore":
                 raise ValueError(f"{arm!r}: +tN applies to plain MaxScore only")
             out["tiers"] = int(m[1:])
+        elif m.startswith("r") and (n := m[1:].rstrip("p")).isdigit() and 2 <= int(n) < 256:
+            if base != "maxscore":
+                raise ValueError(f"{arm!r}: +rN applies to plain MaxScore only")
+            out["ranges"] = int(n)
+            out["range_mass"] = m.endswith("p")
+        elif m.startswith("l") and _is_number(m[1:]):
+            out["range_min"] = float(m[1:])
+            has_min = True
         elif m.startswith("pf") and m[2:].isdigit() and 0 < int(m[2:]) < 256:
             out["prefetch"] = int(m[2:])
         else:
             raise ValueError(f"unknown modifier {m!r} in arm {arm!r}")
+    if out["ranges"] and out["tiers"]:
+        raise ValueError(f"{arm!r}: +rN and +tN do not combine")
+    if has_min and not out["ranges"]:
+        raise ValueError(f"{arm!r}: +lX needs +rN")
     if mods and base not in ("maxscore", "block_maxscore"):
         raise ValueError(f"{arm!r}: modifiers apply to the MaxScore evaluators only")
     return out
@@ -94,6 +126,9 @@ def set_arm(ix: InvertedIndex, arm: str) -> None:
     ix.norm_table = a["norm_table"]
     ix.fused_pivot = a["fused_pivot"]
     ix.tiers = a["tiers"]
+    ix.ranges = a["ranges"]
+    ix.range_mass = a["range_mass"]
+    ix.range_min = a["range_min"]
 
 
 def split_queries(qids: list[str], seed: int, tune_fraction: float) -> dict[str, str]:
@@ -316,7 +351,7 @@ def paired_times(
                 set_arm(ix, a)
                 top, ns, _ = ix.profile_batch([q], k=k)[0]
                 four.append(ns)
-                if p == 0 and top != ref_top[j]:
+                if top != ref_top[j]:
                     out["mismatches"] += 1
             ns_pass.append(four)
             first.append(base_leads)
@@ -432,6 +467,9 @@ def summarize(
                 n = len(idx)
                 round_s = [sum(ns[i] for i in idx) / 1e9 for ns in r["ns"]]
                 base_s = [sum(ns[i] for i in idx) / 1e9 for ns in base["ns"]]
+                cpu_s = [sum(c[i] for i in idx) / 1e9 for c in r.get("cpu", [])]
+                base_cpu = [sum(c[i] for i in idx) / 1e9 for c in base.get("cpu", [])]
+                cpu_ratio = [a / b for a, b in zip(cpu_s, base_cpu, strict=True) if b]
                 ratio = [a / b for a, b in zip(round_s, base_s, strict=True)]
                 med_ns = [statistics.median(ns[i] for ns in r["ns"]) for i in idx]
                 base_med = [statistics.median(ns[i] for ns in base["ns"]) for i in idx]
@@ -460,6 +498,13 @@ def summarize(
                         "p99_ms": _pct(med_ns, 0.99) / 1e6,
                         "ratio_to_maxscore_per_round": ratio,
                         "ratio_to_maxscore_median": statistics.median(ratio),
+                        # CPU time of every thread a query ran on (Rust's
+                        # thread clocks), against plain MaxScore's, per round
+                        "cpu_ms_per_query": statistics.median(cpu_s) * 1e3 / n if cpu_s else None,
+                        "cpu_ratio_to_maxscore_per_round": cpu_ratio,
+                        "cpu_ratio_to_maxscore_median": statistics.median(cpu_ratio)
+                        if cpu_ratio
+                        else None,
                         "ratio_to_maxscore_max": max(ratio),
                         # Each query's fastest round, summed, over plain
                         # MaxScore's: what the ratio would be if every query
@@ -579,17 +624,23 @@ def run(args: argparse.Namespace) -> int:
                 # the last arm had another
                 ix.profile_batch(texts[:1], k=args.k[0])
             for k in args.k:
-                rows = ix.profile_batch(texts, k=k)
-                r = runs.setdefault((arm, k), {"ns": [], "work": None})
+                rows = ix.profile_batch(texts, k=k, cpu=True)
+                r = runs.setdefault((arm, k), {"ns": [], "cpu": [], "work": None})
                 r["ns"].append([ns for _, ns, _ in rows])
+                r["cpu"].append([w.pop("cpu_ns") for _, _, w in rows])
                 work = [w for _, _, w in rows]
+                miss = [
+                    int(top != want) for (top, _, _), want in zip(rows, ref_top[k], strict=True)
+                ]
                 if r["work"] is None:
                     r["work"] = work
-                    r["mismatch"] = [
-                        int(top != want) for (top, _, _), want in zip(rows, ref_top[k], strict=True)
-                    ]
-                elif work != r["work"]:
-                    raise SystemExit(f"{arm} k={k}: counters differ between rounds")
+                    r["mismatch"] = miss
+                else:
+                    # every round's top-k is checked: a split query's pruning
+                    # depends on timing, so each run is a fresh check
+                    r["mismatch"] = [a + b for a, b in zip(r["mismatch"], miss, strict=True)]
+                    if work != r["work"] and not parse_arm(arm)["ranges"]:
+                        raise SystemExit(f"{arm} k={k}: counters differ between rounds")
                 print(
                     f"{name} round {rnd} {arm} k={k}: {sum(r['ns'][-1]) / 1e9:.2f} s, "
                     f"mismatches {sum(r['mismatch'])}",
@@ -597,6 +648,7 @@ def run(args: argparse.Namespace) -> int:
                 )
         raw["orders"].append(list(order))
         raw["ns"] = {f"{a} k={k}": r["ns"] for (a, k), r in runs.items()}
+        raw["cpu"] = {f"{a} k={k}": r["cpu"] for (a, k), r in runs.items()}
         payload.update(phase=f"round {rnd}", orders=raw["orders"])
         keep(out, payload, raw)
     set_arm(ix, "maxscore")

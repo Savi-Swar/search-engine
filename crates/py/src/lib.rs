@@ -8,7 +8,7 @@ use rayon::prelude::*;
 
 use searchcore::hnsw::{Hnsw as RsHnsw, HnswParams, Metric, Storage};
 use searchcore::inverted_index::{
-    Bm25Params, CollectionStats, EvalStats, IndexBuilder, InvertedIndex as RsIndex,
+    Bm25Params, CollectionStats, EvalStats, IndexBuilder, InvertedIndex as RsIndex, thread_cpu_ns,
 };
 use searchcore::query::{Autocomplete as RsAutocomplete, Speller as RsSpeller};
 use std::collections::HashMap;
@@ -63,6 +63,12 @@ struct PyInvertedIndex {
     fused_pivot: AtomicBool,
     /// with maxscore: split long lists into a high tier of 1/tiers (0 = off)
     tiers: std::sync::atomic::AtomicU32,
+    /// with maxscore: run a long query as this many doc-id ranges at once
+    /// (0 or 1 = off), cut by postings (range_mass) or by doc ids, for
+    /// queries holding at least range_min postings a document (f32 bits)
+    ranges: std::sync::atomic::AtomicU8,
+    range_mass: AtomicBool,
+    range_min: std::sync::atomic::AtomicU32,
     tombstones: RwLock<Tombstones>,
 }
 
@@ -97,6 +103,9 @@ impl PyInvertedIndex {
             norm_table: self.norm_table.load(AtomicOrdering::Relaxed),
             fused_pivot: self.fused_pivot.load(AtomicOrdering::Relaxed),
             tiers: self.tiers.load(AtomicOrdering::Relaxed),
+            ranges: self.ranges.load(AtomicOrdering::Relaxed),
+            range_mass: self.range_mass.load(AtomicOrdering::Relaxed),
+            range_min: f32::from_bits(self.range_min.load(AtomicOrdering::Relaxed)),
         }
     }
 
@@ -151,6 +160,9 @@ impl PyInvertedIndex {
             norm_table: AtomicBool::new(false),
             fused_pivot: AtomicBool::new(false),
             tiers: std::sync::atomic::AtomicU32::new(0),
+            ranges: std::sync::atomic::AtomicU8::new(0),
+            range_mass: AtomicBool::new(false),
+            range_min: std::sync::atomic::AtomicU32::new(0),
             tombstones: RwLock::default(),
         }
     }
@@ -253,6 +265,49 @@ impl PyInvertedIndex {
         self.tiers.load(AtomicOrdering::Relaxed)
     }
 
+    /// With maxscore (not block_maxscore, not tiers), 0 or 1 is off: run a
+    /// long query as this many consecutive doc-id ranges at once, one thread
+    /// each, sharing their k-th scores. Same results and scores.
+    #[setter]
+    fn set_ranges(&self, n: u8) {
+        self.ranges.store(n, AtomicOrdering::Relaxed);
+    }
+
+    #[getter]
+    fn get_ranges(&self) -> u8 {
+        self.ranges.load(AtomicOrdering::Relaxed)
+    }
+
+    /// With ranges: cut where the query's postings split evenly (True) or
+    /// into equal doc-id spans (False, the default).
+    #[setter]
+    fn set_range_mass(&self, on: bool) {
+        self.range_mass.store(on, AtomicOrdering::Relaxed);
+    }
+
+    #[getter]
+    fn get_range_mass(&self) -> bool {
+        self.range_mass.load(AtomicOrdering::Relaxed)
+    }
+
+    /// With ranges: split only queries whose lists hold at least this many
+    /// postings per document of the collection (0 splits every query).
+    #[setter]
+    fn set_range_min(&self, x: f32) -> PyResult<()> {
+        if !(x >= 0.0 && x.is_finite()) {
+            return Err(PyValueError::new_err(
+                "range_min must be a finite number >= 0",
+            ));
+        }
+        self.range_min.store(x.to_bits(), AtomicOrdering::Relaxed);
+        Ok(())
+    }
+
+    #[getter]
+    fn get_range_min(&self) -> f32 {
+        f32::from_bits(self.range_min.load(AtomicOrdering::Relaxed))
+    }
+
     fn add(&mut self, doc_id: &str, text: &str) -> PyResult<()> {
         match self.state.as_mut() {
             Some(IndexState::Building(b)) => {
@@ -349,6 +404,9 @@ impl PyInvertedIndex {
             norm_table: AtomicBool::new(false),
             fused_pivot: AtomicBool::new(false),
             tiers: std::sync::atomic::AtomicU32::new(0),
+            ranges: std::sync::atomic::AtomicU8::new(0),
+            range_mass: AtomicBool::new(false),
+            range_min: std::sync::atomic::AtomicU32::new(0),
             tombstones: RwLock::default(),
         })
     }
@@ -371,6 +429,9 @@ impl PyInvertedIndex {
             norm_table: AtomicBool::new(false),
             fused_pivot: AtomicBool::new(false),
             tiers: std::sync::atomic::AtomicU32::new(0),
+            ranges: std::sync::atomic::AtomicU8::new(0),
+            range_mass: AtomicBool::new(false),
+            range_min: std::sync::atomic::AtomicU32::new(0),
             tombstones: RwLock::default(),
         })
     }
@@ -623,14 +684,19 @@ impl PyInvertedIndex {
 
     /// Profile queries one at a time on one thread with the GIL released:
     /// per query, the internal doc ids and score bits of the top-k (for exact
-    /// comparison), the wall time in nanoseconds, and the work counters.
-    #[pyo3(signature = (queries, k = 10))]
+    /// comparison), the wall time in nanoseconds, and the work counters. With
+    /// `cpu=True` the counters also hold `cpu_ns`, the CPU time of this thread
+    /// and of any threads the query started (`ranges`), which differs from
+    /// run to run like the wall time (so it is left out by default, and equal
+    /// work stays equal dicts).
+    #[pyo3(signature = (queries, k = 10, cpu = false))]
     #[allow(clippy::type_complexity)]
     fn profile_batch(
         &self,
         py: Python<'_>,
         queries: Vec<String>,
         k: usize,
+        cpu: bool,
     ) -> PyResult<Vec<(Vec<(u32, u32)>, u64, HashMap<&'static str, u64>)>> {
         let idx = self.built()?;
         let (p, snap) = (self.params(), self.snapshot());
@@ -640,9 +706,11 @@ impl PyInvertedIndex {
                 .iter()
                 .map(|q| {
                     let mut w = EvalStats::default();
+                    let cpu = thread_cpu_ns();
                     let t = std::time::Instant::now();
                     let hits = idx.search_with_stats(q, k, p, None, del, &mut w);
                     let ns = t.elapsed().as_nanos() as u64;
+                    w.cpu_ns += thread_cpu_ns().saturating_sub(cpu);
                     let top = hits.iter().map(|h| (h.doc, h.score.to_bits())).collect();
                     (top, ns, w)
                 })
@@ -651,7 +719,7 @@ impl PyInvertedIndex {
         Ok(rows
             .into_iter()
             .map(|(top, ns, w)| {
-                let m = HashMap::from([
+                let mut m = HashMap::from([
                     ("terms", w.terms),
                     ("postings_total", w.postings_total),
                     ("scored", w.scored),
@@ -667,7 +735,11 @@ impl PyInvertedIndex {
                     ("seeks", w.seeks),
                     ("postings_skipped", w.postings_skipped),
                     ("heap_pushes", w.heap_pushes),
+                    ("ranges", w.ranges),
                 ]);
+                if cpu {
+                    m.insert("cpu_ns", w.cpu_ns);
+                }
                 (top, ns, m)
             })
             .collect())

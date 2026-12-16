@@ -140,12 +140,17 @@ def ms_summary(ns: list[int]) -> dict[str, Any]:
 
 
 def one_thread(ix: InvertedIndex, texts: list[str], k: int) -> dict[str, Any]:
-    io0, t0 = proc_io(), time.perf_counter()
-    rows = ix.profile_batch(texts, k=k)
+    io0, c0, t0 = proc_io(), time.process_time(), time.perf_counter()
+    rows = ix.profile_batch(texts, k=k, cpu=True)
     wall = time.perf_counter() - t0
+    proc_cpu = time.process_time() - c0
     io1 = proc_io()
     return {
         "wall_s": wall,
+        # each query's CPU on every thread it ran on (Rust's thread clocks),
+        # and the whole process's over the pass (Python included), as a check
+        "cpu_ns": [w.pop("cpu_ns") for _top, _ns, w in rows],
+        "process_cpu_s": proc_cpu,
         "ns": [ns for _top, ns, _w in rows],
         "top": [top for top, _ns, _w in rows],
         "work": [w for _top, _ns, w in rows],
@@ -157,10 +162,13 @@ def all_cores(ix: InvertedIndex, texts: list[str], k: int, threads: int) -> dict
     """Every ``threads``-th query to each of ``threads`` threads, all at once
     (``profile_batch`` releases the GIL); the per-query results back in order."""
     slices = [list(range(i, len(texts), threads)) for i in range(threads)]
-    io0, t0 = proc_io(), time.perf_counter()
+    io0, c0, t0 = proc_io(), time.process_time(), time.perf_counter()
     with ThreadPoolExecutor(threads) as pool:
-        parts = list(pool.map(lambda s: ix.profile_batch([texts[i] for i in s], k=k), slices))
+        parts = list(
+            pool.map(lambda s: ix.profile_batch([texts[i] for i in s], k=k, cpu=True), slices)
+        )
     wall = time.perf_counter() - t0
+    proc_cpu = time.process_time() - c0
     io1 = proc_io()
     rows: list[Any] = [None] * len(texts)
     for s, part in zip(slices, parts, strict=True):
@@ -169,6 +177,8 @@ def all_cores(ix: InvertedIndex, texts: list[str], k: int, threads: int) -> dict
     return {
         "wall_s": wall,
         "qps": len(texts) / wall,
+        "cpu_ns": [w.pop("cpu_ns") for _top, _ns, w in rows],
+        "process_cpu_s": proc_cpu,
         "ns": [ns for _top, ns, _w in rows],
         "top": [top for top, _ns, _w in rows],
         "work": [w for _top, _ns, w in rows],
@@ -317,7 +327,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
 
 
 # pivot_scan: the fused pivot (+fp) may count up to terms^2 more of it, nothing else
-ARM_COUNTERS = (*COUNTERS, "range_skips", "block_checks", "pivot_scan")
+ARM_COUNTERS = (*COUNTERS, "range_skips", "block_checks", "pivot_scan", "ranges")
 
 
 def run_arms(
@@ -342,8 +352,17 @@ def run_arms(
     if len(tiered) > 1:
         # the cached tiers are rebuilt whenever the tier size changes
         raise SystemExit(f"--arms: one tier size at a time, not {tiered}")
-    payload["arms"] = {"order": list(arms), "one_thread": {}, "all_cores": {}, "paired": {}}
-    raw["arms"] = {"one_thread": {}, "all_cores": {}, "work": {}, "paired": {}}
+    mid = [t for t in getattr(args, "mid_threads", None) or [] if 1 < t < args.threads]
+    kinds: list[tuple[str, Any]] = [("one_thread", lambda: one_thread(ix, texts, args.k))]
+    for t in mid:
+        kinds.append((f"threads_{t}", lambda t=t: all_cores(ix, texts, args.k, t)))
+    kinds.append(("all_cores", lambda: all_cores(ix, texts, args.k, args.threads)))
+    payload["arms"] = {"order": list(arms), "paired": {}, "mid_threads": mid}
+    raw["arms"] = {"work": {}, "paired": {}, "cpu": {}}
+    for kind, _ in kinds:
+        payload["arms"][kind] = {}
+        raw["arms"][kind] = {}
+        raw["arms"]["cpu"][kind] = {}
     if tiered:
         # built before any timed pass, and what that cost
         arm = next(a for a in arms if parse_arm(a)["tiers"])
@@ -352,10 +371,7 @@ def run_arms(
         payload["arms"]["tiers"] = cost
         keep(args.out, payload, raw)
     n = len(arms)
-    for kind, fn in (
-        ("one_thread", lambda: one_thread(ix, texts, args.k)),
-        ("all_cores", lambda: all_cores(ix, texts, args.k, args.threads)),
-    ):
+    for kind, fn in kinds:
         for r in range(n):
             for arm in arms[r:] + arms[:r]:
                 set_arm(ix, arm)
@@ -371,9 +387,12 @@ def run_arms(
                         "qps": len(texts) / res["wall_s"],
                         "mismatches": mism,
                         "summary": ms_summary(res["ns"]),
+                        "cpu_ms_per_query": sum(res["cpu_ns"]) / len(texts) / 1e6,
+                        "process_cpu_ms_per_query": res["process_cpu_s"] * 1e3 / len(texts),
                     }
                 )
                 raw["arms"][kind].setdefault(arm, []).append(res["ns"])
+                raw["arms"]["cpu"][kind].setdefault(arm, []).append(res["cpu_ns"])
                 if arm not in raw["arms"]["work"]:
                     raw["arms"]["work"][arm] = {
                         c: [w.get(c, 0) for w in res["work"]] for c in ARM_COUNTERS
@@ -489,6 +508,14 @@ def main() -> None:
         nargs="+",
         default=[],
         help="evaluator arms after the four phases, plain maxscore first (evaluator_ab syntax)",
+    )
+    ap.add_argument(
+        "--mid-threads",
+        type=int,
+        nargs="*",
+        default=[],
+        help="with --arms: also pass the arms with this many threads at once (between 1 "
+        "and --threads), a load between one client and every core",
     )
     ap.add_argument(
         "--no-drop-caches",

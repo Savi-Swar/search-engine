@@ -240,6 +240,7 @@ pub(crate) fn encode_block(
 
 /// A cursor over one term's packed postings. It holds one decoded block of
 /// doc ids, and that block's frequencies once one of them is asked for.
+#[derive(Clone)]
 pub(crate) struct PackedList<'a> {
     packed: &'a Packed,
     /// the last doc id of each of this term's blocks
@@ -379,6 +380,11 @@ impl List for PackedList<'_> {
             Some(self.docs[self.i + ahead])
         } else {
             None
+        }
+    }
+    fn mass_points(&self, _size: usize, out: &mut Vec<(u32, u64)>) {
+        for (b, &d) in self.last_docs.iter().enumerate() {
+            out.push((d, block_len(self.len, self.size, b) as u64));
         }
     }
 }

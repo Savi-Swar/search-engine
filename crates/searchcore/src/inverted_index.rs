@@ -26,6 +26,7 @@ use std::collections::{BinaryHeap, HashMap};
 use std::fs::File;
 use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::Path;
+use std::sync::atomic::{AtomicU32, Ordering as AtomicOrdering};
 use std::sync::{Arc, RwLock};
 
 mod merge;
@@ -104,6 +105,22 @@ pub struct Bm25Params {
     /// and rebuilt when k1, b, the average length, `lucene_norms` or `tiers`
     /// change.
     pub tiers: u32,
+    /// With `maxscore` (not `block_maxscore`, not `tiers`), 0 or 1 is off: a
+    /// long query is evaluated as `ranges` MaxScore runs over consecutive
+    /// doc-id ranges at once, one thread each, that share one k-th score: a
+    /// range takes the highest k-th score any range has reached as its own
+    /// threshold when that is higher. A document is pruned only when its
+    /// bound cannot reach a threshold that k documents of some range already
+    /// reach, so it cannot be in the top k, and the ranges' heaps merged give
+    /// the serial top k and scores. Which documents are pruned depends on
+    /// timing, so the work counters vary from run to run; results do not.
+    pub ranges: u8,
+    /// With `ranges`: cut the doc ids where the query's postings split into
+    /// equal parts (sampled at block ends), instead of into equal doc-id spans.
+    pub range_mass: bool,
+    /// With `ranges`: split only a query whose lists hold at least
+    /// `range_min` postings per document of the collection (0 splits all).
+    pub range_min: f32,
 }
 
 /// The shortest posting list `Bm25Params::tiers` splits.
@@ -125,6 +142,9 @@ impl Default for Bm25Params {
             norm_table: false,
             fused_pivot: false,
             tiers: 0,
+            ranges: 0,
+            range_mass: false,
+            range_min: 0.0,
         }
     }
 }
@@ -505,6 +525,26 @@ pub struct EvalStats {
     pub postings_skipped: u64,
     /// documents pushed into the top-k heap
     pub heap_pushes: u64,
+    /// `Bm25Params::ranges`: the doc-id ranges a split query ran as (0 when
+    /// it ran whole)
+    pub ranges: u64,
+    /// CPU time of the threads a split query started, in nanoseconds (the
+    /// calling thread's own time is the caller's to measure: `thread_cpu_ns`)
+    pub cpu_ns: u64,
+}
+
+/// CPU time the calling thread has used, in nanoseconds.
+pub fn thread_cpu_ns() -> u64 {
+    let mut t = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    // SAFETY: `t` is a valid timespec for the call to fill in.
+    let rc = unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut t) };
+    if rc != 0 {
+        return 0;
+    }
+    t.tv_sec as u64 * 1_000_000_000 + t.tv_nsec as u64
 }
 
 impl std::ops::AddAssign for EvalStats {
@@ -524,6 +564,8 @@ impl std::ops::AddAssign for EvalStats {
         self.seeks += o.seeks;
         self.postings_skipped += o.postings_skipped;
         self.heap_pushes += o.heap_pushes;
+        self.ranges += o.ranges;
+        self.cpu_ns += o.cpu_ns;
     }
 }
 
@@ -1430,7 +1472,7 @@ impl InvertedIndex {
     /// the raw path measured 5.6% slower than before the evaluators were
     /// generic (`results/raw_path_check.json`).
     #[inline(never)]
-    fn evaluate<L: List, const TIER: bool>(
+    fn evaluate<L: List + Clone + Send, const TIER: bool>(
         &self,
         mut cursors: Vec<Cursor<L>>,
         k: usize,
@@ -1451,12 +1493,32 @@ impl InvertedIndex {
         }
         let counted = cursors.iter().filter(|c| !TIER || !c.high);
         work.terms += counted.clone().count() as u64;
-        work.postings_total += counted.map(|c| c.len() as u64).sum::<u64>();
+        let postings: u64 = counted.map(|c| c.len() as u64).sum();
+        work.postings_total += postings;
         let avg = avg.max(f32::MIN_POSITIVE);
+        let split = !TIER
+            && params.ranges > 1
+            && !params.block_maxscore
+            && postings as f64 >= params.range_min as f64 * self.num_docs() as f64;
         let heap = if params.maxscore {
             let table = params.norm_table.then(|| self.norm_table(params, avg));
             let norms = table.as_ref().map(|t| t.norms.as_slice());
-            self.maxscore::<L, TIER>(&mut cursors, k, params, avg, deleted, norms, work)
+            if split {
+                self.maxscore_ranges(&mut cursors, k, params, avg, deleted, norms, work)
+            } else {
+                let none = AtomicU32::new(0);
+                self.maxscore::<L, TIER, false>(
+                    &mut cursors,
+                    k,
+                    params,
+                    avg,
+                    deleted,
+                    norms,
+                    work,
+                    u32::MAX,
+                    &none,
+                )
+            }
         } else if params.block_max {
             self.block_max_wand(&mut cursors, k, params, avg, deleted, work)
         } else {
@@ -1603,8 +1665,12 @@ impl InvertedIndex {
     /// document that could enter the heap is fully scored, in increasing doc
     /// order, with the same summation order as `exhaustive`, so the heap ends
     /// up identical.
+    ///
+    /// `RANGE` (`Bm25Params::ranges`): the run stops at document `hi` and
+    /// shares its k-th score with the other ranges' runs through `shared`
+    /// (the bits of a non-negative f32), taking theirs when it is higher.
     #[allow(clippy::too_many_arguments)]
-    fn maxscore<L: List, const TIER: bool>(
+    fn maxscore<L: List, const TIER: bool, const RANGE: bool>(
         &self,
         cursors: &mut [Cursor<L>],
         k: usize,
@@ -1613,7 +1679,11 @@ impl InvertedIndex {
         deleted: Option<&[bool]>,
         norms: Option<&[f32]>,
         work: &mut EvalStats,
+        hi: u32,
+        shared: &AtomicU32,
     ) -> BinaryHeap<HeapItem> {
+        debug_assert!(!(TIER && RANGE));
+        let hi = if RANGE { hi } else { u32::MAX };
         let mut heap: BinaryHeap<HeapItem> = BinaryHeap::with_capacity(k + 1);
         let mut parts: Vec<(usize, f32)> = Vec::with_capacity(cursors.len());
         let ahead = params.prefetch as usize;
@@ -1690,6 +1760,20 @@ impl InvertedIndex {
         let fuse = params.fused_pivot && !use_blocks;
         let mut next_d: Option<u32> = None;
         loop {
+            if RANGE {
+                // another range's k-th score, when higher than this one's
+                let t = f32::from_bits(shared.load(AtomicOrdering::Relaxed));
+                if t > theta {
+                    theta = t;
+                    let was = ne;
+                    while ne < n && !can_beat(prefix[ne + 1], theta) {
+                        ne += 1;
+                    }
+                    if ne != was {
+                        next_d = None;
+                    }
+                }
+            }
             let ess: &[usize] = if TIER { &active } else { &ord[ne..] };
             let d = match next_d.take() {
                 Some(d) => d,
@@ -1702,7 +1786,7 @@ impl InvertedIndex {
                     d
                 }
             };
-            if d == u32::MAX {
+            if d >= hi {
                 break;
             }
             if use_blocks && theta > f32::NEG_INFINITY {
@@ -1856,7 +1940,16 @@ impl InvertedIndex {
             let score = parts.iter().fold(0.0f32, |acc, p| acc + p.1);
             work.heap_pushes += Self::offer(&mut heap, k, score, d);
             if heap.len() >= k {
-                theta = heap.peek().map_or(f32::NEG_INFINITY, |t| t.0);
+                let local = heap.peek().map_or(f32::NEG_INFINITY, |t| t.0);
+                if RANGE {
+                    // scores are non-negative, so their bits order as they do
+                    if local > 0.0 {
+                        shared.fetch_max(local.to_bits(), AtomicOrdering::Relaxed);
+                    }
+                    theta = theta.max(local);
+                } else {
+                    theta = local;
+                }
                 let was = ne;
                 while ne < n && !can_beat(prefix[ne + 1], theta) {
                     ne += 1;
@@ -1885,6 +1978,106 @@ impl InvertedIndex {
             }
         }
         heap
+    }
+
+    /// `Bm25Params::ranges`: MaxScore over `ranges` consecutive doc-id ranges
+    /// at once, the first on the calling thread and the others on threads of
+    /// their own, sharing their k-th scores; the ranges' heaps merged are the
+    /// serial heap. Each range's work is added to `work`, and the CPU time of
+    /// the started threads to `work.cpu_ns`.
+    #[allow(clippy::too_many_arguments)]
+    fn maxscore_ranges<L: List + Clone + Send>(
+        &self,
+        cursors: &mut [Cursor<L>],
+        k: usize,
+        params: Bm25Params,
+        avg: f32,
+        deleted: Option<&[bool]>,
+        norms: Option<&[f32]>,
+        work: &mut EvalStats,
+    ) -> BinaryHeap<HeapItem> {
+        let cuts = self.range_cuts(cursors, params.ranges as usize, params.range_mass);
+        let shared = AtomicU32::new(0.0f32.to_bits());
+        let runs: Vec<(BinaryHeap<HeapItem>, EvalStats)> = std::thread::scope(|s| {
+            let others: Vec<_> = (1..cuts.len() - 1)
+                .map(|r| {
+                    let mut own = cursors.to_vec();
+                    let (lo, hi, shared) = (cuts[r], cuts[r + 1], &shared);
+                    s.spawn(move || {
+                        let t0 = thread_cpu_ns();
+                        let mut w = EvalStats::default();
+                        for c in own.iter_mut() {
+                            if c.doc() < lo {
+                                w.seeks += 1;
+                                w.postings_skipped += c.seek(lo);
+                            }
+                        }
+                        let h = self.maxscore::<L, false, true>(
+                            &mut own, k, params, avg, deleted, norms, &mut w, hi, shared,
+                        );
+                        w.cpu_ns += thread_cpu_ns().saturating_sub(t0);
+                        (h, w)
+                    })
+                })
+                .collect();
+            let mut w = EvalStats::default();
+            let h = self.maxscore::<L, false, true>(
+                cursors, k, params, avg, deleted, norms, &mut w, cuts[1], &shared,
+            );
+            let mut out = vec![(h, w)];
+            out.extend(
+                others
+                    .into_iter()
+                    .map(|t| t.join().expect("a range's thread")),
+            );
+            out
+        });
+        let mut heap: BinaryHeap<HeapItem> = BinaryHeap::with_capacity(k + 1);
+        for (h, w) in runs {
+            *work += w;
+            for HeapItem(score, doc) in h {
+                Self::offer(&mut heap, k, score, doc);
+            }
+        }
+        work.ranges += cuts.len() as u64 - 1;
+        heap
+    }
+
+    /// The `n + 1` doc ids that cut a query into `n` ranges, the first 0 and
+    /// the last `u32::MAX`: equal spans of the collection's doc ids, or with
+    /// `mass`, equal shares of the query's postings (sampled at block ends,
+    /// so a cut can be off by a block's postings).
+    fn range_cuts<L: List>(&self, cursors: &[Cursor<L>], n: usize, mass: bool) -> Vec<u32> {
+        let docs = self.num_docs() as u64;
+        let mut cuts = vec![0u32];
+        if mass {
+            let mut pts = Vec::new();
+            for c in cursors {
+                c.list.mass_points(self.blocks.size, &mut pts);
+            }
+            pts.sort_unstable();
+            let total: u64 = pts.iter().map(|p| p.1).sum();
+            let (mut seen, mut j) = (0u64, 0usize);
+            for r in 1..n as u64 {
+                let want = total * r / n as u64;
+                while j < pts.len() && seen < want {
+                    seen += pts[j].1;
+                    j += 1;
+                }
+                let cut = if j == 0 {
+                    0
+                } else {
+                    pts[j - 1].0.saturating_add(1)
+                };
+                cuts.push(cut.max(*cuts.last().unwrap()));
+            }
+        } else {
+            for r in 1..n as u64 {
+                cuts.push((docs * r / n as u64) as u32);
+            }
+        }
+        cuts.push(u32::MAX);
+        cuts
     }
 
     /// Block-max WAND. Documents are evaluated in increasing doc-id order, as
@@ -2029,9 +2222,13 @@ pub(crate) trait List {
     /// The document `ahead` postings from the current one, if the list can
     /// say without work (a prefetch hint, never needed for a result).
     fn peek(&self, ahead: usize) -> Option<u32>;
+    /// Sample points of the whole list for `Bm25Params::range_mass`: the last
+    /// document of each block of `size` postings, with the block's postings.
+    fn mass_points(&self, size: usize, out: &mut Vec<(u32, u64)>);
 }
 
 /// Uncompressed postings: two parallel slices.
+#[derive(Clone)]
 struct RawList<'a> {
     docs: &'a [u32],
     tfs: &'a [u32],
@@ -2069,8 +2266,14 @@ impl List for RawList<'_> {
     fn peek(&self, ahead: usize) -> Option<u32> {
         self.docs.get(self.pos + ahead).copied()
     }
+    fn mass_points(&self, size: usize, out: &mut Vec<(u32, u64)>) {
+        for c in self.docs.chunks(size.max(1)) {
+            out.push((c[c.len() - 1], c.len() as u64));
+        }
+    }
 }
 
+#[derive(Clone)]
 struct Cursor<L> {
     list: L,
     w: f32,
@@ -3318,6 +3521,9 @@ mod tests {
                                 norm_table: false,
                                 fused_pivot: false,
                                 tiers: 0,
+                                ranges: 0,
+                                range_mass: false,
+                                range_min: 0.0,
                             };
                             let bmw = Bm25Params {
                                 block_max: true,
@@ -3379,6 +3585,9 @@ mod tests {
                     norm_table: false,
                     fused_pivot: false,
                     tiers: 0,
+                    ranges: 0,
+                    range_mass: false,
+                    range_min: 0.0,
                 };
                 let want = ix.search_weighted(&base, 100, p, None, None);
                 assert!(!want.is_empty());
@@ -3409,6 +3618,9 @@ mod tests {
                 norm_table: false,
                 fused_pivot: false,
                 tiers: 0,
+                ranges: 0,
+                range_mass: false,
+                range_min: 0.0,
             };
             let first = ix.search_with(&q, 100, p, None, None);
             for _ in 0..50 {
@@ -3666,6 +3878,243 @@ mod tests {
         }
         // the queries did shrink the essential set mid-query
         assert!(dropped > 0);
+    }
+
+    #[test]
+    fn ranges_change_no_result_on_either_format() {
+        use rand::RngExt;
+        let (raw, mut rng) = random_index(43, 20000);
+        let (mut packed, _) = random_index(43, 20000);
+        packed.pack().unwrap();
+        let queries: Vec<String> = (0..30)
+            .map(|_| {
+                let n = 1 + rng.random_range(0..12usize);
+                (0..n)
+                    .map(|_| random_word(&mut rng))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+            .collect();
+        let mut deleted = vec![false; raw.num_docs()];
+        for d in deleted.iter_mut().step_by(7) {
+            *d = true;
+        }
+        let (mut split, mut whole, mut ties_at_k, mut cpu) = (0, 0, 0, 0u64);
+        for ix in [&raw, &packed] {
+            for q in &queries {
+                for k in [1, 3, 10, 100] {
+                    for del in [None, Some(deleted.as_slice())] {
+                        for (prefetch, norm_table, fused_pivot) in
+                            [(0, false, false), (8, true, false), (0, true, true)]
+                        {
+                            let base = Bm25Params {
+                                prefetch,
+                                norm_table,
+                                fused_pivot,
+                                ..Bm25Params::default()
+                            };
+                            let want = ix.search_with_stats(
+                                q,
+                                k,
+                                base,
+                                None,
+                                del,
+                                &mut EvalStats::default(),
+                            );
+                            // range_min 100: no query here holds 100 postings a
+                            // document, so none is split
+                            for (ranges, range_mass, range_min) in [
+                                (2, false, 0.0),
+                                (3, true, 0.0),
+                                (7, false, 0.0),
+                                (7, true, 0.0),
+                                (4, false, 100.0),
+                            ] {
+                                let p = Bm25Params {
+                                    ranges,
+                                    range_mass,
+                                    range_min,
+                                    ..base
+                                };
+                                let mut w = EvalStats::default();
+                                let got = ix.search_with_stats(q, k, p, None, del, &mut w);
+                                assert_eq!(want.len(), got.len(), "{q} k {k} {p:?}");
+                                for (x, y) in want.iter().zip(&got) {
+                                    assert_eq!(
+                                        (x.doc, x.score.to_bits()),
+                                        (y.doc, y.score.to_bits()),
+                                        "{q} k {k} {p:?}"
+                                    );
+                                }
+                                if range_min > 99.0 || w.terms == 0 {
+                                    assert_eq!((w.ranges, w.cpu_ns), (0, 0), "{q} {p:?}");
+                                    whole += 1;
+                                } else {
+                                    assert_eq!(w.ranges, ranges as u64, "{q} {p:?}");
+                                    split += 1;
+                                    cpu += w.cpu_ns;
+                                }
+                            }
+                            let next = ix.search_with_stats(
+                                q,
+                                k + 1,
+                                base,
+                                None,
+                                del,
+                                &mut EvalStats::default(),
+                            );
+                            if next.len() > k && next[k - 1].score == next[k].score {
+                                ties_at_k += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(split > 1000 && whole > 100, "{split} split, {whole} whole");
+        // the tie order (lower doc id first) decides some of these top-k
+        assert!(
+            ties_at_k > 20,
+            "{ties_at_k} results with a tie at the k-th score"
+        );
+        assert!(cpu > 0, "the started threads' CPU time is counted");
+        // tiers win over ranges: such a query runs whole
+        let p = Bm25Params {
+            tiers: 8,
+            ranges: 4,
+            ..Bm25Params::default()
+        };
+        let mut w = EvalStats::default();
+        raw.search_with_stats(&queries[0], 10, p, None, None, &mut w);
+        assert_eq!(w.ranges, 0);
+    }
+
+    #[test]
+    fn a_range_cut_splits_doc_ids_or_postings_evenly() {
+        // "cat" is in every document, "dog" only in the last quarter
+        let mut b = IndexBuilder::new();
+        for d in 0..4000 {
+            b.add(&format!("d{d}"), if d >= 3000 { "cat dog" } else { "cat" });
+        }
+        let ix = b.build();
+        let cursors = |terms: &[&str]| -> Vec<Cursor<RawList<'_>>> {
+            terms
+                .iter()
+                .map(|t| {
+                    let term = ix.term_id(t).unwrap();
+                    let (docs, tfs) = ix.postings_of(term);
+                    Cursor {
+                        list: RawList { docs, tfs, pos: 0 },
+                        w: 1.0,
+                        term,
+                        rank: 0,
+                        cut: f32::INFINITY,
+                        high: false,
+                    }
+                })
+                .collect()
+        };
+        let both = cursors(&["cat", "dog"]);
+        assert_eq!(ix.range_cuts(&both, 2, false), vec![0, 2000, u32::MAX]);
+        assert_eq!(
+            ix.range_cuts(&both, 4, false),
+            vec![0, 1000, 2000, 3000, u32::MAX]
+        );
+        // 5,000 postings: half of them end at doc 2,500, give or take a block
+        let cuts = ix.range_cuts(&both, 2, true);
+        assert_eq!((cuts.len(), cuts[0], cuts[2]), (3, 0, u32::MAX));
+        assert!((2_400..=2_640).contains(&cuts[1]), "{cuts:?}");
+        // cuts never go backwards, even with more ranges than blocks
+        let few = cursors(&["dog"]);
+        let cuts = ix.range_cuts(&few, 40, true);
+        assert_eq!(cuts.len(), 41);
+        assert!(cuts.windows(2).all(|w| w[0] <= w[1]), "{cuts:?}");
+    }
+
+    #[test]
+    fn a_shared_k_th_score_lets_one_range_skip_what_another_beat() {
+        // "cat" is everywhere, "dog" (rarer, so worth more) only from doc 900:
+        // the range from 900 reaches a k-th score that no "cat" alone can
+        // beat, and the range before it, sharing that score, leaves "cat"
+        // non-essential at once and scores nothing
+        let mut b = IndexBuilder::new();
+        for d in 0..1000 {
+            b.add(
+                &format!("d{d}"),
+                if d < 900 { "cat fill fill" } else { "cat dog" },
+            );
+        }
+        let ix = b.build();
+        let params = Bm25Params::default();
+        let avg = ix.avg_doc_len;
+        let n = ix.num_docs() as u64;
+        let fresh = || -> Vec<Cursor<RawList<'_>>> {
+            ["cat", "dog"]
+                .iter()
+                .enumerate()
+                .map(|(rank, t)| {
+                    let term = ix.term_id(t).unwrap();
+                    let (docs, tfs) = ix.postings_of(term);
+                    Cursor {
+                        list: RawList { docs, tfs, pos: 0 },
+                        w: InvertedIndex::idf(n, ix.df(term)),
+                        term,
+                        rank,
+                        cut: f32::INFINITY,
+                        high: false,
+                    }
+                })
+                .collect()
+        };
+        let shared = AtomicU32::new(0.0f32.to_bits());
+        let mut late = fresh();
+        for c in late.iter_mut() {
+            c.seek(900);
+        }
+        let mut w = EvalStats::default();
+        let top = ix.maxscore::<_, false, true>(
+            &mut late,
+            10,
+            params,
+            avg,
+            None,
+            None,
+            &mut w,
+            u32::MAX,
+            &shared,
+        );
+        assert_eq!(top.len(), 10);
+        assert_eq!(
+            f32::from_bits(shared.load(AtomicOrdering::Relaxed)),
+            top.peek().unwrap().0
+        );
+        let mut w = EvalStats::default();
+        let early = ix.maxscore::<_, false, true>(
+            &mut fresh(),
+            10,
+            params,
+            avg,
+            None,
+            None,
+            &mut w,
+            900,
+            &shared,
+        );
+        assert_eq!((early.len(), w.scored), (0, 0));
+        // without the shared score the same range scores all its documents
+        let mut w = EvalStats::default();
+        let alone = ix.maxscore::<_, false, true>(
+            &mut fresh(),
+            10,
+            params,
+            avg,
+            None,
+            None,
+            &mut w,
+            900,
+            &AtomicU32::new(0),
+        );
+        assert_eq!((alone.len(), w.scored), (10, 900));
     }
 
     #[test]
