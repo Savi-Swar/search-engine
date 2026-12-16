@@ -572,3 +572,37 @@ def test_a_publish_during_the_search_answers_409(corpus, tmp_path, monkeypatch) 
     r = shard.get("/search", params={"q": "statins", "stats": json.dumps(stats), "gen": token})
     assert r.status_code == 409
     li.close()
+
+
+def test_the_token_names_the_snapshot_not_a_later_publish(tmp_path) -> None:
+    from search_engine.live import LiveIndex, Segment
+
+    li = LiveIndex.open(tmp_path / "live")
+    li.add("a", "alpha beta")
+    li.refresh()
+    gen = li.generation
+
+    class PublishOnFirstRead:
+        """The snapshot's segment index; its first ``doc_freqs`` call lets a
+        whole refresh land before the statistics are returned."""
+
+        def __init__(self, ix: object) -> None:
+            self.ix, self.armed = ix, True
+
+        def doc_freqs(self, terms: list[str]) -> list[int]:
+            if self.armed:
+                self.armed = False
+                li.add("b", "alpha gamma")
+                li.refresh()
+            return self.ix.doc_freqs(terms)
+
+        def __getattr__(self, name: str) -> object:
+            return getattr(self.ix, name)
+
+    (seg,) = li.segments
+    li.segments = [Segment(seg.name, PublishOnFirstRead(seg.index), seg.live_docs)]  # type: ignore[arg-type]
+    token, n, _, dfs = li.term_doc_freqs(["alpha"])
+    assert li.generation == gen + 2 and li.global_stats("alpha")[2] == {"alpha": 2}
+    # the old segments' numbers, under the old segments' token
+    assert (token, n, dfs) == (li.token(gen), 1, [1])
+    li.close()
