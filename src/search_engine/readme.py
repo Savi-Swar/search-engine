@@ -712,7 +712,7 @@ def coord_ab() -> str:
         "| Shards (single machine) | Clients | QPS one-trip / two-phase (ratio) "
         "| p50 ms one-trip / two-phase | p99 ms one-trip / two-phase "
         "| Coordinator CPU ms per query one-trip / two-phase "
-        "| Coordinator cores one-trip / two-phase |",
+        "| Coordinator vCPUs busy one-trip / two-phase |",
         "|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for r in d["summary"]:

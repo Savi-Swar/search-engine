@@ -7654,6 +7654,16 @@ reason = "the first run's CPU model as it records it under machine.cpu"
 # -- Coordinator: one round trip against two (results/coord_ab_nq_outcome.json) --
 
 [[n]]
+near = "7763`, 4 vCPUs on"
+text = "4"
+expr = "int(J('coord_ab_nq')['machine']['lscpu']['CPU(s)'])"
+
+[[n]]
+near = "vCPUs on 2 cores; shards"
+text = "2"
+expr = "int(J('coord_ab_nq')['machine']['lscpu']['Core(s) per socket']) * int(J('coord_ab_nq')['machine']['lscpu']['Socket(s)'])"
+
+[[n]]
 near = "split round-robin into 1, 2 and 4 shards"
 kind = "definition"
 reason = "the shard counts the A/B runs (--shards 1 2 4)"
@@ -7729,13 +7739,13 @@ kind = "definition"
 reason = "the rows the sentence reads (--concurrency 8, --shards 2 4)"
 
 [[n]]
-near = "alone used 0.81 to"
+near = "alone kept 0.81 to"
 text = "0.81"
 expr = "min(r[a]['coordinator'] for r in J('coord_ab_nq_outcome')['cores'] if r['clients'] == 8 and r['shards'] in (2, 4) for a in ('one_trip', 'two_phase'))"
 fmt = ".2f"
 
 [[n]]
-near = "to 0.98 of a core"
+near = "to 0.98 of a vCPU busy"
 text = "0.98"
 expr = "max(r[a]['coordinator'] for r in J('coord_ab_nq_outcome')['cores'] if r['clients'] == 8 and r['shards'] in (2, 4) for a in ('one_trip', 'two_phase'))"
 fmt = ".2f"

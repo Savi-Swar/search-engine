@@ -12,7 +12,16 @@ from pathlib import Path
 import pytest
 from test_xproc_scale import DOCS
 
-from search_engine.bench.coord_ab import ARMS, CLAIMS, ORDER, PROSE, block, score, summary
+from search_engine.bench.coord_ab import (
+    ARMS,
+    CLAIMS,
+    ORDER,
+    PROSE,
+    block,
+    outcome,
+    score,
+    summary,
+)
 from search_engine.bench.xproc_scale import Procs, build_indexes, wait_healthy
 
 
@@ -218,13 +227,13 @@ def outcome_fragments(o: dict, run: dict) -> list[str]:
         "its p50 was 0.82, 0.71 and 0.66 of two-phase's",
         "its q/s 1.52, 1.65 and 1.60 times",
         "was 0.58, 0.55 and 0.55 of two-phase's",
-        f"used {core(4, 'one_trip', 'coordinator')} cores under one-trip and "
+        f"kept {core(4, 'one_trip', 'coordinator')} vCPUs busy under one-trip and "
         f"{core(4, 'two_phase', 'coordinator')} under two-phase, and the shards "
         f"{core(4, 'one_trip', 'shards')} and {core(4, 'two_phase', 'shards')}",
         f"{c[(4, 8)]['one_trip']['coordinator'] + c[(4, 8)]['one_trip']['shards']:.2f} and "
         f"{c[(4, 8)]['two_phase']['coordinator'] + c[(4, 8)]['two_phase']['shards']:.2f} "
-        "of the 3 server cores",
-        f"{core(2, 'one_trip', 'coordinator')} to {core(4, 'two_phase', 'coordinator')} cores busy",
+        "of the 3 server vCPUs",
+        f"{core(2, 'one_trip', 'coordinator')} to {core(4, 'two_phase', 'coordinator')} vCPUs busy",
         f"the shards used {core(4, 'two_phase', 'shards')} to {core(2, 'one_trip', 'shards')}",
         f"({core(1, 'one_trip', 'coordinator')} and "
         f"{core(1, 'two_phase', 'coordinator')} at 8 clients)",
@@ -301,9 +310,9 @@ def test_in_every_cell_the_arms_blocks_are_apart() -> None:
     assert "In every cell the slower one-trip block beat the faster two-phase block" in readme
 
 
-def test_the_outcome_command_rescores_the_committed_run(tmp_path: Path) -> None:
-    # runs the module as a script, so code below the main guard would fail here
-    shutil.copy(RESULTS / "coord_ab_nq.json", tmp_path)
+def rescore(tmp_path: Path) -> dict:
+    """Run ``coord_ab outcome`` as a script over the files in ``tmp_path``
+    (code below the main guard would fail here) and read what it wrote."""
     done = subprocess.run(
         [
             sys.executable,
@@ -319,6 +328,57 @@ def test_the_outcome_command_rescores_the_committed_run(tmp_path: Path) -> None:
     )
     assert done.returncode == 0, done.stderr
     assert "10 of 10 held" in done.stdout
-    fresh = json.loads((tmp_path / "coord_ab_nq_outcome.json").read_text())
+    return json.loads((tmp_path / "coord_ab_nq_outcome.json").read_text())
+
+
+def test_the_outcome_command_rescores_the_committed_run(tmp_path: Path) -> None:
     committed = json.loads((RESULTS / "coord_ab_nq_outcome.json").read_text())
-    assert fresh == {k: v for k, v in committed.items() if k not in PROSE}
+    shutil.copy(RESULTS / "coord_ab_nq.json", tmp_path)
+    # with no outcome file yet: the computed keys, no prose
+    assert rescore(tmp_path) == {k: v for k, v in committed.items() if k not in PROSE}
+    # over the committed outcome: the same file, its prose kept
+    shutil.copy(RESULTS / "coord_ab_nq_outcome.json", tmp_path)
+    assert rescore(tmp_path) == committed
+    assert all(committed[k] for k in PROSE)
+    written = (tmp_path / "coord_ab_nq_outcome.json").read_text()
+    assert written == (RESULTS / "coord_ab_nq_outcome.json").read_text()
+
+
+def run_on_the_bounds(q1: dict[int, float], q8: dict[int, float]) -> dict:
+    """A run whose one-trip q/s is ``q1[S]`` at 1 client and ``q8[S]`` at 8
+    against two-phase's 100, exactly 100 at 32, with p50 and coordinator CPU
+    exactly on their bounds."""
+    run = fake_run({1: 1.0, 2: 1.0, 4: 1.0}, p50=0.9, cpu=0.85)
+    for lay in run["layouts"]:
+        for b in lay["blocks"]:
+            for r in b["rows"]:
+                r["server_cpu_s"], r["server_cpu_cores"] = 4.6, 2.0
+                if b["arm"] == "one_trip":
+                    want = {1: q1, 8: q8}.get(r["concurrency"])
+                    r["qps"] = want[lay["shards"]] if want else 100
+    run["summary"] = summary(run)
+    return run
+
+
+def test_a_value_on_its_bound_holds_and_misses_are_listed(tmp_path: Path) -> None:
+    # 8-client gains rise while 1-client gains fall: gain_grows reads 8 clients
+    run = run_on_the_bounds(q1={1: 150, 2: 140, 4: 130}, q8={1: 110, 2: 115, 4: 125})
+    by = {c["id"]: c for c in score(run)}
+    for cid, bound in [
+        ("qps_up_1", 1.10),
+        ("qps_up_2", 1.15),
+        ("qps_up_4", 1.25),
+        ("p50_down_1_client", 0.90),
+        ("coord_cpu_down", 0.85),
+        ("not_worse_32", 1.00),
+    ]:
+        assert by[cid]["value"] == bound and by[cid]["held"], cid
+    assert by["gain_grows"]["value"] == 0 and by["gain_grows"]["held"]
+    assert not by["qps_much_up_1"]["held"]
+    (tmp_path / "x.json").write_text(json.dumps(run))
+    o = outcome("x", tmp_path)
+    assert (o["held"], o["of"], o["missed"]) == (9, 10, ["qps_much_up_1"])
+    # and the reverse: falling at 8 clients misses even when 1 client rises
+    run = run_on_the_bounds(q1={1: 110, 2: 120, 4: 130}, q8={1: 130, 2: 120, 4: 125})
+    by = {c["id"]: c for c in score(run)}
+    assert by["gain_grows"]["value"] == 1 and not by["gain_grows"]["held"]

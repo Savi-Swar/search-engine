@@ -404,11 +404,11 @@
     "10 of 10 claims held. Every block of both arms answered all 200 checked queries like one process up to tie order (197 or 198 in the identical order), every warm pass answered all 3,452 queries, and no row took the other arm's path or a stale answer.",
     "At 8 clients one-trip served 1.45, 1.65 and 1.75 times two-phase's queries a second over 1, 2 and 4 shards (385.5 against 265.6, 244.6 against 148.4, 144.0 against 82.3). At 1 client its p50 was 0.82, 0.71 and 0.66 of two-phase's, and at 32 clients its q/s 1.52, 1.65 and 1.60 times. In every cell the arms' blocks were apart: the slower one-trip block beat the faster two-phase block on q/s, p50 and p99.",
     "At 8 clients the coordinator's CPU per query under one-trip was 0.58, 0.55 and 0.55 of two-phase's.",
-    "At 4 shards and 8 clients the coordinator process used 0.94 cores under one-trip and 0.98 under two-phase, and the shards 1.42 and 1.10: 2.36 and 2.08 of the 3 server cores. With the coordinator close to one core in both arms, its CPU per query set how many queries a second fit."
+    "At 4 shards and 8 clients the coordinator process kept 0.94 vCPUs busy under one-trip and 0.98 under two-phase, and the shards 1.42 and 1.10: 2.36 and 2.08 of the 3 server vCPUs. Those are three hyperthreads on the runner's two cores, so at least one of them shares a core with the generator's vCPU, and an idle share of them is not a free core. With the coordinator close to one vCPU in both arms, its CPU per query likely set how many queries a second fit."
   ],
   "against_my_expectations": [
-    "The gain was larger than the cost model's 1.20, 1.34 and 1.49 at every shard count. The model took the three server cores as the limit; at 8 clients over 2 and 4 shards the coordinator alone was 0.81 to 0.98 cores busy while the shards used 1.10 to 1.69, and the server side never filled its three cores, so the limit was not the one the model assumed; the coordinator, near one core, is the likely one. As I read it without having measured it, one Python process serves its requests on about one core, so CPU taken off the coordinator becomes queries a second.",
-    "At 1 shard the coordinator was further from a core (0.61 and 0.71 at 8 clients) and the gain was still 1.45; these rows do not say which limit held there."
+    "The gain was larger than the cost model's 1.20, 1.34 and 1.49 at every shard count. The model took the three server vCPUs as the limit, as if they were three cores; at 8 clients over 2 and 4 shards the coordinator alone kept 0.81 to 0.98 vCPUs busy while the shards used 1.10 to 1.69. The server side stayed under its three vCPUs, but they are hyperthreads on two cores, one core shared with the generator, so that is less headroom than it reads as, and the run does not separate the coordinator from the shared cores as the limit. The coordinator, near one vCPU in both arms, is the likely one. As I read it without having measured it, one Python process serves its requests on about one vCPU, so CPU taken off the coordinator becomes queries a second.",
+    "At 1 shard the coordinator was further from one vCPU (0.61 and 0.71 at 8 clients) and the gain was still 1.45; these rows do not say which limit held there."
   ],
   "decisions": [
     "One-trip stays the default (SE_COORD_ONE_TRIP=1): it was faster in every layout and load measured, with the same results.",
@@ -416,10 +416,10 @@
     "The README's distributed section gets the A/B as a table (each arm's q/s, p50, p99 and coordinator CPU per query by layout and clients)."
   ],
   "limits": [
-    "One runner, one CPU model, two blocks an arm per layout. Every process shares one 4-vCPU machine, so this is not a cluster-scale result.",
+    "One runner, one CPU model, two blocks an arm per layout. Every process shares one machine of 4 vCPUs on 2 cores (the shards and the coordinator on vCPUs 0-2, the generator on vCPU 3), so this is not a cluster-scale result.",
     "The query set repeats, so after the warm pass every term was cached (no statistics fetch in any row): the best case for one-trip. A stream of new queries pays a /stats fetch for each unseen term; not measured.",
     "The shard indexes are static, so no generation changed during the run; the cost of falling back after a refresh is not measured.",
-    "Cores are each process's CPU over the row's wall time, warm-up included; the coordinator's CPU is read just outside the window of the server side's.",
+    "vCPUs busy (the outcome's `cores` key) are each process's CPU seconds over the row's wall time, warm-up included; the coordinator's CPU is read just outside the window of the server side's.",
     "Coordinator CPU per query is the prediction's measure, the CPU over a row with its warm-up divided by the timed requests only, so it reads 14% to 17% high in both arms (the coordinator's own query count over the row against the timed requests), and the two arms' shares are within 0.02 of each other in every cell, so the ratios stand."
   ]
 }
