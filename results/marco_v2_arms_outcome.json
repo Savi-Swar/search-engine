@@ -1,0 +1,283 @@
+{
+ "claims": [
+  {
+   "id": "same_results",
+   "claim": "Every arm returns plain MaxScore's top-k (documents and score bits) on every query in every pass, one thread, 4 threads and paired.",
+   "value": {
+    "maxscore": 0,
+    "maxscore+nt+pf8": 0,
+    "block_maxscore": 0
+   },
+   "held": true
+  },
+  {
+   "id": "nt_same_work",
+   "claim": "maxscore+nt+pf8 does the same work as plain MaxScore: every work counter equal on every query.",
+   "value": true,
+   "held": true
+  },
+  {
+   "id": "nt_faster",
+   "claim": "maxscore+nt+pf8's ratio over all queries is at most 0.95.",
+   "value": 0.6187274606226861,
+   "bound": 0.95,
+   "held": true
+  },
+  {
+   "id": "nt_not_huge",
+   "claim": "maxscore+nt+pf8's ratio over all queries is at least 0.75.",
+   "value": 0.6187274606226861,
+   "bound": 0.75,
+   "held": false
+  },
+  {
+   "id": "nt_paired",
+   "claim": "maxscore+nt+pf8's paired ratio is at most 0.95.",
+   "value": 0.6203398619475698,
+   "bound": 0.95,
+   "held": true
+  },
+  {
+   "id": "nt_tail_no_better",
+   "claim": "maxscore+nt+pf8's ratio on the slowest 1% is at least its ratio over all queries minus 0.02: the gain is not larger in the tail.",
+   "value": 0.9481299308724939,
+   "bound": 0.5987274606226861,
+   "held": true
+  },
+  {
+   "id": "nt_loaded",
+   "claim": "maxscore+nt+pf8's 4-thread queries a second (median of its passes) are at least plain MaxScore's.",
+   "value": 179.53517647309624,
+   "against": 114.80656025373445,
+   "held": true
+  },
+  {
+   "id": "bmm_slower",
+   "claim": "block_maxscore's ratio over all queries is above 1.0.",
+   "value": 1.1382720192933704,
+   "bound": 1.0,
+   "held": true
+  },
+  {
+   "id": "bmm_tail_relatively_better",
+   "claim": "block_maxscore's ratio on the slowest 1% is below its ratio over all queries.",
+   "value": 1.5968179711655854,
+   "bound": 1.1382720192933704,
+   "held": false
+  },
+  {
+   "id": "no_switch_meets_p99",
+   "claim": "No arm's loaded p99 is under 100 ms, so neither switch alone comes near the 50 ms target, and a change to the evaluator follows, with its own prediction.",
+   "value": {
+    "maxscore": 150.032961,
+    "maxscore+nt+pf8": 145.530423,
+    "block_maxscore": 238.214688
+   },
+   "held": true
+  }
+ ],
+ "held": 8,
+ "of": 10,
+ "missed": [
+  "nt_not_huge",
+  "bmm_tail_relatively_better"
+ ],
+ "values": {
+  "queries": 8184,
+  "slowest": 81,
+  "arms": {
+   "maxscore": {
+    "ratio": 1.0,
+    "tail_ratio": 1.0,
+    "one_thread_qps": 42.58611310122257,
+    "loaded_qps": 114.80656025373445,
+    "loaded_p99_ms": 150.032961,
+    "one_thread_p99_ms": 106.848668,
+    "mismatches": 0
+   },
+   "maxscore+nt+pf8": {
+    "ratio": 0.6187274606226861,
+    "tail_ratio": 0.9481299308724939,
+    "one_thread_qps": 68.69972107148185,
+    "loaded_qps": 179.53517647309624,
+    "loaded_p99_ms": 145.530423,
+    "one_thread_p99_ms": 95.753904,
+    "mismatches": 0,
+    "paired_ratio": 0.6203398619475698
+   },
+   "block_maxscore": {
+    "ratio": 1.1382720192933704,
+    "tail_ratio": 1.5968179711655854,
+    "one_thread_qps": 37.43809189160678,
+    "loaded_qps": 105.68562402021969,
+    "loaded_p99_ms": 238.214688,
+    "one_thread_p99_ms": 166.131003,
+    "mismatches": 0,
+    "paired_ratio": 1.1399792970214715
+   }
+  }
+ },
+ "deciles": {
+  "maxscore+nt+pf8": [
+   0.6328462272171119,
+   0.5907684354453988,
+   0.5445599545209022,
+   0.5297989362270462,
+   0.5211558423515879,
+   0.5173007521400943,
+   0.5214634500346669,
+   0.5288020921791474,
+   0.5687491538344511,
+   0.7609870128949895
+  ],
+  "block_maxscore": [
+   0.816304003995626,
+   0.8439227539637524,
+   0.8804565582462072,
+   0.9019767555513628,
+   0.9318484365537107,
+   0.9635085988539738,
+   1.0172125674561978,
+   1.0436536179037392,
+   1.0796038254897502,
+   1.3551465409678776
+  ]
+ },
+ "ns_per_plain_step": {
+  "maxscore": {
+   "slowest": 36.41434241454105,
+   "rest": 50.9144952996215
+  },
+  "maxscore+nt+pf8": {
+   "slowest": 34.52552795626613,
+   "rest": 30.430843436890534
+  },
+  "block_maxscore": {
+   "slowest": 58.147076375716374,
+   "rest": 56.46316446045026
+  }
+ },
+ "tail_work": {
+  "maxscore": {
+   "terms": {
+    "slowest_mean": 9.308641975308642,
+    "all_mean": 4.367179863147605
+   },
+   "postings_total": {
+    "slowest_mean": 18712744.790123455,
+    "all_mean": 4858038.803763441
+   },
+   "steps": {
+    "slowest_mean": 3898199.8024691357,
+    "all_mean": 470548.56842619745
+   },
+   "block_skips": {
+    "slowest_mean": 3896531.6913580247,
+    "all_mean": 447192.1931818182
+   },
+   "doc_skips": {
+    "slowest_mean": 0.0,
+    "all_mean": 0.0
+   },
+   "range_skips": {
+    "slowest_mean": 0.0,
+    "all_mean": 0.0
+   },
+   "block_checks": {
+    "slowest_mean": 0.0,
+    "all_mean": 0.0
+   },
+   "scored": {
+    "slowest_mean": 1668.111111111111,
+    "all_mean": 23356.375244379276
+   },
+   "seeks": {
+    "slowest_mean": 715777.2469135802,
+    "all_mean": 74697.1626344086
+   },
+   "postings_skipped": {
+    "slowest_mean": 13921420.580246914,
+    "all_mean": 4217134.295943304
+   }
+  },
+  "block_maxscore": {
+   "terms": {
+    "slowest_mean": 9.308641975308642,
+    "all_mean": 4.367179863147605
+   },
+   "postings_total": {
+    "slowest_mean": 18712744.790123455,
+    "all_mean": 4858038.803763441
+   },
+   "steps": {
+    "slowest_mean": 3884144.3827160494,
+    "all_mean": 437249.0926197458
+   },
+   "block_skips": {
+    "slowest_mean": 2849344.0864197533,
+    "all_mean": 257901.68218475074
+   },
+   "doc_skips": {
+    "slowest_mean": 1033147.1728395062,
+    "all_mean": 171409.34200879766
+   },
+   "range_skips": {
+    "slowest_mean": 2803.7654320987654,
+    "all_mean": 721.9522238514174
+   },
+   "block_checks": {
+    "slowest_mean": 32000.197530864196,
+    "all_mean": 3740.9626099706743
+   },
+   "scored": {
+    "slowest_mean": 1653.1234567901236,
+    "all_mean": 7938.068426197458
+   },
+   "seeks": {
+    "slowest_mean": 718581.012345679,
+    "all_mean": 75419.11485826001
+   },
+   "postings_skipped": {
+    "slowest_mean": 13935476.0,
+    "all_mean": 4250433.771749755
+   }
+  }
+ },
+ "baseline_for_next": "maxscore+nt+pf8",
+ "cpu": "AMD EPYC 9V74 80-Core Processor",
+ "lscpu": {
+  "CPU(s)": "4",
+  "Thread(s) per core": "2",
+  "Core(s) per socket": "2",
+  "L3 cache": "32 MiB (1 instance)"
+ },
+ "extension_build": "release",
+ "order_of_events": [
+  "2026-12-16 01:17Z: the prediction was committed in 0cda554 and pushed before any arm was timed.",
+  "Offload 49691752897 at 0cda554 returned rc 1 before any query was timed: the 50M build finished, then the harness's command line raised UnboundLocalError. PR 109 had added a summary branch to main() that assigned a local named run, which shadowed the function. PR 109's own measurement ran at 98d6c66, before that branch, so its numbers are unaffected.",
+  "2d7e14f renamed the local and added a test that drives main() and then the summary; the prediction did not change.",
+  "Offload 49702344401 at 2d7e14f returned rc 0 after 5,528 s. The index was rebuilt with the same recorded sizes as PR 109's (5,056,590,656 bytes; 50,000,000 documents, 6,751,727 terms, 1,389,085,780 postings); no hash of either file was kept."
+ ],
+ "reading": [
+  "Every arm returned plain MaxScore's top 10 on all 8,184 queries in every pass.",
+  "Norm table + prefetch 8 took 0.62 of plain MaxScore's time over all queries, and 0.62 paired inside each query. One-thread throughput rose from 43 to 69 q/s, and 4-thread throughput from 115 to 180 q/s.",
+  "Its gain is in the body, not the tail: 0.52 to 0.59 of plain's time in the second to ninth tenths of the queries by plain's time, 0.76 in the slowest tenth and 0.95 on the slowest 1%. The loaded p99 moved from 150 to 146 ms.",
+  "On the slowest 1% one plain MaxScore step costs 36 ns, and 35 ns with the norm table. Those queries walk long essential lists whose candidates sit close together, so their length reads mostly hit the cache already. The tail is bound by the number of steps (3.90M a query), not by the cost of one.",
+  "Block-max MaxScore took 1.14 times plain's time overall and 1.60 times on the slowest 1%. There it cut the candidates turned away after a length read from 3.90M to 2.85M a query, but added 32,000 block checks and 1.03M per-document skips, and its step cost rose to 58 ns.",
+  "No arm comes near the 50 ms target under load: the lowest loaded p99 is 146 ms."
+ ],
+ "against_my_expectations": [
+  "nt_not_huge missed: I bounded the gain at 0.75 from NQ and HotpotQA runs on Intel Xeon runners; on this AMD EPYC 9V74 the two switches saved 38% of the time. This run compares the arms on one machine and does not separate how much of the size is the CPU and how much is the 200 MB length array.",
+  "bmm_tail_relatively_better missed: I expected block bounds to pay off where the lists are longest; they cost the most there."
+ ],
+ "decisions": [
+  "maxscore+nt+pf8 has the lowest ratio on the slowest 1% (0.95) with every result the same, so it is the baseline the next evaluator change is measured against. The server default does not change from this run.",
+  "The next change targets the number of steps on the slowest 1%, since one step there is already cheap. It is designed from this run's counters and gets its own prediction."
+ ],
+ "limits": [
+  "One run on one runner (AMD EPYC 9V74, 4 vCPUs on 2 cores). PR 109's run was on an Intel Xeon 6975P-C, so this run's plain MaxScore throughput (43 q/s on one thread, 115 on 4) does not compare with PR 109's 51 and 154; only the arms inside this run compare.",
+  "Each arm ran 3 one-thread and 3 four-thread passes, one in each position of the rotation. The paired pass runs each query four times in a row, which warms the later runs.",
+  "The slowest 1% is 81 queries.",
+  "The norm table is built on its arm's first query: that query took 99.8 ms in the first pass and 0.9 ms in the other two. The per-query median leaves it out; the throughputs include it."
+ ]
+}

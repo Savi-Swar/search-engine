@@ -7078,3 +7078,120 @@ near = "under load (1.9 times less on one thread)"
 text = "1.9"
 expr = "J('marco_v2_cost_summary')['projection']['p99_one_thread_over_target']"
 fmt = ".1f"
+
+# -- The two evaluator switches on the slow tail (marco_v2_arms) ---------------
+
+[[n]]
+near = "were run on the same 50M index with a prediction"
+kind = "definition"
+reason = "the collection size named by the 50M run, a label"
+
+[[n]]
+near = "8 of its 10 claims held"
+text = "8"
+expr = "J('marco_v2_arms_outcome')['held']"
+fmt = "d"
+
+[[n]]
+near = "8 of its 10 claims held"
+text = "10"
+expr = "J('marco_v2_arms_outcome')['of']"
+fmt = "d"
+
+[[n]]
+near = "(AMD EPYC 9V74, 4 vCPUs on 2 cores)"
+kind = "definition"
+reason = "the CPU model and its topology as the run's lscpu records them under machine.lscpu"
+
+[[n]]
+near = "three one-thread and three 4-thread passes"
+text = "4"
+expr = "J('marco_v2_arms')['threads']"
+fmt = "d"
+
+[[n]]
+near = "returned plain MaxScore's top 10 on every query"
+text = "10"
+expr = "J('marco_v2_arms')['k']"
+fmt = "d"
+
+[[n]]
+near = "The norm table with prefetch took 0.62 of plain"
+text = "0.62"
+expr = "J('marco_v2_arms_outcome')['values']['arms']['maxscore+nt+pf8']['ratio']"
+fmt = ".2f"
+
+[[n]]
+near = "(its bound of 0.75 came from"
+text = "0.75"
+expr = "[c for c in J('marco_v2_arms_outcome')['claims'] if c['id'] == 'nt_not_huge'][0]['bound']"
+fmt = ".2f"
+
+[[n]]
+near = "distribution: 0.76 of plain's time in the slowest tenth"
+text = "0.76"
+expr = "J('marco_v2_arms_outcome')['deciles']['maxscore+nt+pf8'][9]"
+fmt = ".2f"
+
+[[n]]
+near = "queries and 0.95 in the slowest 1%, so the loaded"
+text = "0.95"
+expr = "J('marco_v2_arms_outcome')['values']['arms']['maxscore+nt+pf8']['tail_ratio']"
+fmt = ".2f"
+
+[[n]]
+near = "in the slowest 1%, so the loaded"
+kind = "definition"
+reason = "the share of slowest queries the tail is cut at"
+
+[[n]]
+near = "barely moved, from 150 to"
+text = "150"
+expr = "J('marco_v2_arms_outcome')['values']['arms']['maxscore']['loaded_p99_ms']"
+fmt = ".0f"
+
+[[n]]
+near = "from 150 to 146 ms. In"
+text = "146"
+expr = "J('marco_v2_arms_outcome')['values']['arms']['maxscore+nt+pf8']['loaded_p99_ms']"
+fmt = ".0f"
+
+[[n]]
+near = "In the slowest 1% one plain MaxScore step"
+kind = "definition"
+reason = "the share of slowest queries the tail is cut at"
+
+[[n]]
+near = "step costs 36 ns, and"
+text = "36"
+expr = "J('marco_v2_arms_outcome')['ns_per_plain_step']['maxscore']['slowest']"
+fmt = ".0f"
+
+[[n]]
+near = "and 35 ns with the norm table"
+text = "35"
+expr = "J('marco_v2_arms_outcome')['ns_per_plain_step']['maxscore+nt+pf8']['slowest']"
+fmt = ".0f"
+
+[[n]]
+near = "is their 3.90 million steps each"
+text = "3.90"
+expr = "J('marco_v2_arms_outcome')['tail_work']['maxscore']['steps']['slowest_mean'] / 1e6"
+fmt = ".2f"
+
+[[n]]
+near = "lists, 1.60 times plain's time"
+text = "1.60"
+expr = "J('marco_v2_arms_outcome')['values']['arms']['block_maxscore']['tail_ratio']"
+fmt = ".2f"
+
+[[n]]
+near = "on the slowest 1% against 1.14 overall"
+text = "1.14"
+expr = "J('marco_v2_arms_outcome')['values']['arms']['block_maxscore']['ratio']"
+fmt = ".2f"
+
+[[n]]
+near = "time on the slowest 1% against"
+kind = "definition"
+reason = "the share of slowest queries the tail is cut at"
