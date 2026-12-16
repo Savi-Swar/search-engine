@@ -13,7 +13,9 @@ postings, scoring, top-k) and the counters of the evaluator that ran. The
 phases, in this order, each saved before the next starts:
 
 * ``load``: the page cache is dropped first, so ``load`` reads the file from
-  disk; ``load`` reads every posting once, which leaves the file cached.
+  disk; ``load`` reads every posting once, which leaves most of the file
+  cached (on the 50M index it read 4.72 GB of the 5.06 GB file, and the first
+  warm pass read 0.33 GB more).
 * ``one_thread_warm``: ``--rounds`` passes over all queries, one at a time.
 * ``all_cores_warm``: ``--rounds`` passes with ``--threads`` threads, each
   calling ``profile_batch`` on every ``threads``-th query at once, so every
@@ -332,6 +334,16 @@ def summarize(run: dict[str, Any], raw: dict[str, Any]) -> dict[str, Any]:
 
     slow1 = order[: max(1, n // 100)]
     go = ph["one_thread_cold"]["go_cold"]
+    # the noise for the cold numbers: each warm pass against the per-query median
+    passes = [
+        {
+            "time_over_median": sum(p) / sum(warm),
+            "first_100_over_median": sum(p[:100]) / sum(warm[:100]),
+            "read_gb": r["read_bytes"] / 1e9,
+        }
+        for p, r in zip(raw["one_thread_warm"], ph["one_thread_warm"]["rounds"], strict=True)
+    ]
+    one_p99 = ph["one_thread_warm"]["per_query_median"]["p99_ms"]
     return {
         "queries": n,
         "cold": {
@@ -340,6 +352,7 @@ def summarize(run: dict[str, Any], raw: dict[str, Any]) -> dict[str, Any]:
             "read_gb": ph["one_thread_cold"]["rounds"][0]["read_bytes"] / 1e9,
             "time_over_warm": sum(cold) / sum(warm),
             "time_over_warm_by_position": by_position,
+            "warm_passes": passes,
         },
         "one_thread_qps": one_qps_median,
         "all_cores_qps": qps,
@@ -356,6 +369,8 @@ def summarize(run: dict[str, Any], raw: dict[str, Any]) -> dict[str, Any]:
             "replicas_for_target_qps": -(-TARGET_QPS // int(qps)),
             "p99_loaded_ms": p99_loaded,
             "p99_over_target": p99_loaded / TARGET_P99_MS,
+            "p99_one_thread_ms": one_p99,
+            "p99_one_thread_over_target": one_p99 / TARGET_P99_MS,
         },
     }
 

@@ -177,12 +177,13 @@ def test_the_committed_summary_is_recomputed_from_the_run() -> None:
     assert run["index"]["docs"] == 50_000_000 and run["index"]["evaluator"] == "maxscore"
     assert run["queries"] == {"dev": 3903, "dev2": 4281} and run["k"] == 10
     assert run["same_top_k_every_phase"] is True
+    # "rebuilt ... with the same recorded sizes as the 50M run's index": the
+    # whole index record, sections included, on another CPU; no hash was kept
     build = json.loads((RESULTS / "marco_v2_cost_build.json").read_text())
+    first = json.loads((RESULTS / "marco_v2_scale.json").read_text())
     assert build["index"]["file_bytes"] == run["file_bytes"]
-    assert (
-        build["index"]["file_bytes"]
-        == json.loads((RESULTS / "marco_v2_scale.json").read_text())["index"]["file_bytes"]
-    )
+    assert build["index"] == first["index"]
+    assert build["machine"]["cpu"] != first["machine"]["cpu"]
     for name in ("one_thread_warm", "all_cores_warm", "one_thread_cold", "all_cores_cold"):
         assert run["phases"][name]["work_same_every_round"] is True
         assert len(raw[name][0]) == summary["queries"]
@@ -199,8 +200,21 @@ def test_what_the_readme_says_about_the_50m_cost_is_what_the_run_shows() -> None
         go = ph[name]["go_cold"]
         assert ph[name]["cold"] and go["released"] and go["rc"] == 0
     assert ph["load"]["cold"] is True
-    # "barely matters", "under 1%" after the first 1,000
-    assert s["cold"]["time_over_warm"] < 1.05
+    # "4 vCPUs: 2 cores, 2 threads each", "on 2 physical cores"
+    cpu = run["machine"]["lscpu"]
+    assert (cpu["CPU(s)"], cpu["Core(s) per socket"], cpu["Thread(s) per core"]) == ("4", "2", "2")
+    assert cpu["Socket(s)"] == "1"
+    # "barely matters": the cold pass is just outside the warm passes' spread,
+    # and its first 100 queries beyond theirs; "under 1%" after the first 1,000
+    passes = s["cold"]["warm_passes"]
+    assert max(p["time_over_median"] for p in passes) < s["cold"]["time_over_warm"] < 1.05
+    first100 = s["cold"]["time_over_warm_by_position"]["0-100"]
+    assert max(p["first_100_over_median"] for p in passes) < first100
+    # "the first warm pass still read ... from disk, since load left part of the file uncached"
+    assert passes[0]["read_gb"] > 0 and passes[1]["read_gb"] == passes[2]["read_gb"] == 0
+    assert run["phases"]["load"]["read_bytes"] < run["file_bytes"]
+    # "even one query at a time, the p99 is" over the target
+    assert s["projection"]["p99_one_thread_ms"] > s["projection"]["target_p99_ms"]
     assert s["cold"]["time_over_warm_by_position"]["1000-8184"] < 1.01
     # "nearly all of them candidates dropped at a block bound"
     assert s["tail"]["slowest_1pct_block_skips"] / s["tail"]["slowest_1pct_steps"] > 0.99
@@ -218,6 +232,10 @@ def test_what_the_readme_says_about_the_50m_cost_is_what_the_run_shows() -> None
         "nearly all of them candidates dropped at a block bound",
         "Projection, not measured",
         "No number of replicas brings the loaded p99",
+        "even one query at a time, the p99 is",
+        "These cuts by query position were chosen after the run",
+        "no hash of either file was kept",
+        "4 vCPUs: 2 cores, 2 threads each",
         "assuming each query goes to one replica and throughput adds across replicas",
     ):
         assert readme.count(phrase) == 1, phrase

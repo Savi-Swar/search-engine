@@ -6860,28 +6860,6 @@ kind = "target"
 reason = "the roadmap's serving target (career roadmap, Mar to May row)"
 
 [[n]]
-near = "the first 50,000,000 MS MARCO v2 passages (the 50M"
-text = "50,000,000"
-expr = "J('marco_v2_cost')['index']['docs']"
-fmt = ","
-
-[[n]]
-near = "(the 50M run's index again"
-kind = "definition"
-reason = "the name of the earlier run"
-
-[[n]]
-near = "index again, 5.06 GB packed"
-text = "5.06"
-expr = "J('marco_v2_cost')['file_bytes'] / 1e9"
-fmt = ".2f"
-
-[[n]]
-near = "(Intel Xeon 6975P-C, 4 vCPU)"
-kind = "definition"
-reason = "a CPU model name and the runner's core count; the run records both under machine"
-
-[[n]]
 near = "every dev and dev2 query (8,184) at"
 text = "8,184"
 expr = "J('marco_v2_cost_summary')['queries']"
@@ -6892,12 +6870,6 @@ near = "One node answers 154 queries a second with all"
 text = "154"
 expr = "J('marco_v2_cost_summary')['all_cores_qps']"
 fmt = ".0f"
-
-[[n]]
-near = "with all 4 cores busy"
-text = "4"
-expr = "J('marco_v2_cost')['threads']"
-fmt = "d"
 
 [[n]]
 near = "busy, 3.0 times its one-thread rate"
@@ -6927,23 +6899,6 @@ fmt = ".2f"
 near = "the cold pass read 2.76 GB from disk"
 text = "2.76"
 expr = "J('marco_v2_cost_summary')['cold']['read_gb']"
-fmt = ".2f"
-
-[[n]]
-near = "and took 1.02 times as long as a warm one"
-text = "1.02"
-expr = "J('marco_v2_cost_summary')['cold']['time_over_warm']"
-fmt = ".2f"
-
-[[n]]
-near = "its first 100 queries took"
-kind = "definition"
-reason = "the first cut of the cold pass by query position (marco_v2_cost.summarize)"
-
-[[n]]
-near = "queries took 1.52 times as long, and"
-text = "1.52"
-expr = "J('marco_v2_cost_summary')['cold']['time_over_warm_by_position']['0-100']"
 fmt = ".2f"
 
 [[n]]
@@ -7021,12 +6976,105 @@ expr = "J('marco_v2_cost_summary')['projection']['p99_loaded_ms']"
 fmt = ".0f"
 
 [[n]]
-near = "130 ms under 50 ms; that needs"
+near = "to cost 2.6 times less"
+text = "2.6"
+expr = "J('marco_v2_cost_summary')['projection']['p99_over_target']"
+fmt = ".1f"
+
+[[n]]
+near = "the first 50,000,000 MS MARCO v2 passages, rebuilt"
+text = "50,000,000"
+expr = "J('marco_v2_cost')['index']['docs']"
+fmt = ","
+
+[[n]]
+near = "same recorded sizes as the 50M run's index"
+kind = "definition"
+reason = "the name of the earlier run"
+
+[[n]]
+near = "run's index (5.06 GB packed;"
+text = "5.06"
+expr = "J('marco_v2_cost')['file_bytes'] / 1e9"
+fmt = ".2f"
+
+[[n]]
+near = "(Intel Xeon 6975P-C, 4 vCPUs: 2 cores, 2 threads each)"
+kind = "definition"
+reason = "the CPU model and its topology as the run's lscpu records them under machine.lscpu"
+
+[[n]]
+near = "with all 4 vCPUs busy"
+text = "4"
+expr = "J('marco_v2_cost')['threads']"
+fmt = "d"
+
+[[n]]
+near = "rate on 2 physical cores"
+text = "2"
+expr = "int(J('marco_v2_cost')['machine']['lscpu']['Core(s) per socket']) * int(J('marco_v2_cost')['machine']['lscpu']['Socket(s)'])"
+fmt = "d"
+
+[[n]]
+near = "and took 1.02 times as long as the per-query median"
+text = "1.02"
+expr = "J('marco_v2_cost_summary')['cold']['time_over_warm']"
+fmt = ".2f"
+
+[[n]]
+near = "ranged from 0.98 to"
+text = "0.98"
+expr = "min(p['time_over_median'] for p in J('marco_v2_cost_summary')['cold']['warm_passes'])"
+fmt = ".2f"
+
+[[n]]
+near = "to 1.01 times it."
+text = "1.01"
+expr = "max(p['time_over_median'] for p in J('marco_v2_cost_summary')['cold']['warm_passes'])"
+fmt = ".2f"
+
+[[n]]
+near = "Its first 100 queries took"
+kind = "definition"
+reason = "the first cut of the cold pass by query position (marco_v2_cost.summarize)"
+
+[[n]]
+near = "queries took 1.52 times as long, against"
+text = "1.52"
+expr = "J('marco_v2_cost_summary')['cold']['time_over_warm_by_position']['0-100']"
+fmt = ".2f"
+
+[[n]]
+near = "against 0.99 to 1.26 for"
+text = "0.99"
+expr = "min(p['first_100_over_median'] for p in J('marco_v2_cost_summary')['cold']['warm_passes'])"
+fmt = ".2f"
+
+[[n]]
+near = "0.99 to 1.26 for the warm passes"
+text = "1.26"
+expr = "max(p['first_100_over_median'] for p in J('marco_v2_cost_summary')['cold']['warm_passes'])"
+fmt = ".2f"
+
+[[n]]
+near = "still read 0.33 GB from disk"
+text = "0.33"
+expr = "J('marco_v2_cost_summary')['cold']['warm_passes'][0]['read_gb']"
+fmt = ".2f"
+
+[[n]]
+near = "130 ms under 50 ms: even one"
 kind = "target"
 reason = "the roadmap's p99 target"
 
 [[n]]
-near = "to cost 2.6 times less"
-text = "2.6"
-expr = "J('marco_v2_cost_summary')['projection']['p99_over_target']"
+near = "at a time, the p99 is 93.6 ms"
+text = "93.6"
+expr = "J('marco_v2_cost_summary')['projection']['p99_one_thread_ms']"
+fmt = ".1f"
+
+[[n]]
+near = "under load (1.9 times less on one thread)"
+text = "1.9"
+expr = "J('marco_v2_cost_summary')['projection']['p99_one_thread_over_target']"
 fmt = ".1f"
