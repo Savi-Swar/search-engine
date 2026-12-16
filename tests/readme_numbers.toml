@@ -7195,3 +7195,32 @@ fmt = ".2f"
 near = "time on the slowest 1% against"
 kind = "definition"
 reason = "the share of slowest queries the tail is cut at"
+
+[[n]]
+near = "where it took 0.80 and 0.92 of plain's time paired"
+text = "0.80"
+expr = "[p for p in J('evaluator_ab_nq_paired')['paired'] if p['arm'] == 'maxscore+nt+pf8' and p['k'] == 10][0]['all']['ratio_total']"
+fmt = ".2f"
+
+[[n]]
+near = "where it took 0.80 and 0.92 of plain's time paired"
+text = "0.92"
+expr = "[p for p in J('evaluator_ab_hotpotqa_paired')['paired'] if p['arm'] == 'maxscore+nt+pf8' and p['k'] == 10][0]['all']['ratio_total']"
+fmt = ".2f"
+
+[[n]]
+near = "would sit about 13 documents apart"
+text = "13"
+expr = "J('marco_v2_arms_outcome')['docs_per_plain_step']['slowest']"
+fmt = ".0f"
+
+[[n]]
+near = "under one 64-byte cache line of 4-byte lengths"
+kind = "definition"
+reason = "a cache line's size and the width of a stored length, hardware and format constants"
+
+[[n]]
+near = "against about 115 for the other queries"
+text = "115"
+expr = "J('marco_v2_arms_outcome')['docs_per_plain_step']['rest']"
+fmt = ".0f"

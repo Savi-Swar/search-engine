@@ -157,6 +157,10 @@
    "rest": 56.46316446045026
   }
  },
+ "docs_per_plain_step": {
+  "slowest": 12.826433362479213,
+  "rest": 114.604052545258
+ },
  "tail_work": {
   "maxscore": {
    "terms": {
@@ -262,12 +266,13 @@
   "Every arm returned plain MaxScore's top 10 on all 8,184 queries in every pass.",
   "Norm table + prefetch 8 took 0.62 of plain MaxScore's time over all queries, and 0.62 paired inside each query. One-thread throughput rose from 43 to 69 q/s, and 4-thread throughput from 115 to 180 q/s.",
   "Its gain is in the body, not the tail: 0.52 to 0.59 of plain's time in the second to ninth tenths of the queries by plain's time, 0.76 in the slowest tenth and 0.95 on the slowest 1%. The loaded p99 moved from 150 to 146 ms.",
-  "On the slowest 1% one plain MaxScore step costs 36 ns, and 35 ns with the norm table. Those queries walk long essential lists whose candidates sit close together, so their length reads mostly hit the cache already. The tail is bound by the number of steps (3.90M a query), not by the cost of one.",
+  "On the slowest 1% one plain MaxScore step costs 36 ns, and 35 ns with the norm table. The tail is bound by the number of steps (3.90M a query), not by the cost of one.",
+  "Why the norm table barely helps there is an inference, not a measurement: no run counted cache misses or candidate spacing. With 50,000,000 documents and plain MaxScore's mean steps, candidates would sit about 13 documents apart on the slowest 1% if spread evenly, under one 64-byte cache line of 4-byte lengths, against about 115 apart on the other queries, so most of the tail's length reads would fall on lines already loaded.",
   "Block-max MaxScore took 1.14 times plain's time overall and 1.60 times on the slowest 1%. There it cut the candidates turned away after a length read from 3.90M to 2.85M a query, but added 32,000 block checks and 1.03M per-document skips, and its step cost rose to 58 ns.",
   "No arm comes near the 50 ms target under load: the lowest loaded p99 is 146 ms."
  ],
  "against_my_expectations": [
-  "nt_not_huge missed: I bounded the gain at 0.75 from NQ and HotpotQA runs on Intel Xeon runners; on this AMD EPYC 9V74 the two switches saved 38% of the time. This run compares the arms on one machine and does not separate how much of the size is the CPU and how much is the 200 MB length array.",
+  "nt_not_huge missed: I bounded the gain at 0.75 from the NQ and HotpotQA runs. Two of those ran on this run's CPU model, the AMD EPYC 9V74: paired over all four runs, as here, at k = 10 they gave 0.80 on NQ and 0.92 on HotpotQA, against 0.62 here on a length array 19 times NQ's (50,000,000 documents against 2,681,468). The collections also differ in their queries and lists, so this run does not show how much of the larger gain the array size explains.",
   "bmm_tail_relatively_better missed: I expected block bounds to pay off where the lists are longest; they cost the most there."
  ],
  "decisions": [

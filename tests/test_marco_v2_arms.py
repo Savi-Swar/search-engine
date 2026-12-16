@@ -171,6 +171,14 @@ def outcome_fragments() -> dict[str, list[str]]:
     first = [ps[0] for ps in rw["arms"]["one_thread"]["maxscore+nt+pf8"]]
     later = sorted(first[1:])
 
+    earlier = {}
+    for name in ("nq_paired", "hotpotqa_paired"):
+        ab = committed(f"evaluator_ab_{name}")
+        assert ab["machine"]["cpu"] == run["machine"]["cpu"]  # the same CPU model
+        (row,) = [p for p in ab["paired"] if p["arm"] == "maxscore+nt+pf8" and p["k"] == 10]
+        earlier[name] = row["all"]["ratio_total"]  # all four runs, as paired_ratio here
+    nq_docs = committed("evaluator_ab_nq_paired")["docs"]
+
     def m(x: float) -> str:
         return f"{x / 1e6:.2f}M"
 
@@ -192,6 +200,9 @@ def outcome_fragments() -> dict[str, list[str]]:
             f"one plain MaxScore step costs {step['maxscore']['slowest']:.0f} ns, and"
             f" {step['maxscore+nt+pf8']['slowest']:.0f} ns with the norm table",
             f"({m(tw['maxscore']['steps']['slowest_mean'])} a query)",
+            f"With {ix['docs']:,} documents and plain MaxScore's mean steps",
+            f"about {out['docs_per_plain_step']['slowest']:.0f} documents apart on the slowest 1%",
+            f"against about {out['docs_per_plain_step']['rest']:.0f} apart on the other queries",
             f"took {bmm['ratio']:.2f} times plain's time overall and {bmm['tail_ratio']:.2f}"
             " times on the slowest 1%",
             f"from {m(tw['maxscore']['block_skips']['slowest_mean'])} to"
@@ -202,8 +213,11 @@ def outcome_fragments() -> dict[str, list[str]]:
             f"the lowest loaded p99 is {min(v['loaded_p99_ms'] for v in a.values()):.0f} ms",
         ],
         "against_my_expectations": [
-            f"saved {100 * (1 - nt['ratio']):.0f}% of the time",
-            f"this {run['machine']['cpu'].removesuffix(' 80-Core Processor')}",
+            f"this run's CPU model, the {run['machine']['cpu'].removesuffix(' 80-Core Processor')}",
+            f"they gave {earlier['nq_paired']:.2f} on NQ and {earlier['hotpotqa_paired']:.2f}"
+            f" on HotpotQA, against {nt['paired_ratio']:.2f} here",
+            f"a length array {ix['docs'] / nq_docs:.0f} times NQ's ({ix['docs']:,} documents"
+            f" against {nq_docs:,})",
         ],
         "decisions": [f"on the slowest 1% ({nt['tail_ratio']:.2f})"],
         "limits": [

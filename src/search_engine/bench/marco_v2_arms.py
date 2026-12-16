@@ -150,6 +150,20 @@ def ns_per_step(raw: dict[str, Any], slowest: list[int]) -> dict[str, Any]:
     return out
 
 
+def docs_per_plain_step(run: dict[str, Any], raw: dict[str, Any], slowest: list[int]) -> dict:
+    """The index's documents over plain MaxScore's mean steps, on the slowest
+    1% and on the other queries: how far apart its candidates would sit if
+    they were spread evenly. Arithmetic, not a measured spacing."""
+    steps = raw["arms"]["work"][BASE]["steps"]
+    tail = set(slowest)
+    rest = [steps[i] for i in range(len(steps)) if i not in tail]
+    docs = run["index"]["docs"]
+    return {
+        "slowest": docs / (sum(steps[i] for i in slowest) / len(slowest)),
+        "rest": docs / (sum(rest) / len(rest)),
+    }
+
+
 def deciles(raw: dict[str, Any]) -> dict[str, list[float]]:
     """Each other arm's ratio in each tenth of the queries by plain MaxScore's time."""
     a = raw["arms"]["one_thread"]
@@ -222,6 +236,7 @@ def arms_outcome(
         "values": vals,
         "deciles": deciles(raw),
         "ns_per_plain_step": ns_per_step(raw, slowest),
+        "docs_per_plain_step": docs_per_plain_step(run, raw, slowest),
         "tail_work": tail_work(raw, slowest),
         "baseline_for_next": min(sound, key=lambda a: vals["arms"][a]["tail_ratio"]),
         "cpu": run["machine"]["cpu"],
