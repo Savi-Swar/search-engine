@@ -3908,7 +3908,7 @@ mod tests {
         for d in deleted.iter_mut().step_by(7) {
             *d = true;
         }
-        let (mut split, mut whole, mut ties_at_k, mut cpu) = (0, 0, 0, 0u64);
+        let (mut split, mut whole, mut ties_at_k, mut cpu, mut shares) = (0, 0, 0, 0u64, 0u64);
         for ix in [&raw, &packed] {
             for q in &queries {
                 for k in [1, 3, 10, 100] {
@@ -3967,6 +3967,7 @@ mod tests {
                                     assert!(w.shares <= w.heap_pushes, "{q} {p:?} {w:?}");
                                     split += 1;
                                     cpu += w.cpu_ns;
+                                    shares += w.shares;
                                 }
                             }
                             let next = ix.search_with_stats(
@@ -3992,6 +3993,7 @@ mod tests {
             "{ties_at_k} results with a tie at the k-th score"
         );
         assert!(cpu > 0, "the started threads' CPU time is counted");
+        assert!(shares > 0, "the ranges' publishes are counted");
         // tiers win over ranges: such a query runs whole
         let p = Bm25Params {
             tiers: 8,
@@ -4001,6 +4003,86 @@ mod tests {
         let mut w = EvalStats::default();
         raw.search_with_stats(&queries[0], 10, p, None, None, &mut w);
         assert_eq!(w.ranges, 0);
+        // so does block-max MaxScore
+        let p = Bm25Params {
+            block_maxscore: true,
+            ranges: 4,
+            ..Bm25Params::default()
+        };
+        let mut w = EvalStats::default();
+        let hits = raw.search_with_stats(&queries[0], 10, p, None, None, &mut w);
+        assert_eq!(w.ranges, 0);
+        assert!(!hits.is_empty());
+    }
+
+    #[test]
+    fn a_tie_with_the_shared_score_is_kept_in_an_earlier_range() {
+        // Every document is the same, so every "cat" score is the same. The
+        // range from 500 runs first and publishes its k-th score; the range
+        // before 500 must then keep documents 0 to 9, which tie that score and
+        // win the tie by their lower ids. (From the verifier's mutant sweep: a
+        // range that took the shared score a little too high lost them.)
+        let mut b = IndexBuilder::new();
+        for d in 0..1000 {
+            b.add(&format!("d{d}"), "cat fill");
+        }
+        let ix = b.build();
+        let params = Bm25Params::default();
+        let avg = ix.avg_doc_len;
+        let n = ix.num_docs() as u64;
+        let fresh = || -> Vec<Cursor<RawList<'_>>> {
+            let term = ix.term_id("cat").unwrap();
+            let (docs, tfs) = ix.postings_of(term);
+            vec![Cursor {
+                list: RawList { docs, tfs, pos: 0 },
+                w: InvertedIndex::idf(n, ix.df(term)),
+                term,
+                rank: 0,
+                cut: f32::INFINITY,
+                high: false,
+            }]
+        };
+        let shared = AtomicU32::new(0.0f32.to_bits());
+        let mut late = fresh();
+        late[0].seek(500);
+        let mut w = EvalStats::default();
+        let top = ix.maxscore::<_, false, true>(
+            &mut late,
+            10,
+            params,
+            avg,
+            None,
+            None,
+            &mut w,
+            u32::MAX,
+            &shared,
+        );
+        let s = top.peek().unwrap().0;
+        assert_eq!(top.len(), 10);
+        assert_eq!(f32::from_bits(shared.load(AtomicOrdering::Relaxed)), s);
+        let mut w = EvalStats::default();
+        let early = ix.maxscore::<_, false, true>(
+            &mut fresh(),
+            10,
+            params,
+            avg,
+            None,
+            None,
+            &mut w,
+            500,
+            &shared,
+        );
+        let mut docs: Vec<u32> = early.iter().map(|h| h.1).collect();
+        docs.sort_unstable();
+        assert_eq!(docs, (0..10).collect::<Vec<u32>>());
+        assert!(early.iter().all(|h| h.0 == s));
+        let mut merged: BinaryHeap<HeapItem> = BinaryHeap::new();
+        for HeapItem(sc, d) in top.into_iter().chain(early) {
+            InvertedIndex::offer(&mut merged, 10, sc, d);
+        }
+        let mut m: Vec<u32> = merged.iter().map(|h| h.1).collect();
+        m.sort_unstable();
+        assert_eq!(m, (0..10).collect::<Vec<u32>>());
     }
 
     #[test]
