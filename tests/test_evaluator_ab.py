@@ -461,6 +461,24 @@ def test_tier_arms_are_exact_and_take_candidates_out():
         assert split > 0 and held > 0 and ix.tier_table_bytes == 8 * held
 
 
+def test_tier_cost_reports_size_and_build_time_and_leaves_the_tiers_built():
+    from search_engine.bench.evaluator_ab import tier_cost
+
+    ix, _ = _index(n=12000)
+    with pytest.raises(ValueError):
+        tier_cost(ix, "maxscore+nt", "w1x w2x", 10)
+    t = tier_cost(ix, "maxscore+nt+pf8+fp+t16", "w1x w2x", 10)
+    assert t["bytes_before_first_use"] == 0 and t["arm"] == "maxscore+nt+pf8+fp+t16"
+    assert t["bytes"] == 8 * t["postings_held"] == ix.tier_table_bytes > 0
+    assert (t["terms_split"], t["postings_held"]) == ix.tier_table_stats
+    assert t["postings_held_share"] == t["postings_held"] / ix.num_postings
+    assert t["first_query_ms"] > 0 and t["build_ms"] == pytest.approx(
+        t["first_query_ms"] - t["same_query_again_ms"]
+    )
+    assert ix.tiers == 0  # back on plain MaxScore, the tiers still cached
+    assert ix.tier_table_bytes == t["bytes"]
+
+
 def test_norm_table_cost_reports_size_and_build_time():
     ix, _ = _index(n=2000)
     assert norm_table_cost(ix, ARMS, "w1x w2x", 10) is None and ix.norm_table_bytes == 0
@@ -524,3 +542,75 @@ def test_outcome_claims_follow_from_the_committed_runs() -> None:
     for r in runs.values():
         assert r["arms"] == ["maxscore", new, "block_maxscore", "block_max"]
         assert (r["rounds"], r["ks"], r["machine"]["extension_build"]) == (8, [10, 100], "release")
+
+
+def test_run_times_the_packed_format_and_rebuilds_tiers_untimed(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import argparse
+
+    from search_engine.bench import evaluator_ab
+
+    results = tmp_path / "results"
+    results.mkdir()
+    monkeypatch.setattr("search_engine.bench.util.RESULTS_DIR", results)
+    monkeypatch.setattr(evaluator_ab, "RESULTS_DIR", results)
+    monkeypatch.delenv("SE_KEEP_DIR", raising=False)
+    monkeypatch.delenv("OUT", raising=False)
+    rng = random.Random(3)
+    corpus = [
+        (
+            f"d{d}",
+            " ".join(f"w{int(rng.random() ** 3 * 60)}x" for _ in range(3 + rng.randrange(30))),
+        )
+        for d in range(9000)
+    ]
+    queries = {f"q{i}": f"w{i % 7}x w{(3 * i) % 11}x w{i % 5}x" for i in range(40)}
+    monkeypatch.setattr(evaluator_ab, "download", lambda name: tmp_path)
+    monkeypatch.setattr(evaluator_ab, "split_for", lambda name: "test")
+    monkeypatch.setattr(evaluator_ab, "judged_queries", lambda d, split: (queries, {}))
+    monkeypatch.setattr(evaluator_ab, "iter_corpus", lambda d: iter(corpus))
+    args = argparse.Namespace(
+        dataset="toy",
+        k=[10],
+        arms=["maxscore", "maxscore+nt+pf8+fp", "maxscore+nt+pf8+fp+t8", "maxscore+nt+pf8+fp+t16"],
+        rounds=2,
+        max_queries=4000,
+        seed=0,
+        tune_fraction=0.3,
+        paired_arms=[],
+        paired_passes=1,
+        packed=True,
+        out="toy_ab",
+    )
+    timed: list[tuple[int, int]] = []  # (tiers, tier table bytes) at each timed batch
+    real = evaluator_ab.InvertedIndex
+
+    class Spy:
+        def __init__(self, *a, **kw):
+            self.ix = real(*a, **kw)
+
+        def __getattr__(self, name):
+            return getattr(self.ix, name)
+
+        def __setattr__(self, name, value):
+            if name == "ix":
+                object.__setattr__(self, name, value)
+            else:
+                setattr(self.ix, name, value)
+
+        def profile_batch(self, texts, k):
+            if len(texts) > 1:
+                timed.append((self.ix.tiers, self.ix.tier_table_bytes))
+            return self.ix.profile_batch(texts, k=k)
+
+    monkeypatch.setattr(evaluator_ab, "InvertedIndex", Spy)
+    assert evaluator_ab.run(args) == 0
+    out = __import__("json").loads((results / "toy_ab.json").read_text())
+    assert out["is_packed"] is True and out["mismatches"] == 0
+    tier_rounds = [(t, b) for t, b in timed if t]
+    assert sorted({t for t, _ in tier_rounds}) == [8, 16] and len(tier_rounds) == 4
+    # every timed tier batch found its own tiers already built
+    assert all(b > 0 for _, b in tier_rounds)
+    sizes = {t: {b for u, b in tier_rounds if u == t} for t in (8, 16)}
+    assert all(len(v) == 1 for v in sizes.values()) and sizes[8] != sizes[16]

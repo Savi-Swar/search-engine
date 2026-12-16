@@ -417,12 +417,22 @@ pub struct InvertedIndex {
 struct TierTable {
     key: (u32, u32, u32, bool, u32),
     tiers: HashMap<usize, Tier>,
+    /// On a packed index the tiers are packed too, in the index's block
+    /// size, so a query reads both kinds of list as one type: every tier's
+    /// blocks in term order, and the last doc id of each block.
+    packed: Option<(Packed, Vec<u32>)>,
 }
 
 struct Tier {
     cut: f32,
+    /// postings held
+    len: usize,
+    /// the postings (raw index; empty once packed)
     docs: Vec<u32>,
     tfs: Vec<u32>,
+    /// packed index: the number of the tier's first block, and its blocks
+    first: usize,
+    blocks: usize,
 }
 
 /// A posting's term score without the query weight. Which tier a posting
@@ -1001,16 +1011,19 @@ impl InvertedIndex {
     /// Bytes held by the cached high tiers (0 until `tiers` is used).
     pub fn tier_table_bytes(&self) -> usize {
         let cache = self.tier_cache.read().unwrap_or_else(|e| e.into_inner());
-        cache
-            .as_ref()
-            .map_or(0, |t| t.tiers.values().map(|x| x.docs.len() * 8).sum())
+        cache.as_ref().map_or(0, |t| match &t.packed {
+            None => t.tiers.values().map(|x| x.len * 8).sum(),
+            Some((p, last_doc)) => {
+                p.bytes.len() + p.starts.len() * 8 + p.widths.len() + last_doc.len() * 4
+            }
+        })
     }
 
     /// Terms split by the cached high tiers, and the postings those hold.
     pub fn tier_table_stats(&self) -> (usize, usize) {
         let cache = self.tier_cache.read().unwrap_or_else(|e| e.into_inner());
         cache.as_ref().map_or((0, 0), |t| {
-            (t.tiers.len(), t.tiers.values().map(|x| x.docs.len()).sum())
+            (t.tiers.len(), t.tiers.values().map(|x| x.len).sum())
         })
     }
 
@@ -1034,11 +1047,12 @@ impl InvertedIndex {
         let long: Vec<usize> = (0..self.num_terms())
             .filter(|&i| self.df(i) as usize >= TIER_MIN_DF)
             .collect();
-        let tiers = long
+        let mut tiers = long
             .into_par_iter()
             .map(|i| (i, self.build_tier(i, params, avg)))
             .collect();
-        let table = Arc::new(TierTable { key, tiers });
+        let packed = self.packed.is_some().then(|| self.pack_tiers(&mut tiers));
+        let table = Arc::new(TierTable { key, tiers, packed });
         *self.tier_cache.write().unwrap_or_else(|e| e.into_inner()) = Some(Arc::clone(&table));
         table
     }
@@ -1080,7 +1094,34 @@ impl InvertedIndex {
                 tfs.push(tf);
             }
         }
-        Tier { cut, docs, tfs }
+        Tier {
+            cut,
+            len: docs.len(),
+            docs,
+            tfs,
+            first: 0,
+            blocks: 0,
+        }
+    }
+
+    /// Pack the tiers of a packed index (`TierTable::packed`).
+    fn pack_tiers(&self, tiers: &mut HashMap<usize, Tier>) -> (Packed, Vec<u32>) {
+        let size = self.blocks.size;
+        let mut terms: Vec<usize> = tiers.keys().copied().collect();
+        terms.sort_unstable();
+        let (mut offsets, mut docs, mut tfs, mut last_doc) = (vec![0u64], vec![], vec![], vec![]);
+        for t in terms {
+            let tier = tiers.get_mut(&t).expect("a key of tiers");
+            tier.first = last_doc.len();
+            last_doc.extend(tier.docs.chunks(size).map(|c| c[c.len() - 1]));
+            tier.blocks = last_doc.len() - tier.first;
+            docs.append(&mut tier.docs);
+            tfs.append(&mut tier.tfs);
+            offsets.push(docs.len() as u64);
+        }
+        let packed = Packed::from_raw(&offsets, &docs, &tfs, size)
+            .expect("an index posting has a frequency of at least 1");
+        (packed, last_doc)
     }
 
     pub fn num_docs(&self) -> usize {
@@ -1284,15 +1325,28 @@ impl InvertedIndex {
             let table = self.tier_table(params, avg);
             return match &self.packed {
                 None => {
-                    let cursors = self.tier_cursors(weighted, &table, |term| {
+                    let full = |term| {
                         let (docs, tfs) = self.postings_of(term);
                         RawList { docs, tfs, pos: 0 }
-                    });
+                    };
+                    fn high(t: &Tier) -> RawList<'_> {
+                        RawList {
+                            docs: &t.docs,
+                            tfs: &t.tfs,
+                            pos: 0,
+                        }
+                    }
+                    let cursors = self.tier_cursors(weighted, &table, full, high);
                     self.evaluate::<_, true>(cursors, k, params, avg, deleted, work)
                 }
                 Some(p) => {
+                    let (tp, last_doc) = table.packed.as_ref().expect("packed with the index");
+                    let high = |t: &Tier| {
+                        let b = &last_doc[t.first..t.first + t.blocks];
+                        PackedList::new(tp, b, t.first, self.blocks.size, t.len)
+                    };
                     let cursors =
-                        self.tier_cursors(weighted, &table, |term| self.packed_list(p, term));
+                        self.tier_cursors(weighted, &table, |term| self.packed_list(p, term), high);
                     self.evaluate::<_, true>(cursors, k, params, avg, deleted, work)
                 }
             };
@@ -1310,6 +1364,7 @@ impl InvertedIndex {
                             term,
                             rank: 0,
                             cut: f32::INFINITY,
+                            high: false,
                         }
                     })
                     .collect();
@@ -1323,6 +1378,7 @@ impl InvertedIndex {
                         term,
                         rank: 0,
                         cut: f32::INFINITY,
+                        high: false,
                     })
                     .collect();
                 self.evaluate::<_, false>(cursors, k, params, avg, deleted, work)
@@ -1333,33 +1389,34 @@ impl InvertedIndex {
     /// The cursors of `Bm25Params::tiers`: each term's whole list, then, for
     /// a term with a high tier, the tier (after it, so of two equal bounds
     /// the tier sorts last and is essential whenever the whole list is).
+    /// `full` and `high` make the two lists of a term: `RawList`s on a raw
+    /// index, `PackedList`s on a packed one (its tiers are packed too).
     fn tier_cursors<'a, L: List>(
         &self,
         weighted: impl Iterator<Item = (usize, f32)>,
         table: &'a TierTable,
         full: impl Fn(usize) -> L,
-    ) -> Vec<Cursor<TierList<'a, L>>> {
+        high: impl Fn(&'a Tier) -> L,
+    ) -> Vec<Cursor<L>> {
         let mut out = Vec::new();
         for (term, w) in weighted {
             let tier = table.tiers.get(&term);
             out.push(Cursor {
-                list: TierList::Full(full(term)),
+                list: full(term),
                 w,
                 term,
                 rank: 0,
                 cut: tier.map_or(f32::INFINITY, |t| t.cut),
+                high: false,
             });
             if let Some(t) = tier {
                 out.push(Cursor {
-                    list: TierList::High(RawList {
-                        docs: &t.docs,
-                        tfs: &t.tfs,
-                        pos: 0,
-                    }),
+                    list: high(t),
                     w,
                     term,
                     rank: 0,
                     cut: f32::INFINITY,
+                    high: true,
                 });
             }
         }
@@ -1392,7 +1449,7 @@ impl InvertedIndex {
         if cursors.is_empty() {
             return Vec::new();
         }
-        let counted = cursors.iter().filter(|c| !TIER || !c.list.is_high());
+        let counted = cursors.iter().filter(|c| !TIER || !c.high);
         work.terms += counted.clone().count() as u64;
         work.postings_total += counted.map(|c| c.len() as u64).sum::<u64>();
         let avg = avg.max(f32::MIN_POSITIVE);
@@ -1561,6 +1618,9 @@ impl InvertedIndex {
         let mut parts: Vec<(usize, f32)> = Vec::with_capacity(cursors.len());
         let ahead = params.prefetch as usize;
         let mut ub = self.list_bounds(cursors, params, avg);
+        // lists sort by their term's whole bound, so a split term's whole list
+        // and tier sit side by side where plain MaxScore puts the term
+        let key = if TIER { ub.clone() } else { Vec::new() };
         if TIER {
             // a whole list with a high tier: every posting it scores is below the cut
             for (b, c) in ub.iter_mut().zip(cursors.iter()) {
@@ -1569,17 +1629,21 @@ impl InvertedIndex {
                 }
             }
         }
+        let by = if TIER { &key } else { &ub };
         let n = cursors.len();
         let mut ord: Vec<usize> = (0..n).collect();
-        ord.sort_by(|&a, &b| ub[a].total_cmp(&ub[b]).then(a.cmp(&b)));
-        // prefix[i]: sum of the i smallest list bounds. A document gets a split
+        ord.sort_by(|&a, &b| by[a].total_cmp(&by[b]).then(a.cmp(&b)));
+        // prefix[i]: sum of the bounds of ord[..i]. A document gets a split
         // term's score from its high tier or from its whole list, never both,
-        // so the two add the tier's bound: the whole list (bounded by the cut,
-        // sorted first) adds the cut and the tier the rest. Cursors are in
-        // term order, a term's whole list right before its tier.
+        // so the two add the tier's bound: the whole list (bounded by the cut)
+        // adds the cut and the tier the rest. Cursors are in term order, a
+        // term's whole list right before its tier, and both have the term's
+        // bound as key, so the whole list sorts right before the tier: the
+        // prefix at the term's end is plain MaxScore's, and a tier is
+        // non-essential only with its whole list.
         let mut prefix = vec![0.0f32; n + 1];
         for (i, &c) in ord.iter().enumerate() {
-            let b = if TIER && cursors[c].list.is_high() {
+            let b = if TIER && cursors[c].high {
                 debug_assert_eq!(cursors[c - 1].term, cursors[c].term);
                 (ub[c] - ub[c - 1]).max(0.0)
             } else {
@@ -1602,9 +1666,16 @@ impl InvertedIndex {
         let mut skip = vec![false; if TIER { n } else { 0 }];
         if TIER {
             for (x, c) in idle.iter_mut().zip(cursors.iter()) {
-                *x = c.list.is_high();
+                *x = c.high;
             }
         }
+        // the essential lists a step reads: ord[ne..] without the idle tiers,
+        // rebuilt when ne grows (plain MaxScore reads ord[ne..] itself)
+        let mut active: Vec<usize> = if TIER {
+            ord.iter().copied().filter(|&i| !idle[i]).collect()
+        } else {
+            Vec::new()
+        };
         // Block-max MaxScore: each cursor's current block, the position where
         // it ends, its score bound and the norm of its shortest document, kept
         // until the cursor leaves the block.
@@ -1619,14 +1690,12 @@ impl InvertedIndex {
         let fuse = params.fused_pivot && !use_blocks;
         let mut next_d: Option<u32> = None;
         loop {
+            let ess: &[usize] = if TIER { &active } else { &ord[ne..] };
             let d = match next_d.take() {
                 Some(d) => d,
                 None => {
                     let mut d = u32::MAX;
-                    for &i in &ord[ne..] {
-                        if TIER && idle[i] {
-                            continue;
-                        }
+                    for &i in ess {
                         work.pivot_scan += 1;
                         d = d.min(at(&cursors[i]));
                     }
@@ -1702,10 +1771,7 @@ impl InvertedIndex {
             }
             if deleted.is_some_and(|del| del[d as usize]) {
                 let mut m = u32::MAX;
-                for &i in &ord[ne..] {
-                    if TIER && idle[i] {
-                        continue;
-                    }
+                for &i in ess {
                     if at(&cursors[i]) == d {
                         cursors[i].advance();
                     }
@@ -1726,18 +1792,16 @@ impl InvertedIndex {
             parts.clear();
             let mut partial = 0.0f32;
             let mut m = u32::MAX;
-            for &i in &ord[ne..] {
-                if TIER && idle[i] {
-                    continue;
-                }
+            for &i in ess {
+                // an essential list is never idle, and an essential whole list never skips: it leaves its high
+                // postings to its tier only after it stops being essential
+                debug_assert!(!TIER || (!idle[i] && !skip[i]));
                 let c = &mut cursors[i];
                 if at(c) == d {
                     let tf = c.tf() as f32;
-                    if !TIER || !skip[i] || impact(tf, norm, k1) < c.cut {
-                        let contrib = c.w * tf * (k1 + 1.0) / (tf + norm);
-                        parts.push((c.rank, contrib));
-                        partial += contrib;
-                    }
+                    let contrib = c.w * tf * (k1 + 1.0) / (tf + norm);
+                    parts.push((c.rank, contrib));
+                    partial += contrib;
                     c.advance();
                     if ahead > 0
                         && let Some(next) = c.peek(ahead)
@@ -1807,6 +1871,10 @@ impl InvertedIndex {
                             work.seeks += 1;
                             work.postings_skipped += cursors[f + 1].seek(d + 1);
                         }
+                    }
+                    if ne != was {
+                        active.clear();
+                        active.extend(ord[ne..].iter().copied().filter(|&i| !idle[i]));
                     }
                 }
                 if ne != was {
@@ -1961,74 +2029,6 @@ pub(crate) trait List {
     /// The document `ahead` postings from the current one, if the list can
     /// say without work (a prefetch hint, never needed for a result).
     fn peek(&self, ahead: usize) -> Option<u32>;
-    /// A high tier of `Bm25Params::tiers`, a second list of a term already
-    /// counted: left out of `terms` and `postings_total`.
-    #[inline]
-    fn is_high(&self) -> bool {
-        false
-    }
-}
-
-/// A term's whole list, or the high tier of `Bm25Params::tiers` beside it.
-enum TierList<'a, L> {
-    Full(L),
-    High(RawList<'a>),
-}
-
-impl<L: List> List for TierList<'_, L> {
-    #[inline]
-    fn len(&self) -> usize {
-        match self {
-            TierList::Full(l) => l.len(),
-            TierList::High(l) => l.len(),
-        }
-    }
-    #[inline]
-    fn pos(&self) -> usize {
-        match self {
-            TierList::Full(l) => l.pos(),
-            TierList::High(l) => l.pos(),
-        }
-    }
-    #[inline]
-    fn doc(&self) -> u32 {
-        match self {
-            TierList::Full(l) => l.doc(),
-            TierList::High(l) => l.doc(),
-        }
-    }
-    #[inline]
-    fn tf(&mut self) -> u32 {
-        match self {
-            TierList::Full(l) => l.tf(),
-            TierList::High(l) => l.tf(),
-        }
-    }
-    #[inline]
-    fn advance(&mut self) {
-        match self {
-            TierList::Full(l) => l.advance(),
-            TierList::High(l) => l.advance(),
-        }
-    }
-    #[inline]
-    fn seek(&mut self, target: u32) -> u64 {
-        match self {
-            TierList::Full(l) => l.seek(target),
-            TierList::High(l) => l.seek(target),
-        }
-    }
-    #[inline]
-    fn peek(&self, ahead: usize) -> Option<u32> {
-        match self {
-            TierList::Full(l) => l.peek(ahead),
-            TierList::High(l) => l.peek(ahead),
-        }
-    }
-    #[inline]
-    fn is_high(&self) -> bool {
-        matches!(self, TierList::High(_))
-    }
 }
 
 /// Uncompressed postings: two parallel slices.
@@ -2083,6 +2083,9 @@ struct Cursor<L> {
     /// cut; postings whose `impact` reaches it are the high tier's to score.
     /// Infinite otherwise.
     cut: f32,
+    /// a high tier of `Bm25Params::tiers`, a second list of a term already
+    /// counted: left out of `terms` and `postings_total`
+    high: bool,
 }
 
 impl<L: List> Cursor<L> {
@@ -3751,7 +3754,14 @@ mod tests {
                 }
                 let (split, held) = ix.tier_table_stats();
                 assert!(split > 5, "{split} terms split");
-                assert!(held > 0 && ix.tier_table_bytes() == held * 8);
+                // raw tiers take 8 bytes a posting, packed ones less
+                let bytes = ix.tier_table_bytes();
+                assert!(held > 0 && bytes > 0);
+                assert!(if ix.is_packed() {
+                    bytes < held * 8
+                } else {
+                    bytes == held * 8
+                });
                 // postings tie at the cut (small integer lengths and
                 // frequencies): the tier takes them all, the whole list none
                 let p = Bm25Params {
@@ -3762,18 +3772,25 @@ mod tests {
                     ..Bm25Params::default()
                 };
                 let avg = ix.avg_doc_len.max(f32::MIN_POSITIVE);
-                let at_cut: usize = ix
-                    .tier_table(p, avg)
-                    .tiers
-                    .values()
-                    .map(|t| {
-                        let mut tier = t.docs.iter().zip(&t.tfs);
-                        let norm = |d: u32| ix.norm(ix.doc_len[d as usize], p, avg);
-                        tier.by_ref()
-                            .filter(|&(&d, &tf)| impact(tf as f32, norm(d), p.k1) == t.cut)
-                            .count()
-                    })
-                    .sum();
+                // the cached table is this set's: each tier holds its list's
+                // df / tiers best postings (more only by ties at the cut)
+                let table = ix.tier_table(p, avg);
+                let norm = |d: u32| ix.norm(ix.doc_len[d as usize], p, avg);
+                let mut at_cut = 0;
+                for (&term, t) in &table.tiers {
+                    let keep = ix.df(term) as usize / tiers as usize;
+                    let (docs, tfs) = tier_postings(ix, &table, t);
+                    assert_eq!(docs.len(), t.len);
+                    let tier = || {
+                        docs.iter()
+                            .zip(&tfs)
+                            .map(|(&d, &tf)| impact(tf as f32, norm(d), p.k1))
+                    };
+                    let above = tier().filter(|&x| x > t.cut).count();
+                    assert!(above < keep && keep <= t.len, "{tiers}: {term}");
+                    assert!(tier().all(|x| x >= t.cut));
+                    at_cut += tier().filter(|&x| x == t.cut).count();
+                }
                 assert!(at_cut > split, "{at_cut} postings at the cut");
             }
             // block-max MaxScore ignores the tiers
@@ -3790,6 +3807,22 @@ mod tests {
         // the tiers took candidates out
         assert!(steps_tier < steps_base, "{steps_tier} >= {steps_base}");
         assert!(ties_at_k > 100, "{ties_at_k} ties at the k-th score");
+    }
+
+    /// A tier's postings, read from wherever the table keeps them.
+    fn tier_postings(ix: &InvertedIndex, table: &TierTable, t: &Tier) -> (Vec<u32>, Vec<u32>) {
+        let Some((tp, last_doc)) = &table.packed else {
+            return (t.docs.clone(), t.tfs.clone());
+        };
+        let b = &last_doc[t.first..t.first + t.blocks];
+        let mut l = PackedList::new(tp, b, t.first, ix.blocks.size, t.len);
+        let (mut docs, mut tfs) = (Vec::new(), Vec::new());
+        while l.doc() != u32::MAX {
+            docs.push(l.doc());
+            tfs.push(l.tf());
+            l.advance();
+        }
+        (docs, tfs)
     }
 
     #[test]
@@ -3833,6 +3866,32 @@ mod tests {
         for i in short {
             assert!(!table.tiers.contains_key(&i));
         }
+        let held: usize = table.tiers.values().map(|t| t.len).sum();
+        assert!(table.packed.is_none());
+        assert_eq!(ix.tier_table_bytes(), held * 8);
+        // a packed index packs its tiers: the same postings, read as a PackedList
+        let (mut px, _) = random_index(41, 20000);
+        px.pack().unwrap();
+        let ptable = px.tier_table(p, avg);
+        let (_, last_doc) = ptable.packed.as_ref().expect("packed tiers");
+        let mut blocks = 0;
+        for (&term, t) in &table.tiers {
+            let pt = &ptable.tiers[&term];
+            assert_eq!((pt.cut.to_bits(), pt.len), (t.cut.to_bits(), t.len));
+            assert!(pt.docs.is_empty() && pt.tfs.is_empty());
+            assert_eq!(pt.blocks, t.len.div_ceil(px.blocks.size));
+            blocks += pt.blocks;
+            let b = &last_doc[pt.first..pt.first + pt.blocks];
+            assert_eq!(b.last(), t.docs.last());
+            assert_eq!(
+                tier_postings(&px, &ptable, pt),
+                (t.docs.clone(), t.tfs.clone())
+            );
+        }
+        assert_eq!(blocks, last_doc.len());
+        let bytes = px.tier_table_bytes();
+        assert!(bytes > 0 && bytes < held * 8, "{bytes} vs {}", held * 8);
+        assert_eq!(px.tier_table_stats(), ix.tier_table_stats());
     }
 
     #[test]

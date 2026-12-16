@@ -62,7 +62,10 @@ def run(args: argparse.Namespace) -> None:
     for doc_id, text in iter_corpus(d):
         ix.add(doc_id, text)
     ix.build()
+    if args.packed:
+        ix.pack()
     summary["docs"] = ix.num_docs
+    summary["is_packed"] = ix.is_packed
     pid = str(os.getpid())
     sudo = ["sudo", "-n"] if args.perf_sudo else []
     for arm in args.arms:
@@ -126,6 +129,7 @@ def main() -> None:
         default="task-clock,cycles,instructions,cache-references,cache-misses,"
         "L1-dcache-load-misses,LLC-load-misses",
     )
+    ap.add_argument("--packed", action="store_true", help="the packed format (version 3)")
     ap.add_argument("--out", required=True)
     run(ap.parse_args())
 
