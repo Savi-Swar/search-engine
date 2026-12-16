@@ -54,8 +54,10 @@ P99_LINE_MS = 100.0
 
 
 def median(xs: list[float]) -> float:
+    """The middle value; with an even count, the mean of the two middle ones."""
     s = sorted(xs)
-    return s[len(s) // 2]
+    h = len(s) // 2
+    return s[h] if len(s) % 2 else (s[h - 1] + s[h]) / 2
 
 
 def paired_ratio(ns: list[list[int]], base_first: list[bool]) -> float:
