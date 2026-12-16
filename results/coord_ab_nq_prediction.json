@@ -1,0 +1,88 @@
+{
+  "written_at": "2026-12-16",
+  "written_before": "the run: this file is committed and pushed before the offload job that runs the command below, and is frozen once pushed (corrections go in a dated addendum)",
+  "question": "Does the coordinator's one-trip path (cached statistics checked by generation, PR #113) serve more queries a second and answer sooner than its two-phase path, over 1, 2 and 4 shards on one machine, with the same results?",
+  "change": "#113: the coordinator analyzes the query itself, caches each replica's document count, total length and per-term document frequencies by a generation token, and sends one /search per group with them; the two-phase path first asks every group's /stats, then /search. SE_COORD_ONE_TRIP=0 forces the two-phase path, so both arms are the same code at the same commit.",
+  "command": "uv run python -m search_engine.bench.coord_ab nq --shards 1 2 4 --generator rust --server-cpus 0-2 --client-cpus 3 --concurrency 1 8 32 --seconds 20 --warmup 3 --check 200 --out coord_ab_nq",
+  "where": "one GitHub Actions ubuntu-latest runner (4 vCPUs) through ~/Projects/bin/offload -L, as the earlier cross-process runs; the CPU model is recorded, not chosen. The shards and the coordinator are pinned to cores 0-2, the compiled generator and the driver to core 3.",
+  "arms": {
+    "one_trip": "SE_COORD_ONE_TRIP=1",
+    "two_phase": "SE_COORD_ONE_TRIP=0"
+  },
+  "order": "per layout the shard processes start once; coordinator blocks run one_trip, two_phase, two_phase, one_trip, each a fresh coordinator process",
+  "definitions": [
+    "A block: a fresh coordinator, every NQ query once through it untimed (fills the one-trip arm's term cache; warms the shards' pages for both arms), a top-k check of the first 200 queries against one serve process over the whole corpus (same documents up to the order of equal scores), then closed-loop rows at 1, 8 and 32 clients, 20 s each after 3 s of warm-up.",
+    "q/s, p50 and p99 of a row are the generator's (external latency, from send to the full response); an arm's value at a layout and client count is the median of its two blocks, and a ratio is one_trip over two_phase.",
+    "Coordinator CPU per query: the coordinator process's user + system CPU from /proc over the row, warm-up included, divided by the row's requests.",
+    "paths: the coordinator's own count of queries by path over a row (/health), warm-up included."
+  ],
+  "basis": [
+    "results/xproc_node_nq.json (AMD EPYC 9V74, same pinning, compiled generator): one serve process over NQ answers 747 to 756 q/s at 8 clients with 2.8 of its 3 cores busy, about 3.7 ms of CPU a query.",
+    "results/xproc_scale_nq.json (Python generator, no pinning): the two-phase coordinator over one shard answered 280 q/s at 8 clients against 533 for one process, and over 2 and 4 shards 166 and 96; at 1 client its p50 was 7.5 ms against 4.6 ms.",
+    "A cost model, not a measurement: a Python request handled by uvicorn and FastAPI costs about 0.6 to 0.7 ms of CPU and an outgoing httpx request about 0.4 ms. Two-phase per query: the coordinator's inbound request plus two outgoing per shard, and each shard's /stats and /search. One-trip removes one outgoing request and one shard request per shard, and adds a local analyze. That puts the two-phase CPU a query at about 5.9 ms over 1 shard, 7.9 over 2 and 12.1 over 4, and one-trip at about 4.9, 5.9 and 8.1: ratios of q/s, when the 3 server cores are the limit, of about 1.20, 1.34 and 1.49.",
+    "At 1 client, one-trip saves one round trip of a few milliseconds out of a p50 of about 7 ms over the coordinator, so the p50 ratio should be about 0.75 to 0.90."
+  ],
+  "claims": [
+    {
+      "id": "exact",
+      "claim": "Every block of both arms in every layout answers all 200 checked queries like one process up to tie order, and its warm pass answers every query with 200.",
+      "p": 0.97
+    },
+    {
+      "id": "paths_pure",
+      "claim": "No row of a one_trip block takes a two_phase or stale query, and no row of a two_phase block takes a one_trip query.",
+      "p": 0.95
+    },
+    {
+      "id": "qps_up_1",
+      "claim": "1 shard, 8 clients: one_trip q/s at least 1.10 times two_phase's.",
+      "p": 0.75
+    },
+    {
+      "id": "qps_much_up_1",
+      "claim": "1 shard, 8 clients: one_trip q/s at least 1.30 times two_phase's.",
+      "p": 0.3
+    },
+    {
+      "id": "qps_up_2",
+      "claim": "2 shards, 8 clients: one_trip q/s at least 1.15 times two_phase's.",
+      "p": 0.7
+    },
+    {
+      "id": "qps_up_4",
+      "claim": "4 shards, 8 clients: one_trip q/s at least 1.25 times two_phase's.",
+      "p": 0.6
+    },
+    {
+      "id": "gain_grows",
+      "claim": "The 8-client q/s ratio does not fall from 1 to 2 shards or from 2 to 4.",
+      "p": 0.55
+    },
+    {
+      "id": "p50_down_1_client",
+      "claim": "1 client, every layout: one_trip p50 at most 0.90 times two_phase's.",
+      "p": 0.6
+    },
+    {
+      "id": "coord_cpu_down",
+      "claim": "8 clients, every layout: the coordinator's CPU per query under one_trip at most 0.85 times two_phase's.",
+      "p": 0.7
+    },
+    {
+      "id": "not_worse_32",
+      "claim": "32 clients, every layout: one_trip q/s at least two_phase's.",
+      "p": 0.8
+    }
+  ],
+  "scored_by": "python -m search_engine.bench.coord_ab outcome coord_ab_nq (coord_ab.CLAIMS and score, committed with this file)",
+  "decisions": [
+    "If exact or paths_pure fails, the one-trip path is wrong or the harness is: no ratio is reported until it is fixed.",
+    "The README's cross-process section gets the A/B as a table with each arm, and says plainly which layouts and loads the one-trip path helps; the default stays one-trip unless it is slower somewhere, and then the README says where.",
+    "No cluster-scale claim: every process shares one 4-vCPU machine."
+  ],
+  "limits": [
+    "One runner, one CPU model, two blocks an arm per layout; a ratio inside the spread of an arm's two blocks is not a difference.",
+    "The query set repeats: after the warm pass every term of every query is cached, the best case for the one-trip path; a stream of new queries would pay a /stats fetch for each unseen term.",
+    "The shard indexes are static, so no generation changes during the run; the cost of falling back after a refresh is not measured."
+  ]
+}

@@ -702,6 +702,33 @@ def xproc_scale() -> str:
     return "\n".join(rows)
 
 
+def coord_ab() -> str:
+    """The coordinator's one-trip path against its two-phase path, same build,
+    over 1, 2 and 4 shards on one runner (results/coord_ab_nq_outcome.json):
+    each cell is the median of an arm's two blocks."""
+    d = J("coord_ab_nq_outcome")
+    cores = {(r["shards"], r["clients"]): r for r in d["cores"]}
+    rows = [
+        "| Shards (single machine) | Clients | QPS one-trip / two-phase (ratio) "
+        "| p50 ms one-trip / two-phase | p99 ms one-trip / two-phase "
+        "| Coordinator CPU ms per query one-trip / two-phase "
+        "| Coordinator vCPUs busy one-trip / two-phase |",
+        "|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for r in d["summary"]:
+        one, two = r["one_trip"], r["two_phase"]
+        c = cores[(r["shards"], r["clients"])]
+        rows.append(
+            f"| {r['shards']} | {r['clients']} "
+            f"| {one['qps']:,.0f} / {two['qps']:,.0f} ({r['one_over_two']['qps']:.2f}) "
+            f"| {one['p50']:.1f} / {two['p50']:.1f} | {one['p99']:.1f} / {two['p99']:.1f} "
+            f"| {one['coordinator_cpu_ms_per_query']:.2f} / "
+            f"{two['coordinator_cpu_ms_per_query']:.2f} "
+            f"| {c['one_trip']['coordinator']:.2f} / {c['two_phase']['coordinator']:.2f} |"
+        )
+    return "\n".join(rows)
+
+
 def xproc_faults() -> str:
     """A serve process of shard 0 killed under open-loop load, with and
     without a second replica (results/xproc_scale_nq.json, ``faults``)."""
@@ -1671,6 +1698,7 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "bm25_speed": bm25_speed,
     "xproc_scale": xproc_scale,
     "xproc_node": xproc_node,
+    "coord_ab": coord_ab,
     "evaluator_ab": evaluator_ab,
     "evaluator_ab_runs": evaluator_ab_runs,
     "served_ab": served_ab,

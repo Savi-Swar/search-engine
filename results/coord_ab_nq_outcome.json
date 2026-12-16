@@ -1,0 +1,425 @@
+{
+  "claims": [
+    {
+      "id": "exact",
+      "what": "every block's top-k agrees with one process, up to tie order",
+      "value": 0,
+      "op": "eq",
+      "bound": 0,
+      "held": true
+    },
+    {
+      "id": "paths_pure",
+      "what": "rows of a one-trip block take no two-phase query, and the reverse",
+      "value": 0,
+      "op": "eq",
+      "bound": 0,
+      "held": true
+    },
+    {
+      "id": "qps_up_1",
+      "what": "1 shard, 8 clients: one-trip q/s over two-phase",
+      "value": 1.4514831651109983,
+      "op": "ge",
+      "bound": 1.1,
+      "held": true
+    },
+    {
+      "id": "qps_much_up_1",
+      "what": "1 shard, 8 clients: one-trip q/s over two-phase",
+      "value": 1.4514831651109983,
+      "op": "ge",
+      "bound": 1.3,
+      "held": true
+    },
+    {
+      "id": "qps_up_2",
+      "what": "2 shards, 8 clients: one-trip q/s over two-phase",
+      "value": 1.6477726816849407,
+      "op": "ge",
+      "bound": 1.15,
+      "held": true
+    },
+    {
+      "id": "qps_up_4",
+      "what": "4 shards, 8 clients: one-trip q/s over two-phase",
+      "value": 1.750192835296878,
+      "op": "ge",
+      "bound": 1.25,
+      "held": true
+    },
+    {
+      "id": "gain_grows",
+      "what": "the 8-client q/s ratio does not fall as shards are added",
+      "value": 0,
+      "op": "eq",
+      "bound": 0,
+      "held": true
+    },
+    {
+      "id": "p50_down_1_client",
+      "what": "1 client, every layout: one-trip p50 over two-phase",
+      "value": 0.8231699383862335,
+      "op": "le",
+      "bound": 0.9,
+      "held": true
+    },
+    {
+      "id": "coord_cpu_down",
+      "what": "8 clients, every layout: coordinator CPU per query ratio",
+      "value": 0.5832815697671866,
+      "op": "le",
+      "bound": 0.85,
+      "held": true
+    },
+    {
+      "id": "not_worse_32",
+      "what": "32 clients, every layout: one-trip q/s over two-phase",
+      "value": 1.5233201222790063,
+      "op": "ge",
+      "bound": 1.0,
+      "held": true
+    }
+  ],
+  "held": 10,
+  "of": 10,
+  "missed": [],
+  "summary": [
+    {
+      "shards": 1,
+      "clients": 1,
+      "one_trip": {
+        "qps": 167.12262754861035,
+        "p50": 5.63417799999999,
+        "p99": 15.570474000001333,
+        "coordinator_cpu_ms_per_query": 1.7215518491582626
+      },
+      "two_phase": {
+        "qps": 133.69722788252687,
+        "p50": 6.8444894999997175,
+        "p99": 17.41741650000006,
+        "coordinator_cpu_ms_per_query": 2.6640097135020198
+      },
+      "one_over_two": {
+        "qps": 1.250008172910307,
+        "p50": 0.8231699383862335,
+        "p99": 0.8939600198457263,
+        "coordinator_cpu_ms_per_query": 0.6462258153312689
+      }
+    },
+    {
+      "shards": 1,
+      "clients": 8,
+      "one_trip": {
+        "qps": 385.5155128529585,
+        "p50": 19.822932000000293,
+        "p99": 45.75865149999814,
+        "coordinator_cpu_ms_per_query": 1.8137252861602498
+      },
+      "two_phase": {
+        "qps": 265.6010914349649,
+        "p50": 28.999490499999947,
+        "p99": 56.22371249999958,
+        "coordinator_cpu_ms_per_query": 3.1095192788007817
+      },
+      "one_over_two": {
+        "qps": 1.4514831651109983,
+        "p50": 0.6835613887768245,
+        "p99": 0.8138674851824927,
+        "coordinator_cpu_ms_per_query": 0.5832815697671866
+      }
+    },
+    {
+      "shards": 1,
+      "clients": 32,
+      "one_trip": {
+        "qps": 327.85902508098053,
+        "p50": 81.97414450000018,
+        "p99": 296.9918585000002,
+        "coordinator_cpu_ms_per_query": 3.2348069706970906
+      },
+      "two_phase": {
+        "qps": 215.22660948670313,
+        "p50": 131.00550649999974,
+        "p99": 371.16285099999936,
+        "coordinator_cpu_ms_per_query": 5.232814431843558
+      },
+      "one_over_two": {
+        "qps": 1.5233201222790063,
+        "p50": 0.6257305260676225,
+        "p99": 0.8001659048038746,
+        "coordinator_cpu_ms_per_query": 0.6181772758865911
+      }
+    },
+    {
+      "shards": 2,
+      "clients": 1,
+      "one_trip": {
+        "qps": 181.34459811574152,
+        "p50": 5.204491500000241,
+        "p99": 12.306738500000414,
+        "coordinator_cpu_ms_per_query": 2.6640303211664262
+      },
+      "two_phase": {
+        "qps": 129.49678790594376,
+        "p50": 7.323831999999975,
+        "p99": 14.662641499999296,
+        "coordinator_cpu_ms_per_query": 4.503649991891557
+      },
+      "one_over_two": {
+        "qps": 1.400379121738957,
+        "p50": 0.7106240967843418,
+        "p99": 0.8393261541585808,
+        "coordinator_cpu_ms_per_query": 0.5915269450252104
+      }
+    },
+    {
+      "shards": 2,
+      "clients": 8,
+      "one_trip": {
+        "qps": 244.58088942741017,
+        "p50": 31.214407999999416,
+        "p99": 61.431400500000066,
+        "coordinator_cpu_ms_per_query": 3.827530229805747
+      },
+      "two_phase": {
+        "qps": 148.43120786376454,
+        "p50": 51.10848950000069,
+        "p99": 101.39331499999926,
+        "coordinator_cpu_ms_per_query": 7.009610509667496
+      },
+      "one_over_two": {
+        "qps": 1.6477726816849407,
+        "p50": 0.61074800498651,
+        "p99": 0.6058722954269767,
+        "coordinator_cpu_ms_per_query": 0.5460403576670778
+      }
+    },
+    {
+      "shards": 2,
+      "clients": 32,
+      "one_trip": {
+        "qps": 221.74565692199977,
+        "p50": 128.24744550000045,
+        "p99": 362.3234530000001,
+        "coordinator_cpu_ms_per_query": 4.565797306281563
+      },
+      "two_phase": {
+        "qps": 134.6493549771142,
+        "p50": 220.26148949999993,
+        "p99": 509.7060014999988,
+        "coordinator_cpu_ms_per_query": 7.946181698485844
+      },
+      "one_over_two": {
+        "qps": 1.6468378698114743,
+        "p50": 0.5822508773146224,
+        "p99": 0.7108479239674028,
+        "coordinator_cpu_ms_per_query": 0.5745900961655057
+      }
+    },
+    {
+      "shards": 4,
+      "clients": 1,
+      "one_trip": {
+        "qps": 140.66252415005403,
+        "p50": 6.828368500000792,
+        "p99": 12.934984499999302,
+        "coordinator_cpu_ms_per_query": 4.731336270213161
+      },
+      "two_phase": {
+        "qps": 93.93325429702028,
+        "p50": 10.293485999999241,
+        "p99": 16.847234499999697,
+        "coordinator_cpu_ms_per_query": 8.087305110137045
+      },
+      "one_over_two": {
+        "qps": 1.4974731281562346,
+        "p50": 0.6633679299705946,
+        "p99": 0.7677808782206679,
+        "coordinator_cpu_ms_per_query": 0.5850324929972853
+      }
+    },
+    {
+      "shards": 4,
+      "clients": 8,
+      "one_trip": {
+        "qps": 144.02718633533925,
+        "p50": 51.66565549999902,
+        "p99": 113.4815680000001,
+        "coordinator_cpu_ms_per_query": 7.524659512455537
+      },
+      "two_phase": {
+        "qps": 82.29218142748739,
+        "p50": 92.4442059999997,
+        "p99": 172.10849400000018,
+        "coordinator_cpu_ms_per_query": 13.761503082997265
+      },
+      "one_over_two": {
+        "qps": 1.750192835296878,
+        "p50": 0.5588847342147023,
+        "p99": 0.659360647243825,
+        "coordinator_cpu_ms_per_query": 0.5467905262291058
+      }
+    },
+    {
+      "shards": 4,
+      "clients": 32,
+      "one_trip": {
+        "qps": 123.87447307911845,
+        "p50": 256.7452890000004,
+        "p99": 318.37546049999867,
+        "coordinator_cpu_ms_per_query": 7.3098721497298005
+      },
+      "two_phase": {
+        "qps": 77.34016571742657,
+        "p50": 405.92571249999975,
+        "p99": 470.2918049999987,
+        "coordinator_cpu_ms_per_query": 12.740235140431095
+      },
+      "one_over_two": {
+        "qps": 1.6016835745052793,
+        "p50": 0.6324932890276089,
+        "p99": 0.6769742893988968,
+        "coordinator_cpu_ms_per_query": 0.5737627342945928
+      }
+    }
+  ],
+  "cores": [
+    {
+      "shards": 1,
+      "clients": 1,
+      "one_trip": {
+        "coordinator": 0.248413146971371,
+        "shards": 0.7714071481079374
+      },
+      "two_phase": {
+        "coordinator": 0.3083537016394634,
+        "shards": 0.7313919491139742
+      }
+    },
+    {
+      "shards": 1,
+      "clients": 8,
+      "one_trip": {
+        "coordinator": 0.6052709440280368,
+        "shards": 1.994151186980217
+      },
+      "two_phase": {
+        "coordinator": 0.7148770747640547,
+        "shards": 1.635766128629209
+      }
+    },
+    {
+      "shards": 1,
+      "clients": 32,
+      "one_trip": {
+        "coordinator": 0.9183998205728411,
+        "shards": 1.737536134804511
+      },
+      "two_phase": {
+        "coordinator": 0.9752847595861895,
+        "shards": 1.319187928734406
+      }
+    },
+    {
+      "shards": 2,
+      "clients": 1,
+      "one_trip": {
+        "coordinator": 0.4179949706197323,
+        "shards": 1.2477105545148004
+      },
+      "two_phase": {
+        "coordinator": 0.5047034243366859,
+        "shards": 1.1167087426815714
+      }
+    },
+    {
+      "shards": 2,
+      "clients": 8,
+      "one_trip": {
+        "coordinator": 0.8102227067187302,
+        "shards": 1.6859642831921922
+      },
+      "two_phase": {
+        "coordinator": 0.9008466486757978,
+        "shards": 1.3079459146028674
+      }
+    },
+    {
+      "shards": 2,
+      "clients": 32,
+      "one_trip": {
+        "coordinator": 0.8767598998578006,
+        "shards": 1.54009173304114
+      },
+      "two_phase": {
+        "coordinator": 0.927034986864716,
+        "shards": 1.2153199953066576
+      }
+    },
+    {
+      "shards": 4,
+      "clients": 1,
+      "one_trip": {
+        "coordinator": 0.5760279858956976,
+        "shards": 1.3877033173047293
+      },
+      "two_phase": {
+        "coordinator": 0.6576331899556946,
+        "shards": 1.2153229843004225
+      }
+    },
+    {
+      "shards": 4,
+      "clients": 8,
+      "one_trip": {
+        "coordinator": 0.93836977791836,
+        "shards": 1.420517841411762
+      },
+      "two_phase": {
+        "coordinator": 0.980480854060827,
+        "shards": 1.0960724928577594
+      }
+    },
+    {
+      "shards": 4,
+      "clients": 32,
+      "one_trip": {
+        "coordinator": 0.7843881249376372,
+        "shards": 1.2749593303249118
+      },
+      "two_phase": {
+        "coordinator": 0.8541787074087305,
+        "shards": 1.1064907620455353
+      }
+    }
+  ],
+  "cpu": "AMD EPYC 7763 64-Core Processor",
+  "extension_build": "release",
+  "order_of_events": [
+    "The prediction (results/coord_ab_nq_prediction.json) was committed and pushed at 8964372 before the run; the run is offload 49922168970 at that commit, on one GitHub Actions runner (AMD EPYC 7763 64-Core Processor, 4 vCPUs on 2 cores), release build.",
+    "Scoring found a bug in the scorer, not in the run: CLAIMS and score sat below the module's main guard, so `python -m search_engine.bench.coord_ab outcome` stopped with a NameError; the tests import the module and missed it. The guard moved to the end of the file, a test now runs the outcome command in a subprocess, and the claims and their scoring are as pushed with the prediction."
+  ],
+  "reading": [
+    "10 of 10 claims held. Every block of both arms answered all 200 checked queries like one process up to tie order (197 or 198 in the identical order), every warm pass answered all 3,452 queries, and no row took the other arm's path or a stale answer.",
+    "At 8 clients one-trip served 1.45, 1.65 and 1.75 times two-phase's queries a second over 1, 2 and 4 shards (385.5 against 265.6, 244.6 against 148.4, 144.0 against 82.3). At 1 client its p50 was 0.82, 0.71 and 0.66 of two-phase's, and at 32 clients its q/s 1.52, 1.65 and 1.60 times. In every cell the arms' blocks were apart: the slower one-trip block beat the faster two-phase block on q/s, p50 and p99.",
+    "At 8 clients the coordinator's CPU per query under one-trip was 0.58, 0.55 and 0.55 of two-phase's.",
+    "At 4 shards and 8 clients the coordinator process kept 0.94 vCPUs busy under one-trip and 0.98 under two-phase, and the shards 1.42 and 1.10: 2.36 and 2.08 of the 3 server vCPUs. Those are three hyperthreads on the runner's two cores, so at least one of them shares a core with the generator's vCPU, and an idle share of them is not a free core. With the coordinator close to one vCPU in both arms, its CPU per query likely set how many queries a second fit."
+  ],
+  "against_my_expectations": [
+    "The gain was larger than the cost model's 1.20, 1.34 and 1.49 at every shard count. The model took the three server vCPUs as the limit, as if they were three cores; at 8 clients over 2 and 4 shards the coordinator alone kept 0.81 to 0.98 vCPUs busy while the shards used 1.10 to 1.69. The server side stayed under its three vCPUs, but they are hyperthreads on two cores, one core shared with the generator, so that is less headroom than it reads as, and the run does not separate the coordinator from the shared cores as the limit. The coordinator, near one vCPU in both arms, is the likely one. As I read it without having measured it, one Python process serves its requests on about one vCPU, so CPU taken off the coordinator becomes queries a second.",
+    "At 1 shard the coordinator was further from one vCPU (0.61 and 0.71 at 8 clients) and the gain was still 1.45; these rows do not say which limit held there."
+  ],
+  "decisions": [
+    "One-trip stays the default (SE_COORD_ONE_TRIP=1): it was faster in every layout and load measured, with the same results.",
+    "The next coordinator step goes after the coordinator's own CPU, which set the q/s at 2 and 4 shards: more coordinator processes or a compiled coordinator, measured against this run's one-trip arm.",
+    "The README's distributed section gets the A/B as a table (each arm's q/s, p50, p99 and coordinator CPU per query by layout and clients)."
+  ],
+  "limits": [
+    "One runner, one CPU model, two blocks an arm per layout. Every process shares one machine of 4 vCPUs on 2 cores (the shards and the coordinator on vCPUs 0-2, the generator on vCPU 3), so this is not a cluster-scale result.",
+    "The query set repeats, so after the warm pass every term was cached (no statistics fetch in any row): the best case for one-trip. A stream of new queries pays a /stats fetch for each unseen term; not measured.",
+    "The shard indexes are static, so no generation changed during the run; the cost of falling back after a refresh is not measured.",
+    "vCPUs busy (the outcome's `cores` key) are each process's CPU seconds over the row's wall time, warm-up included; the coordinator's CPU is read just outside the window of the server side's.",
+    "Coordinator CPU per query is the prediction's measure, the CPU over a row with its warm-up divided by the timed requests only, so it reads 14% to 17% high in both arms (the coordinator's own query count over the row against the timed requests), and the two arms' shares are within 0.02 of each other in every cell, so the ratios stand."
+  ]
+}

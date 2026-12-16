@@ -7650,3 +7650,108 @@ reason = "the second run's CPU model as it records it under machine.cpu"
 near = "(Intel Xeon 6975P-C). The two runs"
 kind = "definition"
 reason = "the first run's CPU model as it records it under machine.cpu"
+
+# -- Coordinator: one round trip against two (results/coord_ab_nq_outcome.json) --
+
+[[n]]
+near = "7763`, 4 vCPUs on"
+text = "4"
+expr = "int(J('coord_ab_nq')['machine']['lscpu']['CPU(s)'])"
+
+[[n]]
+near = "vCPUs on 2 cores; shards"
+text = "2"
+expr = "int(J('coord_ab_nq')['machine']['lscpu']['Core(s) per socket']) * int(J('coord_ab_nq')['machine']['lscpu']['Socket(s)'])"
+
+[[n]]
+near = "split round-robin into 1, 2 and 4 shards"
+kind = "definition"
+reason = "the shard counts the A/B runs (--shards 1 2 4)"
+
+[[n]]
+near = "checks 200 queries against one process"
+kind = "definition"
+reason = "how many queries each block checks (--check 200)"
+
+[[n]]
+near = "and all 10 of"
+text = "10"
+expr = "J('coord_ab_nq_outcome')['held']"
+
+[[n]]
+near = "of 10 held (`results/coord_ab_nq_outcome.json`)"
+text = "10"
+expr = "J('coord_ab_nq_outcome')['of']"
+
+[[n]]
+near = "At 8 clients it serves"
+kind = "definition"
+reason = "the client count of the row compared (--concurrency 1 8 32)"
+
+[[n]]
+near = "it serves 1.45, 1.65 and 1.75 times"
+text = "1.45"
+expr = "[r for r in J('coord_ab_nq_outcome')['summary'] if r['shards'] == 1 and r['clients'] == 8][0]['one_over_two']['qps']"
+fmt = ".2f"
+
+[[n]]
+near = "it serves 1.45, 1.65 and 1.75 times"
+text = "1.65"
+expr = "[r for r in J('coord_ab_nq_outcome')['summary'] if r['shards'] == 2 and r['clients'] == 8][0]['one_over_two']['qps']"
+fmt = ".2f"
+
+[[n]]
+near = "it serves 1.45, 1.65 and 1.75 times"
+text = "1.75"
+expr = "[r for r in J('coord_ab_nq_outcome')['summary'] if r['shards'] == 4 and r['clients'] == 8][0]['one_over_two']['qps']"
+fmt = ".2f"
+
+[[n]]
+near = "the two-phase QPS over 1, 2 and 4 shards"
+kind = "definition"
+reason = "the shard counts the A/B runs (--shards 1 2 4)"
+
+[[n]]
+near = "its p50 is 0.66 to"
+text = "0.66"
+expr = "min(r['one_over_two']['p50'] for r in J('coord_ab_nq_outcome')['summary'] if r['clients'] == 1)"
+fmt = ".2f"
+
+[[n]]
+near = "to 0.82 of the two-phase p50"
+text = "0.82"
+expr = "max(r['one_over_two']['p50'] for r in J('coord_ab_nq_outcome')['summary'] if r['clients'] == 1)"
+fmt = ".2f"
+
+[[n]]
+near = "top 10 for all 200 checked queries"
+kind = "definition"
+reason = "k and the number of checked queries per block (--k 10, --check 200)"
+
+[[n]]
+near = "cost model (1.20, 1.34 and 1.49)"
+kind = "definition"
+reason = "the prediction's modelled ratios, written in its basis before the run (results/coord_ab_nq_prediction.json); tests/test_coord_ab.py pins them there"
+
+[[n]]
+near = "At 8 clients over 2 and 4 shards"
+kind = "definition"
+reason = "the rows the sentence reads (--concurrency 8, --shards 2 4)"
+
+[[n]]
+near = "alone kept 0.81 to"
+text = "0.81"
+expr = "min(r[a]['coordinator'] for r in J('coord_ab_nq_outcome')['cores'] if r['clients'] == 8 and r['shards'] in (2, 4) for a in ('one_trip', 'two_phase'))"
+fmt = ".2f"
+
+[[n]]
+near = "to 0.98 of a vCPU busy"
+text = "0.98"
+expr = "max(r[a]['coordinator'] for r in J('coord_ab_nq_outcome')['cores'] if r['clients'] == 8 and r['shards'] in (2, 4) for a in ('one_trip', 'two_phase'))"
+fmt = ".2f"
+
+[[n]]
+near = "cuts to 0.55 of the two-phase CPU per query there"
+text = "0.55"
+expr = "max(r['one_over_two']['coordinator_cpu_ms_per_query'] for r in J('coord_ab_nq_outcome')['summary'] if r['clients'] == 8 and r['shards'] in (2, 4))"
+fmt = ".2f"
