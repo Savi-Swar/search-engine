@@ -604,6 +604,25 @@ The first runner run (raw index, Intel Xeon Platinum 8573C, `results/evaluator_a
 
 The rule picks N = 32. It took 0.975 of the base's time on the held-out queries and 0.980 paired, the same whichever arm ran first. The slowest 1% got no faster, at 1.004 of the base's time in rounds and 1.001 paired, and the p99 rose. The steps say why. Over all queries the tiers took out 8.1% of the steps and each remaining step cost 6% more, with more seeking: 0.258 seeks a step against 0.231. On the slowest 1% they took out only 3.7%, and steps 4% dearer cancel that. Those queries scan 14.4 essential lists a step; the likely reason, not measured, is that lowering one long list's bound seldom moves enough of the others out of the essential set. The 50M tail is bound by its step count, and tiers take the fewest steps out of the slowest queries, so they were not run at 50M: they stay opt-in, and the next change has to cut the steps of queries with many long lists.
 
+#### Doc-id ranges at 50M: a lower p99 for one client, a cost with every core busy
+
+Doc-id ranges (`ranges`, arm modifier `+rN`, opt-in) run one query as N MaxScore runs over consecutive doc-id ranges, each on its own thread. The runs share the k-th score through one atomic, so the top-k stays exact. The rule in `bench/ranges_rule.py` was fixed before its HotpotQA run. It chose two equal doc-id halves on every query (`maxscore+nt+pf8+r2+l0`); the base is `maxscore+nt+pf8`. Each 50M run (`bench/marco_v2_cost.py --arms`, a runner with 4 vCPUs on 2 cores) timed every dev and dev2 query at one, two and four client threads, against a prediction frozen before the run.
+
+<!-- BEGIN GENERATED: ranges_50m -->
+| Run | Arm | p99, 1 client | p99, 2 clients | p99, 4 clients (every vCPU) | q/s, 4 clients | CPU per query, 1 client |
+|---|---|---:|---:|---:|---:|---:|
+| first run (publish every step), Intel(R) Xeon(R) 6975P-C | base | 92.7 ms | 93.2 ms | 136.5 ms | 198.2 | 13.2 ms |
+| first run (publish every step), Intel(R) Xeon(R) 6975P-C | two ranges | 68.2 ms | 73.9 ms | 133.0 ms | 183.2 | 17.5 ms |
+| first run (publish every step), Intel(R) Xeon(R) 6975P-C | ranges / base | 0.735 | 0.793 | 0.975 | 0.924 | 1.33 |
+| after the fix (publish on rise), AMD EPYC 7763 | base | 115.4 ms | 117.9 ms | 179.5 ms | 148.0 | 17.4 ms |
+| after the fix (publish on rise), AMD EPYC 7763 | two ranges | 71.6 ms | 104.9 ms | 198.3 ms | 129.1 | 20.3 ms |
+| after the fix (publish on rise), AMD EPYC 7763 | ranges / base | 0.620 | 0.890 | 1.105 | 0.872 | 1.17 |
+<!-- END GENERATED: ranges_50m -->
+
+**Which p99 it improves.** With one client the split cut the p99 to 0.620 of the base's after the fix (71.6 ms against 115.4 ms), at 1.17 times the CPU per query. With two clients it was 0.890. With every vCPU busy it costs: the p99 was 1.105 times the base's, at 0.872 of its queries a second, because a split query's second range takes a core another query would have used. Every top-k was exact in every pass of both runs.
+
+**The first run had a bug.** A range published its k-th score to the shared atomic after every scored document, so on few-term queries every step wrote a cache line the other core reads. As a result, 44 queries that took over 20 ms got more than 1.2 times slower, and CPU per query was 1.33 times the base's. After the fix, a range publishes only a score that rose. No query got slower, and the extra CPU on the base's fastest tenth fell from 4.02 times to 1.41 times. The two runs ran on different CPUs, so they compare arms within a run, not one run with the other. The first run held 8 of its 10 claims and the second 9 of 12; the second missed the loaded p99, the loaded queries a second and CPU per query at most 1.15 times the base's. Ranges stay opt-in (`results/marco_v2_ranges_outcome.json`, `results/marco_v2_ranges2_outcome.json`).
+
 ### Hybrid fusion and reranking on BEIR (nDCG@10)
 
 Dense retrieval: `BAAI/bge-small-en-v1.5` (`384`-dimensional) encoded on MPS, served from our HNSW (`M = 16`, `ef_construction = 200`, `ef = 256`, `k = 100`). Fusion: reciprocal rank fusion, `k = 60`, over the BM25 and dense top-100. Convex fusion is implemented and unit-tested but not tuned or reported. Reranker: zero-shot `cross-encoder/ms-marco-MiniLM-L-6-v2` over the top-100 of the list named. Deltas are nDCG@10 points over our BM25. Quality numbers are deterministic given the model weights; no timing is claimed here.

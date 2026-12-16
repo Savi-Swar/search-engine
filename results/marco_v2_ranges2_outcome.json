@@ -1,0 +1,283 @@
+{
+ "claims": [
+  {
+   "id": "same_results",
+   "claim": "Every arm returns plain MaxScore's top-k (documents and score bits) on every query in every pass: one, two and four threads and paired.",
+   "value": {
+    "maxscore": 0,
+    "maxscore+nt+pf8": 0,
+    "maxscore+nt+pf8+r2+l0": 0
+   },
+   "held": true
+  },
+  {
+   "id": "one_client_p99_down",
+   "claim": "The ranges arm's one-client p99 is at most 0.80 times the base's.",
+   "value": 71.551977,
+   "bound": 92.2870688,
+   "held": true
+  },
+  {
+   "id": "one_client_p99_much_down",
+   "claim": "The ranges arm's one-client p99 is at most 0.65 times the base's (the proposal's 50 to 60 ms from 92).",
+   "value": 71.551977,
+   "bound": 74.9832434,
+   "held": true
+  },
+  {
+   "id": "tail_faster",
+   "claim": "The ranges arm's tail_ratio is at most 0.70.",
+   "value": 0.5872228330706942,
+   "bound": 0.7,
+   "held": true
+  },
+  {
+   "id": "two_client_p99_down",
+   "claim": "The ranges arm's two-client p99 is below the base's.",
+   "value": 104.924249,
+   "bound": 117.905831,
+   "held": true
+  },
+  {
+   "id": "loaded_p99_flat",
+   "claim": "The ranges arm's loaded p99 is at most 1.05 times the base's.",
+   "value": 198.307302,
+   "bound": 188.48214735000002,
+   "held": false
+  },
+  {
+   "id": "loaded_p99_bounded",
+   "claim": "The ranges arm's loaded p99 is at most 1.15 times the base's.",
+   "value": 198.307302,
+   "bound": 206.43282804999998,
+   "held": true
+  },
+  {
+   "id": "loaded_qps_kept",
+   "claim": "The ranges arm's loaded q/s are at least 0.90 times the base's.",
+   "value": 129.1085517592756,
+   "bound": 133.22051408366545,
+   "held": false
+  },
+  {
+   "id": "cpu_bounded",
+   "claim": "The ranges arm's cpu_per_query is at most 1.15 times the base's.",
+   "value": 20.311389049608994,
+   "bound": 19.97352797581256,
+   "held": false
+  },
+  {
+   "id": "cpu_paid",
+   "claim": "The ranges arm's cpu_per_query is at least the base's: the split adds work, it does not remove it.",
+   "value": 20.311389049608994,
+   "bound": 17.368285196358748,
+   "held": true
+  },
+  {
+   "id": "few_slowed",
+   "claim": "At most 5 queries that take over 20 ms under the base take more than 1.2 times that with the ranges arm (one-thread per-query medians; the first run: 44).",
+   "value": 0,
+   "bound": 5,
+   "held": true
+  },
+  {
+   "id": "shares_bounded",
+   "claim": "On no query does a range publish its k-th score more often than it pushes into its heap (EvalStats.shares at most heap_pushes, summed over the query's ranges).",
+   "value": 0,
+   "bound": 0,
+   "held": true
+  }
+ ],
+ "held": 9,
+ "of": 12,
+ "missed": [
+  "loaded_p99_flat",
+  "loaded_qps_kept",
+  "cpu_bounded"
+ ],
+ "values": {
+  "queries": 8184,
+  "slowest": 81,
+  "arms": {
+   "maxscore": {
+    "ratio": 1.0,
+    "slowest_ratio": 1.0,
+    "mismatches": 0,
+    "one_client_p99_ms": 128.500941,
+    "one_client_qps": 34.759087287910084,
+    "one_client_cpu_ms_per_query": 28.759616258553272,
+    "two_client_p99_ms": 130.457404,
+    "two_client_qps": 68.74349450755932,
+    "two_client_cpu_ms_per_query": 28.814366103616816,
+    "loaded_p99_ms": 209.790604,
+    "loaded_qps": 99.51618102751334,
+    "loaded_cpu_ms_per_query": 38.49136156683774,
+    "cpu_ms_per_query": 28.759616258553272
+   },
+   "maxscore+nt+pf8": {
+    "ratio": 0.6030602461549806,
+    "slowest_ratio": 0.9488853059185652,
+    "mismatches": 0,
+    "one_client_p99_ms": 115.358836,
+    "one_client_qps": 57.54662916769023,
+    "one_client_cpu_ms_per_query": 17.368285196358748,
+    "two_client_p99_ms": 117.905831,
+    "two_client_qps": 111.3956853591927,
+    "two_client_cpu_ms_per_query": 17.64418708308895,
+    "loaded_p99_ms": 179.506807,
+    "loaded_qps": 148.02279342629492,
+    "loaded_cpu_ms_per_query": 25.896533796798632,
+    "cpu_ms_per_query": 17.368285196358748,
+    "paired_ratio": 0.6139363861127816
+   },
+   "maxscore+nt+pf8+r2+l0": {
+    "ratio": 0.3678409042990134,
+    "slowest_ratio": 0.5572071176006522,
+    "mismatches": 0,
+    "one_client_p99_ms": 71.551977,
+    "one_client_qps": 92.47934156655297,
+    "one_client_cpu_ms_per_query": 20.311389049608994,
+    "two_client_p99_ms": 104.924249,
+    "two_client_qps": 124.79044217531654,
+    "two_client_cpu_ms_per_query": 29.531549578323556,
+    "loaded_p99_ms": 198.307302,
+    "loaded_qps": 129.1085517592756,
+    "loaded_cpu_ms_per_query": 29.834748876344086,
+    "cpu_ms_per_query": 20.311389049608994,
+    "paired_ratio": 0.37923746728815877,
+    "tail_ratio": 0.5872228330706942
+   }
+  }
+ },
+ "ranges_over_base": {
+  "one_client_p99_ms": 0.6202557123582627,
+  "one_client_qps": 1.6070331643069695,
+  "two_client_p99_ms": 0.8898987277397672,
+  "two_client_qps": 1.1202448440703316,
+  "loaded_p99_ms": 1.1047341619752613,
+  "loaded_qps": 0.8722207490535078,
+  "one_client_cpu_ms_per_query": 1.1694527594392143,
+  "two_client_cpu_ms_per_query": 1.6737268449521276,
+  "loaded_cpu_ms_per_query": 1.1520749885080104
+ },
+ "by_group": {
+  "slowed": 0,
+  "slowed_terms_median": null,
+  "shares_over_heap_pushes": 0,
+  "base_tenths": [
+   {
+    "time": 0.7920879992934498,
+    "cpu": 1.4099757584480455,
+    "base_median_ms": 0.6076015,
+    "terms_median": 2.0
+   },
+   {
+    "time": 0.7523283150167113,
+    "cpu": 1.388466809938846,
+    "base_median_ms": 1.40176,
+    "terms_median": 3.0
+   },
+   {
+    "time": 0.71620400369769,
+    "cpu": 1.330121387621602,
+    "base_median_ms": 2.462021,
+    "terms_median": 3
+   },
+   {
+    "time": 0.6806083406016273,
+    "cpu": 1.2702650161672147,
+    "base_median_ms": 3.949957,
+    "terms_median": 4.0
+   },
+   {
+    "time": 0.6755418045683125,
+    "cpu": 1.2622620034067493,
+    "base_median_ms": 6.335317,
+    "terms_median": 4
+   },
+   {
+    "time": 0.6511776210099429,
+    "cpu": 1.221023263270516,
+    "base_median_ms": 9.6427225,
+    "terms_median": 4.0
+   },
+   {
+    "time": 0.6208366413957891,
+    "cpu": 1.1704701964294904,
+    "base_median_ms": 14.57696,
+    "terms_median": 5.0
+   },
+   {
+    "time": 0.6166617393503876,
+    "cpu": 1.1640361810627657,
+    "base_median_ms": 21.685551,
+    "terms_median": 5
+   },
+   {
+    "time": 0.6003781552521034,
+    "cpu": 1.1354250566034672,
+    "base_median_ms": 34.991427,
+    "terms_median": 5.0
+   },
+   {
+    "time": 0.5884481992729563,
+    "cpu": 1.1121327545475386,
+    "base_median_ms": 64.255006,
+    "terms_median": 7
+   }
+  ],
+  "base_slowest_1pct": {
+   "time": 0.5856851966747126,
+   "cpu": 1.0984983291932227,
+   "base_median_ms": 150.336906,
+   "terms_median": 8
+  },
+  "ranges_slowest_1pct": {
+   "time": 0.593035633042281,
+   "cpu": 1.111453879247284,
+   "base_median_ms": 150.336906,
+   "terms_median": 8
+  },
+  "all": {
+   "time": 0.6099571421666582,
+   "cpu": 1.150158230641429,
+   "base_median_ms": 7.8871165,
+   "terms_median": 4.0
+  }
+ },
+ "queries_split": 8184,
+ "cpu": "AMD EPYC 7763 64-Core Processor",
+ "lscpu": {
+  "CPU(s)": "4",
+  "Thread(s) per core": "2",
+  "Core(s) per socket": "2",
+  "L3 cache": "32 MiB (1 instance)"
+ },
+ "extension_build": "release",
+ "order_of_events": [
+  "2026-12-16: the prediction was pushed at 807b66a before the run; offload 49890943105 ran that commit (AMD EPYC 7763, 4 vCPUs on 2 cores, release build) and ended with rc=0 after 6,257 s.",
+  "The run was scored by python -m search_engine.bench.marco_v2_ranges ranges2 into this file."
+ ],
+ "reading": [
+  "Exact: every arm returned plain MaxScore's top 10 on every query in every pass, one, two and four threads and paired, and on no query did a range publish its k-th score more often than it pushed into its heap.",
+  "One client: the ranges arm's p99 was 71.6 ms against the base's 115.4 ms (0.620), and its queries a second 1.607 times the base's. Two clients: 104.9 ms against 117.9 ms (0.890). Four clients, every vCPU busy: 198.3 ms against 179.5 ms (1.105), at 0.872 of the base's queries a second.",
+  "The slowed queries are gone: 0 queries that took over 20 ms under the base took more than 1.2 times that split (the first run: 44). The ranges arm's own slowest 1% took 0.593 of the base's time on the same queries, at 1.111 times its CPU; the base's slowest 1% took 0.586 of its time split.",
+  "CPU per query at one client was 1.17 times the base's: 1.41 times on the base's fastest tenth and 1.11 times on its slowest tenth (the first run: 4.02 and 1.10).",
+  "With every vCPU busy the split costs throughput: a split query adds CPU (1.15 times the base's per query at four clients) and its second range takes a core another query would have used, so the p99 rose.",
+  "The process clock agreed with the threads' sum within 0.3% in every pass."
+ ],
+ "against_my_expectations": [
+  "I expected the one-client p99 at 0.55 to 0.70 of the base's; it was 0.620.",
+  "I expected the loaded p99 at most 1.05 times the base's and at least 0.90 of its queries a second, as in the first run (0.975 at 0.924); it was 1.105 at 0.872. The two runs ran on different CPUs (Intel Xeon 6975P-C, then AMD EPYC 7763), so these runs cannot say how much of that change is the fix and how much the machine.",
+  "I expected CPU per query at most 1.15 times the base's; it was 1.17."
+ ],
+ "decisions": [
+  "The fix holds: exact, no slowed queries, publishes bounded by heap pushes.",
+  "Ranges improve the p99 at one client (0.620 of the base's here, 0.735 before the fix) and at two clients (0.890 here, 0.793 before), and cost p99 and throughput with every vCPU busy (1.105 at 0.872 here, 0.975 at 0.924 before). They stay opt-in; the server default does not change, which would need a served A/B at the load it would run under."
+ ],
+ "limits": [
+  "Two runs, one per code state, on two CPU models: each run compares its arms on one machine, but the two runs do not compare with each other.",
+  "A 4-vCPU runner has 2 cores, so two ranges at two clients share cores through SMT; CPU per query is each thread's own clock, so time a thread spends stalled on memory or sharing a core counts as CPU.",
+  "The loaded pass is a closed loop of four client threads, not an offered rate: it shows what the split costs when every core is busy, not the rate at which the trade-off turns."
+ ]
+}

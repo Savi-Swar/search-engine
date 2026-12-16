@@ -219,3 +219,63 @@ def test_the_probe_runs_both_arms_on_a_small_index():
     one = [r for r in rows if r["query"] == "common"]
     assert {r["arm"] for r in one} == set(ranges_probe.ARMS)
     assert one[0]["steps"] == one[1]["steps"] == 3000 and all(r["cpu_ms"] > 0 for r in rows)
+
+
+def outcome2_fragments(o: dict, first: dict) -> list[str]:
+    """Every number in the second run's prose, rebuilt from its computed keys
+    and the first run's."""
+    v, ob, g = o["values"]["arms"], o["ranges_over_base"], o["by_group"]
+    r, b = v[RANGES], v[BASE]
+    ob1, g1 = first["ranges_over_base"], first["by_group"]
+    return [
+        f"{r['one_client_p99_ms']:.1f} ms against the base's {b['one_client_p99_ms']:.1f} ms "
+        f"({ob['one_client_p99_ms']:.3f})",
+        f"{ob['one_client_qps']:.3f} times the base's",
+        f"{r['two_client_p99_ms']:.1f} ms against {b['two_client_p99_ms']:.1f} ms "
+        f"({ob['two_client_p99_ms']:.3f})",
+        f"{r['loaded_p99_ms']:.1f} ms against {b['loaded_p99_ms']:.1f} ms "
+        f"({ob['loaded_p99_ms']:.3f}), at {ob['loaded_qps']:.3f}",
+        f"{g['slowed']} queries that took over 20 ms",
+        f"(the first run: {g1['slowed']})",
+        f"took {g['ranges_slowest_1pct']['time']:.3f} of the base's time",
+        f"at {g['ranges_slowest_1pct']['cpu']:.3f} times its CPU",
+        f"slowest 1% took {g['base_slowest_1pct']['time']:.3f} of its time split",
+        f"was {ob['one_client_cpu_ms_per_query']:.2f} times the base's",
+        f"{g['base_tenths'][0]['cpu']:.2f} times on the base's fastest tenth and "
+        f"{g['base_tenths'][9]['cpu']:.2f} times on its slowest tenth",
+        f"(the first run: {g1['base_tenths'][0]['cpu']:.2f} and {g1['base_tenths'][9]['cpu']:.2f})",
+        f"({ob['loaded_cpu_ms_per_query']:.2f} times the base's per query at four clients)",
+        f"it was {ob['one_client_p99_ms']:.3f}",
+        f"({ob1['loaded_p99_ms']:.3f} at {ob1['loaded_qps']:.3f}); it was",
+        f"I expected CPU per query at most 1.15 times the base's; it was "
+        f"{ob['one_client_cpu_ms_per_query']:.2f}",
+        f"at one client ({ob['one_client_p99_ms']:.3f} of the base's here, "
+        f"{ob1['one_client_p99_ms']:.3f} before the fix)",
+        f"at two clients ({ob['two_client_p99_ms']:.3f} here, "
+        f"{ob1['two_client_p99_ms']:.3f} before)",
+        f"({ob['loaded_p99_ms']:.3f} at {ob['loaded_qps']:.3f} here, "
+        f"{ob1['loaded_p99_ms']:.3f} at {ob1['loaded_qps']:.3f} before)",
+    ]
+
+
+def test_the_second_runs_prose_numbers_follow_from_its_values():
+    o = json.loads((RESULTS / "marco_v2_ranges2_outcome.json").read_text())
+    first = json.loads((RESULTS / "marco_v2_ranges_outcome.json").read_text())
+    prose = " ".join(" ".join(o[k]) for k in marco_v2_ranges.PROSE)
+    for frag in outcome2_fragments(o, first):
+        assert frag in prose, frag
+    run = json.loads((RESULTS / "marco_v2_ranges2.json").read_text())
+    worst = max(
+        abs(p["process_cpu_ms_per_query"] / p["cpu_ms_per_query"] - 1)
+        for kind in ("one_thread", "threads_2", "all_cores")
+        for arm in run["arms"]["order"]
+        for p in run["arms"][kind][arm]["passes"]
+    )
+    assert worst < 0.003 and "within 0.3%" in prose
+    assert run["machine"]["cpu"].startswith("AMD EPYC 7763") and "AMD EPYC 7763" in prose
+    assert o["held"] == 9
+    assert o["missed"] == ["loaded_p99_flat", "loaded_qps_kept", "cpu_bounded"]
+    # the expected band the basis gave for the one-client p99
+    pred = json.loads((RESULTS / "marco_v2_ranges2_prediction.json").read_text())
+    assert "0.55 to 0.70" in " ".join(pred["basis"]) and "0.55 to 0.70" in prose
+    assert 0.55 <= o["ranges_over_base"]["one_client_p99_ms"] <= 0.70

@@ -1488,6 +1488,46 @@ def tiers_hotpotqa() -> str:
     return "\n".join(rows)
 
 
+RANGES_RUNS = (
+    ("marco_v2_ranges", "first run (publish every step)"),
+    ("marco_v2_ranges2", "after the fix (publish on rise)"),
+)
+
+
+def ranges_50m() -> str:
+    """Two doc-id ranges at 50M against the base, at one, two and four client
+    threads: p99 and the ranges arm's ratio to the base, loaded q/s, CPU per query."""
+    rows = [
+        "| Run | Arm | p99, 1 client | p99, 2 clients | p99, 4 clients (every vCPU) "
+        "| q/s, 4 clients | CPU per query, 1 client |",
+        "|---|---|---:|---:|---:|---:|---:|",
+    ]
+    for name, label in RANGES_RUNS:
+        o = J(f"{name}_outcome")
+        v = o["values"]["arms"]
+        label_cpu = f"{label}, {o['cpu'].split(' 64-Core')[0]}"
+        for arm, text in (("maxscore+nt+pf8", "base"), ("maxscore+nt+pf8+r2+l0", "two ranges")):
+            a = v[arm]
+            cells = [
+                f"{a['one_client_p99_ms']:.1f} ms",
+                f"{a['two_client_p99_ms']:.1f} ms",
+                f"{a['loaded_p99_ms']:.1f} ms",
+                f"{a['loaded_qps']:.1f}",
+                f"{a['cpu_ms_per_query']:.1f} ms",
+            ]
+            rows.append(f"| {label_cpu} | {text} | " + " | ".join(cells) + " |")
+        r = o["ranges_over_base"]
+        cells = [
+            f"{r['one_client_p99_ms']:.3f}",
+            f"{r['two_client_p99_ms']:.3f}",
+            f"{r['loaded_p99_ms']:.3f}",
+            f"{r['loaded_qps']:.3f}",
+            f"{r['one_client_cpu_ms_per_query']:.2f}",
+        ]
+        rows.append(f"| {label_cpu} | ranges / base | " + " | ".join(cells) + " |")
+    return "\n".join(rows)
+
+
 TIE_ARMS = (
     ("exact_trec", "trec_eval's (highest id first)", "exact"),
     ("exact_anserini", "Anserini's (lowest id first)", "exact"),
@@ -1654,6 +1694,7 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "marco_v2_arms": marco_v2_arms,
     "marco_v2_fp": marco_v2_fp,
     "tiers_hotpotqa": tiers_hotpotqa,
+    "ranges_50m": ranges_50m,
     "marco_v2_ties_claims": marco_v2_ties_claims,
     "packed_v3_claims": packed_v3_claims,
     "packed_v3_repeat_claims": packed_v3_repeat_claims,
