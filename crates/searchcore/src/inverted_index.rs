@@ -528,6 +528,8 @@ pub struct EvalStats {
     /// `Bm25Params::ranges`: the doc-id ranges a split query ran as (0 when
     /// it ran whole)
     pub ranges: u64,
+    /// times a range published a higher k-th score to the others
+    pub shares: u64,
     /// CPU time of the threads a split query started, in nanoseconds (the
     /// calling thread's own time is the caller's to measure: `thread_cpu_ns`)
     pub cpu_ns: u64,
@@ -565,6 +567,7 @@ impl std::ops::AddAssign for EvalStats {
         self.postings_skipped += o.postings_skipped;
         self.heap_pushes += o.heap_pushes;
         self.ranges += o.ranges;
+        self.shares += o.shares;
         self.cpu_ns += o.cpu_ns;
     }
 }
@@ -1942,11 +1945,17 @@ impl InvertedIndex {
             if heap.len() >= k {
                 let local = heap.peek().map_or(f32::NEG_INFINITY, |t| t.0);
                 if RANGE {
-                    // scores are non-negative, so their bits order as they do
-                    if local > 0.0 {
+                    // publish only a rise: theta is never above the shared
+                    // score (it came from there or was published), so an
+                    // unchanged k-th score has nothing to add, and an atomic
+                    // write on every scored document moved the shared line
+                    // between the cores at every step (scores are
+                    // non-negative, so their bits order as they do)
+                    if local > theta {
                         shared.fetch_max(local.to_bits(), AtomicOrdering::Relaxed);
+                        work.shares += 1;
+                        theta = local;
                     }
-                    theta = theta.max(local);
                 } else {
                     theta = local;
                 }
@@ -3951,6 +3960,11 @@ mod tests {
                                     whole += 1;
                                 } else {
                                     assert_eq!(w.ranges, ranges as u64, "{q} {p:?}");
+                                    // a range publishes only a k-th score that
+                                    // rose, which takes a heap push: never once
+                                    // a scored document (the shared line then
+                                    // moved between the cores at every step)
+                                    assert!(w.shares <= w.heap_pushes, "{q} {p:?} {w:?}");
                                     split += 1;
                                     cpu += w.cpu_ns;
                                 }

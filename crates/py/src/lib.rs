@@ -736,6 +736,7 @@ impl PyInvertedIndex {
                     ("postings_skipped", w.postings_skipped),
                     ("heap_pushes", w.heap_pushes),
                     ("ranges", w.ranges),
+                    ("shares", w.shares),
                 ]);
                 if cpu {
                     m.insert("cpu_ns", w.cpu_ns);

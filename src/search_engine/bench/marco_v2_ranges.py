@@ -44,7 +44,22 @@ CLAIMS: dict[str, tuple[str, str, float]] = {
     "cpu_bounded": ("cpu_ms_per_query", "le", 1.15),
     "cpu_paid": ("cpu_ms_per_query", "ge", 1.0),
 }
-OPS = {"le": operator.le, "ge": operator.ge, "lt": operator.lt, "gt": operator.gt}
+# a query counts as slowed by the split when it took over SLOW_MS under the
+# base and more than SLOW_FACTOR times that split (one-thread medians)
+SLOW_MS = 20.0
+SLOW_FACTOR = 1.2
+# claims of the second run that are not a ratio to the base: (value, comparison, bound)
+COUNTS: dict[str, tuple[str, str, float]] = {
+    "few_slowed": ("slowed", "le", 5),
+    "shares_bounded": ("shares_over_heap_pushes", "eq", 0),
+}
+OPS = {
+    "eq": operator.eq,
+    "le": operator.le,
+    "ge": operator.ge,
+    "lt": operator.lt,
+    "gt": operator.gt,
+}
 
 
 def arm_values(run: dict[str, Any], raw: dict[str, Any]) -> dict[str, Any]:
@@ -87,6 +102,60 @@ def arm_values(run: dict[str, Any], raw: dict[str, Any]) -> dict[str, Any]:
     return {"queries": n, "slowest": len(slowest), "arms": out}
 
 
+def by_group(raw: dict[str, Any]) -> dict[str, Any]:
+    """Where the ranges arm's time and CPU went against the base's, from the
+    one-thread passes (each query's median over them): by tenth of the base's
+    per-query time, fastest first; on the base's slowest 1%; and on the ranges
+    arm's own slowest 1%, which set its p99."""
+    a_raw = raw["arms"]
+    t = {
+        a: [median(list(q)) for q in zip(*a_raw["one_thread"][a], strict=True)]
+        for a in (BASE, RANGES)
+    }
+    c = {
+        a: [median(list(q)) for q in zip(*a_raw["cpu"]["one_thread"][a], strict=True)]
+        for a in (BASE, RANGES)
+    }
+    n = len(t[BASE])
+    order = sorted(range(n), key=lambda i: (t[BASE][i], i))
+    m = max(1, n // 100)
+
+    terms = a_raw["work"][BASE]["terms"]
+
+    def ratios(ix: list[int]) -> dict[str, float] | None:
+        if not ix:  # a tenth of a run under 10 queries (tests only)
+            return None
+        return {
+            "time": sum(t[RANGES][i] for i in ix) / sum(t[BASE][i] for i in ix),
+            "cpu": sum(c[RANGES][i] for i in ix) / sum(c[BASE][i] for i in ix),
+            "base_median_ms": median([t[BASE][i] for i in ix]) / 1e6,
+            "terms_median": median([terms[i] for i in ix]),
+        }
+
+    own = sorted(range(n), key=lambda i: (t[RANGES][i], i))[-m:]
+    slowed = [
+        i
+        for i in range(n)
+        if t[BASE][i] > SLOW_MS * 1e6 and t[RANGES][i] > SLOW_FACTOR * t[BASE][i]
+    ]
+    work = a_raw["work"][RANGES]
+    return {
+        "slowed": len(slowed),
+        "slowed_terms_median": median([terms[i] for i in slowed]) if slowed else None,
+        # queries where a range published more often than it pushed into its
+        # heap (None: the run predates the shares counter)
+        "shares_over_heap_pushes": sum(
+            s > h for s, h in zip(work["shares"], work["heap_pushes"], strict=True)
+        )
+        if "shares" in work
+        else None,
+        "base_tenths": [ratios(order[d * n // 10 : (d + 1) * n // 10]) for d in range(10)],
+        "base_slowest_1pct": ratios(order[-m:]),
+        "ranges_slowest_1pct": ratios(own),
+        "all": ratios(order),
+    }
+
+
 def over_base(vals: dict[str, Any]) -> dict[str, float]:
     """The ranges arm's values over the base's, at each load."""
     r, b = vals["arms"][RANGES], vals["arms"][BASE]
@@ -95,7 +164,9 @@ def over_base(vals: dict[str, Any]) -> dict[str, float]:
     return {k: r[k] / b[k] for k in keys}
 
 
-def score(prediction: dict[str, Any], run: dict[str, Any], vals: dict[str, Any]) -> list[dict]:
+def score(
+    prediction: dict[str, Any], run: dict[str, Any], vals: dict[str, Any], groups: dict
+) -> list[dict]:
     arms = vals["arms"]
     claims = []
     for c in prediction["claims"]:
@@ -104,6 +175,10 @@ def score(prediction: dict[str, Any], run: dict[str, Any], vals: dict[str, Any])
         if cid == "same_results":
             rec["value"] = {a: v["mismatches"] for a, v in arms.items()}
             rec["held"] = bool(run["same_top_k_every_phase"]) and not any(rec["value"].values())
+        elif cid in COUNTS:
+            key, op, bound = COUNTS[cid]
+            rec["value"], rec["bound"] = groups[key], bound
+            rec["held"] = rec["value"] is not None and OPS[op](rec["value"], bound)
         else:
             key, op, factor = CLAIMS[cid]
             rec["value"] = arms[RANGES][key]
@@ -118,7 +193,8 @@ def ranges_outcome(
 ) -> dict[str, Any]:
     """The computed part of results/marco_v2_ranges_outcome.json."""
     vals = arm_values(run, raw)
-    claims = score(prediction, run, vals)
+    groups = by_group(raw)
+    claims = score(prediction, run, vals, groups)
     ranges = raw["arms"]["work"][RANGES]["ranges"]
     return {
         "claims": claims,
@@ -127,6 +203,7 @@ def ranges_outcome(
         "missed": [c["id"] for c in claims if not c["held"]],
         "values": vals,
         "ranges_over_base": over_base(vals),
+        "by_group": groups,
         "queries_split": sum(r > 1 for r in ranges),
         "cpu": run["machine"]["cpu"],
         "lscpu": {
@@ -137,19 +214,23 @@ def ranges_outcome(
     }
 
 
-def load_run() -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
-    run = json.loads((RESULTS / "marco_v2_ranges.json").read_text())
-    with gzip.open(RESULTS / "marco_v2_ranges_raw.json.gz") as f:
+def load_run(name: str = "ranges") -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+    run = json.loads((RESULTS / f"marco_v2_{name}.json").read_text())
+    with gzip.open(RESULTS / f"marco_v2_{name}_raw.json.gz") as f:
         raw = json.loads(f.read())
-    pred = json.loads((RESULTS / "marco_v2_ranges_prediction.json").read_text())
+    pred = json.loads((RESULTS / f"marco_v2_{name}_prediction.json").read_text())
     return pred, run, raw
 
 
 def main(argv: list[str] | None = None) -> None:
-    if argv if argv is not None else sys.argv[1:]:
-        raise SystemExit("usage: marco_v2_ranges")
-    pred, run, raw = load_run()
-    path = RESULTS / "marco_v2_ranges_outcome.json"
+    """``marco_v2_ranges`` scores the first run, ``marco_v2_ranges ranges2`` the
+    second (after the fix to how a range shares its k-th score)."""
+    args = argv if argv is not None else sys.argv[1:]
+    if len(args) > 1 or (args and args[0] not in ("ranges", "ranges2")):
+        raise SystemExit("usage: marco_v2_ranges [ranges|ranges2]")
+    name = args[0] if args else "ranges"
+    pred, run, raw = load_run(name)
+    path = RESULTS / f"marco_v2_{name}_outcome.json"
     old = json.loads(path.read_text()) if path.exists() else {}
     out = {**ranges_outcome(pred, run, raw), **{k: old[k] for k in PROSE if k in old}}
     path.write_text(json.dumps(out, indent=1) + "\n")

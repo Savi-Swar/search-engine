@@ -53,7 +53,7 @@ from search_engine.bench.wand_profile import COUNTERS, bucket_of
 
 ARMS = ("maxscore", "block_maxscore", "block_max")
 BASE = "maxscore"
-EXTRA_COUNTERS = ("range_skips", "doc_skips", "ranges")
+EXTRA_COUNTERS = ("range_skips", "doc_skips", "ranges", "shares")
 
 
 def _is_number(x: str) -> bool:

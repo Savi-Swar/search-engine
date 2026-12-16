@@ -1,0 +1,267 @@
+{
+ "claims": [
+  {
+   "id": "same_results",
+   "claim": "Every arm returns plain MaxScore's top-k (documents and score bits) on every query in every pass: one, two and four threads and paired.",
+   "value": {
+    "maxscore": 0,
+    "maxscore+nt+pf8": 0,
+    "maxscore+nt+pf8+r2+l0": 0
+   },
+   "held": true
+  },
+  {
+   "id": "one_client_p99_down",
+   "claim": "The ranges arm's one-client p99 is at most 0.80 times the base's.",
+   "value": 68.165622,
+   "bound": 74.1512584,
+   "held": true
+  },
+  {
+   "id": "one_client_p99_much_down",
+   "claim": "The ranges arm's one-client p99 is at most 0.65 times the base's (the proposal's 50 to 60 ms from 92).",
+   "value": 68.165622,
+   "bound": 60.247897449999996,
+   "held": false
+  },
+  {
+   "id": "tail_faster",
+   "claim": "The ranges arm's tail_ratio is at most 0.70.",
+   "value": 0.5008479217206975,
+   "bound": 0.7,
+   "held": true
+  },
+  {
+   "id": "two_client_p99_down",
+   "claim": "The ranges arm's two-client p99 is below the base's.",
+   "value": 73.923379,
+   "bound": 93.215479,
+   "held": true
+  },
+  {
+   "id": "loaded_p99_flat",
+   "claim": "The ranges arm's loaded p99 is at most 1.05 times the base's.",
+   "value": 133.001824,
+   "bound": 143.27809755,
+   "held": true
+  },
+  {
+   "id": "loaded_p99_bounded",
+   "claim": "The ranges arm's loaded p99 is at most 1.15 times the base's.",
+   "value": 133.001824,
+   "bound": 156.92363064999998,
+   "held": true
+  },
+  {
+   "id": "loaded_qps_kept",
+   "claim": "The ranges arm's loaded q/s are at least 0.90 times the base's.",
+   "value": 183.19654020590625,
+   "bound": 178.3729499389954,
+   "held": true
+  },
+  {
+   "id": "cpu_bounded",
+   "claim": "The ranges arm's cpu_per_query is at most 1.15 times the base's.",
+   "value": 17.538440774926684,
+   "bound": 15.161524045478982,
+   "held": false
+  },
+  {
+   "id": "cpu_paid",
+   "claim": "The ranges arm's cpu_per_query is at least the base's: the split adds work, it does not remove it.",
+   "value": 17.538440774926684,
+   "bound": 13.18393395259042,
+   "held": true
+  }
+ ],
+ "held": 8,
+ "of": 10,
+ "missed": [
+  "one_client_p99_much_down",
+  "cpu_bounded"
+ ],
+ "values": {
+  "queries": 8184,
+  "slowest": 81,
+  "arms": {
+   "maxscore": {
+    "ratio": 1.0,
+    "slowest_ratio": 1.0,
+    "mismatches": 0,
+    "one_client_p99_ms": 102.230704,
+    "one_client_qps": 49.31585972484348,
+    "one_client_cpu_ms_per_query": 20.269383264174,
+    "two_client_p99_ms": 102.724341,
+    "two_client_qps": 97.28584096578273,
+    "two_client_cpu_ms_per_query": 20.32216671969697,
+    "loaded_p99_ms": 142.513545,
+    "loaded_qps": 142.55597335910173,
+    "loaded_cpu_ms_per_query": 27.184996568670577,
+    "cpu_ms_per_query": 20.269383264174
+   },
+   "maxscore+nt+pf8": {
+    "ratio": 0.6515515780387844,
+    "slowest_ratio": 0.9517625258095705,
+    "mismatches": 0,
+    "one_client_p99_ms": 92.689073,
+    "one_client_qps": 75.80309876554081,
+    "one_client_cpu_ms_per_query": 13.18393395259042,
+    "two_client_p99_ms": 93.215479,
+    "two_client_qps": 147.58048868924664,
+    "two_client_cpu_ms_per_query": 13.310571784579668,
+    "loaded_p99_ms": 136.455331,
+    "loaded_qps": 198.19216659888377,
+    "loaded_cpu_ms_per_query": 19.494375872678397,
+    "cpu_ms_per_query": 13.18393395259042,
+    "paired_ratio": 0.6591370808155278
+   },
+   "maxscore+nt+pf8+r2+l0": {
+    "ratio": 0.4550044160100191,
+    "slowest_ratio": 0.4766882830233651,
+    "mismatches": 0,
+    "one_client_p99_ms": 68.165622,
+    "one_client_qps": 108.59876993748102,
+    "one_client_cpu_ms_per_query": 17.538440774926684,
+    "two_client_p99_ms": 73.923379,
+    "two_client_qps": 175.7855133892098,
+    "two_client_cpu_ms_per_query": 21.381602789222875,
+    "loaded_p99_ms": 133.001824,
+    "loaded_qps": 183.19654020590625,
+    "loaded_cpu_ms_per_query": 21.265304720552294,
+    "cpu_ms_per_query": 17.538440774926684,
+    "paired_ratio": 0.4552289340410379,
+    "tail_ratio": 0.5008479217206975
+   }
+  }
+ },
+ "ranges_over_base": {
+  "one_client_p99_ms": 0.7354224159734557,
+  "one_client_qps": 1.4326428827583595,
+  "two_client_p99_ms": 0.7930375919647422,
+  "two_client_qps": 1.1911162169909408,
+  "loaded_p99_ms": 0.9746913002614753,
+  "loaded_qps": 0.9243379460938695,
+  "one_client_cpu_ms_per_query": 1.3302888832722555,
+  "two_client_cpu_ms_per_query": 1.6063624564944323,
+  "loaded_cpu_ms_per_query": 1.0908430646582472
+ },
+ "by_group": {
+  "slowed": 44,
+  "slowed_terms_median": 2.0,
+  "shares_over_heap_pushes": null,
+  "base_tenths": [
+   {
+    "time": 2.1293222620243246,
+    "cpu": 4.018723333288043,
+    "base_median_ms": 0.459928,
+    "terms_median": 2.0
+   },
+   {
+    "time": 1.6412354825354694,
+    "cpu": 3.1287808447774488,
+    "base_median_ms": 1.059631,
+    "terms_median": 3.0
+   },
+   {
+    "time": 1.3306236794943849,
+    "cpu": 2.536734391226254,
+    "base_median_ms": 1.860881,
+    "terms_median": 3
+   },
+   {
+    "time": 1.0145846772119431,
+    "cpu": 1.9308629207560657,
+    "base_median_ms": 3.0295445,
+    "terms_median": 4.0
+   },
+   {
+    "time": 1.058430046522113,
+    "cpu": 2.024410757675144,
+    "base_median_ms": 4.756176,
+    "terms_median": 4
+   },
+   {
+    "time": 0.8488231421010463,
+    "cpu": 1.6174641422820353,
+    "base_median_ms": 7.335221,
+    "terms_median": 4.0
+   },
+   {
+    "time": 0.7763228900684676,
+    "cpu": 1.4837938658301717,
+    "base_median_ms": 10.9627085,
+    "terms_median": 5.0
+   },
+   {
+    "time": 0.7266789506027395,
+    "cpu": 1.3888113527342683,
+    "base_median_ms": 16.238911,
+    "terms_median": 5
+   },
+   {
+    "time": 0.6702160129844223,
+    "cpu": 1.2800233703237311,
+    "base_median_ms": 25.9793665,
+    "terms_median": 5.0
+   },
+   {
+    "time": 0.5759017096779768,
+    "cpu": 1.0955886597588738,
+    "base_median_ms": 48.107023,
+    "terms_median": 7
+   }
+  ],
+  "base_slowest_1pct": {
+   "time": 0.5003922142429655,
+   "cpu": 0.9451617213146064,
+   "base_median_ms": 119.874751,
+   "terms_median": 9
+  },
+  "ranges_slowest_1pct": {
+   "time": 1.407463939004695,
+   "cpu": 2.744661437940779,
+   "base_median_ms": 35.705917,
+   "terms_median": 2
+  },
+  "all": {
+   "time": 0.6983398265715419,
+   "cpu": 1.3315231876281537,
+   "base_median_ms": 5.9283035,
+   "terms_median": 4.0
+  }
+ },
+ "queries_split": 8184,
+ "cpu": "Intel(R) Xeon(R) 6975P-C",
+ "lscpu": {
+  "CPU(s)": "4",
+  "Thread(s) per core": "2",
+  "Core(s) per socket": "2",
+  "L3 cache": "480 MiB (1 instance)"
+ },
+ "extension_build": "release",
+ "order_of_events": [
+  "2026-12-16: the prediction was pushed at 285112e before the run; offload 49858700446 ran that commit (Intel Xeon 6975P-C, 4 vCPUs on 2 cores, release build) and ended with rc=0 after 4,710 s.",
+  "The run was scored by python -m search_engine.bench.marco_v2_ranges into this file; the per-group values (by_group) were added to the scorer after the run, to read it, and are not claims."
+ ],
+ "reading": [
+  "Exact: every arm returned plain MaxScore's top 10 on every query in every pass, one, two and four threads and paired.",
+  "One client: the ranges arm's p99 was 68.2 ms against the base's 92.7 ms (0.735), and its queries a second 1.433 times the base's. Two clients: 73.9 ms against 93.2 ms (0.793). Four clients, every vCPU busy: 133.0 ms against 136.5 ms (0.975), at 0.924 of the base's queries a second.",
+  "The base's slowest 1% took 0.50 of the base's time split, at 0.945 of its CPU: on the long queries the split did what the HotpotQA run said.",
+  "The p99 stopped at 0.735 because the split made other queries slower: 44 queries that took over 20 ms under the base took more than 1.2 times that split, median 2 terms. The ranges arm's own slowest 1% took 1.407 times the base's time on the same queries, at 2.745 times its CPU, and they set its p99.",
+  "CPU per query at one client was 1.33 times the base's, almost all of it on short queries: 4.02 times on the base's fastest tenth, 1.10 times on its slowest tenth.",
+  "The cause, found after the run with a local release build (an Apple M4 laptop, results/ranges_probe.json, bench/ranges_probe.py; a diagnostic, not a result): once a range's heap was full it published its k-th score to the shared atomic after every scored document, whether or not the score had risen, so on a query that scores most of its postings (few terms) every step wrote a cache line the other core reads every step. A one-term query of 1.5M postings took 30.70 ms split against 12.06 ms serial with the same steps, at 5.08 times the CPU; padding the atomic to its own cache line did not help (39.15 ms against 12.00), so it was the writes themselves, not a neighbour on the line; publishing only a rise took it to 6.34 ms against 11.87 ms, at 1.06 times the serial CPU."
+ ],
+ "against_my_expectations": [
+  "I expected the one-client p99 at 0.54 to 0.65 of the base's from the HotpotQA run, where a step scans 8.4 lists and a per-step atomic write is a small share of it; at 50M the queries the bug hit hardest are the 1 to 2 term ones, which HotpotQA hardly has.",
+  "I expected CPU per query at most 1.15 times the base's (HotpotQA: 1.05); it was 1.33."
+ ],
+ "decisions": [
+  "The bug is fixed on this branch (a range publishes only a k-th score that rose; EvalStats.shares counts the publishes and the exactness test requires at most one a heap push, which the old code fails). The same arm runs again at 50M against its own prediction, results/marco_v2_ranges2_prediction.json, frozen before that run.",
+  "Ranges stay opt-in whatever the second run shows; this run's numbers stay as measured, with the cause beside them."
+ ],
+ "limits": [
+  "One runner, one CPU model; a 4-vCPU runner has 2 cores, so two ranges at two clients share cores through SMT.",
+  "CPU per query is each thread's own clock, so time a thread spends stalled on memory or sharing a core counts as CPU; the process clock agreed with the threads' sum within 0.3% in every pass.",
+  "The local diagnostic is on a different CPU and a synthetic index, one run of each code state; it shows the mechanism, not the size of the effect at 50M."
+ ]
+}

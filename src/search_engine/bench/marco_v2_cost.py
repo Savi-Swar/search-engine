@@ -327,7 +327,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
 
 
 # pivot_scan: the fused pivot (+fp) may count up to terms^2 more of it, nothing else
-ARM_COUNTERS = (*COUNTERS, "range_skips", "block_checks", "pivot_scan", "ranges")
+ARM_COUNTERS = (*COUNTERS, "range_skips", "block_checks", "pivot_scan", "ranges", "shares")
 
 
 def run_arms(
