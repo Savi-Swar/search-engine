@@ -45,7 +45,7 @@ from pathlib import Path
 from typing import Any
 
 from search_engine import InvertedIndex
-from search_engine.bench.evaluator_ab import keep, pearson
+from search_engine.bench.evaluator_ab import BASE, keep, paired_times, parse_arm, pearson, set_arm
 from search_engine.bench.index_scale import memory
 from search_engine.bench.marco_v2_scale import SETS, load_queries
 from search_engine.bench.util import machine
@@ -301,9 +301,73 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         [all_cores(ix, texts, args.k, args.threads)],
         {"cold": c["cold"], "go_cold": c},
     )
+    if args.arms:
+        run_arms(ix, texts, args, payload, raw, first_top)
     payload["phase"] = "done"
     keep(args.out, payload, raw)
     return payload
+
+
+ARM_COUNTERS = (*COUNTERS, "range_skips", "doc_skips", "block_checks")
+
+
+def run_arms(
+    ix: InvertedIndex,
+    texts: list[str],
+    args: argparse.Namespace,
+    payload: dict[str, Any],
+    raw: dict[str, Any],
+    base_top: list[Any] | None,
+) -> None:
+    """The evaluator arms on the same index and queries, warm. Plain MaxScore
+    (``maxscore``) is the first arm. One thread: one rotation of the arms per
+    round (round r starts at arm r), ``len(arms)`` rounds; then the same with
+    every thread at once; then each other arm paired with plain MaxScore inside
+    every query (base, arm, arm, base, swapping on every query), as
+    ``evaluator_ab.paired_times``. Every arm's top-k is compared with plain
+    MaxScore's from the warm phase on every pass. Saved after every pass."""
+    arms = tuple(args.arms)
+    if arms[0] != BASE:
+        raise SystemExit(f"--arms must start with {BASE}")
+    for a in arms:
+        parse_arm(a)
+    payload["arms"] = {"order": list(arms), "one_thread": {}, "all_cores": {}, "paired": {}}
+    raw["arms"] = {"one_thread": {}, "all_cores": {}, "work": {}, "paired": {}}
+    n = len(arms)
+    for kind, fn in (
+        ("one_thread", lambda: one_thread(ix, texts, args.k)),
+        ("all_cores", lambda: all_cores(ix, texts, args.k, args.threads)),
+    ):
+        for r in range(n):
+            for arm in arms[r:] + arms[:r]:
+                set_arm(ix, arm)
+                res = fn()
+                set_arm(ix, BASE)
+                rec = payload["arms"][kind].setdefault(arm, {"passes": []})
+                mism = sum(1 for a, b in zip(res["top"], base_top or [], strict=True) if a != b)
+                rec["passes"].append(
+                    {
+                        "round": r,
+                        "position": (arms[r:] + arms[:r]).index(arm),
+                        "wall_s": res["wall_s"],
+                        "qps": len(texts) / res["wall_s"],
+                        "mismatches": mism,
+                        "summary": ms_summary(res["ns"]),
+                    }
+                )
+                raw["arms"][kind].setdefault(arm, []).append(res["ns"])
+                if arm not in raw["arms"]["work"]:
+                    raw["arms"]["work"][arm] = {
+                        c: [w.get(c, 0) for w in res["work"]] for c in ARM_COUNTERS
+                    }
+                payload["phase"] = f"arms_{kind}_{r}_{arm}"
+                keep(args.out, payload, raw)
+    for arm in arms[1:]:
+        pt = paired_times(ix, texts, args.k, arm, 1, base_top or [])
+        payload["arms"]["paired"][arm] = {"mismatches": pt["mismatches"]}
+        raw["arms"]["paired"][arm] = {"ns": pt["ns"][0], "base_first": pt["base_first"][0]}
+        payload["phase"] = f"arms_paired_{arm}"
+        keep(args.out, payload, raw)
 
 
 TARGET_QPS = 10_000
@@ -400,6 +464,12 @@ def main() -> None:
     ap.add_argument("--threads", type=int, default=os.cpu_count() or 1)
     ap.add_argument("--rounds", type=int, default=3)
     ap.add_argument("--max-queries", type=int, default=0)
+    ap.add_argument(
+        "--arms",
+        nargs="+",
+        default=[],
+        help="evaluator arms after the four phases, plain maxscore first (evaluator_ab syntax)",
+    )
     ap.add_argument(
         "--no-drop-caches",
         dest="drop_caches",
