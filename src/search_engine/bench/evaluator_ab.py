@@ -59,12 +59,12 @@ EXTRA_COUNTERS = ("range_skips", "doc_skips")
 def parse_arm(arm: str) -> dict:
     """``exhaustive``, ``maxscore``, ``block_maxscore`` or ``block_max``, with
     optional ``+pfN`` (prefetch N postings ahead) and ``+nt`` (norm table) on
-    the two MaxScore evaluators: ``maxscore+nt+pf8``; ``+fp`` (fused pivot) on
-    plain MaxScore only."""
+    the two MaxScore evaluators: ``maxscore+nt+pf8``; ``+fp`` (fused pivot) and
+    ``+tN`` (high tiers of 1/N, N >= 2) on plain MaxScore only."""
     base, *mods = arm.split("+")
     if base not in ("exhaustive", *ARMS):
         raise ValueError(f"unknown evaluator in arm {arm!r}")
-    out = {"base": base, "prefetch": 0, "norm_table": False, "fused_pivot": False}
+    out = {"base": base, "prefetch": 0, "norm_table": False, "fused_pivot": False, "tiers": 0}
     for m in mods:
         if m == "nt":
             out["norm_table"] = True
@@ -72,6 +72,10 @@ def parse_arm(arm: str) -> dict:
             if base != "maxscore":
                 raise ValueError(f"{arm!r}: +fp applies to plain MaxScore only")
             out["fused_pivot"] = True
+        elif m.startswith("t") and m[1:].isdigit() and int(m[1:]) >= 2:
+            if base != "maxscore":
+                raise ValueError(f"{arm!r}: +tN applies to plain MaxScore only")
+            out["tiers"] = int(m[1:])
         elif m.startswith("pf") and m[2:].isdigit() and 0 < int(m[2:]) < 256:
             out["prefetch"] = int(m[2:])
         else:
@@ -89,6 +93,7 @@ def set_arm(ix: InvertedIndex, arm: str) -> None:
     ix.prefetch = a["prefetch"]
     ix.norm_table = a["norm_table"]
     ix.fused_pivot = a["fused_pivot"]
+    ix.tiers = a["tiers"]
 
 
 def split_queries(qids: list[str], seed: int, tune_fraction: float) -> dict[str, str]:

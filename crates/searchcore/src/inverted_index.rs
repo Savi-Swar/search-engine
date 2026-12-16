@@ -91,7 +91,23 @@ pub struct Bm25Params {
     /// unchanged; `pivot_scan` also counts the dropped passes' comparisons,
     /// at most the query's terms squared more.
     pub fused_pivot: bool,
+    /// With `maxscore` (not `block_maxscore`), 0 is off: every posting list
+    /// of at least `TIER_MIN_DF` postings gets a high tier, a copy of its
+    /// postings whose term score (without the query weight) is at least
+    /// `cut`, the score of its `df / tiers`-th best posting. The query then
+    /// reads two lists for such a term: the high tier, with the list's bound,
+    /// and the whole list, bounded by `cut` and passing over the high tier's
+    /// documents. A document is scored from exactly one of the two, with the
+    /// same arithmetic, so results and scores are bit-identical; the low
+    /// postings stop being candidates once the k-th score is out of reach of
+    /// `cut` plus the other lists' bounds. The tiers are built on first use
+    /// and rebuilt when k1, b, the average length, `lucene_norms` or `tiers`
+    /// change.
+    pub tiers: u32,
 }
+
+/// The shortest posting list `Bm25Params::tiers` splits.
+pub const TIER_MIN_DF: usize = 4096;
 
 impl Default for Bm25Params {
     /// Pyserini / Anserini defaults, which are what the BEIR reference numbers
@@ -108,6 +124,7 @@ impl Default for Bm25Params {
             prefetch: 0,
             norm_table: false,
             fused_pivot: false,
+            tiers: 0,
         }
     }
 }
@@ -363,6 +380,7 @@ impl IndexBuilder {
             ext_ids: StrTable::from_strings(&self.ext_ids),
             blocks,
             norm_cache: RwLock::default(),
+            tier_cache: RwLock::default(),
         }
     }
 }
@@ -390,6 +408,28 @@ pub struct InvertedIndex {
     blocks: Blocks,
     /// the per-document norms of `Bm25Params::norm_table`, for one parameter set
     norm_cache: RwLock<Option<Arc<NormTable>>>,
+    /// the high tiers of `Bm25Params::tiers`, for one parameter set
+    tier_cache: RwLock<Option<Arc<TierTable>>>,
+}
+
+/// The high tiers of `Bm25Params::tiers` for one (k1, b, average length,
+/// lucene_norms, tiers): per split term, its cut and the postings at or above it.
+struct TierTable {
+    key: (u32, u32, u32, bool, u32),
+    tiers: HashMap<usize, Tier>,
+}
+
+struct Tier {
+    cut: f32,
+    docs: Vec<u32>,
+    tfs: Vec<u32>,
+}
+
+/// A posting's term score without the query weight. Which tier a posting
+/// belongs to is decided by this one function, at build and at query time.
+#[inline(always)]
+fn impact(tf: f32, norm: f32, k1: f32) -> f32 {
+    tf * (k1 + 1.0) / (tf + norm)
 }
 
 /// `InvertedIndex::norm` of every document for one (k1, b, average length,
@@ -710,6 +750,7 @@ impl InvertedIndex {
             ext_order,
             blocks,
             norm_cache: RwLock::default(),
+            tier_cache: RwLock::default(),
         })
     }
 
@@ -754,6 +795,7 @@ impl InvertedIndex {
             ext_ids: StrTable::from_strings(&ext_ids),
             blocks,
             norm_cache: RwLock::default(),
+            tier_cache: RwLock::default(),
         })
     }
 
@@ -956,6 +998,91 @@ impl InvertedIndex {
         table
     }
 
+    /// Bytes held by the cached high tiers (0 until `tiers` is used).
+    pub fn tier_table_bytes(&self) -> usize {
+        let cache = self.tier_cache.read().unwrap_or_else(|e| e.into_inner());
+        cache
+            .as_ref()
+            .map_or(0, |t| t.tiers.values().map(|x| x.docs.len() * 8).sum())
+    }
+
+    /// Terms split by the cached high tiers, and the postings those hold.
+    pub fn tier_table_stats(&self) -> (usize, usize) {
+        let cache = self.tier_cache.read().unwrap_or_else(|e| e.into_inner());
+        cache.as_ref().map_or((0, 0), |t| {
+            (t.tiers.len(), t.tiers.values().map(|x| x.docs.len()).sum())
+        })
+    }
+
+    /// The high tiers for these parameters, built (and kept, replacing those
+    /// for other parameters) when they are not the cached ones.
+    fn tier_table(&self, params: Bm25Params, avg: f32) -> Arc<TierTable> {
+        let key = (
+            params.k1.to_bits(),
+            params.b.to_bits(),
+            avg.to_bits(),
+            params.lucene_norms,
+            params.tiers,
+        );
+        {
+            let cache = self.tier_cache.read().unwrap_or_else(|e| e.into_inner());
+            if let Some(t) = cache.as_ref().filter(|t| t.key == key) {
+                return Arc::clone(t);
+            }
+        }
+        use rayon::prelude::*;
+        let long: Vec<usize> = (0..self.num_terms())
+            .filter(|&i| self.df(i) as usize >= TIER_MIN_DF)
+            .collect();
+        let tiers = long
+            .into_par_iter()
+            .map(|i| (i, self.build_tier(i, params, avg)))
+            .collect();
+        let table = Arc::new(TierTable { key, tiers });
+        *self.tier_cache.write().unwrap_or_else(|e| e.into_inner()) = Some(Arc::clone(&table));
+        table
+    }
+
+    /// Term `i`'s high tier: its postings whose `impact` is at least that of
+    /// its `df / tiers`-th best (ties at the cut included).
+    fn build_tier(&self, i: usize, params: Bm25Params, avg: f32) -> Tier {
+        fn walk<L: List>(
+            ix: &InvertedIndex,
+            mut l: L,
+            p: Bm25Params,
+            avg: f32,
+        ) -> Vec<(u32, u32, f32)> {
+            let mut out = Vec::with_capacity(l.len());
+            while l.doc() != u32::MAX {
+                let d = l.doc();
+                let tf = l.tf();
+                let norm = ix.norm(ix.doc_len[d as usize], p, avg);
+                out.push((d, tf, impact(tf as f32, norm, p.k1)));
+                l.advance();
+            }
+            out
+        }
+        let all = match &self.packed {
+            None => {
+                let (docs, tfs) = self.postings_of(i);
+                walk(self, RawList { docs, tfs, pos: 0 }, params, avg)
+            }
+            Some(p) => walk(self, self.packed_list(p, i), params, avg),
+        };
+        let keep = (all.len() / params.tiers.max(1) as usize).max(1);
+        let mut imp: Vec<f32> = all.iter().map(|x| x.2).collect();
+        let (_, cut, _) = imp.select_nth_unstable_by(keep - 1, |a, b| b.total_cmp(a));
+        let cut = *cut;
+        let (mut docs, mut tfs) = (Vec::new(), Vec::new());
+        for &(d, tf, x) in &all {
+            if x >= cut {
+                docs.push(d);
+                tfs.push(tf);
+            }
+        }
+        Tier { cut, docs, tfs }
+    }
+
     pub fn num_docs(&self) -> usize {
         self.doc_len.len()
     }
@@ -1152,6 +1279,24 @@ impl InvertedIndex {
                 (id, c * Self::idf(n, df))
             })
         });
+        if params.maxscore && params.tiers > 0 && !params.block_maxscore {
+            let avg = avg.max(f32::MIN_POSITIVE);
+            let table = self.tier_table(params, avg);
+            return match &self.packed {
+                None => {
+                    let cursors = self.tier_cursors(weighted, &table, |term| {
+                        let (docs, tfs) = self.postings_of(term);
+                        RawList { docs, tfs, pos: 0 }
+                    });
+                    self.evaluate::<_, true>(cursors, k, params, avg, deleted, work)
+                }
+                Some(p) => {
+                    let cursors =
+                        self.tier_cursors(weighted, &table, |term| self.packed_list(p, term));
+                    self.evaluate::<_, true>(cursors, k, params, avg, deleted, work)
+                }
+            };
+        }
         // One copy of the evaluators per kind of list, chosen once a query.
         match &self.packed {
             None => {
@@ -1164,10 +1309,11 @@ impl InvertedIndex {
                             w,
                             term,
                             rank: 0,
+                            cut: f32::INFINITY,
                         }
                     })
                     .collect();
-                self.evaluate(cursors, k, params, avg, deleted, work)
+                self.evaluate::<_, false>(cursors, k, params, avg, deleted, work)
             }
             Some(p) => {
                 let cursors = weighted
@@ -1176,11 +1322,48 @@ impl InvertedIndex {
                         w,
                         term,
                         rank: 0,
+                        cut: f32::INFINITY,
                     })
                     .collect();
-                self.evaluate(cursors, k, params, avg, deleted, work)
+                self.evaluate::<_, false>(cursors, k, params, avg, deleted, work)
             }
         }
+    }
+
+    /// The cursors of `Bm25Params::tiers`: each term's whole list, then, for
+    /// a term with a high tier, the tier (after it, so of two equal bounds
+    /// the tier sorts last and is essential whenever the whole list is).
+    fn tier_cursors<'a, L: List>(
+        &self,
+        weighted: impl Iterator<Item = (usize, f32)>,
+        table: &'a TierTable,
+        full: impl Fn(usize) -> L,
+    ) -> Vec<Cursor<TierList<'a, L>>> {
+        let mut out = Vec::new();
+        for (term, w) in weighted {
+            let tier = table.tiers.get(&term);
+            out.push(Cursor {
+                list: TierList::Full(full(term)),
+                w,
+                term,
+                rank: 0,
+                cut: tier.map_or(f32::INFINITY, |t| t.cut),
+            });
+            if let Some(t) = tier {
+                out.push(Cursor {
+                    list: TierList::High(RawList {
+                        docs: &t.docs,
+                        tfs: &t.tfs,
+                        pos: 0,
+                    }),
+                    w,
+                    term,
+                    rank: 0,
+                    cut: f32::INFINITY,
+                });
+            }
+        }
+        out
     }
 
     /// The top `k` of the documents the cursors' lists hold, best first.
@@ -1190,7 +1373,7 @@ impl InvertedIndex {
     /// the raw path measured 5.6% slower than before the evaluators were
     /// generic (`results/raw_path_check.json`).
     #[inline(never)]
-    fn evaluate<L: List>(
+    fn evaluate<L: List, const TIER: bool>(
         &self,
         mut cursors: Vec<Cursor<L>>,
         k: usize,
@@ -1209,13 +1392,14 @@ impl InvertedIndex {
         if cursors.is_empty() {
             return Vec::new();
         }
-        work.terms += cursors.len() as u64;
-        work.postings_total += cursors.iter().map(|c| c.len() as u64).sum::<u64>();
+        let counted = cursors.iter().filter(|c| !TIER || !c.list.is_high());
+        work.terms += counted.clone().count() as u64;
+        work.postings_total += counted.map(|c| c.len() as u64).sum::<u64>();
         let avg = avg.max(f32::MIN_POSITIVE);
         let heap = if params.maxscore {
             let table = params.norm_table.then(|| self.norm_table(params, avg));
             let norms = table.as_ref().map(|t| t.norms.as_slice());
-            self.maxscore(&mut cursors, k, params, avg, deleted, norms, work)
+            self.maxscore::<L, TIER>(&mut cursors, k, params, avg, deleted, norms, work)
         } else if params.block_max {
             self.block_max_wand(&mut cursors, k, params, avg, deleted, work)
         } else {
@@ -1363,7 +1547,7 @@ impl InvertedIndex {
     /// order, with the same summation order as `exhaustive`, so the heap ends
     /// up identical.
     #[allow(clippy::too_many_arguments)]
-    fn maxscore<L: List>(
+    fn maxscore<L: List, const TIER: bool>(
         &self,
         cursors: &mut [Cursor<L>],
         k: usize,
@@ -1376,14 +1560,32 @@ impl InvertedIndex {
         let mut heap: BinaryHeap<HeapItem> = BinaryHeap::with_capacity(k + 1);
         let mut parts: Vec<(usize, f32)> = Vec::with_capacity(cursors.len());
         let ahead = params.prefetch as usize;
-        let ub = self.list_bounds(cursors, params, avg);
+        let mut ub = self.list_bounds(cursors, params, avg);
+        if TIER {
+            // a whole list with a high tier: every posting it scores is below the cut
+            for (b, c) in ub.iter_mut().zip(cursors.iter()) {
+                if c.cut.is_finite() {
+                    *b = b.min(c.w * c.cut);
+                }
+            }
+        }
         let n = cursors.len();
         let mut ord: Vec<usize> = (0..n).collect();
         ord.sort_by(|&a, &b| ub[a].total_cmp(&ub[b]).then(a.cmp(&b)));
-        // prefix[i]: sum of the i smallest list bounds
+        // prefix[i]: sum of the i smallest list bounds. A document gets a split
+        // term's score from its high tier or from its whole list, never both,
+        // so the two add the tier's bound: the whole list (bounded by the cut,
+        // sorted first) adds the cut and the tier the rest. Cursors are in
+        // term order, a term's whole list right before its tier.
         let mut prefix = vec![0.0f32; n + 1];
         for (i, &c) in ord.iter().enumerate() {
-            prefix[i + 1] = prefix[i] + ub[c];
+            let b = if TIER && cursors[c].list.is_high() {
+                debug_assert_eq!(cursors[c - 1].term, cursors[c].term);
+                (ub[c] - ub[c - 1]).max(0.0)
+            } else {
+                ub[c]
+            };
+            prefix[i + 1] = prefix[i] + b;
         }
         let can_beat = |bound: f32, theta: f32| bound * (1.0 + 1e-5) + 1e-6 > theta;
         let at = |c: &Cursor<L>| c.doc();
@@ -1391,6 +1593,18 @@ impl InvertedIndex {
         let mut theta = f32::NEG_INFINITY;
         // ord[..ne] are the non-essential lists
         let mut ne = 0;
+        // Bm25Params::tiers: a high tier is idle (not scanned, not moved) while
+        // its whole list is essential, since the whole list then offers and
+        // scores every one of the term's documents. When the whole list
+        // leaves the essential set the tier wakes, moved past the current
+        // document, and the whole list leaves its high postings to it (skip).
+        let mut idle = vec![false; if TIER { n } else { 0 }];
+        let mut skip = vec![false; if TIER { n } else { 0 }];
+        if TIER {
+            for (x, c) in idle.iter_mut().zip(cursors.iter()) {
+                *x = c.list.is_high();
+            }
+        }
         // Block-max MaxScore: each cursor's current block, the position where
         // it ends, its score bound and the norm of its shortest document, kept
         // until the cursor leaves the block.
@@ -1410,6 +1624,9 @@ impl InvertedIndex {
                 None => {
                     let mut d = u32::MAX;
                     for &i in &ord[ne..] {
+                        if TIER && idle[i] {
+                            continue;
+                        }
                         work.pivot_scan += 1;
                         d = d.min(at(&cursors[i]));
                     }
@@ -1486,6 +1703,9 @@ impl InvertedIndex {
             if deleted.is_some_and(|del| del[d as usize]) {
                 let mut m = u32::MAX;
                 for &i in &ord[ne..] {
+                    if TIER && idle[i] {
+                        continue;
+                    }
                     if at(&cursors[i]) == d {
                         cursors[i].advance();
                     }
@@ -1507,12 +1727,17 @@ impl InvertedIndex {
             let mut partial = 0.0f32;
             let mut m = u32::MAX;
             for &i in &ord[ne..] {
+                if TIER && idle[i] {
+                    continue;
+                }
                 let c = &mut cursors[i];
                 if at(c) == d {
                     let tf = c.tf() as f32;
-                    let contrib = c.w * tf * (k1 + 1.0) / (tf + norm);
-                    parts.push((c.rank, contrib));
-                    partial += contrib;
+                    if !TIER || !skip[i] || impact(tf, norm, k1) < c.cut {
+                        let contrib = c.w * tf * (k1 + 1.0) / (tf + norm);
+                        parts.push((c.rank, contrib));
+                        partial += contrib;
+                    }
                     c.advance();
                     if ahead > 0
                         && let Some(next) = c.peek(ahead)
@@ -1539,6 +1764,10 @@ impl InvertedIndex {
                     work.block_skips += 1;
                     break;
                 }
+                // a non-essential tier's whole list is non-essential too, so
+                // no idle tier is probed here
+                debug_assert!(!TIER || !idle[ord[j]]);
+                let skips = TIER && skip[ord[j]];
                 let c = &mut cursors[ord[j]];
                 if at(c) < d {
                     work.seeks += 1;
@@ -1546,9 +1775,11 @@ impl InvertedIndex {
                 }
                 if at(c) == d {
                     let tf = c.tf() as f32;
-                    let contrib = c.w * tf * (k1 + 1.0) / (tf + norm);
-                    parts.push((c.rank, contrib));
-                    partial += contrib;
+                    if !skips || impact(tf, norm, k1) < c.cut {
+                        let contrib = c.w * tf * (k1 + 1.0) / (tf + norm);
+                        parts.push((c.rank, contrib));
+                        partial += contrib;
+                    }
                     c.advance();
                 }
             }
@@ -1565,6 +1796,18 @@ impl InvertedIndex {
                 let was = ne;
                 while ne < n && !can_beat(prefix[ne + 1], theta) {
                     ne += 1;
+                }
+                if TIER {
+                    for &f in &ord[was..ne] {
+                        if cursors[f].cut.is_finite() {
+                            // the whole list left: its tier, right after it, wakes
+                            debug_assert!(idle[f + 1] && cursors[f + 1].term == cursors[f].term);
+                            skip[f] = true;
+                            idle[f + 1] = false;
+                            work.seeks += 1;
+                            work.postings_skipped += cursors[f + 1].seek(d + 1);
+                        }
+                    }
                 }
                 if ne != was {
                     // the essential set shrank: the minimum found over the old
@@ -1718,6 +1961,74 @@ pub(crate) trait List {
     /// The document `ahead` postings from the current one, if the list can
     /// say without work (a prefetch hint, never needed for a result).
     fn peek(&self, ahead: usize) -> Option<u32>;
+    /// A high tier of `Bm25Params::tiers`, a second list of a term already
+    /// counted: left out of `terms` and `postings_total`.
+    #[inline]
+    fn is_high(&self) -> bool {
+        false
+    }
+}
+
+/// A term's whole list, or the high tier of `Bm25Params::tiers` beside it.
+enum TierList<'a, L> {
+    Full(L),
+    High(RawList<'a>),
+}
+
+impl<L: List> List for TierList<'_, L> {
+    #[inline]
+    fn len(&self) -> usize {
+        match self {
+            TierList::Full(l) => l.len(),
+            TierList::High(l) => l.len(),
+        }
+    }
+    #[inline]
+    fn pos(&self) -> usize {
+        match self {
+            TierList::Full(l) => l.pos(),
+            TierList::High(l) => l.pos(),
+        }
+    }
+    #[inline]
+    fn doc(&self) -> u32 {
+        match self {
+            TierList::Full(l) => l.doc(),
+            TierList::High(l) => l.doc(),
+        }
+    }
+    #[inline]
+    fn tf(&mut self) -> u32 {
+        match self {
+            TierList::Full(l) => l.tf(),
+            TierList::High(l) => l.tf(),
+        }
+    }
+    #[inline]
+    fn advance(&mut self) {
+        match self {
+            TierList::Full(l) => l.advance(),
+            TierList::High(l) => l.advance(),
+        }
+    }
+    #[inline]
+    fn seek(&mut self, target: u32) -> u64 {
+        match self {
+            TierList::Full(l) => l.seek(target),
+            TierList::High(l) => l.seek(target),
+        }
+    }
+    #[inline]
+    fn peek(&self, ahead: usize) -> Option<u32> {
+        match self {
+            TierList::Full(l) => l.peek(ahead),
+            TierList::High(l) => l.peek(ahead),
+        }
+    }
+    #[inline]
+    fn is_high(&self) -> bool {
+        matches!(self, TierList::High(_))
+    }
 }
 
 /// Uncompressed postings: two parallel slices.
@@ -1768,6 +2079,10 @@ struct Cursor<L> {
     /// position in dictionary order: term scores are summed in this order, so
     /// the float sum is the same whatever order a strategy keeps its cursors in
     rank: usize,
+    /// `Bm25Params::tiers`: on a whole list that has a high tier, that tier's
+    /// cut; postings whose `impact` reaches it are the high tier's to score.
+    /// Infinite otherwise.
+    cut: f32,
 }
 
 impl<L: List> Cursor<L> {
@@ -2999,6 +3314,7 @@ mod tests {
                                 prefetch: 0,
                                 norm_table: false,
                                 fused_pivot: false,
+                                tiers: 0,
                             };
                             let bmw = Bm25Params {
                                 block_max: true,
@@ -3059,6 +3375,7 @@ mod tests {
                     prefetch: 0,
                     norm_table: false,
                     fused_pivot: false,
+                    tiers: 0,
                 };
                 let want = ix.search_weighted(&base, 100, p, None, None);
                 assert!(!want.is_empty());
@@ -3088,6 +3405,7 @@ mod tests {
                 prefetch: 0,
                 norm_table: false,
                 fused_pivot: false,
+                tiers: 0,
             };
             let first = ix.search_with(&q, 100, p, None, None);
             for _ in 0..50 {
@@ -3345,6 +3663,176 @@ mod tests {
         }
         // the queries did shrink the essential set mid-query
         assert!(dropped > 0);
+    }
+
+    #[test]
+    fn tiers_change_no_result_on_either_format() {
+        use rand::RngExt;
+        let (raw, mut rng) = random_index(41, 20000);
+        let (mut packed, _) = random_index(41, 20000);
+        packed.pack().unwrap();
+        let queries: Vec<String> = (0..40)
+            .map(|_| {
+                let n = 1 + rng.random_range(0..12usize);
+                (0..n)
+                    .map(|_| random_word(&mut rng))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+            .collect();
+        let mut deleted = vec![false; raw.num_docs()];
+        for d in deleted.iter_mut().step_by(7) {
+            *d = true;
+        }
+        let (mut steps_base, mut steps_tier) = (0, 0);
+        // results whose k-th score is shared by the next document: the
+        // tie order (lower doc id first) decides what is in the top-k
+        let mut ties_at_k = 0;
+        for ix in [&raw, &packed] {
+            assert_eq!(ix.tier_table_bytes(), 0);
+            // each set differs from the one before in one of tiers, k1, b and
+            // lucene_norms, so a table key that left one out would serve
+            // the previous set's cuts and change a score
+            for (tiers, k1, b, lucene_norms) in [
+                (8, 0.9, 0.4, false),
+                (2, 0.9, 0.4, false),
+                (64, 0.9, 0.4, false),
+                (64, 1.2, 0.4, false),
+                (64, 1.2, 0.75, false),
+                (64, 1.2, 0.75, true),
+                (8, 1.2, 0.75, true),
+            ] {
+                for q in &queries {
+                    for k in [1, 3, 10, 100] {
+                        for del in [None, Some(deleted.as_slice())] {
+                            for (prefetch, norm_table, fused_pivot) in
+                                [(0, false, false), (8, true, false), (0, true, true)]
+                            {
+                                let base = Bm25Params {
+                                    k1,
+                                    b,
+                                    lucene_norms,
+                                    prefetch,
+                                    norm_table,
+                                    fused_pivot,
+                                    ..Bm25Params::default()
+                                };
+                                let tiered = Bm25Params { tiers, ..base };
+                                let (mut wb, mut wt) = (EvalStats::default(), EvalStats::default());
+                                let want = ix.search_with_stats(q, k, base, None, del, &mut wb);
+                                let got = ix.search_with_stats(q, k, tiered, None, del, &mut wt);
+                                assert_eq!(want.len(), got.len(), "{q} k {k} {tiered:?}");
+                                for (x, y) in want.iter().zip(&got) {
+                                    assert_eq!(
+                                        (x.doc, x.score.to_bits()),
+                                        (y.doc, y.score.to_bits()),
+                                        "{q} k {k} {tiered:?}"
+                                    );
+                                }
+                                let next = ix.search_with_stats(
+                                    q,
+                                    k + 1,
+                                    base,
+                                    None,
+                                    del,
+                                    &mut EvalStats::default(),
+                                );
+                                if next.len() > k && next[k - 1].score == next[k].score {
+                                    ties_at_k += 1;
+                                }
+                                // a high tier is not another term
+                                assert_eq!(wb.terms, wt.terms);
+                                assert_eq!(wb.postings_total, wt.postings_total);
+                                steps_base += wb.steps;
+                                steps_tier += wt.steps;
+                            }
+                        }
+                    }
+                }
+                let (split, held) = ix.tier_table_stats();
+                assert!(split > 5, "{split} terms split");
+                assert!(held > 0 && ix.tier_table_bytes() == held * 8);
+                // postings tie at the cut (small integer lengths and
+                // frequencies): the tier takes them all, the whole list none
+                let p = Bm25Params {
+                    k1,
+                    b,
+                    lucene_norms,
+                    tiers,
+                    ..Bm25Params::default()
+                };
+                let avg = ix.avg_doc_len.max(f32::MIN_POSITIVE);
+                let at_cut: usize = ix
+                    .tier_table(p, avg)
+                    .tiers
+                    .values()
+                    .map(|t| {
+                        let mut tier = t.docs.iter().zip(&t.tfs);
+                        let norm = |d: u32| ix.norm(ix.doc_len[d as usize], p, avg);
+                        tier.by_ref()
+                            .filter(|&(&d, &tf)| impact(tf as f32, norm(d), p.k1) == t.cut)
+                            .count()
+                    })
+                    .sum();
+                assert!(at_cut > split, "{at_cut} postings at the cut");
+            }
+            // block-max MaxScore ignores the tiers
+            let q = &queries[0];
+            let bmm = Bm25Params {
+                block_maxscore: true,
+                ..Bm25Params::default()
+            };
+            let (mut wb, mut wt) = (EvalStats::default(), EvalStats::default());
+            ix.search_with_stats(q, 10, bmm, None, None, &mut wb);
+            ix.search_with_stats(q, 10, Bm25Params { tiers: 8, ..bmm }, None, None, &mut wt);
+            assert_eq!(wb, wt);
+        }
+        // the tiers took candidates out
+        assert!(steps_tier < steps_base, "{steps_tier} >= {steps_base}");
+        assert!(ties_at_k > 100, "{ties_at_k} ties at the k-th score");
+    }
+
+    #[test]
+    fn a_tier_holds_the_postings_at_or_above_its_cut() {
+        let (ix, _) = random_index(41, 20000);
+        let p = Bm25Params {
+            tiers: 16,
+            ..Bm25Params::default()
+        };
+        let avg = ix.avg_doc_len.max(f32::MIN_POSITIVE);
+        let table = ix.tier_table(p, avg);
+        assert!(!table.tiers.is_empty());
+        let mut tied_past_keep = 0;
+        for (&term, t) in &table.tiers {
+            assert!(ix.df(term) as usize >= TIER_MIN_DF);
+            let (docs, tfs) = ix.postings_of(term);
+            let mut want = Vec::new();
+            let mut above = 0;
+            for (&d, &tf) in docs.iter().zip(tfs) {
+                let x = impact(tf as f32, ix.norm(ix.doc_len[d as usize], p, avg), p.k1);
+                if x >= t.cut {
+                    want.push(d);
+                }
+                if x > t.cut {
+                    above += 1;
+                }
+            }
+            assert_eq!(t.docs, want);
+            // the cut is the (df / tiers)-th best impact
+            let keep = docs.len() / 16;
+            assert!(
+                above < keep && keep <= want.len(),
+                "{above} {keep} {}",
+                want.len()
+            );
+            tied_past_keep += usize::from(want.len() > keep);
+        }
+        // ties at the cut took some tiers past df / tiers
+        assert!(tied_past_keep > 0);
+        let short = (0..ix.num_terms()).filter(|&i| (ix.df(i) as usize) < TIER_MIN_DF);
+        for i in short {
+            assert!(!table.tiers.contains_key(&i));
+        }
     }
 
     #[test]

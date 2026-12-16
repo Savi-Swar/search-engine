@@ -61,6 +61,8 @@ struct PyInvertedIndex {
     norm_table: AtomicBool,
     /// with maxscore: find the next candidate in the scoring pass
     fused_pivot: AtomicBool,
+    /// with maxscore: split long lists into a high tier of 1/tiers (0 = off)
+    tiers: std::sync::atomic::AtomicU32,
     tombstones: RwLock<Tombstones>,
 }
 
@@ -94,6 +96,7 @@ impl PyInvertedIndex {
             prefetch: self.prefetch.load(AtomicOrdering::Relaxed),
             norm_table: self.norm_table.load(AtomicOrdering::Relaxed),
             fused_pivot: self.fused_pivot.load(AtomicOrdering::Relaxed),
+            tiers: self.tiers.load(AtomicOrdering::Relaxed),
         }
     }
 
@@ -147,6 +150,7 @@ impl PyInvertedIndex {
             prefetch: std::sync::atomic::AtomicU8::new(0),
             norm_table: AtomicBool::new(false),
             fused_pivot: AtomicBool::new(false),
+            tiers: std::sync::atomic::AtomicU32::new(0),
             tombstones: RwLock::default(),
         }
     }
@@ -234,6 +238,19 @@ impl PyInvertedIndex {
     #[getter]
     fn get_fused_pivot(&self) -> bool {
         self.fused_pivot.load(AtomicOrdering::Relaxed)
+    }
+
+    /// With maxscore (not block_maxscore), 0 is off: every list of at least
+    /// 4,096 postings gets a high tier of its best 1/tiers postings by term
+    /// score, built on first use. Same results and scores; fewer candidates.
+    #[setter]
+    fn set_tiers(&self, n: u32) {
+        self.tiers.store(n, AtomicOrdering::Relaxed);
+    }
+
+    #[getter]
+    fn get_tiers(&self) -> u32 {
+        self.tiers.load(AtomicOrdering::Relaxed)
     }
 
     fn add(&mut self, doc_id: &str, text: &str) -> PyResult<()> {
@@ -331,6 +348,7 @@ impl PyInvertedIndex {
             prefetch: std::sync::atomic::AtomicU8::new(0),
             norm_table: AtomicBool::new(false),
             fused_pivot: AtomicBool::new(false),
+            tiers: std::sync::atomic::AtomicU32::new(0),
             tombstones: RwLock::default(),
         })
     }
@@ -352,6 +370,7 @@ impl PyInvertedIndex {
             prefetch: std::sync::atomic::AtomicU8::new(0),
             norm_table: AtomicBool::new(false),
             fused_pivot: AtomicBool::new(false),
+            tiers: std::sync::atomic::AtomicU32::new(0),
             tombstones: RwLock::default(),
         })
     }
@@ -456,6 +475,18 @@ impl PyInvertedIndex {
     #[getter]
     fn norm_table_bytes(&self) -> PyResult<usize> {
         Ok(self.built()?.norm_table_bytes())
+    }
+
+    /// Bytes held by the cached high tiers of `tiers` (0 until used).
+    #[getter]
+    fn tier_table_bytes(&self) -> PyResult<usize> {
+        Ok(self.built()?.tier_table_bytes())
+    }
+
+    /// (terms split, postings held) by the cached high tiers.
+    #[getter]
+    fn tier_table_stats(&self) -> PyResult<(usize, usize)> {
+        Ok(self.built()?.tier_table_stats())
     }
 
     /// Sum of analyzed document lengths; with `num_docs` the global average.

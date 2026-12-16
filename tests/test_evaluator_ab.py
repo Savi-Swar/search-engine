@@ -386,8 +386,10 @@ def test_arm_modifiers_are_exact_and_do_the_same_work():
         "prefetch": 8,
         "norm_table": True,
         "fused_pivot": False,
+        "tiers": 0,
     }
     assert parse_arm("maxscore+fp")["fused_pivot"]
+    assert parse_arm("maxscore+nt+pf8+fp+t16")["tiers"] == 16
     for bad in (
         "maxscore+pf0",
         "maxscore+pf256",
@@ -396,6 +398,11 @@ def test_arm_modifiers_are_exact_and_do_the_same_work():
         "maxscore+x",
         "block_maxscore+fp",
         "exhaustive+fp",
+        "block_maxscore+t8",
+        "exhaustive+t8",
+        "maxscore+t1",
+        "maxscore+t0",
+        "maxscore+t",
     ):
         with pytest.raises(ValueError):
             parse_arm(bad)
@@ -427,6 +434,31 @@ def test_arm_modifiers_are_exact_and_do_the_same_work():
             )
     set_arm(ix, "maxscore")
     assert ix.prefetch == 0 and not ix.norm_table and ix.maxscore and not ix.fused_pivot
+    assert ix.tiers == 0
+
+
+def test_tier_arms_are_exact_and_take_candidates_out():
+    # lists of 4,096 postings and more are split, so a larger index
+    ix, rng = _index(n=12000)
+    qs = [
+        " ".join(f"w{rng.randrange(40)}x" for _ in range(1 + rng.randrange(8))) for _ in range(40)
+    ]
+    set_arm(ix, "exhaustive")
+    want = [r[0] for r in ix.profile_batch(qs, k=10)]
+    set_arm(ix, "maxscore")
+    plain = ix.profile_batch(qs, k=10)
+    assert ix.tier_table_bytes == 0 and ix.tier_table_stats == (0, 0)
+    for arm in ("maxscore+t8", "maxscore+nt+pf8+fp+t8", "maxscore+t64"):
+        set_arm(ix, arm)
+        assert ix.tiers == int(arm.rsplit("+t", 1)[1])
+        rows = ix.profile_batch(qs, k=10)
+        assert [r[0] for r in rows] == want, arm  # same docs, same score bits
+        for r, p in zip(rows, plain, strict=True):
+            for c in ("terms", "postings_total"):
+                assert r[2][c] == p[2][c], (arm, c)
+        assert sum(r[2]["steps"] for r in rows) < sum(p[2]["steps"] for p in plain), arm
+        split, held = ix.tier_table_stats
+        assert split > 0 and held > 0 and ix.tier_table_bytes == 8 * held
 
 
 def test_norm_table_cost_reports_size_and_build_time():
