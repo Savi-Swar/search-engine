@@ -1,0 +1,232 @@
+{
+ "docs": 1500000,
+ "runs": {
+  "per_step_publish": {
+   "machine": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "python": "3.12.16",
+    "machine": "arm64",
+    "cpu_busy_at_start": 1.4,
+    "loadavg_at_start": [
+     4.11865234375,
+     4.38671875,
+     3.53515625
+    ],
+    "rayon_threads": "4",
+    "extension_build": "release",
+    "cpu": "Apple M4",
+    "cores": 10,
+    "memory_gb": 16.0,
+    "swap_used_gb": 3.793642578125,
+    "memory_free_pct": 71,
+    "heavy_processes": [
+     {
+      "command": "python",
+      "cpu_pct": 100.0,
+      "rss_gb": 0.23
+     }
+    ],
+    "power_source": "Battery Power",
+    "battery_pct": 100,
+    "battery_state": "discharging"
+   },
+   "rows": [
+    {
+     "query": "common",
+     "arm": "maxscore+nt+pf8",
+     "wall_ms": 12.059208,
+     "cpu_ms": 12.059416,
+     "steps": 1500000
+    },
+    {
+     "query": "common",
+     "arm": "maxscore+nt+pf8+r2+l0",
+     "wall_ms": 30.7025,
+     "cpu_ms": 61.298875,
+     "steps": 1500000
+    },
+    {
+     "query": "common w7x",
+     "arm": "maxscore+nt+pf8",
+     "wall_ms": 0.1055,
+     "cpu_ms": 0.105625,
+     "steps": 8851
+    },
+    {
+     "query": "common w7x",
+     "arm": "maxscore+nt+pf8+r2+l0",
+     "wall_ms": 0.324291,
+     "cpu_ms": 0.616959,
+     "steps": 14523
+    },
+    {
+     "query": "w1x w2x w3x w4x common",
+     "arm": "maxscore+nt+pf8",
+     "wall_ms": 0.144166,
+     "cpu_ms": 0.144334,
+     "steps": 8128
+    },
+    {
+     "query": "w1x w2x w3x w4x common",
+     "arm": "maxscore+nt+pf8+r2+l0",
+     "wall_ms": 0.171458,
+     "cpu_ms": 0.319624,
+     "steps": 9675
+    }
+   ]
+  },
+  "padded_line": {
+   "machine": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "python": "3.12.16",
+    "machine": "arm64",
+    "cpu_busy_at_start": 3.7,
+    "loadavg_at_start": [
+     4.01611328125,
+     4.33251953125,
+     3.5439453125
+    ],
+    "rayon_threads": "4",
+    "extension_build": "release",
+    "cpu": "Apple M4",
+    "cores": 10,
+    "memory_gb": 16.0,
+    "swap_used_gb": 3.699892578125,
+    "memory_free_pct": 71,
+    "heavy_processes": [
+     {
+      "command": "Python",
+      "cpu_pct": 96.0,
+      "rss_gb": 0.16
+     },
+     {
+      "command": "Claude Helper (Renderer)",
+      "cpu_pct": 54.2,
+      "rss_gb": 0.83
+     }
+    ],
+    "power_source": "Battery Power",
+    "battery_pct": 100,
+    "battery_state": "discharging"
+   },
+   "rows": [
+    {
+     "query": "common",
+     "arm": "maxscore+nt+pf8",
+     "wall_ms": 12.0035,
+     "cpu_ms": 11.952958,
+     "steps": 1500000
+    },
+    {
+     "query": "common",
+     "arm": "maxscore+nt+pf8+r2+l0",
+     "wall_ms": 39.15125,
+     "cpu_ms": 77.556667,
+     "steps": 1500000
+    },
+    {
+     "query": "common w7x",
+     "arm": "maxscore+nt+pf8",
+     "wall_ms": 0.10525,
+     "cpu_ms": 0.105375,
+     "steps": 8851
+    },
+    {
+     "query": "common w7x",
+     "arm": "maxscore+nt+pf8+r2+l0",
+     "wall_ms": 0.388542,
+     "cpu_ms": 0.744459,
+     "steps": 14872
+    },
+    {
+     "query": "w1x w2x w3x w4x common",
+     "arm": "maxscore+nt+pf8",
+     "wall_ms": 0.168875,
+     "cpu_ms": 0.168292,
+     "steps": 8128
+    },
+    {
+     "query": "w1x w2x w3x w4x common",
+     "arm": "maxscore+nt+pf8+r2+l0",
+     "wall_ms": 0.171,
+     "cpu_ms": 0.321959,
+     "steps": 9663
+    }
+   ]
+  },
+  "publish_on_rise": {
+   "machine": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "python": "3.12.16",
+    "machine": "arm64",
+    "cpu_busy_at_start": 1.5,
+    "loadavg_at_start": [
+     3.80419921875,
+     4.26416015625,
+     3.546875
+    ],
+    "rayon_threads": "4",
+    "extension_build": "release",
+    "cpu": "Apple M4",
+    "cores": 10,
+    "memory_gb": 16.0,
+    "swap_used_gb": 3.699892578125,
+    "memory_free_pct": 71,
+    "heavy_processes": [
+     {
+      "command": "python",
+      "cpu_pct": 100.0,
+      "rss_gb": 0.24
+     }
+    ],
+    "power_source": "Battery Power",
+    "battery_pct": 100,
+    "battery_state": "discharging"
+   },
+   "rows": [
+    {
+     "query": "common",
+     "arm": "maxscore+nt+pf8",
+     "wall_ms": 11.865417,
+     "cpu_ms": 11.84875,
+     "steps": 1500000
+    },
+    {
+     "query": "common",
+     "arm": "maxscore+nt+pf8+r2+l0",
+     "wall_ms": 6.342041,
+     "cpu_ms": 12.501833,
+     "steps": 1500000
+    },
+    {
+     "query": "common w7x",
+     "arm": "maxscore+nt+pf8",
+     "wall_ms": 0.1045,
+     "cpu_ms": 0.104667,
+     "steps": 8851
+    },
+    {
+     "query": "common w7x",
+     "arm": "maxscore+nt+pf8+r2+l0",
+     "wall_ms": 0.120375,
+     "cpu_ms": 0.207833,
+     "steps": 14714
+    },
+    {
+     "query": "w1x w2x w3x w4x common",
+     "arm": "maxscore+nt+pf8",
+     "wall_ms": 0.13675,
+     "cpu_ms": 0.137042,
+     "steps": 8128
+    },
+    {
+     "query": "w1x w2x w3x w4x common",
+     "arm": "maxscore+nt+pf8+r2+l0",
+     "wall_ms": 0.118584,
+     "cpu_ms": 0.2,
+     "steps": 10305
+    }
+   ]
+  }
+ }
+}

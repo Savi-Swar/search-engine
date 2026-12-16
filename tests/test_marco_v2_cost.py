@@ -419,6 +419,35 @@ def test_a_tier_arm_is_built_before_the_passes_and_its_cost_kept(
         marco_v2_cost.run(args)
 
 
+def test_range_arms_run_at_a_mid_load_and_report_cpu_per_query(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import gzip
+    import json
+
+    args = small_run(tmp_path, monkeypatch)
+    args.threads = 3
+    args.mid_threads = [2, 3, 1]  # only 2 lies between one thread and --threads
+    args.arms = ["maxscore", "maxscore+nt+pf8", "maxscore+nt+pf8+r2+l0"]
+    out = marco_v2_cost.run(args)
+    arms = out["arms"]
+    assert arms["mid_threads"] == [2]
+    for kind in ("one_thread", "threads_2", "all_cores"):
+        for arm in args.arms:
+            passes = arms[kind][arm]["passes"]
+            assert len(passes) == 3 and all(p["mismatches"] == 0 for p in passes)
+            assert all(p["cpu_ms_per_query"] > 0 for p in passes)
+            assert all(p["process_cpu_ms_per_query"] > 0 for p in passes)
+    with gzip.open(tmp_path / "results" / "cost_test_raw.json.gz", "rt") as f:
+        raw = json.load(f)
+    cpu = raw["arms"]["cpu"]["threads_2"][args.arms[2]]
+    assert len(cpu) == 3 and len(cpu[0]) == out["queries"]["dev"] + out["queries"]["dev2"]
+    # every query of the range arm with a posting list ran as two ranges
+    work = raw["arms"]["work"][args.arms[2]]
+    split = {r for r, t in zip(work["ranges"], work["terms"], strict=True) if t}
+    assert split == {2} and any(t == 0 for t in work["terms"]) is (0 in work["ranges"])
+
+
 def test_arms_must_start_with_plain_maxscore(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
