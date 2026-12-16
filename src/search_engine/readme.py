@@ -1443,6 +1443,51 @@ def marco_v2_fp() -> str:
     return "\n".join(rows)
 
 
+TIER_ARMS = (
+    ("maxscore+nt+pf8+fp", "norm table + prefetch 8 + fused pivot (base)"),
+    ("maxscore+nt+pf8+fp+t8", "base + high tiers, N = 8"),
+    ("maxscore+nt+pf8+fp+t16", "base + high tiers, N = 16"),
+    ("maxscore+nt+pf8+fp+t32", "base + high tiers, N = 32"),
+)
+
+
+def tiers_hotpotqa() -> str:
+    """High tiers on HotpotQA (packed index, one runner): time against the base
+    arm in rounds and paired, and the exact steps, overall and on the slowest 1%."""
+    run = J("evaluator_ab_hotpotqa_tiers2")
+    steps = J("evaluator_ab_hotpotqa_tiers2_steps")["arms"]
+
+    def cfg(arm: str, part: str) -> dict:
+        return next(
+            c for c in run["configs"] if c["arm"] == arm and c["part"] == part and c["k"] == 10
+        )
+
+    rows = [
+        "| Evaluator | Tune part: time vs plain MaxScore | Held-out: vs plain | Held-out: vs base "
+        "| Paired vs base, all | Slowest 1%: vs base | Slowest 1%, paired | p99, ms "
+        "| Steps a query | Steps, slowest 1% | Lists scanned a step, slowest 1% |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    base = cfg(TIER_ARMS[0][0], "held_out")["ratio_to_maxscore_median"]
+    for arm, label in TIER_ARMS:
+        held = cfg(arm, "held_out")["ratio_to_maxscore_median"]
+        s = steps[arm]
+        paired, tail_paired = (
+            f"{s[g]['paired_over_base']['both']:.3f}" if "paired_over_base" in s[g] else "-"
+            for g in ("all", "slowest_1pct")
+        )
+        rows.append(
+            f"| {label} | {cfg(arm, 'tune')['ratio_to_maxscore_median']:.3f} | {held:.3f} "
+            f"| {held / base:.3f} | {paired} "
+            f"| {s['slowest_1pct']['time_over_base']:.3f} "
+            f"| {tail_paired} "
+            f"| {cfg(arm, 'all')['p99_ms']:.1f} | {s['all']['per_query']['steps']:,.0f} "
+            f"| {s['slowest_1pct']['per_query']['steps']:,.0f} "
+            f"| {s['slowest_1pct']['pivot_scan_per_step']:.2f} |"
+        )
+    return "\n".join(rows)
+
+
 TIE_ARMS = (
     ("exact_trec", "trec_eval's (highest id first)", "exact"),
     ("exact_anserini", "Anserini's (lowest id first)", "exact"),
@@ -1608,6 +1653,7 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "marco_v2_cost": marco_v2_cost,
     "marco_v2_arms": marco_v2_arms,
     "marco_v2_fp": marco_v2_fp,
+    "tiers_hotpotqa": tiers_hotpotqa,
     "marco_v2_ties_claims": marco_v2_ties_claims,
     "packed_v3_claims": packed_v3_claims,
     "packed_v3_repeat_claims": packed_v3_repeat_claims,

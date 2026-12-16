@@ -1,0 +1,283 @@
+{
+  "generated_at": "2026-12-16T14:46:57+00:00",
+  "run": "evaluator_ab_hotpotqa_tiers2",
+  "machine": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "python": "3.12.16",
+    "machine": "arm64",
+    "cpu_busy_at_start": 0.9,
+    "loadavg_at_start": [
+      4.3408203125,
+      3.783203125,
+      3.34228515625
+    ],
+    "rayon_threads": "4",
+    "extension_build": "release",
+    "cpu": "Apple M4",
+    "cores": 10,
+    "memory_gb": 16.0,
+    "swap_used_gb": 4.563779296875,
+    "memory_free_pct": 73,
+    "heavy_processes": [],
+    "power_source": "AC Power",
+    "battery_pct": 100,
+    "battery_state": "charged"
+  },
+  "note": "counters are exact and machine-independent; time_over_base is the committed run's (median of its rounds), not timed here",
+  "is_packed": true,
+  "base": "maxscore+nt+pf8+fp",
+  "k": 10,
+  "fraction": 0.01,
+  "arms": {
+    "maxscore": {
+      "all": {
+        "queries": 4000,
+        "per_query": {
+          "steps": 226006.04325,
+          "pivot_scan": 1901853.5135,
+          "seeks": 52214.2105,
+          "postings_skipped": 934467.3955,
+          "scored": 1269.3725,
+          "block_skips": 224736.67075
+        },
+        "pivot_scan_per_step": 8.415056014215674,
+        "time_over_base": 1.0787776178507251
+      },
+      "held_out": {
+        "queries": 2800,
+        "per_query": {
+          "steps": 227053.1857142857,
+          "pivot_scan": 1921019.794642857,
+          "seeks": 52333.98892857143,
+          "postings_skipped": 932131.3810714285,
+          "scored": 1260.9889285714285,
+          "block_skips": 225792.19678571427
+        },
+        "pivot_scan_per_step": 8.460659948899323,
+        "time_over_base": 1.078621203988342
+      },
+      "slowest_1pct": {
+        "queries": 40,
+        "per_query": {
+          "steps": 949016.975,
+          "pivot_scan": 13622242.9,
+          "seeks": 142630.7,
+          "postings_skipped": 1695022.6,
+          "scored": 515.0,
+          "block_skips": 948501.975
+        },
+        "pivot_scan_per_step": 14.3540561010513,
+        "time_over_base": 1.031788852243785
+      }
+    },
+    "maxscore+nt+pf8+fp": {
+      "all": {
+        "queries": 4000,
+        "per_query": {
+          "steps": 226006.04325,
+          "pivot_scan": 1901891.619,
+          "seeks": 52214.2105,
+          "postings_skipped": 934467.3955,
+          "scored": 1269.3725,
+          "block_skips": 224736.67075
+        },
+        "pivot_scan_per_step": 8.415224618114276,
+        "time_over_base": 1.0,
+        "paired_over_base": {
+          "both": 1.0,
+          "base_first": 1.0,
+          "arm_first": 1.0
+        }
+      },
+      "held_out": {
+        "queries": 2800,
+        "per_query": {
+          "steps": 227053.1857142857,
+          "pivot_scan": 1921057.9089285715,
+          "seeks": 52333.98892857143,
+          "postings_skipped": 932131.3810714285,
+          "scored": 1260.9889285714285,
+          "block_skips": 225792.19678571427
+        },
+        "pivot_scan_per_step": 8.46082781391119,
+        "time_over_base": 1.0,
+        "paired_over_base": {
+          "both": 1.0,
+          "base_first": 1.0,
+          "arm_first": 1.0
+        }
+      },
+      "slowest_1pct": {
+        "queries": 40,
+        "per_query": {
+          "steps": 949016.975,
+          "pivot_scan": 13622356.425,
+          "seeks": 142630.7,
+          "postings_skipped": 1695022.6,
+          "scored": 515.0,
+          "block_skips": 948501.975
+        },
+        "pivot_scan_per_step": 14.354175724833583,
+        "time_over_base": 1.0,
+        "paired_over_base": {
+          "both": 1.0,
+          "base_first": 1.0,
+          "arm_first": 1.0
+        }
+      }
+    },
+    "maxscore+nt+pf8+fp+t8": {
+      "all": {
+        "queries": 4000,
+        "per_query": {
+          "steps": 203241.1415,
+          "pivot_scan": 1725274.04325,
+          "seeks": 61340.8885,
+          "postings_skipped": 1068400.12975,
+          "scored": 471.68075,
+          "block_skips": 202769.46075
+        },
+        "pivot_scan_per_step": 8.488803155290288,
+        "time_over_base": 0.983145861722162
+      },
+      "held_out": {
+        "queries": 2800,
+        "per_query": {
+          "steps": 204145.0242857143,
+          "pivot_scan": 1744264.8717857143,
+          "seeks": 61479.60928571429,
+          "postings_skipped": 1066062.275,
+          "scored": 468.18071428571426,
+          "block_skips": 203676.84357142856
+        },
+        "pivot_scan_per_step": 8.544243867264194,
+        "time_over_base": 0.9834286338011976
+      },
+      "slowest_1pct": {
+        "queries": 40,
+        "per_query": {
+          "steps": 909218.35,
+          "pivot_scan": 13063370.675,
+          "seeks": 170321.75,
+          "postings_skipped": 1952464.475,
+          "scored": 294.75,
+          "block_skips": 908923.6
+        },
+        "pivot_scan_per_step": 14.36769360737165,
+        "time_over_base": 1.0080200507868442
+      }
+    },
+    "maxscore+nt+pf8+fp+t16": {
+      "all": {
+        "queries": 4000,
+        "per_query": {
+          "steps": 205260.928,
+          "pivot_scan": 1740052.367,
+          "seeks": 56572.0385,
+          "postings_skipped": 1006145.22325,
+          "scored": 527.33325,
+          "block_skips": 204733.59475
+        },
+        "pivot_scan_per_step": 8.477270291791724,
+        "time_over_base": 0.978598887269253,
+        "paired_over_base": {
+          "both": 0.9784885987286261,
+          "base_first": 0.9819859916901424,
+          "arm_first": 0.9749911729235367
+        }
+      },
+      "held_out": {
+        "queries": 2800,
+        "per_query": {
+          "steps": 206211.61428571428,
+          "pivot_scan": 1759434.9514285715,
+          "seeks": 56666.080714285716,
+          "postings_skipped": 1003799.8182142858,
+          "scored": 522.2989285714285,
+          "block_skips": 205689.31535714286
+        },
+        "pivot_scan_per_step": 8.53218165001514,
+        "time_over_base": 0.9789166203959365,
+        "paired_over_base": {
+          "both": 0.9764275010641089,
+          "base_first": 0.9771048076562399,
+          "arm_first": 0.975736190099252
+        }
+      },
+      "slowest_1pct": {
+        "queries": 40,
+        "per_query": {
+          "steps": 910448.2,
+          "pivot_scan": 13080903.825,
+          "seeks": 158729.0,
+          "postings_skipped": 1839542.0,
+          "scored": 315.025,
+          "block_skips": 910133.175
+        },
+        "pivot_scan_per_step": 14.367543178184107,
+        "time_over_base": 1.0036513013438075,
+        "paired_over_base": {
+          "both": 0.9993240844783741,
+          "base_first": 1.0026362409961347,
+          "arm_first": 0.9960304285577852
+        }
+      }
+    },
+    "maxscore+nt+pf8+fp+t32": {
+      "all": {
+        "queries": 4000,
+        "per_query": {
+          "steps": 207677.34675,
+          "pivot_scan": 1758417.65325,
+          "seeks": 53555.88325,
+          "postings_skipped": 974315.51675,
+          "scored": 587.6395,
+          "block_skips": 207089.70725
+        },
+        "pivot_scan_per_step": 8.467065285491953,
+        "time_over_base": 0.9772931754797558,
+        "paired_over_base": {
+          "both": 0.982534151225861,
+          "base_first": 0.98511032558698,
+          "arm_first": 0.979961283659159
+        }
+      },
+      "held_out": {
+        "queries": 2800,
+        "per_query": {
+          "steps": 208712.235,
+          "pivot_scan": 1778512.6864285714,
+          "seeks": 53593.32392857143,
+          "postings_skipped": 971935.6739285714,
+          "scored": 580.9360714285714,
+          "block_skips": 208131.29892857143
+        },
+        "pivot_scan_per_step": 8.521362853637074,
+        "time_over_base": 0.9777936733988017,
+        "paired_over_base": {
+          "both": 0.9802032120251144,
+          "base_first": 0.9800590543061786,
+          "arm_first": 0.980344026992584
+        }
+      },
+      "slowest_1pct": {
+        "queries": 40,
+        "per_query": {
+          "steps": 914253.2,
+          "pivot_scan": 13135829.825,
+          "seeks": 151542.3,
+          "postings_skipped": 1776230.95,
+          "scored": 335.4,
+          "block_skips": 913917.8
+        },
+        "pivot_scan_per_step": 14.367824826864155,
+        "time_over_base": 1.004228787806095,
+        "paired_over_base": {
+          "both": 1.0013480323069306,
+          "base_first": 0.9983361654053243,
+          "arm_first": 1.0043676817576812
+        }
+      }
+    }
+  }
+}

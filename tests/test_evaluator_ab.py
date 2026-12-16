@@ -386,8 +386,10 @@ def test_arm_modifiers_are_exact_and_do_the_same_work():
         "prefetch": 8,
         "norm_table": True,
         "fused_pivot": False,
+        "tiers": 0,
     }
     assert parse_arm("maxscore+fp")["fused_pivot"]
+    assert parse_arm("maxscore+nt+pf8+fp+t16")["tiers"] == 16
     for bad in (
         "maxscore+pf0",
         "maxscore+pf256",
@@ -396,6 +398,11 @@ def test_arm_modifiers_are_exact_and_do_the_same_work():
         "maxscore+x",
         "block_maxscore+fp",
         "exhaustive+fp",
+        "block_maxscore+t8",
+        "exhaustive+t8",
+        "maxscore+t1",
+        "maxscore+t0",
+        "maxscore+t",
     ):
         with pytest.raises(ValueError):
             parse_arm(bad)
@@ -427,6 +434,49 @@ def test_arm_modifiers_are_exact_and_do_the_same_work():
             )
     set_arm(ix, "maxscore")
     assert ix.prefetch == 0 and not ix.norm_table and ix.maxscore and not ix.fused_pivot
+    assert ix.tiers == 0
+
+
+def test_tier_arms_are_exact_and_take_candidates_out():
+    # lists of 4,096 postings and more are split, so a larger index
+    ix, rng = _index(n=12000)
+    qs = [
+        " ".join(f"w{rng.randrange(40)}x" for _ in range(1 + rng.randrange(8))) for _ in range(40)
+    ]
+    set_arm(ix, "exhaustive")
+    want = [r[0] for r in ix.profile_batch(qs, k=10)]
+    set_arm(ix, "maxscore")
+    plain = ix.profile_batch(qs, k=10)
+    assert ix.tier_table_bytes == 0 and ix.tier_table_stats == (0, 0)
+    for arm in ("maxscore+t8", "maxscore+nt+pf8+fp+t8", "maxscore+t64"):
+        set_arm(ix, arm)
+        assert ix.tiers == int(arm.rsplit("+t", 1)[1])
+        rows = ix.profile_batch(qs, k=10)
+        assert [r[0] for r in rows] == want, arm  # same docs, same score bits
+        for r, p in zip(rows, plain, strict=True):
+            for c in ("terms", "postings_total"):
+                assert r[2][c] == p[2][c], (arm, c)
+        assert sum(r[2]["steps"] for r in rows) < sum(p[2]["steps"] for p in plain), arm
+        split, held = ix.tier_table_stats
+        assert split > 0 and held > 0 and ix.tier_table_bytes == 8 * held
+
+
+def test_tier_cost_reports_size_and_build_time_and_leaves_the_tiers_built():
+    from search_engine.bench.evaluator_ab import tier_cost
+
+    ix, _ = _index(n=12000)
+    with pytest.raises(ValueError):
+        tier_cost(ix, "maxscore+nt", "w1x w2x", 10)
+    t = tier_cost(ix, "maxscore+nt+pf8+fp+t16", "w1x w2x", 10)
+    assert t["bytes_before_first_use"] == 0 and t["arm"] == "maxscore+nt+pf8+fp+t16"
+    assert t["bytes"] == 8 * t["postings_held"] == ix.tier_table_bytes > 0
+    assert (t["terms_split"], t["postings_held"]) == ix.tier_table_stats
+    assert t["postings_held_share"] == t["postings_held"] / ix.num_postings
+    assert t["first_query_ms"] > 0 and t["build_ms"] == pytest.approx(
+        t["first_query_ms"] - t["same_query_again_ms"]
+    )
+    assert ix.tiers == 0  # back on plain MaxScore, the tiers still cached
+    assert ix.tier_table_bytes == t["bytes"]
 
 
 def test_norm_table_cost_reports_size_and_build_time():
@@ -492,3 +542,75 @@ def test_outcome_claims_follow_from_the_committed_runs() -> None:
     for r in runs.values():
         assert r["arms"] == ["maxscore", new, "block_maxscore", "block_max"]
         assert (r["rounds"], r["ks"], r["machine"]["extension_build"]) == (8, [10, 100], "release")
+
+
+def test_run_times_the_packed_format_and_rebuilds_tiers_untimed(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import argparse
+
+    from search_engine.bench import evaluator_ab
+
+    results = tmp_path / "results"
+    results.mkdir()
+    monkeypatch.setattr("search_engine.bench.util.RESULTS_DIR", results)
+    monkeypatch.setattr(evaluator_ab, "RESULTS_DIR", results)
+    monkeypatch.delenv("SE_KEEP_DIR", raising=False)
+    monkeypatch.delenv("OUT", raising=False)
+    rng = random.Random(3)
+    corpus = [
+        (
+            f"d{d}",
+            " ".join(f"w{int(rng.random() ** 3 * 60)}x" for _ in range(3 + rng.randrange(30))),
+        )
+        for d in range(9000)
+    ]
+    queries = {f"q{i}": f"w{i % 7}x w{(3 * i) % 11}x w{i % 5}x" for i in range(40)}
+    monkeypatch.setattr(evaluator_ab, "download", lambda name: tmp_path)
+    monkeypatch.setattr(evaluator_ab, "split_for", lambda name: "test")
+    monkeypatch.setattr(evaluator_ab, "judged_queries", lambda d, split: (queries, {}))
+    monkeypatch.setattr(evaluator_ab, "iter_corpus", lambda d: iter(corpus))
+    args = argparse.Namespace(
+        dataset="toy",
+        k=[10],
+        arms=["maxscore", "maxscore+nt+pf8+fp", "maxscore+nt+pf8+fp+t8", "maxscore+nt+pf8+fp+t16"],
+        rounds=2,
+        max_queries=4000,
+        seed=0,
+        tune_fraction=0.3,
+        paired_arms=[],
+        paired_passes=1,
+        packed=True,
+        out="toy_ab",
+    )
+    timed: list[tuple[int, int]] = []  # (tiers, tier table bytes) at each timed batch
+    real = evaluator_ab.InvertedIndex
+
+    class Spy:
+        def __init__(self, *a, **kw):
+            self.ix = real(*a, **kw)
+
+        def __getattr__(self, name):
+            return getattr(self.ix, name)
+
+        def __setattr__(self, name, value):
+            if name == "ix":
+                object.__setattr__(self, name, value)
+            else:
+                setattr(self.ix, name, value)
+
+        def profile_batch(self, texts, k):
+            if len(texts) > 1:
+                timed.append((self.ix.tiers, self.ix.tier_table_bytes))
+            return self.ix.profile_batch(texts, k=k)
+
+    monkeypatch.setattr(evaluator_ab, "InvertedIndex", Spy)
+    assert evaluator_ab.run(args) == 0
+    out = __import__("json").loads((results / "toy_ab.json").read_text())
+    assert out["is_packed"] is True and out["mismatches"] == 0
+    tier_rounds = [(t, b) for t, b in timed if t]
+    assert sorted({t for t, _ in tier_rounds}) == [8, 16] and len(tier_rounds) == 4
+    # every timed tier batch found its own tiers already built
+    assert all(b > 0 for _, b in tier_rounds)
+    sizes = {t: {b for u, b in tier_rounds if u == t} for t in (8, 16)}
+    assert all(len(v) == 1 for v in sizes.values()) and sizes[8] != sizes[16]

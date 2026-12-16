@@ -7340,3 +7340,163 @@ fmt = ".0f"
 near = "comes near the 50 ms target"
 kind = "target"
 reason = "the roadmap's p99 latency target, restated"
+
+# -- High tiers on HotpotQA (tiers_hotpotqa) ---------------------------------
+
+[[n]]
+near = "at least 4,096 postings gets a tier"
+kind = "definition"
+reason = "TIER_MIN_DF in crates/searchcore/src/inverted_index.rs, a constant of the method"
+
+[[n]]
+near = "MaxScore's top 10 for every query"
+text = "10"
+expr = "J('evaluator_ab_hotpotqa_tiers2')['ks'][0]"
+fmt = "d"
+
+[[n]]
+near = "the tune part (30% of the queries)"
+text = "30"
+expr = "J('evaluator_ab_hotpotqa_tiers2')['tune_fraction'] * 100"
+fmt = ".0f"
+
+[[n]]
+near = "from 8, 16 and 32. The base"
+kind = "definition"
+reason = "the tier sizes the rule chooses between, the arms of both runs"
+
+[[n]]
+near = "The base arm is the norm table, prefetch 8"
+kind = "definition"
+reason = "the arm's prefetch distance, part of its name"
+
+[[n]]
+near = "Intel Xeon Platinum 8573C"
+kind = "definition"
+reason = "the CPU model as the run records it under machine.cpu"
+
+[[n]]
+near = "with N = 32 the arm did"
+text = "32"
+expr = "min((c['ratio_to_maxscore_median'], -int(c['arm'].split('+t')[1])) for c in J('evaluator_ab_hotpotqa_tiers')['configs'] if '+t' in c['arm'] and c['part'] == 'tune' and c['k'] == 10)[1] * -1"
+fmt = "d"
+
+[[n]]
+near = "the arm did 0.814 of the base"
+text = "0.814"
+expr = "[c for c in J('evaluator_ab_hotpotqa_tiers')['configs'] if c['arm'] == 'maxscore+nt+pf8+fp+t32' and c['part'] == 'held_out' and c['k'] == 10][0]['per_query']['steps'] / [c for c in J('evaluator_ab_hotpotqa_tiers')['configs'] if c['arm'] == 'maxscore+nt+pf8+fp' and c['part'] == 'held_out' and c['k'] == 10][0]['per_query']['steps']"
+fmt = ".3f"
+
+[[n]]
+near = "steps in 1.085 times its time"
+text = "1.085"
+expr = "[c for c in J('evaluator_ab_hotpotqa_tiers')['configs'] if c['arm'] == 'maxscore+nt+pf8+fp+t32' and c['part'] == 'held_out' and c['k'] == 10][0]['ratio_to_maxscore_median'] / [c for c in J('evaluator_ab_hotpotqa_tiers')['configs'] if c['arm'] == 'maxscore+nt+pf8+fp' and c['part'] == 'held_out' and c['k'] == 10][0]['ratio_to_maxscore_median']"
+fmt = ".3f"
+
+[[n]]
+near = "(AMD EPYC 7763, `results/evaluator_ab_hotpotqa_tiers2"
+kind = "definition"
+reason = "the CPU model as the run records it under machine.cpu"
+
+[[n]]
+near = "The slowest 1% are the"
+kind = "definition"
+reason = "the share of slowest queries the tail is cut at"
+
+[[n]]
+near = "the 40 queries slowest"
+text = "40"
+expr = "J('evaluator_ab_hotpotqa_tiers2_steps')['arms']['maxscore+nt+pf8+fp']['slowest_1pct']['queries']"
+fmt = "d"
+
+[[n]]
+near = "The rule picks N = 32."
+text = "32"
+expr = "min((c['ratio_to_maxscore_median'], -int(c['arm'].split('+t')[1])) for c in J('evaluator_ab_hotpotqa_tiers2')['configs'] if '+t' in c['arm'] and c['part'] == 'tune' and c['k'] == 10)[1] * -1"
+fmt = "d"
+
+[[n]]
+near = "It took 0.975 of the base"
+text = "0.975"
+expr = "[c for c in J('evaluator_ab_hotpotqa_tiers2')['configs'] if c['arm'] == 'maxscore+nt+pf8+fp+t32' and c['part'] == 'held_out' and c['k'] == 10][0]['ratio_to_maxscore_median'] / [c for c in J('evaluator_ab_hotpotqa_tiers2')['configs'] if c['arm'] == 'maxscore+nt+pf8+fp' and c['part'] == 'held_out' and c['k'] == 10][0]['ratio_to_maxscore_median']"
+fmt = ".3f"
+
+[[n]]
+near = "queries and 0.980 paired"
+text = "0.980"
+expr = "J('evaluator_ab_hotpotqa_tiers2_steps')['arms']['maxscore+nt+pf8+fp+t32']['held_out']['paired_over_base']['both']"
+fmt = ".3f"
+
+[[n]]
+near = "The slowest 1% got no faster"
+kind = "definition"
+reason = "the share of slowest queries the tail is cut at"
+
+[[n]]
+near = "at 1.004 of the base"
+text = "1.004"
+expr = "J('evaluator_ab_hotpotqa_tiers2_steps')['arms']['maxscore+nt+pf8+fp+t32']['slowest_1pct']['time_over_base']"
+fmt = ".3f"
+
+[[n]]
+near = "in rounds and 1.001 paired"
+text = "1.001"
+expr = "J('evaluator_ab_hotpotqa_tiers2_steps')['arms']['maxscore+nt+pf8+fp+t32']['slowest_1pct']['paired_over_base']['both']"
+fmt = ".3f"
+
+[[n]]
+near = "took out 8.1% of the steps"
+text = "8.1"
+expr = "(1 - J('evaluator_ab_hotpotqa_tiers2_steps')['arms']['maxscore+nt+pf8+fp+t32']['all']['per_query']['steps'] / J('evaluator_ab_hotpotqa_tiers2_steps')['arms']['maxscore+nt+pf8+fp']['all']['per_query']['steps']) * 100"
+fmt = ".1f"
+
+[[n]]
+near = "step cost 6% more"
+text = "6"
+expr = "(J('evaluator_ab_hotpotqa_tiers2_steps')['arms']['maxscore+nt+pf8+fp+t32']['all']['time_over_base'] / (J('evaluator_ab_hotpotqa_tiers2_steps')['arms']['maxscore+nt+pf8+fp+t32']['all']['per_query']['steps'] / J('evaluator_ab_hotpotqa_tiers2_steps')['arms']['maxscore+nt+pf8+fp']['all']['per_query']['steps']) - 1) * 100"
+fmt = ".0f"
+
+[[n]]
+near = "seeking: 0.258 seeks"
+text = "0.258"
+expr = "J('evaluator_ab_hotpotqa_tiers2_steps')['arms']['maxscore+nt+pf8+fp+t32']['all']['per_query']['seeks'] / J('evaluator_ab_hotpotqa_tiers2_steps')['arms']['maxscore+nt+pf8+fp+t32']['all']['per_query']['steps']"
+fmt = ".3f"
+
+[[n]]
+near = "a step against 0.231."
+text = "0.231"
+expr = "J('evaluator_ab_hotpotqa_tiers2_steps')['arms']['maxscore+nt+pf8+fp']['all']['per_query']['seeks'] / J('evaluator_ab_hotpotqa_tiers2_steps')['arms']['maxscore+nt+pf8+fp']['all']['per_query']['steps']"
+fmt = ".3f"
+
+[[n]]
+near = "On the slowest 1% they took"
+kind = "definition"
+reason = "the share of slowest queries the tail is cut at"
+
+[[n]]
+near = "took out only 3.7%"
+text = "3.7"
+expr = "(1 - J('evaluator_ab_hotpotqa_tiers2_steps')['arms']['maxscore+nt+pf8+fp+t32']['slowest_1pct']['per_query']['steps'] / J('evaluator_ab_hotpotqa_tiers2_steps')['arms']['maxscore+nt+pf8+fp']['slowest_1pct']['per_query']['steps']) * 100"
+fmt = ".1f"
+
+[[n]]
+near = "and steps 4% dearer"
+text = "4"
+expr = "(J('evaluator_ab_hotpotqa_tiers2_steps')['arms']['maxscore+nt+pf8+fp+t32']['slowest_1pct']['time_over_base'] / (J('evaluator_ab_hotpotqa_tiers2_steps')['arms']['maxscore+nt+pf8+fp+t32']['slowest_1pct']['per_query']['steps'] / J('evaluator_ab_hotpotqa_tiers2_steps')['arms']['maxscore+nt+pf8+fp']['slowest_1pct']['per_query']['steps']) - 1) * 100"
+fmt = ".0f"
+
+[[n]]
+near = "queries scan 14.4 essential"
+text = "14.4"
+expr = "J('evaluator_ab_hotpotqa_tiers2_steps')['arms']['maxscore+nt+pf8+fp']['slowest_1pct']['pivot_scan_per_step']"
+fmt = ".1f"
+
+[[n]]
+near = "The 50M tail is bound"
+kind = "definition"
+reason = "the collection size named by the 50M run, a label"
+
+[[n]]
+near = "not run at 50M: they"
+kind = "definition"
+reason = "the collection size named by the 50M run, a label"

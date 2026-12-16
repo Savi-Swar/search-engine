@@ -387,6 +387,38 @@ def test_each_arm_pass_runs_its_own_arm_in_rotation_and_counts_a_changed_top_k(
         assert others == [0] * 8, kind
 
 
+def test_a_tier_arm_is_built_before_the_passes_and_its_cost_kept(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    args = small_run(tmp_path, monkeypatch)
+    args.arms = ["maxscore", "maxscore+nt+pf8+fp", "maxscore+nt+pf8+fp+t16"]
+    events: list[str] = []
+    real_pass, real_cost = marco_v2_cost.one_thread, marco_v2_cost.tier_cost
+
+    def a_pass(ix, *a, **kw):  # type: ignore[no-untyped-def]
+        events.append(f"pass t{ix.tiers}")
+        return real_pass(ix, *a, **kw)
+
+    def a_cost(*a, **kw):  # type: ignore[no-untyped-def]
+        events.append("cost")
+        return real_cost(*a, **kw)
+
+    monkeypatch.setattr(marco_v2_cost, "one_thread", a_pass)
+    monkeypatch.setattr(marco_v2_cost, "tier_cost", a_cost)
+    out = marco_v2_cost.run(args)
+    t = out["arms"]["tiers"]
+    assert t["arm"] == "maxscore+nt+pf8+fp+t16" and t["bytes_before_first_use"] == 0
+    assert t["bytes_over_index_file"] == t["bytes"] / out["file_bytes"]
+    # built once, after the plain phases and before the first arm pass
+    assert events[:4] == ["pass t0"] * 3 + ["cost"] and events.count("cost") == 1
+    assert events[4:].count("pass t16") == 3
+    for kind in ("one_thread", "all_cores"):
+        assert all(p["mismatches"] == 0 for p in out["arms"][kind][args.arms[2]]["passes"])
+    args.arms = ["maxscore", "maxscore+t8", "maxscore+t16"]
+    with pytest.raises(SystemExit, match="one tier size at a time"):
+        marco_v2_cost.run(args)
+
+
 def test_arms_must_start_with_plain_maxscore(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -45,7 +45,15 @@ from pathlib import Path
 from typing import Any
 
 from search_engine import InvertedIndex
-from search_engine.bench.evaluator_ab import BASE, keep, paired_times, parse_arm, pearson, set_arm
+from search_engine.bench.evaluator_ab import (
+    BASE,
+    keep,
+    paired_times,
+    parse_arm,
+    pearson,
+    set_arm,
+    tier_cost,
+)
 from search_engine.bench.index_scale import memory
 from search_engine.bench.marco_v2_scale import SETS, load_queries
 from search_engine.bench.util import machine
@@ -330,10 +338,19 @@ def run_arms(
     arms = tuple(args.arms)
     if arms[0] != BASE:
         raise SystemExit(f"--arms must start with {BASE}")
-    for a in arms:
-        parse_arm(a)
+    tiered = sorted({parse_arm(a)["tiers"] for a in arms} - {0})
+    if len(tiered) > 1:
+        # the cached tiers are rebuilt whenever the tier size changes
+        raise SystemExit(f"--arms: one tier size at a time, not {tiered}")
     payload["arms"] = {"order": list(arms), "one_thread": {}, "all_cores": {}, "paired": {}}
     raw["arms"] = {"one_thread": {}, "all_cores": {}, "work": {}, "paired": {}}
+    if tiered:
+        # built before any timed pass, and what that cost
+        arm = next(a for a in arms if parse_arm(a)["tiers"])
+        cost = tier_cost(ix, arm, texts[0], args.k)
+        cost["bytes_over_index_file"] = cost["bytes"] / payload["file_bytes"]
+        payload["arms"]["tiers"] = cost
+        keep(args.out, payload, raw)
     n = len(arms)
     for kind, fn in (
         ("one_thread", lambda: one_thread(ix, texts, args.k)),

@@ -59,12 +59,12 @@ EXTRA_COUNTERS = ("range_skips", "doc_skips")
 def parse_arm(arm: str) -> dict:
     """``exhaustive``, ``maxscore``, ``block_maxscore`` or ``block_max``, with
     optional ``+pfN`` (prefetch N postings ahead) and ``+nt`` (norm table) on
-    the two MaxScore evaluators: ``maxscore+nt+pf8``; ``+fp`` (fused pivot) on
-    plain MaxScore only."""
+    the two MaxScore evaluators: ``maxscore+nt+pf8``; ``+fp`` (fused pivot) and
+    ``+tN`` (high tiers of 1/N, N >= 2) on plain MaxScore only."""
     base, *mods = arm.split("+")
     if base not in ("exhaustive", *ARMS):
         raise ValueError(f"unknown evaluator in arm {arm!r}")
-    out = {"base": base, "prefetch": 0, "norm_table": False, "fused_pivot": False}
+    out = {"base": base, "prefetch": 0, "norm_table": False, "fused_pivot": False, "tiers": 0}
     for m in mods:
         if m == "nt":
             out["norm_table"] = True
@@ -72,6 +72,10 @@ def parse_arm(arm: str) -> dict:
             if base != "maxscore":
                 raise ValueError(f"{arm!r}: +fp applies to plain MaxScore only")
             out["fused_pivot"] = True
+        elif m.startswith("t") and m[1:].isdigit() and int(m[1:]) >= 2:
+            if base != "maxscore":
+                raise ValueError(f"{arm!r}: +tN applies to plain MaxScore only")
+            out["tiers"] = int(m[1:])
         elif m.startswith("pf") and m[2:].isdigit() and 0 < int(m[2:]) < 256:
             out["prefetch"] = int(m[2:])
         else:
@@ -89,6 +93,7 @@ def set_arm(ix: InvertedIndex, arm: str) -> None:
     ix.prefetch = a["prefetch"]
     ix.norm_table = a["norm_table"]
     ix.fused_pivot = a["fused_pivot"]
+    ix.tiers = a["tiers"]
 
 
 def split_queries(qids: list[str], seed: int, tune_fraction: float) -> dict[str, str]:
@@ -119,6 +124,37 @@ def norm_table_cost(ix: InvertedIndex, arms: tuple[str, ...], query: str, k: int
         "first_query_ms": cold / 1e6,
         "same_query_again_ms": warm / 1e6,
         "index_heap_bytes": ix.heap_bytes,
+    }
+
+
+def tier_cost(ix: InvertedIndex, arm: str, query: str, k: int) -> dict:
+    """What an arm's high tiers (``+tN``) cost, measured at their first use:
+    their bytes (a copy of the postings they hold, 8 bytes each), the terms
+    split and postings held, and the build time as one query's time with the
+    tiers unbuilt minus the same query again with them built. The tiers stay
+    cached for the arm's later passes."""
+    if not parse_arm(arm)["tiers"]:
+        raise ValueError(f"{arm!r} has no tiers")
+    before = ix.tier_table_bytes
+    set_arm(ix, arm)
+    t0 = time.perf_counter()
+    cold = ix.profile_batch([query], k=k)[0][1]
+    wall = time.perf_counter() - t0
+    warm = ix.profile_batch([query], k=k)[0][1]
+    set_arm(ix, BASE)
+    split, held = ix.tier_table_stats
+    return {
+        "arm": arm,
+        "bytes": ix.tier_table_bytes,
+        "bytes_before_first_use": before,
+        "terms_split": split,
+        "postings_held": held,
+        "postings_held_share": held / ix.num_postings,
+        "bytes_over_index_file": None,
+        "build_ms": (cold - warm) / 1e6,
+        "first_query_ms": cold / 1e6,
+        "first_query_wall_ms": wall * 1e3,
+        "same_query_again_ms": warm / 1e6,
     }
 
 
@@ -486,8 +522,11 @@ def run(args: argparse.Namespace) -> int:
         ix.add(doc_id, text)
         docs += 1
     ix.build()
+    if args.packed:
+        ix.pack()
     payload.update(
         phase="built",
+        is_packed=ix.is_packed,
         docs=docs,
         queries=len(texts),
         queries_available=len(queries),
@@ -535,6 +574,10 @@ def run(args: argparse.Namespace) -> int:
     for rnd, order in enumerate(orders):
         for arm in order:
             set_arm(ix, arm)
+            if parse_arm(arm)["tiers"]:
+                # the cache holds one tier size: rebuilt here, untimed, when
+                # the last arm had another
+                ix.profile_batch(texts[:1], k=args.k[0])
             for k in args.k:
                 rows = ix.profile_batch(texts, k=k)
                 r = runs.setdefault((arm, k), {"ns": [], "work": None})
@@ -597,6 +640,7 @@ def main() -> None:
         help="arms also timed against maxscore inside each query (base, arm, arm, base)",
     )
     ap.add_argument("--paired-passes", type=int, default=4)
+    ap.add_argument("--packed", action="store_true", help="time the packed format (version 3)")
     ap.add_argument("--out")
     raise SystemExit(run(ap.parse_args()))
 
