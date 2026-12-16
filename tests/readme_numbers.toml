@@ -7501,6 +7501,156 @@ near = "not run at 50M: they"
 kind = "definition"
 reason = "the collection size named by the 50M run, a label"
 
+# -- Doc-id ranges at 50M (ranges_50m) ----------------------------------------
+[[n]]
+near = "Doc-id ranges at 50M: a lower"
+text = "50"
+expr = "J('marco_v2_ranges2_build')['limit'] / 1e6"
+fmt = ".0f"
+
+[[n]]
+near = "Each 50M run (`bench"
+text = "50"
+expr = "J('marco_v2_ranges_build')['limit'] / 1e6"
+fmt = ".0f"
+
+[[n]]
+near = "a runner with 4 vCPUs"
+text = "4"
+expr = "int(J('marco_v2_ranges2_outcome')['lscpu']['CPU(s)'])"
+fmt = "d"
+
+[[n]]
+near = "vCPUs on 2 cores) timed"
+text = "2"
+expr = "int(J('marco_v2_ranges2_outcome')['lscpu']['Core(s) per socket'])"
+fmt = "d"
+
+[[n]]
+near = "cut the p99 to 0.620 of"
+text = "0.620"
+expr = "J('marco_v2_ranges2_outcome')['ranges_over_base']['one_client_p99_ms']"
+fmt = ".3f"
+
+[[n]]
+near = "(71.6 ms against"
+text = "71.6"
+expr = "J('marco_v2_ranges2_outcome')['values']['arms']['maxscore+nt+pf8+r2+l0']['one_client_p99_ms']"
+fmt = ".1f"
+
+[[n]]
+near = "against 115.4 ms)"
+text = "115.4"
+expr = "J('marco_v2_ranges2_outcome')['values']['arms']['maxscore+nt+pf8']['one_client_p99_ms']"
+fmt = ".1f"
+
+[[n]]
+near = "at 1.17 times the CPU per query"
+text = "1.17"
+expr = "J('marco_v2_ranges2_outcome')['ranges_over_base']['one_client_cpu_ms_per_query']"
+fmt = ".2f"
+
+[[n]]
+near = "With two clients it was 0.890."
+text = "0.890"
+expr = "J('marco_v2_ranges2_outcome')['ranges_over_base']['two_client_p99_ms']"
+fmt = ".3f"
+
+[[n]]
+near = "the p99 was 1.105 times"
+text = "1.105"
+expr = "J('marco_v2_ranges2_outcome')['ranges_over_base']['loaded_p99_ms']"
+fmt = ".3f"
+
+[[n]]
+near = "at 0.872 of its queries a second. The likely"
+text = "0.872"
+expr = "J('marco_v2_ranges2_outcome')['ranges_over_base']['loaded_qps']"
+fmt = ".3f"
+
+[[n]]
+near = "As a result, 44 queries"
+text = "44"
+expr = "J('marco_v2_ranges_outcome')['by_group']['slowed']"
+fmt = "d"
+
+[[n]]
+near = "queries that took over 20 ms got"
+kind = "definition"
+reason = "the slowed-query threshold fixed in the scorer (marco_v2_ranges.SLOW_MS) and the second prediction's few_slowed claim"
+
+[[n]]
+near = "got more than 1.2 times slower"
+kind = "definition"
+reason = "the slowed-query factor fixed in the scorer (marco_v2_ranges.SLOW_FACTOR) and the second prediction's few_slowed claim"
+
+[[n]]
+near = "CPU per query was 1.33 times the base's. After"
+text = "1.33"
+expr = "J('marco_v2_ranges_outcome')['ranges_over_base']['one_client_cpu_ms_per_query']"
+fmt = ".2f"
+
+[[n]]
+near = "against 4.02 times in the first run"
+text = "4.02"
+expr = "J('marco_v2_ranges_outcome')['by_group']['base_tenths'][0]['cpu']"
+fmt = ".2f"
+
+[[n]]
+near = "fastest tenth was 1.41 times"
+text = "1.41"
+expr = "J('marco_v2_ranges2_outcome')['by_group']['base_tenths'][0]['cpu']"
+fmt = ".2f"
+
+[[n]]
+near = "The first run held 8 of"
+text = "8"
+expr = "J('marco_v2_ranges_outcome')['held']"
+fmt = "d"
+
+[[n]]
+near = "first run held 8 of its 10 claims"
+text = "10"
+expr = "J('marco_v2_ranges_outcome')['of']"
+fmt = "d"
+
+[[n]]
+near = "and the second 9 of"
+text = "9"
+expr = "J('marco_v2_ranges2_outcome')['held']"
+fmt = "d"
+
+[[n]]
+near = "second 9 of 12; the"
+text = "12"
+expr = "J('marco_v2_ranges2_outcome')['of']"
+fmt = "d"
+
+[[n]]
+near = "CPU per query at most 1.15 times the base's. Ranges"
+kind = "definition"
+reason = "the bound in the second prediction's cpu_bounded claim (results/marco_v2_ranges2_prediction.json), which the scorer's CLAIMS factor matches (tests/test_marco_v2_ranges.py)"
+
+[[n]]
+near = "no query that took over 20 ms under the base took more"
+kind = "definition"
+reason = "the slowed-query threshold fixed in the scorer (marco_v2_ranges.SLOW_MS)"
+
+[[n]]
+near = "took more than 1.2 times that, and CPU"
+kind = "definition"
+reason = "the slowed-query factor fixed in the scorer (marco_v2_ranges.SLOW_FACTOR)"
+
+[[n]]
+near = "(AMD EPYC 7763), against"
+kind = "definition"
+reason = "the second run's CPU model as it records it under machine.cpu"
+
+[[n]]
+near = "(Intel Xeon 6975P-C). The two runs"
+kind = "definition"
+reason = "the first run's CPU model as it records it under machine.cpu"
+
 # -- Coordinator: one round trip against two (results/coord_ab_nq_outcome.json) --
 
 [[n]]

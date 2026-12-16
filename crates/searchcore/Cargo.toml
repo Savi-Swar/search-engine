@@ -8,6 +8,7 @@ description = "Inverted index + BM25, Porter stemmer, HNSW; the pure-Rust core o
 [dependencies]
 memmap2 = "0.9"
 rayon = "1.12"
+libc = "0.2"
 rand = "0.10"
 unicode-segmentation = "1.13"
 

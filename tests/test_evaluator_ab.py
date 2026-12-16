@@ -387,8 +387,14 @@ def test_arm_modifiers_are_exact_and_do_the_same_work():
         "norm_table": True,
         "fused_pivot": False,
         "tiers": 0,
+        "ranges": 0,
+        "range_mass": False,
+        "range_min": 0.0,
     }
     assert parse_arm("maxscore+fp")["fused_pivot"]
+    r = parse_arm("maxscore+nt+pf8+fp+r4p+l0.25")
+    assert (r["ranges"], r["range_mass"], r["range_min"]) == (4, True, 0.25)
+    assert parse_arm("maxscore+r2")["range_mass"] is False
     assert parse_arm("maxscore+nt+pf8+fp+t16")["tiers"] == 16
     for bad in (
         "maxscore+pf0",
@@ -403,6 +409,12 @@ def test_arm_modifiers_are_exact_and_do_the_same_work():
         "maxscore+t1",
         "maxscore+t0",
         "maxscore+t",
+        "maxscore+r1",
+        "maxscore+r256",
+        "maxscore+r2+t8",
+        "block_maxscore+r2",
+        "maxscore+l0.5",
+        "maxscore+r2+lx",
     ):
         with pytest.raises(ValueError):
             parse_arm(bad)
@@ -599,10 +611,10 @@ def test_run_times_the_packed_format_and_rebuilds_tiers_untimed(
             else:
                 setattr(self.ix, name, value)
 
-        def profile_batch(self, texts, k):
+        def profile_batch(self, texts, k, **kw):
             if len(texts) > 1:
                 timed.append((self.ix.tiers, self.ix.tier_table_bytes))
-            return self.ix.profile_batch(texts, k=k)
+            return self.ix.profile_batch(texts, k=k, **kw)
 
     monkeypatch.setattr(evaluator_ab, "InvertedIndex", Spy)
     assert evaluator_ab.run(args) == 0
@@ -614,3 +626,100 @@ def test_run_times_the_packed_format_and_rebuilds_tiers_untimed(
     assert all(b > 0 for _, b in tier_rounds)
     sizes = {t: {b for u, b in tier_rounds if u == t} for t in (8, 16)}
     assert all(len(v) == 1 for v in sizes.values()) and sizes[8] != sizes[16]
+
+
+def _toy_ab(tmp_path, monkeypatch, arms, paired_arms=(), wrap=None) -> tuple[int, dict, dict]:
+    """evaluator_ab.run on a small synthetic dataset; returns (rc, summary, raw)."""
+    import argparse
+    import gzip
+    import json
+
+    from search_engine.bench import evaluator_ab
+
+    results = tmp_path / "results"
+    results.mkdir(exist_ok=True)
+    monkeypatch.setattr("search_engine.bench.util.RESULTS_DIR", results)
+    monkeypatch.setattr(evaluator_ab, "RESULTS_DIR", results)
+    monkeypatch.delenv("SE_KEEP_DIR", raising=False)
+    monkeypatch.delenv("OUT", raising=False)
+    rng = random.Random(5)
+    corpus = [
+        (
+            f"d{d}",
+            " ".join(f"w{int(rng.random() ** 3 * 60)}x" for _ in range(3 + rng.randrange(30))),
+        )
+        for d in range(6000)
+    ]
+    queries = {f"q{i}": f"w{i % 7}x w{(3 * i) % 11}x w{i % 5}x w{i % 13}x" for i in range(40)}
+    monkeypatch.setattr(evaluator_ab, "download", lambda name: tmp_path)
+    monkeypatch.setattr(evaluator_ab, "split_for", lambda name: "test")
+    monkeypatch.setattr(evaluator_ab, "judged_queries", lambda d, split: (queries, {}))
+    monkeypatch.setattr(evaluator_ab, "iter_corpus", lambda d: iter(corpus))
+    if wrap is not None:
+        monkeypatch.setattr(evaluator_ab, "InvertedIndex", wrap(evaluator_ab.InvertedIndex))
+    args = argparse.Namespace(
+        dataset="toy",
+        k=[10],
+        arms=list(arms),
+        rounds=3,
+        max_queries=4000,
+        seed=0,
+        tune_fraction=0.3,
+        paired_arms=list(paired_arms),
+        paired_passes=2,
+        packed=False,
+        out="toy_ranges",
+    )
+    rc = evaluator_ab.run(args)
+    summary = json.loads((results / "toy_ranges.json").read_text())
+    with gzip.open(results / "toy_ranges_raw.json.gz", "rt") as f:
+        raw = json.load(f)
+    return rc, summary, raw
+
+
+def test_range_arms_are_exact_every_round_and_report_cpu(tmp_path, monkeypatch):
+    arms = ("maxscore", "maxscore+nt+pf8+fp", "maxscore+nt+pf8+fp+r2+l0", "maxscore+nt+pf8+r3p")
+    rc, out, raw = _toy_ab(tmp_path, monkeypatch, arms, paired_arms=[arms[2]])
+    assert rc == 0 and out["mismatches"] == 0
+    rows = {c["arm"]: c for c in out["configs"] if c["part"] == "all"}
+    for arm in arms:
+        assert rows[arm]["cpu_ms_per_query"] > 0
+        assert len(rows[arm]["cpu_ratio_to_maxscore_per_round"]) == 3
+    # l0: every query splits; without +lX the default 0.0 splits them all too
+    assert rows[arms[2]]["per_query"]["ranges"] == 2
+    assert rows[arms[3]]["per_query"]["ranges"] == 3
+    assert rows[arms[1]]["per_query"]["ranges"] == 0
+    assert len(raw["cpu"][f"{arms[2]} k=10"]) == 3
+
+
+def test_a_wrong_result_in_a_later_round_is_counted(tmp_path, monkeypatch):
+    # a range arm's pruning depends on timing, so every round is checked, not
+    # only the first: corrupt one top-k in the second timed round of the arm
+    calls = {"n": 0}
+
+    def wrap(real):
+        class Spy:
+            def __init__(self, *a, **kw):
+                object.__setattr__(self, "ix", real(*a, **kw))
+
+            def __getattr__(self, name):
+                return getattr(self.ix, name)
+
+            def __setattr__(self, name, value):
+                setattr(self.ix, name, value)
+
+            def profile_batch(self, texts, k, **kw):
+                rows = self.ix.profile_batch(texts, k=k, **kw)
+                if len(texts) > 1 and self.ix.ranges:
+                    calls["n"] += 1
+                    if calls["n"] == 2:
+                        top, ns, w = rows[0]
+                        rows[0] = (top[::-1], ns, w)
+                return rows
+
+        return Spy
+
+    arms = ("maxscore", "maxscore+r2")
+    rc, out, _ = _toy_ab(tmp_path, monkeypatch, arms, wrap=wrap)
+    assert calls["n"] == 3
+    assert rc == 1 and out["mismatches"] == 1

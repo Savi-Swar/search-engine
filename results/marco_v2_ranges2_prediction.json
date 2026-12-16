@@ -1,0 +1,97 @@
+{
+ "written": "2026-12-16, after the first 50M ranges run (offload 49858700446, results/marco_v2_ranges_outcome.json) and the fix to how a range shares its k-th score, before the second 50M run",
+ "question": "With a range publishing its k-th score only when it rises, does the same arm (two doc-id ranges on every query) cut the 50M p99 for one and two clients without the slowed few-term queries of the first run, and what does it cost with every core busy?",
+ "change": "The first run's ranges published their k-th score to the shared atomic after every scored document once their heaps were full, so on a query that scores most of its postings every step wrote a cache line the other core reads every step. A range now publishes only a k-th score that rose above its threshold, which is exact for the same reason as before (its threshold is never above the shared score). EvalStats.shares counts the publishes. Nothing else changed: same arm, same split rule, same harness.",
+ "arms": {
+  "maxscore": "plain MaxScore, what every ratio of the harness is taken to",
+  "maxscore+nt+pf8": "the norm table and prefetch 8: the baseline (results/marco_v2_arms_outcome.json)",
+  "maxscore+nt+pf8+r2+l0": "the baseline with two doc-id ranges on every query, the arm the frozen rule chose on HotpotQA"
+ },
+ "rule": "bench/ranges_rule.py at 81b4fcd, committed and pushed before the basis run: 2 ranges, base maxscore+nt+pf8, split by equal doc-id spans or equal postings, long-query threshold X in {0, 0.1, 0.25, 0.5, 1} postings a document; the lowest tune-part one-client p99 among candidates at most 1.15 times the base's CPU per query. It chose equal doc-id spans with X = 0 (every query split): tune p99 25.9 ms against the base's 48.0 ms, CPU 1.071 times the base's. The rule is not rerun after the fix: the arm stays the one it chose.",
+ "run": "offload -L on a GitHub Actions ubuntu-latest runner: marco_v2_scale rebuilds the 50M index (--out marco_v2_ranges2_build) (--limit 50000000), then marco_v2_cost --out marco_v2_ranges2 --rounds 1 --threads 4 --mid-threads 2 --arms maxscore maxscore+nt+pf8 maxscore+nt+pf8+r2+l0 on all dev and dev2 queries at k = 10. One thread: 3 rounds, each a rotation of the three arms starting at the next arm; the same with 2 threads at once, then with 4; then each other arm paired with plain MaxScore inside every query.",
+ "definitions": {
+  "base": "maxscore+nt+pf8",
+  "ranges_arm": "maxscore+nt+pf8+r2+l0",
+  "one_client_p99": "the p99 of per-query times in a one-thread pass, the median over an arm's 3 such passes",
+  "two_client_p99": "the same in a 2-thread pass",
+  "loaded_p99": "the same in a 4-thread pass (every vCPU busy with a client)",
+  "loaded_qps": "an arm's queries a second in a 4-thread pass, the median over its 3 such passes",
+  "cpu_per_query": "an arm's cpu_ms_per_query in a one-thread pass (each query's CPU on every thread it ran on, from the threads' own clocks, averaged over queries), the median over its 3 such passes",
+  "per_query_time": "an arm's median over its 3 one-thread passes, per query",
+  "tail_ratio": "the sum of the ranges arm's per-query times over the base's, over the 1% of queries (n // 100) slowest under plain MaxScore in this run",
+  "mismatches": "queries whose top-k (documents and score bits) differ from plain MaxScore's first pass, summed over every pass of an arm: one, two and four threads and paired",
+  "slowed": "a query whose one-thread per-query time is over 20 ms under the base and more than 1.2 times that with the ranges arm"
+ },
+ "basis": [
+  "The first 50M run (offload 49858700446, Intel Xeon 6975P-C, 4 vCPUs on 2 cores): exact in every pass; one-client p99 0.735 of the base's, two-client 0.793, loaded 0.975 at 0.924 of the base's queries a second; CPU per query 1.33 times the base's. The base's slowest 1% took 0.50 of the base's time, but 44 queries over 20 ms under the base took more than 1.2 times that split (median 2 terms), and the ranges arm's own slowest 1% took 1.407 times the base's time on the same queries: they set its p99.",
+  "results/ranges_probe.json (a local diagnostic on an Apple M4 laptop, synthetic 1.5M-document index, one run of each code state): a one-term query scoring every posting took 30.70 ms split against 12.06 ms serial with the per-step publish (5.08 times the CPU), 39.15 ms against 12.00 ms with the atomic padded to its own cache line, and 6.34 ms against 11.87 ms (1.06 times the CPU) with publish-on-rise.",
+  "If the slowed queries now split like the rest, the ranges arm's own slowest 1% are the base's slowest 1% again and the one-client p99 moves toward the 0.50 those took; queries around the p99 that are not among the longest gain less, so I expect 0.55 to 0.70. The short queries' extra CPU (4.02 times on the base's fastest tenth) is partly the per-step publish and partly the thread start, which stays."
+ ],
+ "claims": [
+  {
+   "id": "same_results",
+   "p": 0.97,
+   "text": "Every arm returns plain MaxScore's top-k (documents and score bits) on every query in every pass: one, two and four threads and paired."
+  },
+  {
+   "id": "one_client_p99_down",
+   "p": 0.9,
+   "text": "The ranges arm's one-client p99 is at most 0.80 times the base's."
+  },
+  {
+   "id": "one_client_p99_much_down",
+   "p": 0.6,
+   "text": "The ranges arm's one-client p99 is at most 0.65 times the base's (the proposal's 50 to 60 ms from 92)."
+  },
+  {
+   "id": "tail_faster",
+   "p": 0.85,
+   "text": "The ranges arm's tail_ratio is at most 0.70."
+  },
+  {
+   "id": "two_client_p99_down",
+   "p": 0.8,
+   "text": "The ranges arm's two-client p99 is below the base's."
+  },
+  {
+   "id": "loaded_p99_flat",
+   "p": 0.6,
+   "text": "The ranges arm's loaded p99 is at most 1.05 times the base's."
+  },
+  {
+   "id": "loaded_p99_bounded",
+   "p": 0.9,
+   "text": "The ranges arm's loaded p99 is at most 1.15 times the base's."
+  },
+  {
+   "id": "loaded_qps_kept",
+   "p": 0.7,
+   "text": "The ranges arm's loaded q/s are at least 0.90 times the base's."
+  },
+  {
+   "id": "cpu_bounded",
+   "p": 0.5,
+   "text": "The ranges arm's cpu_per_query is at most 1.15 times the base's."
+  },
+  {
+   "id": "cpu_paid",
+   "p": 0.85,
+   "text": "The ranges arm's cpu_per_query is at least the base's: the split adds work, it does not remove it."
+  },
+  {
+   "id": "few_slowed",
+   "p": 0.75,
+   "text": "At most 5 queries that take over 20 ms under the base take more than 1.2 times that with the ranges arm (one-thread per-query medians; the first run: 44)."
+  },
+  {
+   "id": "shares_bounded",
+   "p": 0.97,
+   "text": "On no query does a range publish its k-th score more often than it pushes into its heap (EvalStats.shares at most heap_pushes, summed over the query's ranges)."
+  }
+ ],
+ "decisions": [
+  "If same_results or shares_bounded fails, the fix is wrong: no time is reported and it is fixed first.",
+  "The README states which p99 the ranges change improves, one client, two clients or every core busy, with each ratio and the CPU per query beside it, for both runs.",
+  "Ranges stay opt-in either way; the server default does not change from these runs (that needs a served A/B at the load it would run under)."
+ ]
+}
