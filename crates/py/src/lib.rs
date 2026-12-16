@@ -506,6 +506,11 @@ impl PyInvertedIndex {
         Ok(self.built()?.term_stats(query))
     }
 
+    /// Document frequencies of already-analyzed terms, in order (0 if absent).
+    fn doc_freqs(&self, terms: Vec<String>) -> PyResult<Vec<u64>> {
+        Ok(self.built()?.doc_freqs(&terms))
+    }
+
     /// Whether `doc_id` is in this index (deleted or not).
     fn contains(&self, doc_id: &str) -> PyResult<bool> {
         Ok(self.built()?.find(doc_id).is_some())

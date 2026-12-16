@@ -239,6 +239,7 @@ def test_public_mode_caps_inputs(tmp_path: Path) -> None:
     assert client.get("/search", params={"q": "alpha", "k": 50}).status_code == 200
     stats = '{"num_docs": 1, "total_len": 1, "df": {}}'
     assert client.get("/search", params={"q": "alpha", "stats": stats}).status_code == 400
+    assert client.get("/search", params={"q": "alpha", "gen": 0}).status_code == 400
     # only the advertised experiment runs
     ok = client.get("/search", params={"q": "alpha", "interleave": "bm25,bm25"})
     assert ok.status_code == 200 and ok.json()["query_id"]

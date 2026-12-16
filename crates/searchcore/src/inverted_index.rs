@@ -1168,6 +1168,16 @@ impl InvertedIndex {
         seen
     }
 
+    /// Document frequencies of terms that are already analyzed, in order (0
+    /// for a term not in the index): what a coordinator caches by term, so it
+    /// never analyzes a stemmed term a second time.
+    pub fn doc_freqs(&self, terms: &[String]) -> Vec<u64> {
+        terms
+            .iter()
+            .map(|t| self.term_id(t).map_or(0, |i| self.df(i)))
+            .collect()
+    }
+
     fn term_id(&self, term: &str) -> Option<usize> {
         let (mut lo, mut hi) = (0, self.dict.len());
         while lo < hi {
@@ -2142,6 +2152,19 @@ mod tests {
         b.add("d1", "the quick quick dog");
         b.add("d2", "a lazy dog sleeps all day long under the sun");
         b.build()
+    }
+
+    #[test]
+    fn doc_freqs_of_analyzed_terms_match_term_stats() {
+        let ix = tiny();
+        let stats = ix.term_stats("quick dogs sleeping zebra the");
+        let terms: Vec<String> = stats.iter().map(|(t, _)| t.clone()).collect();
+        let want: Vec<u64> = stats.iter().map(|(_, n)| *n).collect();
+        assert_eq!(ix.doc_freqs(&terms), want);
+        assert_eq!(want, vec![2, 2, 1, 0]); // "the" is a stop word
+        // an analyzed term is looked up as is, never analyzed again
+        assert_eq!(ix.doc_freqs(&["sleep".into(), "sleeps".into()]), vec![1, 0]);
+        assert!(ix.doc_freqs(&[]).is_empty());
     }
 
     #[test]

@@ -50,6 +50,7 @@ import fcntl
 import json
 import logging
 import os
+import secrets
 import threading
 import time
 import weakref
@@ -144,6 +145,14 @@ class LiveIndex:
     b: float = 0.4
     segments: list[Segment] = field(default_factory=list)
     pending: dict[str, str] = field(default_factory=dict)
+    # Changes whenever the collection statistics can (a refresh or a merge
+    # publishes segments); odd while a publish is under way, a seqlock that
+    # term_doc_freqs reads around its snapshot. Deletes leave it alone: the
+    # statistics count tombstoned documents until a merge, as in Lucene.
+    generation: int = 0
+    # Drawn at construction, so a reopened index (a restarted shard) never
+    # repeats a token an earlier instance handed out: see ``token``.
+    epoch: str = field(default_factory=lambda: secrets.token_hex(8))
     _where: dict[str, str] = field(default_factory=dict)  # doc id -> segment name
     _next: int = 0
     base: Segment | None = None
@@ -318,7 +327,9 @@ class LiveIndex:
             self._where[doc_id] = seg.name
         # One list assignment publishes the segment: a concurrent search sees
         # either the old list or the new one, never a partial one.
+        self.generation += 1
         self.segments = [*self.segments, seg]
+        self.generation += 1
         self.pending = {}
         self._write_manifest()
         return time.perf_counter() - t0
@@ -341,7 +352,9 @@ class LiveIndex:
                     docs[doc_id] = text
         docs.update(self.pending)
         merged = self._write_segment(docs)
+        self.generation += 1
         self.segments = [self.base, merged] if self.base is not None else [merged]
+        self.generation += 1
         self._where = dict.fromkeys(docs, merged.name)
         self.pending = {}
         self._write_manifest()
@@ -449,6 +462,32 @@ class LiveIndex:
             sum(s.index.num_docs for s in segments),
             sum(s.total_len() for s in segments),
             df,
+        )
+
+    def token(self, generation: int | None = None) -> str:
+        """This instance's epoch and a generation (the current one by
+        default): equal tokens mean equal collection statistics."""
+        return f"{self.epoch}.{self.generation if generation is None else generation}"
+
+    def term_doc_freqs(self, terms: list[str]) -> tuple[str, int, int, list[int]]:
+        """``(token, documents, total length, document frequencies)`` of
+        already-analyzed ``terms`` over one consistent set of segments, the
+        token naming the generation those segments were published at."""
+        while True:
+            gen = self.generation
+            segments = self.segments
+            if gen % 2 == 0 and self.generation == gen:
+                break
+            time.sleep(0)
+        dfs = [0] * len(terms)
+        for seg in segments:
+            for i, n in enumerate(seg.index.doc_freqs(terms)):
+                dfs[i] += n
+        return (
+            self.token(gen),
+            sum(s.index.num_docs for s in segments),
+            sum(s.total_len() for s in segments),
+            dfs,
         )
 
     def search(
