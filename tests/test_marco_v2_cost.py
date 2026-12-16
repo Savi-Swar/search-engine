@@ -101,9 +101,8 @@ def test_tail_finds_the_share_of_time_in_the_slowest_queries() -> None:
     assert t["pearson_ns_postings_total"] == pytest.approx(1.0)
 
 
-def test_run_saves_every_phase_with_per_query_times_and_work(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def small_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> argparse.Namespace:
+    """A run of the harness on the small index, results under tmp_path/results."""
     results = tmp_path / "results"
     results.mkdir()
     monkeypatch.setattr("search_engine.bench.util.RESULTS_DIR", results)
@@ -131,8 +130,16 @@ def test_run_saves_every_phase_with_per_query_times_and_work(
         rounds=2,
         max_queries=0,
         drop_caches=False,
+        arms=[],
     )
-    out = marco_v2_cost.run(args)
+    return args
+
+
+def test_run_saves_every_phase_with_per_query_times_and_work(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    results = tmp_path / "results"
+    out = marco_v2_cost.run(small_run(tmp_path, monkeypatch))
     assert out["phase"] == "done" and out["queries"] == {"dev": 4, "dev2": 4}
     assert out["index"]["evaluator"] == "maxscore" and out["index"]["is_mapped"]
     assert out["same_top_k_every_phase"] is True
@@ -239,3 +246,134 @@ def test_what_the_readme_says_about_the_50m_cost_is_what_the_run_shows() -> None
         "assuming each query goes to one replica and throughput adds across replicas",
     ):
         assert readme.count(phrase) == 1, phrase
+
+
+def changing(fn, calls: set[int], change):  # type: ignore[no-untyped-def]
+    """Wrap one_thread or all_cores: on the given call numbers (from 1), change the result."""
+    n = 0
+
+    def wrapped(*a, **kw):  # type: ignore[no-untyped-def]
+        nonlocal n
+        n += 1
+        r = fn(*a, **kw)
+        if n in calls:
+            change(r)
+        return r
+
+    return wrapped
+
+
+def other_top(r: dict) -> None:
+    r["top"] = [list(reversed(t)) for t in r["top"]]
+    assert any(len(t) > 1 for t in r["top"])
+
+
+def more_work(r: dict) -> None:
+    r["work"] = [dict(w, steps=w["steps"] + 1) for w in r["work"]]
+
+
+# one_thread is called for rounds 1-2 (warm) and 3 (cold); all_cores for 1-2 and 3
+@pytest.mark.parametrize(
+    ("which", "call"), [("one_thread", 2), ("one_thread", 3), ("all_cores", 1), ("all_cores", 3)]
+)
+def test_a_changed_top_k_in_any_pass_clears_same_top_k(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, which: str, call: int
+) -> None:
+    args = small_run(tmp_path, monkeypatch)
+    fn = getattr(marco_v2_cost, which)
+    monkeypatch.setattr(marco_v2_cost, which, changing(fn, {call}, other_top))
+    out = marco_v2_cost.run(args)
+    assert out["same_top_k_every_phase"] is False
+    for p in out["phases"].values():
+        assert p.get("work_same_every_round", True) is True
+
+
+@pytest.mark.parametrize("which", ["one_thread", "all_cores"])
+def test_changed_work_in_a_later_round_clears_that_phases_flag_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, which: str
+) -> None:
+    args = small_run(tmp_path, monkeypatch)
+    fn = getattr(marco_v2_cost, which)
+    monkeypatch.setattr(marco_v2_cost, which, changing(fn, {2}, more_work))
+    out = marco_v2_cost.run(args)
+    warm = "one_thread_warm" if which == "one_thread" else "all_cores_warm"
+    flags = {n: p["work_same_every_round"] for n, p in out["phases"].items() if n != "load"}
+    assert flags == {n: n != warm for n in flags}
+    assert out["same_top_k_every_phase"] is True
+
+
+def test_arms_run_every_rotation_and_pair_with_the_same_top_k(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    results = tmp_path / "results"
+    args = small_run(tmp_path, monkeypatch)
+    args.arms = ["maxscore", "maxscore+nt+pf8", "block_maxscore"]
+    out = marco_v2_cost.run(args)
+    a = out["arms"]
+    assert a["order"] == args.arms and out["phase"] == "done"
+    for kind in ("one_thread", "all_cores"):
+        for arm in args.arms:
+            passes = a[kind][arm]["passes"]
+            # three rounds, the arm in each position once
+            assert [p["round"] for p in passes] == [0, 1, 2]
+            assert sorted(p["position"] for p in passes) == [0, 1, 2]
+            assert all(p["mismatches"] == 0 and p["qps"] > 0 for p in passes)
+    assert a["paired"] == {
+        "maxscore+nt+pf8": {"mismatches": 0},
+        "block_maxscore": {"mismatches": 0},
+    }
+    import gzip
+
+    with gzip.open(results / "cost_test_raw.json.gz") as f:
+        raw = json.loads(f.read())
+    ra = raw["arms"]
+    assert len(ra["one_thread"]["block_maxscore"]) == 3
+    assert len(ra["one_thread"]["block_maxscore"][0]) == 8
+    assert len(ra["paired"]["block_maxscore"]["ns"]) == 8
+    assert all(len(four) == 4 for four in ra["paired"]["block_maxscore"]["ns"])
+    # the norm table and prefetch change no work; block-max MaxScore skips by block
+    assert ra["work"]["maxscore+nt+pf8"] == ra["work"]["maxscore"]
+    assert sum(ra["work"]["block_maxscore"]["block_checks"]) > 0
+    assert sum(ra["work"]["maxscore"]["block_checks"]) == 0
+
+
+def test_arms_must_start_with_plain_maxscore(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    args = small_run(tmp_path, monkeypatch)
+    args.arms = ["block_maxscore", "maxscore"]
+    with pytest.raises(SystemExit, match="must start with maxscore"):
+        marco_v2_cost.run(args)
+
+
+def test_the_command_line_runs_and_summarizes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Through main(), as a runner calls it: the measurement, then the summary
+    (a local named ``run`` in main once shadowed the function and broke this)."""
+    results = tmp_path / "results"
+    args = small_run(tmp_path, monkeypatch)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "marco_v2_cost",
+            "--index",
+            str(args.index),
+            "--queries-dir",
+            str(args.queries_dir),
+            "--out",
+            "cli_test",
+            "--threads",
+            "2",
+            "--rounds",
+            "3",
+            "--no-drop-caches",
+        ],
+    )
+    marco_v2_cost.main()
+    assert json.loads((results / "cli_test.json").read_text())["phase"] == "done"
+    monkeypatch.setattr("search_engine.bench.evaluator_ab.RESULTS_DIR", results)
+    monkeypatch.setattr(sys, "argv", ["marco_v2_cost", "summary", "cli_test"])
+    marco_v2_cost.main()
+    assert json.loads((results / "cli_test_summary.json").read_text())["queries"] == 8

@@ -1398,6 +1398,28 @@ def marco_v2_cost() -> str:
     return "\n".join(rows)
 
 
+def marco_v2_arms() -> str:
+    """The evaluator arms on the 50M index: time against plain MaxScore and load."""
+    out = J("marco_v2_arms_outcome")["values"]["arms"]
+    rows = [
+        "| Evaluator | Time vs plain, all queries | Slowest 1% | Paired inside each query "
+        "| 1 thread, q/s | 4 threads, q/s | 4-thread p99, ms |",
+        "|---|---:|---:|---:|---:|---:|---:|",
+    ]
+    for arm, label in (
+        ("maxscore", "MaxScore (default)"),
+        ("maxscore+nt+pf8", "MaxScore, norm table + prefetch 8"),
+        ("block_maxscore", "block-max MaxScore"),
+    ):
+        v = out[arm]
+        paired = f"{v['paired_ratio']:.2f}" if "paired_ratio" in v else "1.00"
+        rows.append(
+            f"| {label} | {v['ratio']:.2f} | {v['tail_ratio']:.2f} | {paired} "
+            f"| {v['one_thread_qps']:.0f} | {v['loaded_qps']:.0f} | {v['loaded_p99_ms']:.1f} |"
+        )
+    return "\n".join(rows)
+
+
 TIE_ARMS = (
     ("exact_trec", "trec_eval's (highest id first)", "exact"),
     ("exact_anserini", "Anserini's (lowest id first)", "exact"),
@@ -1561,6 +1583,7 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "marco_v2_full_claims": marco_v2_full_claims,
     "marco_v2_ties": marco_v2_ties,
     "marco_v2_cost": marco_v2_cost,
+    "marco_v2_arms": marco_v2_arms,
     "marco_v2_ties_claims": marco_v2_ties_claims,
     "packed_v3_claims": packed_v3_claims,
     "packed_v3_repeat_claims": packed_v3_repeat_claims,

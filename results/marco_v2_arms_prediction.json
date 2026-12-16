@@ -1,0 +1,39 @@
+{
+ "written": "2026-12-16, before the run, after results/marco_v2_cost.json (PR 109)",
+ "question": "Do the two opt-in evaluator switches that already exist cut the slow tail of 50M MS MARCO v2 queries, and by how much? Plain MaxScore's slowest 1% average 3.9M steps each, nearly all candidates turned away by the non-essential bound after their length was read from a 200 MB array, for 1,710 documents scored; the roadmap's p99 needs those queries 2.6x cheaper under load.",
+ "arms": {
+  "maxscore": "plain MaxScore, the default",
+  "maxscore+nt+pf8": "MaxScore with the per-document norm table and a prefetch 8 postings ahead: the same steps, a cheaper and earlier memory read per step",
+  "block_maxscore": "block-max MaxScore: a range skip on the essential lists' block bounds and a per-candidate bound from the block's shortest document, both before the length read"
+ },
+ "run": "offload -L on a GitHub Actions ubuntu-latest runner: marco_v2_scale rebuilds the 50M index (--limit 50000000), then marco_v2_cost --rounds 1 --arms maxscore maxscore+nt+pf8 block_maxscore on all dev and dev2 queries at k = 10. One thread: 3 rounds, each a rotation of the three arms starting at the next arm; the same with 4 threads at once; then each other arm paired with plain MaxScore inside every query (base, arm, arm, base, the leader swapping every query).",
+ "definitions": {
+  "per_query_time": "an arm's median over its 3 one-thread passes, per query",
+  "ratio": "the sum of an arm's per-query times over plain MaxScore's, over the queries named",
+  "slowest_1pct": "the 1% of queries (n // 100) with the largest plain MaxScore per-query time in this run",
+  "paired_ratio": "over every query, the sum of the arm's two runs over the sum of plain MaxScore's two runs, from the paired pass",
+  "loaded_p99": "the p99 of per-query times in a 4-thread pass, the median over an arm's 3 such passes"
+ },
+ "basis": [
+  "NQ (2.7M documents) and HotpotQA (5.2M): norm table + prefetch 8 took 0.864 to 0.944 of plain MaxScore's time round by round and 0.70 to 0.91 interleaved; its gain shrank with query length (HotpotQA at k = 10: 0.82 for three or four terms, 0.95 for nine to sixteen).",
+  "The same runs: block-max MaxScore took 1.53 to 1.86 times plain MaxScore's time; its range skip fired 44 times a query on NQ and cut steps by under half a percent.",
+  "At 50M the length array is 200 MB, about 19 times NQ's, so more of plain MaxScore's length reads should miss the cache; the slowest 1% have 9.1 terms on average and lists of 18.7M postings, so block bounds have more postings to skip there than on NQ."
+ ],
+ "claims": [
+  {"id": "same_results", "text": "Every arm returns plain MaxScore's top-k (documents and score bits) on every query in every pass, one thread, 4 threads and paired."},
+  {"id": "nt_same_work", "text": "maxscore+nt+pf8 does the same work as plain MaxScore: every work counter equal on every query."},
+  {"id": "nt_faster", "text": "maxscore+nt+pf8's ratio over all queries is at most 0.95."},
+  {"id": "nt_not_huge", "text": "maxscore+nt+pf8's ratio over all queries is at least 0.75."},
+  {"id": "nt_paired", "text": "maxscore+nt+pf8's paired ratio is at most 0.95."},
+  {"id": "nt_tail_no_better", "text": "maxscore+nt+pf8's ratio on the slowest 1% is at least its ratio over all queries minus 0.02: the gain is not larger in the tail."},
+  {"id": "nt_loaded", "text": "maxscore+nt+pf8's 4-thread queries a second (median of its passes) are at least plain MaxScore's."},
+  {"id": "bmm_slower", "text": "block_maxscore's ratio over all queries is above 1.0."},
+  {"id": "bmm_tail_relatively_better", "text": "block_maxscore's ratio on the slowest 1% is below its ratio over all queries."},
+  {"id": "no_switch_meets_p99", "text": "No arm's loaded p99 is under 100 ms, so neither switch alone comes near the 50 ms target, and a change to the evaluator follows, with its own prediction."}
+ ],
+ "decisions": [
+  "If same_results fails for an arm, that arm is a bug, its times are not reported, and it is fixed first.",
+  "Whichever arm has the lowest slowest-1% ratio with same_results held is the baseline the next evaluator change is measured against; the server default does not change from this run (that needs a served A/B).",
+  "The next change is designed from the slowest 1%'s counters in this run (steps, range and doc skips, block checks), not from the mean."
+ ]
+}

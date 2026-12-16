@@ -558,6 +558,20 @@ One node answers 154 queries a second with all 4 vCPUs busy, 3.0 times its one-t
 
 Projection, not measured: at 154 queries a second a node, 10,000 a second takes 65 replicas of this node, assuming each query goes to one replica and throughput adds across replicas. No number of replicas brings the loaded p99 of 130 ms under 50 ms: even one query at a time, the p99 is 93.6 ms. The slow queries need to cost 2.6 times less under load (1.9 times less on one thread), which is the next change, with its own prediction.
 
+#### The two evaluator switches on the slow tail
+
+The norm table with prefetch and block-max MaxScore, the two opt-in switches measured on NQ and HotpotQA, were run on the same 50M index with a prediction frozen before the run (`results/marco_v2_arms_prediction.json`); 8 of its 10 claims held (`results/marco_v2_arms_outcome.json`). This run landed on a different runner CPU (AMD EPYC 9V74, 4 vCPUs on 2 cores), so its rows compare with each other and not with the table above. Each arm ran three one-thread and three 4-thread passes in rotation; an arm's time for a query is the median of its one-thread passes, and its time against plain MaxScore is the sum of those over plain MaxScore's.
+
+<!-- BEGIN GENERATED: marco_v2_arms -->
+| Evaluator | Time vs plain, all queries | Slowest 1% | Paired inside each query | 1 thread, q/s | 4 threads, q/s | 4-thread p99, ms |
+|---|---:|---:|---:|---:|---:|---:|
+| MaxScore (default) | 1.00 | 1.00 | 1.00 | 43 | 115 | 150.0 |
+| MaxScore, norm table + prefetch 8 | 0.62 | 0.95 | 0.62 | 69 | 180 | 145.5 |
+| block-max MaxScore | 1.14 | 1.60 | 1.14 | 37 | 106 | 238.2 |
+<!-- END GENERATED: marco_v2_arms -->
+
+Every arm returned plain MaxScore's top 10 on every query in every pass. The norm table with prefetch took 0.62 of plain MaxScore's time, a larger cut than the prediction allowed (its bound of 0.75 came from the NQ and HotpotQA runs, two of them on this same CPU model, where it took 0.80 and 0.92 of plain's time paired), but the cut is in the body of the distribution: 0.76 of plain's time in the slowest tenth of the queries and 0.95 in the slowest 1%, so the loaded p99 barely moved, from 150 to 146 ms. In the slowest 1% one plain MaxScore step costs 36 ns, and 35 ns with the norm table, so what those queries cost is their 3.90 million steps each. Why the norm table barely helps there is an inference that no run measured: spread evenly, their candidates would sit about 13 documents apart, under one 64-byte cache line of 4-byte lengths, against about 115 for the other queries, so most of their length reads would land on lines already loaded. Block-max MaxScore was slower overall and slowest of all on the longest lists, 1.60 times plain's time on the slowest 1% against 1.14 overall, the opposite of the prediction. The norm table with prefetch is the baseline for the next change, which has to take steps out of the tail rather than make each one cheaper; the server default does not change.
+
 ### Hybrid fusion and reranking on BEIR (nDCG@10)
 
 Dense retrieval: `BAAI/bge-small-en-v1.5` (`384`-dimensional) encoded on MPS, served from our HNSW (`M = 16`, `ef_construction = 200`, `ef = 256`, `k = 100`). Fusion: reciprocal rank fusion, `k = 60`, over the BM25 and dense top-100. Convex fusion is implemented and unit-tested but not tuned or reported. Reranker: zero-shot `cross-encoder/ms-marco-MiniLM-L-6-v2` over the top-100 of the list named. Deltas are nDCG@10 points over our BM25. Quality numbers are deterministic given the model weights; no timing is claimed here.
