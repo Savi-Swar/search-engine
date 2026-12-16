@@ -50,6 +50,7 @@ import fcntl
 import json
 import logging
 import os
+import secrets
 import threading
 import time
 import weakref
@@ -149,6 +150,9 @@ class LiveIndex:
     # term_doc_freqs reads around its snapshot. Deletes leave it alone: the
     # statistics count tombstoned documents until a merge, as in Lucene.
     generation: int = 0
+    # Drawn at construction, so a reopened index (a restarted shard) never
+    # repeats a token an earlier instance handed out: see ``token``.
+    epoch: str = field(default_factory=lambda: secrets.token_hex(8))
     _where: dict[str, str] = field(default_factory=dict)  # doc id -> segment name
     _next: int = 0
     base: Segment | None = None
@@ -460,10 +464,15 @@ class LiveIndex:
             df,
         )
 
-    def term_doc_freqs(self, terms: list[str]) -> tuple[int, int, int, list[int]]:
-        """``(generation, documents, total length, document frequencies)`` of
+    def token(self, generation: int | None = None) -> str:
+        """This instance's epoch and a generation (the current one by
+        default): equal tokens mean equal collection statistics."""
+        return f"{self.epoch}.{self.generation if generation is None else generation}"
+
+    def term_doc_freqs(self, terms: list[str]) -> tuple[str, int, int, list[int]]:
+        """``(token, documents, total length, document frequencies)`` of
         already-analyzed ``terms`` over one consistent set of segments, the
-        generation being the one those segments were published at."""
+        token naming the generation those segments were published at."""
         while True:
             gen = self.generation
             segments = self.segments
@@ -475,7 +484,7 @@ class LiveIndex:
             for i, n in enumerate(seg.index.doc_freqs(terms)):
                 dfs[i] += n
         return (
-            gen,
+            self.token(gen),
             sum(s.index.num_docs for s in segments),
             sum(s.total_len() for s in segments),
             dfs,

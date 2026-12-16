@@ -51,6 +51,7 @@ import contextlib
 import json
 import os
 import random
+import secrets
 import threading
 import time
 from collections import deque
@@ -92,6 +93,9 @@ class Engine:
         interleave: list[Mode] | None = None,
     ) -> None:
         self.lexical = lexical
+        # names this engine's static index in generation tokens: a restarted
+        # process draws a new one, so a coordinator's cache never matches it
+        self.epoch = secrets.token_hex(8)
         self.dense = dense
         self.dense_ids: Sequence[str] | RowIds = dense_ids if dense_ids is not None else []
         self.encoder = encoder
@@ -200,20 +204,22 @@ class Engine:
             return self.lexical.global_stats(q)
         return (self.lexical.num_docs, self.lexical.total_len, dict(self.lexical.term_stats(q)))
 
-    def generation(self) -> int:
-        """Changes whenever this process's collection statistics can: always 0
-        for a static index, the live index's publish counter otherwise."""
+    def generation(self) -> str:
+        """A token that changes whenever this process's collection statistics
+        can: a static index's is the engine's epoch, a live index's is its own
+        epoch and publish counter. Epochs are random, so a restarted process
+        never repeats a token."""
         live = self.live
-        return live.generation if live is not None else 0
+        return live.token() if live is not None else self.epoch
 
-    def term_doc_freqs(self, terms: list[str]) -> tuple[int, int, int, list[int]]:
-        """``(generation, documents, total length, document frequencies)`` for
+    def term_doc_freqs(self, terms: list[str]) -> tuple[str, int, int, list[int]]:
+        """``(token, documents, total length, document frequencies)`` for
         already-analyzed ``terms``: what a coordinator caches between queries."""
         assert self.lexical is not None
         if isinstance(self.lexical, LiveIndex):
             return self.lexical.term_doc_freqs(terms)
         ix = self.lexical
-        return (0, ix.num_docs, ix.total_len, list(ix.doc_freqs(terms)))
+        return (self.epoch, ix.num_docs, ix.total_len, list(ix.doc_freqs(terms)))
 
     @property
     def live(self) -> LiveIndex | None:
@@ -720,7 +726,7 @@ def create_app(engine: Engine | None = None, public: PublicLimits | None = None)
         correct: bool = False,
         stats: str | None = None,
         interleave: str | None = None,
-        gen: int | None = None,
+        gen: str | None = None,
     ) -> SearchResponse:
         e = get_engine()
         if mode not in e.modes():
@@ -770,10 +776,10 @@ def create_app(engine: Engine | None = None, public: PublicLimits | None = None)
                 raise HTTPException(400, f"bad stats: {exc}") from exc
         ranked = e.search(q, mode, k, global_stats)
         if gen is not None and gen != e.generation():
-            # The caller's statistics were taken at another generation, or a
-            # refresh or merge published segments during this search (the
-            # generation only rises): these scores are not a single index's,
-            # so the caller asks again.
+            # The caller's statistics were taken at another generation (or by
+            # another process), or a refresh or merge published segments during
+            # this search (a generation never comes back within an epoch):
+            # these scores are not a single index's, so the caller asks again.
             raise HTTPException(409, f"stale statistics: generation {gen}, now {e.generation()}")
         took = (time.perf_counter() - t0) * 1e3
         hits = []

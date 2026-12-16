@@ -17,14 +17,18 @@ process over its slice of the corpus. A query runs in two phases:
 Most queries need one round trip, not two. The coordinator analyzes the query
 itself (the shards' analyzer, :func:`search_engine.analyze`) and keeps each
 replica's document count, total length and per-term document frequencies,
-tagged with the replica's ``generation``, which changes whenever those numbers
-can (a live index's refresh or merge). Terms it has not seen come from
+tagged with the replica's ``generation``: a token made of a random epoch, drawn
+when the shard's engine or live index is created, and a counter a live index
+raises on every refresh and merge. It changes whenever those numbers can,
+including when a shard restarts at the same address. Terms it has not seen come from
 ``GET /stats?terms=``; a query whose terms are all cached goes straight to
 ``GET /search?...&stats=&gen=`` (``SE_COORD_ONE_TRIP=0`` turns this path off,
 for A/B runs), and a shard whose generation has moved on
 answers 409, so a stale number never scores a hit: the coordinator drops that
-replica's cache and runs the query in the two phases above. Any other failure
-on the one-trip path falls back the same way.
+replica's cache and runs the query in the two phases above. Any other answer
+than a 2xx on the one-trip path (a connection error, a 5xx, a 4xx from a shard
+of an older release) falls back the same way, so the two phases decide what
+the caller sees.
 
 Replicas are tried in rotation; a replica that fails (connection error, 5xx)
 is skipped for ``SE_SHARD_COOLDOWN_S`` seconds and the next one is used. A
@@ -53,7 +57,7 @@ class ReplicaStats:
     """One replica's collection statistics at one generation; ``df`` holds the
     terms seen so far."""
 
-    generation: int
+    generation: str
     num_docs: int
     total_len: int
     df: dict[str, int]
@@ -140,24 +144,29 @@ class Coordinator:
         raise HTTPException(503, f"no replica answered for {group.replicas}: {last}")
 
     async def _get(self, replica: str, path: str, params: dict[str, Any]) -> dict[str, Any]:
-        """GET on one replica for the one-trip path: a failure marks the
-        replica down (so the fallback skips it) and falls back; 409 means its
-        statistics moved on."""
+        """GET on one replica for the one-trip path. Every answer but a 2xx
+        drops the replica's cache and falls back to the two phases: 409 means
+        its statistics moved on; a connection error or 5xx also marks it down,
+        so the fallback skips it; any other 4xx (a shard of an older release, a
+        query the shard refuses) is left to the two phases to answer."""
         try:
             r = await self.client.get(replica + path, params=params)
         except (httpx.HTTPError, httpx.InvalidURL) as exc:
-            self.groups_of[replica].down_until[replica] = time.monotonic() + self.cooldown_s
+            self._drop(replica, down=True)
             raise _Fallback(str(exc)) from exc
         if r.status_code == 409:
-            self.cache.pop(replica, None)
+            self._drop(replica, down=False)
             self.counts["stale"] += 1
             raise _Fallback("stale statistics")
-        if r.status_code >= 500:
-            self.groups_of[replica].down_until[replica] = time.monotonic() + self.cooldown_s
+        if r.status_code >= 300:
+            self._drop(replica, down=r.status_code >= 500)
             raise _Fallback(f"{r.status_code} from {replica}")
-        if r.status_code >= 400:
-            raise HTTPException(r.status_code, r.text)
         return r.json()
+
+    def _drop(self, replica: str, down: bool) -> None:
+        self.cache.pop(replica, None)
+        if down:
+            self.groups_of[replica].down_until[replica] = time.monotonic() + self.cooldown_s
 
     async def replica_stats(self, replica: str, terms: list[str]) -> ReplicaStats:
         """The replica's statistics covering ``terms``, from the cache when it
@@ -168,13 +177,13 @@ class Coordinator:
             return c
         body = await self._get(replica, "/stats", {"terms": json.dumps(missing)})
         self.counts["stats_fetches"] += 1
-        gen = int(body["generation"])
+        gen = str(body["generation"])
         if c is None or gen != c.generation:
             if c is not None and len(missing) < len(terms):
                 # the cached terms are of the old generation too
                 body = await self._get(replica, "/stats", {"terms": json.dumps(terms)})
                 self.counts["stats_fetches"] += 1
-                gen = int(body["generation"])
+                gen = str(body["generation"])
             c = ReplicaStats(gen, int(body["num_docs"]), int(body["total_len"]), {})
         elif len(c.df) + len(missing) > self.cache_terms:
             c.df = {t: c.df[t] for t in terms if t in c.df}
