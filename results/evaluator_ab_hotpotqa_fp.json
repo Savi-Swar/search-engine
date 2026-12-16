@@ -1,0 +1,1252 @@
+{
+  "generated_at": "2026-12-16T07:34:22+00:00",
+  "dataset": "hotpotqa",
+  "machine": {
+    "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.43",
+    "python": "3.12.16",
+    "machine": "x86_64",
+    "cpu_busy_at_start": 0.0,
+    "loadavg_at_start": [
+      1.65283203125,
+      0.4375,
+      0.1484375
+    ],
+    "rayon_threads": "all",
+    "extension_build": "release",
+    "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+    "cores": 4,
+    "cpu_simd_flags": [
+      "sse4_2",
+      "avx",
+      "avx2",
+      "fma",
+      "avx512f",
+      "avx512bw",
+      "avx512vl"
+    ],
+    "memory_gb": 15.607471466064453,
+    "lscpu": {
+      "CPU(s)": "4",
+      "Model name": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "Thread(s) per core": "2",
+      "Core(s) per socket": "2",
+      "Socket(s)": "1",
+      "Hypervisor vendor": "Microsoft",
+      "L1d cache": "96 KiB (2 instances)",
+      "L1i cache": "64 KiB (2 instances)",
+      "L2 cache": "4 MiB (2 instances)",
+      "L3 cache": "260 MiB (1 instance)"
+    },
+    "cpu_topology": [
+      "CPU NODE SOCKET CORE L1d:L1i:L2:L3 ONLINE    MAXMHZ   MINMHZ       MHZ",
+      "  0    0      0    0 0:0:0:0          yes 2300.0000 800.0000 2999.3250",
+      "  1    0      0    0 0:0:0:0          yes 2300.0000 800.0000 2996.6550",
+      "  2    0      0    1 1:1:1:0          yes 2300.0000 800.0000 3007.9780",
+      "  3    0      0    1 1:1:1:0          yes 2300.0000 800.0000 3001.6760"
+    ],
+    "heavy_processes": []
+  },
+  "phase": "done",
+  "params": {
+    "k1": 0.9,
+    "b": 0.4,
+    "lucene_norms": false,
+    "block_size": 128
+  },
+  "ks": [
+    10
+  ],
+  "rounds": 8,
+  "query_sample_seed": 0,
+  "tune_fraction": 0.3,
+  "note": "one thread, one query at a time, the Rust evaluation timed inside Rust; ratios are within this run, counters are exact",
+  "docs": 5233329,
+  "queries": 4000,
+  "queries_available": 7405,
+  "queries_by_part": {
+    "tune": 1200,
+    "held_out": 2800
+  },
+  "build_s": 129.57080525100002,
+  "arms": [
+    "maxscore",
+    "maxscore+fp",
+    "maxscore+nt+pf8",
+    "maxscore+nt+pf8+fp"
+  ],
+  "norm_table": {
+    "bytes": 20933316,
+    "bytes_per_doc": 4.0,
+    "bytes_before_first_use": 0,
+    "build_ms": 3.259872,
+    "first_query_ms": 10.634272,
+    "same_query_again_ms": 7.3744,
+    "index_heap_bytes": 2478959600
+  },
+  "paired": [
+    {
+      "arm": "maxscore+fp",
+      "k": 10,
+      "mismatches": 0,
+      "all": {
+        "queries": 4000,
+        "passes": 4,
+        "ratio_total": 0.8737989229055669,
+        "ratio_first_touch": 0.8746370896488495,
+        "ratio_repeat": 0.8729343743802066,
+        "ratio_per_query_median": 0.8849536191868725,
+        "ratio_per_query_p25": 0.867019490766776,
+        "ratio_per_query_p75": 0.9081016279543012,
+        "queries_faster_than_maxscore": 3999,
+        "ratio_by_first_arm": {
+          "base_first": 0.8688463839681742,
+          "arm_first": 0.8787742329298418
+        },
+        "ratio_by_block": [
+          0.8750463455429498,
+          0.8714603320838954,
+          0.8712214679999919,
+          0.8738584080009151,
+          0.8742070309241328,
+          0.8754024662105079,
+          0.8756906881184586,
+          0.8738853682972287
+        ],
+        "ratio_first_touch_by_block": [
+          0.8750995770696037,
+          0.8732201737684658,
+          0.8725212601602886,
+          0.8752557135398651,
+          0.8746882029822406,
+          0.875961862441089,
+          0.8764673679144245,
+          0.8741340943301654
+        ],
+        "base_first_touch_ms_per_query": 13.4456257374375,
+        "base_repeat_ms_per_query": 13.035331164375,
+        "by_query_terms": {
+          "3-4": {
+            "queries": 18,
+            "ratio_to_maxscore": 0.9180251361712725,
+            "ratio_first_touch": 0.9287386930296987
+          },
+          "5-8": {
+            "queries": 1143,
+            "ratio_to_maxscore": 0.911376660025887,
+            "ratio_first_touch": 0.9139935084600372
+          },
+          "9-16": {
+            "queries": 2604,
+            "ratio_to_maxscore": 0.8734610223863271,
+            "ratio_first_touch": 0.8739192754089484
+          },
+          "17+": {
+            "queries": 235,
+            "ratio_to_maxscore": 0.8483905309431305,
+            "ratio_first_touch": 0.8479814720090072
+          }
+        }
+      },
+      "tune": {
+        "queries": 1200,
+        "passes": 4,
+        "ratio_total": 0.8748946133847527,
+        "ratio_first_touch": 0.875236968970669,
+        "ratio_repeat": 0.8745411209287676,
+        "ratio_per_query_median": 0.8852479994843103,
+        "ratio_per_query_p25": 0.8673818035205825,
+        "ratio_per_query_p75": 0.9085418044130854,
+        "queries_faster_than_maxscore": 1200,
+        "ratio_by_first_arm": {
+          "base_first": 0.8702957274344547,
+          "arm_first": 0.8795080034492003
+        },
+        "ratio_by_block": [
+          0.873820068663656,
+          0.8703068837345499,
+          0.8743176832668792,
+          0.8775275112459092,
+          0.8769925095034274,
+          0.8750255670513554,
+          0.8766649340770055,
+          0.8749045275831104
+        ],
+        "ratio_first_touch_by_block": [
+          0.8724680843707091,
+          0.8704299573507865,
+          0.8756788623778419,
+          0.8780375718909046,
+          0.877452058331722,
+          0.8753704175060867,
+          0.8768663086092374,
+          0.8757787656366641
+        ],
+        "base_first_touch_ms_per_query": 13.274572895,
+        "base_repeat_ms_per_query": 12.856354087083334,
+        "by_query_terms": {
+          "3-4": {
+            "queries": 2,
+            "ratio_to_maxscore": 0.8908747751547907,
+            "ratio_first_touch": 0.8892799802848863
+          },
+          "5-8": {
+            "queries": 340,
+            "ratio_to_maxscore": 0.9125133882395092,
+            "ratio_first_touch": 0.915019957743449
+          },
+          "9-16": {
+            "queries": 793,
+            "ratio_to_maxscore": 0.8739474355566552,
+            "ratio_first_touch": 0.873903309814389
+          },
+          "17+": {
+            "queries": 65,
+            "ratio_to_maxscore": 0.848923088325591,
+            "ratio_first_touch": 0.847710526059799
+          }
+        }
+      },
+      "held_out": {
+        "queries": 2800,
+        "passes": 4,
+        "ratio_total": 0.8733381584829625,
+        "ratio_first_touch": 0.8743846455562788,
+        "ratio_repeat": 0.8722591963612499,
+        "ratio_per_query_median": 0.8847924472757596,
+        "ratio_per_query_p25": 0.8668378567751239,
+        "ratio_per_query_p75": 0.9076638858360258,
+        "queries_faster_than_maxscore": 2799,
+        "ratio_by_first_arm": {
+          "base_first": 0.8682375209692491,
+          "arm_first": 0.878465348551466
+        },
+        "ratio_by_block": [
+          0.8755026670348152,
+          0.87199284617017,
+          0.8703069814989954,
+          0.8724916081150064,
+          0.8733651672552374,
+          0.874498971770906,
+          0.8755671646178562,
+          0.8735871415024404
+        ],
+        "ratio_first_touch_by_block": [
+          0.8761894078086588,
+          0.8744904525286791,
+          0.8714754750509477,
+          0.8742601799846426,
+          0.8738141011620946,
+          0.8752963712643239,
+          0.8766328703245219,
+          0.8735153961015028
+        ],
+        "base_first_touch_ms_per_query": 13.518934098482143,
+        "base_repeat_ms_per_query": 13.112035626071428,
+        "by_query_terms": {
+          "3-4": {
+            "queries": 16,
+            "ratio_to_maxscore": 0.9194282745111233,
+            "ratio_first_touch": 0.9307571393105821
+          },
+          "5-8": {
+            "queries": 803,
+            "ratio_to_maxscore": 0.910898060583195,
+            "ratio_first_touch": 0.9135615583591431
+          },
+          "9-16": {
+            "queries": 1811,
+            "ratio_to_maxscore": 0.8732475155763988,
+            "ratio_first_touch": 0.8739262869548182
+          },
+          "17+": {
+            "queries": 170,
+            "ratio_to_maxscore": 0.8482065484078135,
+            "ratio_first_touch": 0.848075161666176
+          }
+        }
+      }
+    }
+  ],
+  "orders": [
+    [
+      "maxscore",
+      "maxscore+fp",
+      "maxscore+nt+pf8",
+      "maxscore+nt+pf8+fp"
+    ],
+    [
+      "maxscore+fp",
+      "maxscore+nt+pf8",
+      "maxscore+nt+pf8+fp",
+      "maxscore"
+    ],
+    [
+      "maxscore+nt+pf8",
+      "maxscore+nt+pf8+fp",
+      "maxscore",
+      "maxscore+fp"
+    ],
+    [
+      "maxscore+nt+pf8+fp",
+      "maxscore",
+      "maxscore+fp",
+      "maxscore+nt+pf8"
+    ],
+    [
+      "maxscore+nt+pf8+fp",
+      "maxscore+nt+pf8",
+      "maxscore+fp",
+      "maxscore"
+    ],
+    [
+      "maxscore+nt+pf8",
+      "maxscore+fp",
+      "maxscore",
+      "maxscore+nt+pf8+fp"
+    ],
+    [
+      "maxscore+fp",
+      "maxscore",
+      "maxscore+nt+pf8+fp",
+      "maxscore+nt+pf8"
+    ],
+    [
+      "maxscore",
+      "maxscore+nt+pf8+fp",
+      "maxscore+nt+pf8",
+      "maxscore+fp"
+    ]
+  ],
+  "configs": [
+    {
+      "arm": "maxscore",
+      "k": 10,
+      "part": "all",
+      "queries": 4000,
+      "mismatches": 0,
+      "seconds_per_round": [
+        55.392803076,
+        55.042769149,
+        54.450856196,
+        54.419228148,
+        55.968856828,
+        54.829397447,
+        55.471117828,
+        54.961514043
+      ],
+      "mean_ms": 13.750535399,
+      "p50_ms": 10.72315,
+      "p99_ms": 53.461971,
+      "ratio_to_maxscore_per_round": [
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "ratio_to_maxscore_median": 1.0,
+      "ratio_to_maxscore_max": 1.0,
+      "ratio_of_query_minimums": 1.0,
+      "ratio_to_maxscore_by_first_arm": {
+        "maxscore": 1.0,
+        "maxscore+fp": 1.0,
+        "maxscore+nt+pf8": 1.0,
+        "maxscore+nt+pf8+fp": 1.0
+      },
+      "queries_faster_than_maxscore": 0,
+      "per_query": {
+        "terms": 10.6695,
+        "postings_total": 1217441.0025,
+        "scored": 1269.3725,
+        "postings_scored": 2499.1395,
+        "steps": 226006.04325,
+        "pivot_scan": 1901853.5135,
+        "sorts": 0.0,
+        "sort_len": 0.0,
+        "block_checks": 0.0,
+        "block_skips": 224736.67075,
+        "seeks": 52214.2105,
+        "postings_skipped": 934467.3955,
+        "heap_pushes": 125.762,
+        "range_skips": 0.0,
+        "doc_skips": 0.0
+      },
+      "scored_fraction_of_exhaustive": 0.0012735750882882492,
+      "by_query_terms": {
+        "3-4": {
+          "queries": 18,
+          "ratio_to_maxscore": 1.0
+        },
+        "5-8": {
+          "queries": 1143,
+          "ratio_to_maxscore": 1.0
+        },
+        "9-16": {
+          "queries": 2604,
+          "ratio_to_maxscore": 1.0
+        },
+        "17+": {
+          "queries": 235,
+          "ratio_to_maxscore": 1.0
+        }
+      }
+    },
+    {
+      "arm": "maxscore",
+      "k": 10,
+      "part": "tune",
+      "queries": 1200,
+      "mismatches": 0,
+      "seconds_per_round": [
+        16.3841061,
+        16.302065838,
+        16.119065602,
+        16.092501201,
+        16.537668215,
+        16.24469042,
+        16.436252383,
+        16.316560531
+      ],
+      "mean_ms": 13.591094320416666,
+      "p50_ms": 10.7211075,
+      "p99_ms": 52.171913,
+      "ratio_to_maxscore_per_round": [
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "ratio_to_maxscore_median": 1.0,
+      "ratio_to_maxscore_max": 1.0,
+      "ratio_of_query_minimums": 1.0,
+      "ratio_to_maxscore_by_first_arm": {
+        "maxscore": 1.0,
+        "maxscore+fp": 1.0,
+        "maxscore+nt+pf8": 1.0,
+        "maxscore+nt+pf8+fp": 1.0
+      },
+      "queries_faster_than_maxscore": 0,
+      "per_query": {
+        "terms": 10.665833333333333,
+        "postings_total": 1221786.0958333334,
+        "scored": 1288.9341666666667,
+        "postings_scored": 2539.278333333333,
+        "steps": 223562.71083333335,
+        "pivot_scan": 1857132.1908333334,
+        "sorts": 0.0,
+        "sort_len": 0.0,
+        "block_checks": 0.0,
+        "block_skips": 222273.77666666667,
+        "seeks": 51934.7275,
+        "postings_skipped": 939918.0958333333,
+        "heap_pushes": 125.485,
+        "range_skips": 0.0,
+        "doc_skips": 0.0
+      },
+      "scored_fraction_of_exhaustive": 0.0012879930076361093,
+      "by_query_terms": {
+        "3-4": {
+          "queries": 2,
+          "ratio_to_maxscore": 1.0
+        },
+        "5-8": {
+          "queries": 340,
+          "ratio_to_maxscore": 1.0
+        },
+        "9-16": {
+          "queries": 793,
+          "ratio_to_maxscore": 1.0
+        },
+        "17+": {
+          "queries": 65,
+          "ratio_to_maxscore": 1.0
+        }
+      }
+    },
+    {
+      "arm": "maxscore",
+      "k": 10,
+      "part": "held_out",
+      "queries": 2800,
+      "mismatches": 0,
+      "seconds_per_round": [
+        39.008696976,
+        38.740703311,
+        38.331790594,
+        38.326726947,
+        39.431188613,
+        38.584707027,
+        39.034865445,
+        38.644953512
+      ],
+      "mean_ms": 13.81886728982143,
+      "p50_ms": 10.7285175,
+      "p99_ms": 53.8123455,
+      "ratio_to_maxscore_per_round": [
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "ratio_to_maxscore_median": 1.0,
+      "ratio_to_maxscore_max": 1.0,
+      "ratio_of_query_minimums": 1.0,
+      "ratio_to_maxscore_by_first_arm": {
+        "maxscore": 1.0,
+        "maxscore+fp": 1.0,
+        "maxscore+nt+pf8": 1.0,
+        "maxscore+nt+pf8+fp": 1.0
+      },
+      "queries_faster_than_maxscore": 0,
+      "per_query": {
+        "terms": 10.671071428571429,
+        "postings_total": 1215578.8196428572,
+        "scored": 1260.9889285714285,
+        "postings_scored": 2481.937142857143,
+        "steps": 227053.1857142857,
+        "pivot_scan": 1921019.794642857,
+        "sorts": 0.0,
+        "sort_len": 0.0,
+        "block_checks": 0.0,
+        "block_skips": 225792.19678571427,
+        "seeks": 52333.98892857143,
+        "postings_skipped": 932131.3810714285,
+        "heap_pushes": 125.88071428571429,
+        "range_skips": 0.0,
+        "doc_skips": 0.0
+      },
+      "scored_fraction_of_exhaustive": 0.001267360221339177,
+      "by_query_terms": {
+        "3-4": {
+          "queries": 16,
+          "ratio_to_maxscore": 1.0
+        },
+        "5-8": {
+          "queries": 803,
+          "ratio_to_maxscore": 1.0
+        },
+        "9-16": {
+          "queries": 1811,
+          "ratio_to_maxscore": 1.0
+        },
+        "17+": {
+          "queries": 170,
+          "ratio_to_maxscore": 1.0
+        }
+      }
+    },
+    {
+      "arm": "maxscore+fp",
+      "k": 10,
+      "part": "all",
+      "queries": 4000,
+      "mismatches": 0,
+      "seconds_per_round": [
+        48.213518245,
+        47.586685858,
+        47.44301393,
+        47.450072852,
+        47.880532527,
+        48.200283626,
+        47.850458176,
+        48.150370578
+      ],
+      "mean_ms": 11.966373837875,
+      "p50_ms": 9.399715,
+      "p99_ms": 44.6517765,
+      "ratio_to_maxscore_per_round": [
+        0.8703931840901808,
+        0.8645401856360735,
+        0.8712996864406551,
+        0.8719357930427366,
+        0.8554852687833784,
+        0.8790956288110237,
+        0.8626193242467283,
+        0.8760743115687971
+      ],
+      "ratio_to_maxscore_median": 0.8708464352654179,
+      "ratio_to_maxscore_max": 0.8790956288110237,
+      "ratio_of_query_minimums": 0.8693964816006076,
+      "ratio_to_maxscore_by_first_arm": {
+        "maxscore": 0.8732337478294889,
+        "maxscore+fp": 0.8635797549414008,
+        "maxscore+nt+pf8": 0.8751976576258393,
+        "maxscore+nt+pf8+fp": 0.8637105309130575
+      },
+      "queries_faster_than_maxscore": 4000,
+      "per_query": {
+        "terms": 10.6695,
+        "postings_total": 1217441.0025,
+        "scored": 1269.3725,
+        "postings_scored": 2499.1395,
+        "steps": 226006.04325,
+        "pivot_scan": 1901891.619,
+        "sorts": 0.0,
+        "sort_len": 0.0,
+        "block_checks": 0.0,
+        "block_skips": 224736.67075,
+        "seeks": 52214.2105,
+        "postings_skipped": 934467.3955,
+        "heap_pushes": 125.762,
+        "range_skips": 0.0,
+        "doc_skips": 0.0
+      },
+      "scored_fraction_of_exhaustive": 0.0012735750882882492,
+      "by_query_terms": {
+        "3-4": {
+          "queries": 18,
+          "ratio_to_maxscore": 0.8912666320980321
+        },
+        "5-8": {
+          "queries": 1143,
+          "ratio_to_maxscore": 0.9022869851637491
+        },
+        "9-16": {
+          "queries": 2604,
+          "ratio_to_maxscore": 0.8683744968367129
+        },
+        "17+": {
+          "queries": 235,
+          "ratio_to_maxscore": 0.8458601671912972
+        }
+      }
+    },
+    {
+      "arm": "maxscore+fp",
+      "k": 10,
+      "part": "tune",
+      "queries": 1200,
+      "mismatches": 0,
+      "seconds_per_round": [
+        14.299895637,
+        14.076761397,
+        14.046649742,
+        14.055913139,
+        14.161174356,
+        14.278774635,
+        14.177909419,
+        14.277807329
+      ],
+      "mean_ms": 11.807951572916666,
+      "p50_ms": 9.4233965,
+      "p99_ms": 43.8002475,
+      "ratio_to_maxscore_per_round": [
+        0.8727907125186403,
+        0.8634955555256787,
+        0.8714307695513777,
+        0.873444902283217,
+        0.8562981293309252,
+        0.878981024927405,
+        0.8625998852186159,
+        0.8750500635151292
+      ],
+      "ratio_to_maxscore_median": 0.872110741035009,
+      "ratio_to_maxscore_max": 0.878981024927405,
+      "ratio_of_query_minimums": 0.8697986939572154,
+      "ratio_to_maxscore_by_first_arm": {
+        "maxscore": 0.8739203880168847,
+        "maxscore+fp": 0.8630477203721473,
+        "maxscore+nt+pf8": 0.8752058972393914,
+        "maxscore+nt+pf8+fp": 0.8648715158070711
+      },
+      "queries_faster_than_maxscore": 1200,
+      "per_query": {
+        "terms": 10.665833333333333,
+        "postings_total": 1221786.0958333334,
+        "scored": 1288.9341666666667,
+        "postings_scored": 2539.278333333333,
+        "steps": 223562.71083333335,
+        "pivot_scan": 1857170.2758333334,
+        "sorts": 0.0,
+        "sort_len": 0.0,
+        "block_checks": 0.0,
+        "block_skips": 222273.77666666667,
+        "seeks": 51934.7275,
+        "postings_skipped": 939918.0958333333,
+        "heap_pushes": 125.485,
+        "range_skips": 0.0,
+        "doc_skips": 0.0
+      },
+      "scored_fraction_of_exhaustive": 0.0012879930076361093,
+      "by_query_terms": {
+        "3-4": {
+          "queries": 2,
+          "ratio_to_maxscore": 0.7826908765102568
+        },
+        "5-8": {
+          "queries": 340,
+          "ratio_to_maxscore": 0.9020813486255589
+        },
+        "9-16": {
+          "queries": 793,
+          "ratio_to_maxscore": 0.8688383005756398
+        },
+        "17+": {
+          "queries": 65,
+          "ratio_to_maxscore": 0.8453445928558039
+        }
+      }
+    },
+    {
+      "arm": "maxscore+fp",
+      "k": 10,
+      "part": "held_out",
+      "queries": 2800,
+      "mismatches": 0,
+      "seconds_per_round": [
+        33.913622608,
+        33.509924461,
+        33.396364188,
+        33.394159713,
+        33.719358171,
+        33.921508991,
+        33.672548757,
+        33.872563249
+      ],
+      "mean_ms": 12.034269094285714,
+      "p50_ms": 9.3920975,
+      "p99_ms": 45.4350975,
+      "ratio_to_maxscore_per_round": [
+        0.8693861942854759,
+        0.8649797653901968,
+        0.8712445641197745,
+        0.8713021531731373,
+        0.8551443503755584,
+        0.8791438786165493,
+        0.8626275093594088,
+        0.8765067666204314
+      ],
+      "ratio_to_maxscore_median": 0.8703153792026252,
+      "ratio_to_maxscore_max": 0.8791438786165493,
+      "ratio_of_query_minimums": 0.8692272880299312,
+      "ratio_to_maxscore_by_first_arm": {
+        "maxscore": 0.8729464804529536,
+        "maxscore+fp": 0.8638036373748028,
+        "maxscore+nt+pf8": 0.8751942213681618,
+        "maxscore+nt+pf8+fp": 0.8632232517743479
+      },
+      "queries_faster_than_maxscore": 2800,
+      "per_query": {
+        "terms": 10.671071428571429,
+        "postings_total": 1215578.8196428572,
+        "scored": 1260.9889285714285,
+        "postings_scored": 2481.937142857143,
+        "steps": 227053.1857142857,
+        "pivot_scan": 1921057.9089285715,
+        "sorts": 0.0,
+        "sort_len": 0.0,
+        "block_checks": 0.0,
+        "block_skips": 225792.19678571427,
+        "seeks": 52333.98892857143,
+        "postings_skipped": 932131.3810714285,
+        "heap_pushes": 125.88071428571429,
+        "range_skips": 0.0,
+        "doc_skips": 0.0
+      },
+      "scored_fraction_of_exhaustive": 0.001267360221339177,
+      "by_query_terms": {
+        "3-4": {
+          "queries": 16,
+          "ratio_to_maxscore": 0.8976789052988157
+        },
+        "5-8": {
+          "queries": 803,
+          "ratio_to_maxscore": 0.9023734029461604
+        },
+        "9-16": {
+          "queries": 1811,
+          "ratio_to_maxscore": 0.8681710676589021
+        },
+        "17+": {
+          "queries": 170,
+          "ratio_to_maxscore": 0.8460385884052695
+        }
+      }
+    },
+    {
+      "arm": "maxscore+nt+pf8",
+      "k": 10,
+      "part": "all",
+      "queries": 4000,
+      "mismatches": 0,
+      "seconds_per_round": [
+        49.444626231,
+        49.391090923,
+        49.514426484,
+        49.431029604,
+        49.432268842,
+        49.500727623,
+        49.476366253,
+        49.394566408
+      ],
+      "mean_ms": 12.359611884125,
+      "p50_ms": 9.2652595,
+      "p99_ms": 52.141687,
+      "ratio_to_maxscore_per_round": [
+        0.8926182371229889,
+        0.8973220585850071,
+        0.9093415594011792,
+        0.9083375726970261,
+        0.8832102644853399,
+        0.9028136351644048,
+        0.8919302186484145,
+        0.8987118944604654
+      ],
+      "ratio_to_maxscore_median": 0.8980169765227363,
+      "ratio_to_maxscore_max": 0.9093415594011792,
+      "ratio_of_query_minimums": 0.9097116259120267,
+      "ratio_to_maxscore_by_first_arm": {
+        "maxscore": 0.8956650657917271,
+        "maxscore+fp": 0.8946261386167108,
+        "maxscore+nt+pf8": 0.906077597282792,
+        "maxscore+nt+pf8+fp": 0.895773918591183
+      },
+      "queries_faster_than_maxscore": 4000,
+      "per_query": {
+        "terms": 10.6695,
+        "postings_total": 1217441.0025,
+        "scored": 1269.3725,
+        "postings_scored": 2499.1395,
+        "steps": 226006.04325,
+        "pivot_scan": 1901853.5135,
+        "sorts": 0.0,
+        "sort_len": 0.0,
+        "block_checks": 0.0,
+        "block_skips": 224736.67075,
+        "seeks": 52214.2105,
+        "postings_skipped": 934467.3955,
+        "heap_pushes": 125.762,
+        "range_skips": 0.0,
+        "doc_skips": 0.0
+      },
+      "scored_fraction_of_exhaustive": 0.0012735750882882492,
+      "by_query_terms": {
+        "3-4": {
+          "queries": 18,
+          "ratio_to_maxscore": 0.5874710928197978
+        },
+        "5-8": {
+          "queries": 1143,
+          "ratio_to_maxscore": 0.7765786704275055
+        },
+        "9-16": {
+          "queries": 2604,
+          "ratio_to_maxscore": 0.9059331635071384
+        },
+        "17+": {
+          "queries": 235,
+          "ratio_to_maxscore": 0.9632248343309813
+        }
+      }
+    },
+    {
+      "arm": "maxscore+nt+pf8",
+      "k": 10,
+      "part": "tune",
+      "queries": 1200,
+      "mismatches": 0,
+      "seconds_per_round": [
+        14.624966084,
+        14.614767366,
+        14.644640724,
+        14.613025664,
+        14.619118473,
+        14.641777638,
+        14.630869686,
+        14.61390072
+      ],
+      "mean_ms": 12.185035232083335,
+      "p50_ms": 9.2785295,
+      "p99_ms": 50.7967285,
+      "ratio_to_maxscore_per_round": [
+        0.8926313095592076,
+        0.8964978740260686,
+        0.9085291347274461,
+        0.9080642891666794,
+        0.8839891019061662,
+        0.9013269726564601,
+        0.8901584950796141,
+        0.8956483624250896
+      ],
+      "ratio_to_maxscore_median": 0.8960731182255791,
+      "ratio_to_maxscore_max": 0.9085291347274461,
+      "ratio_of_query_minimums": 0.9088472223878008,
+      "ratio_to_maxscore_by_first_arm": {
+        "maxscore": 0.8941398359921486,
+        "maxscore+fp": 0.8933281845528414,
+        "maxscore+nt+pf8": 0.9049280536919531,
+        "maxscore+nt+pf8+fp": 0.8960266955364228
+      },
+      "queries_faster_than_maxscore": 1200,
+      "per_query": {
+        "terms": 10.665833333333333,
+        "postings_total": 1221786.0958333334,
+        "scored": 1288.9341666666667,
+        "postings_scored": 2539.278333333333,
+        "steps": 223562.71083333335,
+        "pivot_scan": 1857132.1908333334,
+        "sorts": 0.0,
+        "sort_len": 0.0,
+        "block_checks": 0.0,
+        "block_skips": 222273.77666666667,
+        "seeks": 51934.7275,
+        "postings_skipped": 939918.0958333333,
+        "heap_pushes": 125.485,
+        "range_skips": 0.0,
+        "doc_skips": 0.0
+      },
+      "scored_fraction_of_exhaustive": 0.0012879930076361093,
+      "by_query_terms": {
+        "3-4": {
+          "queries": 2,
+          "ratio_to_maxscore": 0.4938563312295757
+        },
+        "5-8": {
+          "queries": 340,
+          "ratio_to_maxscore": 0.7784320216348587
+        },
+        "9-16": {
+          "queries": 793,
+          "ratio_to_maxscore": 0.9063014238792813
+        },
+        "17+": {
+          "queries": 65,
+          "ratio_to_maxscore": 0.9610412230485224
+        }
+      }
+    },
+    {
+      "arm": "maxscore+nt+pf8",
+      "k": 10,
+      "part": "held_out",
+      "queries": 2800,
+      "mismatches": 0,
+      "seconds_per_round": [
+        34.819660147,
+        34.776323557,
+        34.86978576,
+        34.81800394,
+        34.813150369,
+        34.858949985,
+        34.845496567,
+        34.780665688
+      ],
+      "mean_ms": 12.435297158392856,
+      "p50_ms": 9.259288,
+      "p99_ms": 52.3741035,
+      "ratio_to_maxscore_per_round": [
+        0.8926127465478456,
+        0.8976688749769197,
+        0.9096831955838269,
+        0.9084523180950977,
+        0.8828836155733462,
+        0.9034395404533494,
+        0.8926762311015825,
+        0.9000053700983217
+      ],
+      "ratio_to_maxscore_median": 0.8988371225376207,
+      "ratio_to_maxscore_max": 0.9096831955838269,
+      "ratio_of_query_minimums": 0.9100752435790782,
+      "ratio_to_maxscore_by_first_arm": {
+        "maxscore": 0.8963090583230837,
+        "maxscore+fp": 0.8951725530392511,
+        "maxscore+nt+pf8": 0.9065613680185882,
+        "maxscore+nt+pf8+fp": 0.895667966834222
+      },
+      "queries_faster_than_maxscore": 2800,
+      "per_query": {
+        "terms": 10.671071428571429,
+        "postings_total": 1215578.8196428572,
+        "scored": 1260.9889285714285,
+        "postings_scored": 2481.937142857143,
+        "steps": 227053.1857142857,
+        "pivot_scan": 1921019.794642857,
+        "sorts": 0.0,
+        "sort_len": 0.0,
+        "block_checks": 0.0,
+        "block_skips": 225792.19678571427,
+        "seeks": 52333.98892857143,
+        "postings_skipped": 932131.3810714285,
+        "heap_pushes": 125.88071428571429,
+        "range_skips": 0.0,
+        "doc_skips": 0.0
+      },
+      "scored_fraction_of_exhaustive": 0.001267360221339177,
+      "by_query_terms": {
+        "3-4": {
+          "queries": 16,
+          "ratio_to_maxscore": 0.5929997987789973
+        },
+        "5-8": {
+          "queries": 803,
+          "ratio_to_maxscore": 0.7757998083498882
+        },
+        "9-16": {
+          "queries": 1811,
+          "ratio_to_maxscore": 0.905771640650728
+        },
+        "17+": {
+          "queries": 170,
+          "ratio_to_maxscore": 0.963980501456047
+        }
+      }
+    },
+    {
+      "arm": "maxscore+nt+pf8+fp",
+      "k": 10,
+      "part": "all",
+      "queries": 4000,
+      "mismatches": 0,
+      "seconds_per_round": [
+        43.24998016,
+        43.189797066,
+        43.319782447,
+        43.264898596,
+        43.25063841,
+        43.242410832,
+        43.413031003,
+        43.244350361
+      ],
+      "mean_ms": 10.81257732125,
+      "p50_ms": 8.1818425,
+      "p99_ms": 43.736477,
+      "ratio_to_maxscore_per_round": [
+        0.780786993224737,
+        0.7846588704337498,
+        0.7955757810504788,
+        0.7950296258950167,
+        0.7727625837153538,
+        0.7886720052650518,
+        0.7826240519906474,
+        0.7868114827980741
+      ],
+      "ratio_to_maxscore_median": 0.785735176615912,
+      "ratio_to_maxscore_max": 0.7955757810504788,
+      "ratio_of_query_minimums": 0.7960706774337168,
+      "ratio_to_maxscore_by_first_arm": {
+        "maxscore": 0.7837992380114056,
+        "maxscore+fp": 0.7836414612121987,
+        "maxscore+nt+pf8": 0.7921238931577652,
+        "maxscore+nt+pf8+fp": 0.7838961048051852
+      },
+      "queries_faster_than_maxscore": 4000,
+      "per_query": {
+        "terms": 10.6695,
+        "postings_total": 1217441.0025,
+        "scored": 1269.3725,
+        "postings_scored": 2499.1395,
+        "steps": 226006.04325,
+        "pivot_scan": 1901891.619,
+        "sorts": 0.0,
+        "sort_len": 0.0,
+        "block_checks": 0.0,
+        "block_skips": 224736.67075,
+        "seeks": 52214.2105,
+        "postings_skipped": 934467.3955,
+        "heap_pushes": 125.762,
+        "range_skips": 0.0,
+        "doc_skips": 0.0
+      },
+      "scored_fraction_of_exhaustive": 0.0012735750882882492,
+      "by_query_terms": {
+        "3-4": {
+          "queries": 18,
+          "ratio_to_maxscore": 0.5577815683100911
+        },
+        "5-8": {
+          "queries": 1143,
+          "ratio_to_maxscore": 0.711041682090417
+        },
+        "9-16": {
+          "queries": 2604,
+          "ratio_to_maxscore": 0.7922237062279623
+        },
+        "17+": {
+          "queries": 235,
+          "ratio_to_maxscore": 0.8155515000541336
+        }
+      }
+    },
+    {
+      "arm": "maxscore+nt+pf8+fp",
+      "k": 10,
+      "part": "tune",
+      "queries": 1200,
+      "mismatches": 0,
+      "seconds_per_round": [
+        12.798905398,
+        12.77831299,
+        12.81669077,
+        12.823181829,
+        12.805043295,
+        12.805916081,
+        12.848897177,
+        12.796327934
+      ],
+      "mean_ms": 10.671233073333333,
+      "p50_ms": 8.243863,
+      "p99_ms": 43.13004,
+      "ratio_to_maxscore_per_round": [
+        0.7811781320190547,
+        0.7838462386904267,
+        0.7951261621771517,
+        0.7968420613324644,
+        0.7742955735068846,
+        0.7883139505837378,
+        0.7817412922114534,
+        0.7842540043710883
+      ],
+      "ratio_to_maxscore_median": 0.7840501215307575,
+      "ratio_to_maxscore_max": 0.7968420613324644,
+      "ratio_of_query_minimums": 0.7954482079522115,
+      "ratio_to_maxscore_by_first_arm": {
+        "maxscore": 0.7827160681950716,
+        "maxscore+fp": 0.78279376545094,
+        "maxscore+nt+pf8": 0.7917200563804447,
+        "maxscore+nt+pf8+fp": 0.7855688174196744
+      },
+      "queries_faster_than_maxscore": 1200,
+      "per_query": {
+        "terms": 10.665833333333333,
+        "postings_total": 1221786.0958333334,
+        "scored": 1288.9341666666667,
+        "postings_scored": 2539.278333333333,
+        "steps": 223562.71083333335,
+        "pivot_scan": 1857170.2758333334,
+        "sorts": 0.0,
+        "sort_len": 0.0,
+        "block_checks": 0.0,
+        "block_skips": 222273.77666666667,
+        "seeks": 51934.7275,
+        "postings_skipped": 939918.0958333333,
+        "heap_pushes": 125.485,
+        "range_skips": 0.0,
+        "doc_skips": 0.0
+      },
+      "scored_fraction_of_exhaustive": 0.0012879930076361093,
+      "by_query_terms": {
+        "3-4": {
+          "queries": 2,
+          "ratio_to_maxscore": 0.4643021220512053
+        },
+        "5-8": {
+          "queries": 340,
+          "ratio_to_maxscore": 0.7127291338033871
+        },
+        "9-16": {
+          "queries": 793,
+          "ratio_to_maxscore": 0.792548948330537
+        },
+        "17+": {
+          "queries": 65,
+          "ratio_to_maxscore": 0.812397517911238
+        }
+      }
+    },
+    {
+      "arm": "maxscore+nt+pf8+fp",
+      "k": 10,
+      "part": "held_out",
+      "queries": 2800,
+      "mismatches": 0,
+      "seconds_per_round": [
+        30.451074762,
+        30.411484076,
+        30.503091677,
+        30.441716767,
+        30.445595115,
+        30.436494751,
+        30.564133826,
+        30.448022427
+      ],
+      "mean_ms": 10.873860275357142,
+      "p50_ms": 8.1667665,
+      "p99_ms": 44.2842665,
+      "ratio_to_maxscore_per_round": [
+        0.780622710385198,
+        0.7850008254074466,
+        0.7957648522105458,
+        0.794268626410396,
+        0.772119638943941,
+        0.7888227511926367,
+        0.7829957520684877,
+        0.7878912939446364
+      ],
+      "ratio_to_maxscore_median": 0.7864460596760415,
+      "ratio_to_maxscore_max": 0.7957648522105458,
+      "ratio_of_query_minimums": 0.7963325237755378,
+      "ratio_to_maxscore_by_first_arm": {
+        "maxscore": 0.7842570021649172,
+        "maxscore+fp": 0.7839982887379672,
+        "maxscore+nt+pf8": 0.7922938017015912,
+        "maxscore+nt+pf8+fp": 0.7831941326771685
+      },
+      "queries_faster_than_maxscore": 2800,
+      "per_query": {
+        "terms": 10.671071428571429,
+        "postings_total": 1215578.8196428572,
+        "scored": 1260.9889285714285,
+        "postings_scored": 2481.937142857143,
+        "steps": 227053.1857142857,
+        "pivot_scan": 1921057.9089285715,
+        "sorts": 0.0,
+        "sort_len": 0.0,
+        "block_checks": 0.0,
+        "block_skips": 225792.19678571427,
+        "seeks": 52333.98892857143,
+        "postings_skipped": 932131.3810714285,
+        "heap_pushes": 125.88071428571429,
+        "range_skips": 0.0,
+        "doc_skips": 0.0
+      },
+      "scored_fraction_of_exhaustive": 0.001267360221339177,
+      "by_query_terms": {
+        "3-4": {
+          "queries": 16,
+          "ratio_to_maxscore": 0.5633022828086917
+        },
+        "5-8": {
+          "queries": 803,
+          "ratio_to_maxscore": 0.7103325384905269
+        },
+        "9-16": {
+          "queries": 1811,
+          "ratio_to_maxscore": 0.7920810516351614
+        },
+        "17+": {
+          "queries": 170,
+          "ratio_to_maxscore": 0.8166429766541934
+        }
+      }
+    }
+  ],
+  "mismatches": 0,
+  "exhaustive_per_query": {
+    "10": {
+      "terms": 10.6695,
+      "postings_total": 1217441.0025,
+      "scored": 996700.1645,
+      "postings_scored": 1217441.0025,
+      "steps": 996700.1645,
+      "pivot_scan": 0.0,
+      "sorts": 0.0,
+      "sort_len": 0.0,
+      "block_checks": 0.0,
+      "block_skips": 0.0,
+      "seeks": 0.0,
+      "postings_skipped": 0.0,
+      "heap_pushes": 125.762
+    }
+  }
+}

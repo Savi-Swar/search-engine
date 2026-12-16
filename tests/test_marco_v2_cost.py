@@ -335,6 +335,7 @@ def test_arms_run_every_rotation_and_pair_with_the_same_top_k(
     assert ra["work"]["maxscore+nt+pf8"] == ra["work"]["maxscore"]
     assert sum(ra["work"]["block_maxscore"]["block_checks"]) > 0
     assert sum(ra["work"]["maxscore"]["block_checks"]) == 0
+    assert sum(ra["work"]["maxscore"]["pivot_scan"]) >= sum(ra["work"]["maxscore"]["steps"])
 
 
 def test_each_arm_pass_runs_its_own_arm_in_rotation_and_counts_a_changed_top_k(
