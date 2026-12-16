@@ -337,6 +337,55 @@ def test_arms_run_every_rotation_and_pair_with_the_same_top_k(
     assert sum(ra["work"]["maxscore"]["block_checks"]) == 0
 
 
+def test_each_arm_pass_runs_its_own_arm_in_rotation_and_counts_a_changed_top_k(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from search_engine.bench.evaluator_ab import parse_arm
+
+    args = small_run(tmp_path, monkeypatch)
+    arms = ["maxscore", "maxscore+nt+pf8", "block_maxscore"]
+    args.arms = arms
+    keys = ("maxscore", "block_maxscore", "prefetch", "norm_table", "fused_pivot")
+
+    def arm_of(ix) -> str:  # type: ignore[no-untyped-def]
+        now = tuple(getattr(ix, key) for key in keys)
+        (name,) = [
+            a
+            for a in arms
+            if now
+            == (
+                True,
+                parse_arm(a)["base"] == "block_maxscore",
+                parse_arm(a)["prefetch"],
+                parse_arm(a)["norm_table"],
+                parse_arm(a)["fused_pivot"],
+            )
+        ]
+        return name
+
+    seen: dict[str, list[str]] = {"one_thread": [], "all_cores": []}
+    # calls 1-3 are the plain phases (two warm rounds, one cold); then three
+    # rounds of three arm passes. Call 8 is round 1's second pass: block_maxscore.
+    for kind in seen:
+        real = getattr(marco_v2_cost, kind)
+
+        def record(ix, *a, _real=real, _kind=kind, **kw):  # type: ignore[no-untyped-def]
+            seen[_kind].append(arm_of(ix))
+            return _real(ix, *a, **kw)
+
+        monkeypatch.setattr(marco_v2_cost, kind, changing(record, {8}, other_top))
+    out = marco_v2_cost.run(args)
+    rotation = arms + arms[1:] + arms[:1] + arms[2:] + arms[:2]
+    for kind in seen:
+        assert seen[kind] == ["maxscore"] * 3 + rotation, kind
+        passes = out["arms"][kind]
+        changed = passes["block_maxscore"]["passes"][1]
+        assert (changed["round"], changed["position"]) == (1, 1)
+        assert changed["mismatches"] > 0, kind
+        others = [p["mismatches"] for a in arms for p in passes[a]["passes"] if p is not changed]
+        assert others == [0] * 8, kind
+
+
 def test_arms_must_start_with_plain_maxscore(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

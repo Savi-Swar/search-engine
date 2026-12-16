@@ -59,6 +59,8 @@ struct PyInvertedIndex {
     prefetch: std::sync::atomic::AtomicU8,
     /// with maxscore: per-document norm table instead of computing each norm
     norm_table: AtomicBool,
+    /// with maxscore: find the next candidate in the scoring pass
+    fused_pivot: AtomicBool,
     tombstones: RwLock<Tombstones>,
 }
 
@@ -91,6 +93,7 @@ impl PyInvertedIndex {
             block_maxscore: self.block_maxscore.load(AtomicOrdering::Relaxed),
             prefetch: self.prefetch.load(AtomicOrdering::Relaxed),
             norm_table: self.norm_table.load(AtomicOrdering::Relaxed),
+            fused_pivot: self.fused_pivot.load(AtomicOrdering::Relaxed),
         }
     }
 
@@ -143,6 +146,7 @@ impl PyInvertedIndex {
             block_maxscore: AtomicBool::new(false),
             prefetch: std::sync::atomic::AtomicU8::new(0),
             norm_table: AtomicBool::new(false),
+            fused_pivot: AtomicBool::new(false),
             tombstones: RwLock::default(),
         }
     }
@@ -216,6 +220,20 @@ impl PyInvertedIndex {
     #[getter]
     fn get_norm_table(&self) -> bool {
         self.norm_table.load(AtomicOrdering::Relaxed)
+    }
+
+    /// With maxscore (not block_maxscore): find the next candidate in the same
+    /// pass over the essential lists that scores the current one. Same results
+    /// and work counters, but `pivot_scan` (which also counts the passes
+    /// dropped when the essential set shrinks).
+    #[setter]
+    fn set_fused_pivot(&self, on: bool) {
+        self.fused_pivot.store(on, AtomicOrdering::Relaxed);
+    }
+
+    #[getter]
+    fn get_fused_pivot(&self) -> bool {
+        self.fused_pivot.load(AtomicOrdering::Relaxed)
     }
 
     fn add(&mut self, doc_id: &str, text: &str) -> PyResult<()> {
@@ -312,6 +330,7 @@ impl PyInvertedIndex {
             block_maxscore: AtomicBool::new(false),
             prefetch: std::sync::atomic::AtomicU8::new(0),
             norm_table: AtomicBool::new(false),
+            fused_pivot: AtomicBool::new(false),
             tombstones: RwLock::default(),
         })
     }
@@ -332,6 +351,7 @@ impl PyInvertedIndex {
             block_maxscore: AtomicBool::new(false),
             prefetch: std::sync::atomic::AtomicU8::new(0),
             norm_table: AtomicBool::new(false),
+            fused_pivot: AtomicBool::new(false),
             tombstones: RwLock::default(),
         })
     }

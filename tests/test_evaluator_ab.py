@@ -381,8 +381,22 @@ def test_hotspots_busy_loop_counts_queries_and_work():
 
 
 def test_arm_modifiers_are_exact_and_do_the_same_work():
-    assert parse_arm("maxscore+nt+pf8") == {"base": "maxscore", "prefetch": 8, "norm_table": True}
-    for bad in ("maxscore+pf0", "maxscore+pf256", "block_max+nt", "wand", "maxscore+x"):
+    assert parse_arm("maxscore+nt+pf8") == {
+        "base": "maxscore",
+        "prefetch": 8,
+        "norm_table": True,
+        "fused_pivot": False,
+    }
+    assert parse_arm("maxscore+fp")["fused_pivot"]
+    for bad in (
+        "maxscore+pf0",
+        "maxscore+pf256",
+        "block_max+nt",
+        "wand",
+        "maxscore+x",
+        "block_maxscore+fp",
+        "exhaustive+fp",
+    ):
         with pytest.raises(ValueError):
             parse_arm(bad)
     ix, rng = _index()
@@ -399,8 +413,20 @@ def test_arm_modifiers_are_exact_and_do_the_same_work():
         assert [r[0] for r in rows] == want, arm  # same docs, same score bits
         if arm.startswith("maxscore"):
             assert [r[2] for r in rows] == [r[2] for r in plain], arm  # same steps
+    # the fused pivot: same results and steps; pivot_scan also counts the
+    # passes dropped when the essential set shrinks
+    for arm in ("maxscore+fp", "maxscore+nt+pf8+fp"):
+        set_arm(ix, arm)
+        assert ix.fused_pivot
+        rows = ix.profile_batch(qs, k=10)
+        assert [r[0] for r in rows] == want, arm
+        for r, p in zip(rows, plain, strict=True):
+            assert {**r[2], "pivot_scan": 0} == {**p[2], "pivot_scan": 0}, arm
+            assert (
+                p[2]["pivot_scan"] <= r[2]["pivot_scan"] <= p[2]["pivot_scan"] + p[2]["terms"] ** 2
+            )
     set_arm(ix, "maxscore")
-    assert ix.prefetch == 0 and not ix.norm_table and ix.maxscore
+    assert ix.prefetch == 0 and not ix.norm_table and ix.maxscore and not ix.fused_pivot
 
 
 def test_norm_table_cost_reports_size_and_build_time():
