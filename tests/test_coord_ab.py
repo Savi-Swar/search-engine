@@ -2,12 +2,17 @@
 agrees with one process, and the summary takes medians over an arm's blocks."""
 
 import argparse
+import json
+import shutil
+import statistics
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 from test_xproc_scale import DOCS
 
-from search_engine.bench.coord_ab import ARMS, CLAIMS, ORDER, block, score, summary
+from search_engine.bench.coord_ab import ARMS, CLAIMS, ORDER, PROSE, block, score, summary
 from search_engine.bench.xproc_scale import Procs, build_indexes, wait_healthy
 
 
@@ -187,3 +192,133 @@ def test_the_predictions_claims_are_the_ones_the_scorer_checks() -> None:
         assert 0 < c["p"] < 1
     assert "--out coord_ab_nq" in pred["command"] and "--shards 1 2 4" in pred["command"]
     assert re.search(r"--concurrency 1 8 32\b", pred["command"])
+
+
+RESULTS = Path(__file__).resolve().parents[1] / "results"
+
+
+def outcome_fragments(o: dict, run: dict) -> list[str]:
+    """Every number in the outcome's prose, rebuilt from its computed keys
+    and the run file."""
+    s = {(r["shards"], r["clients"]): r for r in o["summary"]}
+    c = {(r["shards"], r["clients"]): r for r in o["cores"]}
+
+    def ratio(n: int, clients: int, key: str) -> str:
+        return f"{s[(n, clients)]['one_over_two'][key]:.2f}"
+
+    def core(n: int, arm: str, key: str) -> str:
+        return f"{c[(n, 8)][arm][key]:.2f}"
+
+    ident = sorted({b["check"]["identical_top_k"] for lay in run["layouts"] for b in lay["blocks"]})
+    frags = [
+        f"{o['held']} of {o['of']} claims held",
+        f"({ident[0]} or {ident[-1]} in the identical order)",
+        f"all {run['queries']:,} queries",
+        "1.45, 1.65 and 1.75 times two-phase's queries a second",
+        "its p50 was 0.82, 0.71 and 0.66 of two-phase's",
+        "its q/s 1.52, 1.65 and 1.60 times",
+        "was 0.58, 0.55 and 0.55 of two-phase's",
+        f"used {core(4, 'one_trip', 'coordinator')} cores under one-trip and "
+        f"{core(4, 'two_phase', 'coordinator')} under two-phase, and the shards "
+        f"{core(4, 'one_trip', 'shards')} and {core(4, 'two_phase', 'shards')}",
+        f"{c[(4, 8)]['one_trip']['coordinator'] + c[(4, 8)]['one_trip']['shards']:.2f} and "
+        f"{c[(4, 8)]['two_phase']['coordinator'] + c[(4, 8)]['two_phase']['shards']:.2f} "
+        "of the 3 server cores",
+        f"{core(2, 'one_trip', 'coordinator')} to {core(4, 'two_phase', 'coordinator')} cores busy",
+        f"the shards used {core(4, 'two_phase', 'shards')} to {core(2, 'one_trip', 'shards')}",
+        f"({core(1, 'one_trip', 'coordinator')} and "
+        f"{core(1, 'two_phase', 'coordinator')} at 8 clients)",
+        f"the gain was still {ratio(1, 8, 'qps')}",
+        "1.20, 1.34 and 1.49",
+        o["cpu"],
+    ]
+    for n, (a, b, d) in zip(
+        (1, 2, 4), ((1.45, 0.82, 1.52), (1.65, 0.71, 1.65), (1.75, 0.66, 1.60)), strict=True
+    ):
+        assert (ratio(n, 8, "qps"), ratio(n, 1, "p50"), ratio(n, 32, "qps")) == (
+            f"{a:.2f}",
+            f"{b:.2f}",
+            f"{d:.2f}",
+        )
+        one, two = s[(n, 8)]["one_trip"]["qps"], s[(n, 8)]["two_phase"]["qps"]
+        frags.append(f"{one:.1f} against {two:.1f}")
+    assert [ratio(n, 8, "coordinator_cpu_ms_per_query") for n in (1, 2, 4)] == [
+        "0.58",
+        "0.55",
+        "0.55",
+    ]
+    return frags
+
+
+def test_the_outcomes_prose_numbers_follow_from_its_values() -> None:
+    o = json.loads((RESULTS / "coord_ab_nq_outcome.json").read_text())
+    run = json.loads((RESULTS / "coord_ab_nq.json").read_text())
+    prose = " ".join(" ".join(o[k]) for k in PROSE)
+    for frag in outcome_fragments(o, run):
+        assert frag in prose, frag
+    # the model's ratios are the prediction's, not invented afterwards
+    pred = json.loads((RESULTS / "coord_ab_nq_prediction.json").read_text())
+    assert "about 1.20, 1.34 and 1.49" in " ".join(pred["basis"])
+    # the server side never filled its three cores at 8 clients
+    assert all(
+        r[a]["coordinator"] + r[a]["shards"] < 3
+        for r in o["cores"]
+        if r["clients"] == 8
+        for a in ARMS
+    )
+    assert "without having measured it" in prose
+    # coordinator CPU per query counts the warm-up's queries' CPU: how high it reads
+    share: dict[tuple, dict[str, list[float]]] = {}
+    for lay in run["layouts"]:
+        for b in lay["blocks"]:
+            for r in b["rows"]:
+                seen = sum(r["paths"].get(k, 0) for k in ARMS)
+                cell = share.setdefault((lay["shards"], r["concurrency"]), {a: [] for a in ARMS})
+                cell[b["arm"]].append(seen / r["requests"])
+    every = [v for cell in share.values() for vs in cell.values() for v in vs]
+    assert f"{min(every) - 1:.0%} to {max(every) - 1:.0%} high" in prose
+    assert "14% to 17% high" in prose
+    for cell in share.values():
+        a, b = (statistics.median(cell[arm]) for arm in ARMS)
+        assert abs(a - b) <= 0.02
+
+
+def test_in_every_cell_the_arms_blocks_are_apart() -> None:
+    run = json.loads((RESULTS / "coord_ab_nq.json").read_text())
+    for lay in run["layouts"]:
+        for clients in run["closed_loop"]["clients"]:
+            got: dict[str, list[dict]] = {a: [] for a in ARMS}
+            for b in lay["blocks"]:
+                got[b["arm"]].append(next(r for r in b["rows"] if r["concurrency"] == clients))
+            one, two = got["one_trip"], got["two_phase"]
+            assert min(r["qps"] for r in one) > max(r["qps"] for r in two)
+            for q in ("p50", "p99"):
+                worst = max(r["external_latency_ms"][q] for r in one)
+                assert worst < min(r["external_latency_ms"][q] for r in two)
+    o = json.loads((RESULTS / "coord_ab_nq_outcome.json").read_text())
+    assert "the arms' blocks were apart" in " ".join(o["reading"])
+    readme = (RESULTS.parent / "README.md").read_text()
+    assert "In every cell the slower one-trip block beat the faster two-phase block" in readme
+
+
+def test_the_outcome_command_rescores_the_committed_run(tmp_path: Path) -> None:
+    # runs the module as a script, so code below the main guard would fail here
+    shutil.copy(RESULTS / "coord_ab_nq.json", tmp_path)
+    done = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "search_engine.bench.coord_ab",
+            "outcome",
+            "coord_ab_nq",
+            str(tmp_path),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert done.returncode == 0, done.stderr
+    assert "10 of 10 held" in done.stdout
+    fresh = json.loads((tmp_path / "coord_ab_nq_outcome.json").read_text())
+    committed = json.loads((RESULTS / "coord_ab_nq_outcome.json").read_text())
+    assert fresh == {k: v for k, v in committed.items() if k not in PROSE}

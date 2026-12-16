@@ -178,13 +178,40 @@ def summary(payload: dict) -> list[dict]:
     return out
 
 
-def outcome(name: str) -> dict:
-    """Score ``results/<name>.json`` into ``results/<name>_outcome.json``,
-    keeping any prose keys already there."""
-    from search_engine.bench.util import RESULTS_DIR as RESULTS
+def cores(run: dict) -> list[dict]:
+    """Per layout and client count: each arm's median, over its blocks, of the
+    cores the coordinator process used and the cores the shards used (the
+    server side's CPU less the coordinator's), each over the row's wall time,
+    warm-up included."""
+    out = []
+    for lay in run["layouts"]:
+        for c in run["closed_loop"]["clients"]:
+            row: dict = {"shards": lay["shards"], "clients": c}
+            for arm in ARMS:
+                coord, shards = [], []
+                for b in lay["blocks"]:
+                    if b["arm"] != arm:
+                        continue
+                    r = next(r for r in b["rows"] if r["concurrency"] == c)
+                    wall = r["server_cpu_s"] / r["server_cpu_cores"]
+                    coord.append(r["coordinator_cpu_s"] / wall)
+                    shards.append(r["server_cpu_cores"] - r["coordinator_cpu_s"] / wall)
+                row[arm] = {
+                    "coordinator": statistics.median(coord),
+                    "shards": statistics.median(shards),
+                }
+            out.append(row)
+    return out
 
-    run = json.loads((RESULTS / f"{name}.json").read_text())
-    path = RESULTS / f"{name}_outcome.json"
+
+def outcome(name: str, results: Path | None = None) -> dict:
+    """Score ``<results>/<name>.json`` into ``<results>/<name>_outcome.json``
+    (``results/`` by default), keeping any prose keys already there."""
+    from search_engine.bench.util import RESULTS_DIR
+
+    res = results or RESULTS_DIR
+    run = json.loads((res / f"{name}.json").read_text())
+    path = res / f"{name}_outcome.json"
     old = json.loads(path.read_text()) if path.exists() else {}
     claims = score(run)
     out = {
@@ -193,6 +220,7 @@ def outcome(name: str) -> dict:
         "of": len(claims),
         "missed": [c["id"] for c in claims if not c["held"]],
         "summary": run["summary"],
+        "cores": cores(run),
         "cpu": run["machine"].get("cpu"),
         "extension_build": run["machine"].get("extension_build"),
     }
@@ -208,7 +236,8 @@ def main() -> None:
     import sys
 
     if sys.argv[1:2] == ["outcome"]:
-        o = outcome(sys.argv[2] if len(sys.argv) > 2 else "coord_ab_nq")
+        rest = sys.argv[2:]
+        o = outcome(rest[0] if rest else "coord_ab_nq", Path(rest[1]) if len(rest) > 1 else None)
         print(f"{o['held']} of {o['of']} held; missed {o['missed']}")
         return
     ap = argparse.ArgumentParser()
@@ -297,10 +326,6 @@ def main() -> None:
     print(f"wrote {persist(out_name, payload())}")
 
 
-if __name__ == "__main__":
-    main()
-
-
 # The prediction's claims (results/coord_ab_nq_prediction.json), as
 # (id, what, comparison, bound): see ``score``.
 CLAIMS = (
@@ -353,3 +378,7 @@ def score(run: dict) -> list[dict]:
         held = {"eq": v == bound, "ge": v >= bound, "le": v <= bound}[op]
         out.append({"id": cid, "what": what, "value": v, "op": op, "bound": bound, "held": held})
     return out
+
+
+if __name__ == "__main__":
+    main()
