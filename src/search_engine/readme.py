@@ -1368,6 +1368,36 @@ def marco_v2_full_claims() -> str:
     )
 
 
+def marco_v2_cost() -> str:
+    """One node's per-query cost on the 50M index: warm and cold, one thread and all cores."""
+    run = J("marco_v2_cost")
+    rows = [
+        "| Pass | Page cache | Queries/s | Mean, ms | p50, ms | p99, ms | p99.9, ms |",
+        "|---|---|---:|---:|---:|---:|---:|",
+    ]
+    one = J("marco_v2_cost_summary")["one_thread_qps"]
+    for name, label in (
+        ("one_thread_warm", "one thread"),
+        ("all_cores_warm", f"{run['threads']} threads at once"),
+        ("one_thread_cold", "one thread"),
+        ("all_cores_cold", f"{run['threads']} threads at once"),
+    ):
+        p = run["phases"][name]
+        q = p["per_query_median"]
+        cache = "cold (dropped)" if p["cold"] else "warm"
+        if name == "one_thread_warm":
+            qps = f"{one:.0f}"
+        elif name == "one_thread_cold":
+            qps = f"{q['queries'] / p['rounds'][0]['wall_s']:.0f}"
+        else:
+            qps = f"{p['qps_median']:.0f}"
+        rows.append(
+            f"| {label} | {cache} | {qps} | {q['mean_ms']:.1f} | {q['p50_ms']:.1f} "
+            f"| {q['p99_ms']:.1f} | {q['p99.9_ms']:.1f} |"
+        )
+    return "\n".join(rows)
+
+
 TIE_ARMS = (
     ("exact_trec", "trec_eval's (highest id first)", "exact"),
     ("exact_anserini", "Anserini's (lowest id first)", "exact"),
@@ -1530,6 +1560,7 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "marco_v2_full_quality": marco_v2_full_quality,
     "marco_v2_full_claims": marco_v2_full_claims,
     "marco_v2_ties": marco_v2_ties,
+    "marco_v2_cost": marco_v2_cost,
     "marco_v2_ties_claims": marco_v2_ties_claims,
     "packed_v3_claims": packed_v3_claims,
     "packed_v3_repeat_claims": packed_v3_repeat_claims,

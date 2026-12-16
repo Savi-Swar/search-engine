@@ -304,7 +304,77 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     return payload
 
 
+TARGET_QPS = 10_000
+TARGET_P99_MS = 50.0
+
+
+def summarize(run: dict[str, Any], raw: dict[str, Any]) -> dict[str, Any]:
+    """What the README reads, computed from a finished run and its raw file:
+    the cold pass against the warm one by query position, all cores against
+    one thread, the tail by work counter, and the projection to the roadmap's
+    10,000 queries a second at a p99 under 50 ms."""
+    ph = run["phases"]
+    n = len(raw["qid"])
+    warm = [sorted(x)[len(x) // 2] for x in zip(*raw["one_thread_warm"], strict=True)]
+    cold = raw["one_thread_cold"][0]
+    by_position = {}
+    for a, b in ((0, 100), (100, 1000), (1000, n)):
+        by_position[f"{a}-{b}"] = sum(cold[a:b]) / sum(warm[a:b])
+    one_qps = sorted(n / r["wall_s"] for r in ph["one_thread_warm"]["rounds"])
+    one_qps_median = one_qps[len(one_qps) // 2]
+    qps = ph["all_cores_warm"]["qps_median"]
+    p99_loaded = ph["all_cores_warm"]["per_query_median"]["p99_ms"]
+    work = raw["work"]
+    order = sorted(range(n), key=lambda i: warm[i], reverse=True)
+
+    def mean(idx: list[int], key: str) -> float:
+        return sum(work[key][i] for i in idx) / len(idx)
+
+    slow1 = order[: max(1, n // 100)]
+    go = ph["one_thread_cold"]["go_cold"]
+    return {
+        "queries": n,
+        "cold": {
+            "cache_before_gb": go["cached_before"] / 1e9,
+            "cache_after_gb": go["cached_after"] / 1e9,
+            "read_gb": ph["one_thread_cold"]["rounds"][0]["read_bytes"] / 1e9,
+            "time_over_warm": sum(cold) / sum(warm),
+            "time_over_warm_by_position": by_position,
+        },
+        "one_thread_qps": one_qps_median,
+        "all_cores_qps": qps,
+        "all_cores_over_one_thread": qps / one_qps_median,
+        "threads": run["threads"],
+        "tail": {
+            "slowest_1pct_steps": mean(slow1, "steps"),
+            "slowest_1pct_block_skips": mean(slow1, "block_skips"),
+            "slowest_1pct_scored": mean(slow1, "scored"),
+        },
+        "projection": {
+            "target_qps": TARGET_QPS,
+            "target_p99_ms": TARGET_P99_MS,
+            "replicas_for_target_qps": -(-TARGET_QPS // int(qps)),
+            "p99_loaded_ms": p99_loaded,
+            "p99_over_target": p99_loaded / TARGET_P99_MS,
+        },
+    }
+
+
 def main() -> None:
+    if sys.argv[1:2] == ["summary"]:
+        import gzip
+        import json
+
+        from search_engine.bench.evaluator_ab import RESULTS_DIR
+
+        name = sys.argv[2] if len(sys.argv) > 2 else "marco_v2_cost"
+        run = json.loads((RESULTS_DIR / f"{name}.json").read_text())
+        with gzip.open(RESULTS_DIR / f"{name}_raw.json.gz") as f:
+            raw = json.loads(f.read())
+        path = RESULTS_DIR / f"{name}_summary.json"
+        path.write_text(json.dumps(summarize(run, raw), indent=1) + "\n")
+        print(path)
+        return
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--index", type=Path, required=True)
     ap.add_argument("--queries-dir", type=Path, required=True)

@@ -6848,3 +6848,185 @@ near = "would close the gap, given 0.15 each."
 text = "0.15"
 expr = "[c for c in J('marco_v2_ties_prediction')['claims'] if c['id'] == 'lucene_trec_dev_mrr100'][0]['p']"
 fmt = ".2f"
+
+[[n]]
+near = "### What one query costs at 50M passages"
+kind = "definition"
+reason = "the collection size named by the 50M run, a label"
+
+[[n]]
+near = "serving target is 50M documents at 10,000 queries a second with a p99 under 50 ms"
+kind = "target"
+reason = "the roadmap's serving target (career roadmap, Mar to May row)"
+
+[[n]]
+near = "the first 50,000,000 MS MARCO v2 passages (the 50M"
+text = "50,000,000"
+expr = "J('marco_v2_cost')['index']['docs']"
+fmt = ","
+
+[[n]]
+near = "(the 50M run's index again"
+kind = "definition"
+reason = "the name of the earlier run"
+
+[[n]]
+near = "index again, 5.06 GB packed"
+text = "5.06"
+expr = "J('marco_v2_cost')['file_bytes'] / 1e9"
+fmt = ".2f"
+
+[[n]]
+near = "(Intel Xeon 6975P-C, 4 vCPU)"
+kind = "definition"
+reason = "a CPU model name and the runner's core count; the run records both under machine"
+
+[[n]]
+near = "every dev and dev2 query (8,184) at"
+text = "8,184"
+expr = "J('marco_v2_cost_summary')['queries']"
+fmt = ","
+
+[[n]]
+near = "One node answers 154 queries a second with all"
+text = "154"
+expr = "J('marco_v2_cost_summary')['all_cores_qps']"
+fmt = ".0f"
+
+[[n]]
+near = "with all 4 cores busy"
+text = "4"
+expr = "J('marco_v2_cost')['threads']"
+fmt = "d"
+
+[[n]]
+near = "busy, 3.0 times its one-thread rate"
+text = "3.0"
+expr = "J('marco_v2_cost_summary')['all_cores_over_one_thread']"
+fmt = ".1f"
+
+[[n]]
+near = "under that load a query's p99 is 130 ms."
+text = "130"
+expr = "J('marco_v2_cost_summary')['projection']['p99_loaded_ms']"
+fmt = ".0f"
+
+[[n]]
+near = "took the cache from 5.47 GB to"
+text = "5.47"
+expr = "J('marco_v2_cost_summary')['cold']['cache_before_gb']"
+fmt = ".2f"
+
+[[n]]
+near = "GB to 0.40 GB, and the cold pass"
+text = "0.40"
+expr = "J('marco_v2_cost_summary')['cold']['cache_after_gb']"
+fmt = ".2f"
+
+[[n]]
+near = "the cold pass read 2.76 GB from disk"
+text = "2.76"
+expr = "J('marco_v2_cost_summary')['cold']['read_gb']"
+fmt = ".2f"
+
+[[n]]
+near = "and took 1.02 times as long as a warm one"
+text = "1.02"
+expr = "J('marco_v2_cost_summary')['cold']['time_over_warm']"
+fmt = ".2f"
+
+[[n]]
+near = "its first 100 queries took"
+kind = "definition"
+reason = "the first cut of the cold pass by query position (marco_v2_cost.summarize)"
+
+[[n]]
+near = "queries took 1.52 times as long, and"
+text = "1.52"
+expr = "J('marco_v2_cost_summary')['cold']['time_over_warm_by_position']['0-100']"
+fmt = ".2f"
+
+[[n]]
+near = "after its first 1,000 the difference"
+kind = "definition"
+reason = "the second cut of the cold pass by query position (marco_v2_cost.summarize)"
+
+[[n]]
+near = "the difference was under 1%."
+text = "1"
+expr = "(lambda r: 1 if r - 1 < 0.01 else float('nan'))(J('marco_v2_cost_summary')['cold']['time_over_warm_by_position']['1000-8184'])"
+fmt = "d"
+
+[[n]]
+near = "the slowest 10% of queries take"
+kind = "definition"
+reason = "the share of slowest queries the tail is cut at"
+
+[[n]]
+near = "queries take 35% of it."
+text = "35"
+expr = "100 * J('marco_v2_cost')['phases']['one_thread_warm']['tail']['slowest_10pct']['share_of_time']"
+fmt = ".0f"
+
+[[n]]
+near = "a query in the slowest 1% takes"
+kind = "definition"
+reason = "the share of slowest queries the tail is cut at"
+
+[[n]]
+near = "takes 3.9 million evaluator steps"
+text = "3.9"
+expr = "J('marco_v2_cost_summary')['tail']['slowest_1pct_steps'] / 1e6"
+fmt = ".1f"
+
+[[n]]
+near = "to score 1,710 documents"
+text = "1,710"
+expr = "J('marco_v2_cost_summary')['tail']['slowest_1pct_scored']"
+fmt = ",.0f"
+
+[[n]]
+near = "lists (Pearson r 0.61), not"
+text = "0.61"
+expr = "J('marco_v2_cost')['phases']['one_thread_warm']['tail']['pearson_ns_postings_total']"
+fmt = ".2f"
+
+[[n]]
+near = "documents it scores (0.05)."
+text = "0.05"
+expr = "J('marco_v2_cost')['phases']['one_thread_warm']['tail']['pearson_ns_postings_scored']"
+fmt = ".2f"
+
+[[n]]
+near = "Projection, not measured: at 154 queries"
+text = "154"
+expr = "J('marco_v2_cost_summary')['all_cores_qps']"
+fmt = ".0f"
+
+[[n]]
+near = "a node, 10,000 a second takes"
+kind = "target"
+reason = "the roadmap's serving target"
+
+[[n]]
+near = "a second takes 65 replicas"
+text = "65"
+expr = "J('marco_v2_cost_summary')['projection']['replicas_for_target_qps']"
+fmt = "d"
+
+[[n]]
+near = "the loaded p99 of 130 ms under"
+text = "130"
+expr = "J('marco_v2_cost_summary')['projection']['p99_loaded_ms']"
+fmt = ".0f"
+
+[[n]]
+near = "130 ms under 50 ms; that needs"
+kind = "target"
+reason = "the roadmap's p99 target"
+
+[[n]]
+near = "to cost 2.6 times less"
+text = "2.6"
+expr = "J('marco_v2_cost_summary')['projection']['p99_over_target']"
+fmt = ".1f"

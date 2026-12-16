@@ -153,3 +153,71 @@ def test_run_saves_every_phase_with_per_query_times_and_work(
     assert len(raw["one_thread_warm"]) == 2 and len(raw["one_thread_warm"][0]) == 8
     assert raw["path"][3] == "none" and raw["path"][0] == "maxscore"
     assert raw["work"]["terms"][3] == 0
+
+
+RESULTS = Path(__file__).resolve().parents[1] / "results"
+
+
+def committed_run() -> tuple[dict, dict]:
+    import gzip
+
+    run = json.loads((RESULTS / "marco_v2_cost.json").read_text())
+    with gzip.open(RESULTS / "marco_v2_cost_raw.json.gz") as f:
+        raw = json.loads(f.read())
+    return run, raw
+
+
+def test_the_committed_summary_is_recomputed_from_the_run() -> None:
+    run, raw = committed_run()
+    summary = json.loads((RESULTS / "marco_v2_cost_summary.json").read_text())
+    assert marco_v2_cost.summarize(run, raw) == summary
+    # the run: the 50M index on a runner, a release build, every query, done
+    assert run["phase"] == "done" and run["where"] == "GitHub Actions ubuntu-latest"
+    assert run["machine"]["extension_build"] == "release"
+    assert run["index"]["docs"] == 50_000_000 and run["index"]["evaluator"] == "maxscore"
+    assert run["queries"] == {"dev": 3903, "dev2": 4281} and run["k"] == 10
+    assert run["same_top_k_every_phase"] is True
+    build = json.loads((RESULTS / "marco_v2_cost_build.json").read_text())
+    assert build["index"]["file_bytes"] == run["file_bytes"]
+    assert (
+        build["index"]["file_bytes"]
+        == json.loads((RESULTS / "marco_v2_scale.json").read_text())["index"]["file_bytes"]
+    )
+    for name in ("one_thread_warm", "all_cores_warm", "one_thread_cold", "all_cores_cold"):
+        assert run["phases"][name]["work_same_every_round"] is True
+        assert len(raw[name][0]) == summary["queries"]
+
+
+def test_what_the_readme_says_about_the_50m_cost_is_what_the_run_shows() -> None:
+    run, raw = committed_run()
+    s = json.loads((RESULTS / "marco_v2_cost_summary.json").read_text())
+    readme = (RESULTS.parent / "README.md").read_text()
+    ph = run["phases"]
+    # "the 50M run's index again": the same file size as the 50M run's
+    # "a cold pass follows release_pages and a drop of the page cache"
+    for name in ("one_thread_cold", "all_cores_cold"):
+        go = ph[name]["go_cold"]
+        assert ph[name]["cold"] and go["released"] and go["rc"] == 0
+    assert ph["load"]["cold"] is True
+    # "barely matters", "under 1%" after the first 1,000
+    assert s["cold"]["time_over_warm"] < 1.05
+    assert s["cold"]["time_over_warm_by_position"]["1000-8184"] < 1.01
+    # "nearly all of them candidates dropped at a block bound"
+    assert s["tail"]["slowest_1pct_block_skips"] / s["tail"]["slowest_1pct_steps"] > 0.99
+    # "follows the total length of its lists ..., not the documents it scores"
+    t = ph["one_thread_warm"]["tail"]
+    assert t["pearson_ns_postings_total"] > 0.5 > 0.1 > t["pearson_ns_postings_scored"]
+    # "No number of replicas brings the loaded p99 ... under 50 ms"
+    assert s["projection"]["p99_loaded_ms"] > s["projection"]["target_p99_ms"]
+    # every query ran MaxScore (none had no term in the index)
+    assert set(raw["path"]) == {"maxscore"}
+    assert "6975P-C" in run["machine"]["cpu"] and run["threads"] == 4
+    for phrase in (
+        "A cold page cache barely matters on this runner",
+        "after its first 1,000 the difference was under 1%",
+        "nearly all of them candidates dropped at a block bound",
+        "Projection, not measured",
+        "No number of replicas brings the loaded p99",
+        "assuming each query goes to one replica and throughput adds across replicas",
+    ):
+        assert readme.count(phrase) == 1, phrase
