@@ -3826,6 +3826,56 @@ mod tests {
     }
 
     #[test]
+    fn the_tier_table_is_rebuilt_when_any_key_parameter_changes() {
+        // long documents, so Lucene's one-byte norms differ from the exact
+        // lengths and switching lucene_norms moves cuts, not only the key
+        use rand::{RngExt, SeedableRng};
+        let mut rng = rand::rngs::StdRng::seed_from_u64(41);
+        let mut b = IndexBuilder::new();
+        for d in 0..4500 {
+            let len = 40 + rng.random_range(0..400usize);
+            let text: Vec<String> = (0..len)
+                .map(|_| format!("w{}x", (rng.random::<f64>().powi(4) * 60.0) as usize))
+                .collect();
+            b.add(&format!("d{d}"), &text.join(" "));
+        }
+        let ix = b.build();
+        let avg = ix.avg_doc_len.max(f32::MIN_POSITIVE);
+        let base = Bm25Params {
+            tiers: 16,
+            ..Bm25Params::default()
+        };
+        let cuts = |t: &TierTable| {
+            let mut c: Vec<(usize, u32)> =
+                t.tiers.iter().map(|(&i, x)| (i, x.cut.to_bits())).collect();
+            c.sort_unstable();
+            c
+        };
+        let first = ix.tier_table(base, avg);
+        assert!(!first.tiers.is_empty());
+        // the same parameters: the cached table itself
+        assert!(Arc::ptr_eq(&first, &ix.tier_table(base, avg)));
+        for p in [
+            Bm25Params { k1: 1.2, ..base },
+            Bm25Params { b: 0.75, ..base },
+            Bm25Params {
+                lucene_norms: true,
+                ..base
+            },
+            Bm25Params { tiers: 8, ..base },
+        ] {
+            ix.tier_table(base, avg);
+            let other = ix.tier_table(p, avg);
+            assert!(!Arc::ptr_eq(&first, &other), "{p:?}");
+            assert_ne!(cuts(&first), cuts(&other), "{p:?}");
+            assert_eq!(other.key, ix.tier_table(p, avg).key);
+        }
+        // and the average length is in the key too
+        let other = ix.tier_table(base, avg * 2.0);
+        assert_ne!(cuts(&ix.tier_table(base, avg)), cuts(&other));
+    }
+
+    #[test]
     fn a_tier_holds_the_postings_at_or_above_its_cut() {
         let (ix, _) = random_index(41, 20000);
         let p = Bm25Params {
