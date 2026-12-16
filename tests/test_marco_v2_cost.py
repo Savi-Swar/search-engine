@@ -344,3 +344,36 @@ def test_arms_must_start_with_plain_maxscore(
     args.arms = ["block_maxscore", "maxscore"]
     with pytest.raises(SystemExit, match="must start with maxscore"):
         marco_v2_cost.run(args)
+
+
+def test_the_command_line_runs_and_summarizes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Through main(), as a runner calls it: the measurement, then the summary
+    (a local named ``run`` in main once shadowed the function and broke this)."""
+    results = tmp_path / "results"
+    args = small_run(tmp_path, monkeypatch)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "marco_v2_cost",
+            "--index",
+            str(args.index),
+            "--queries-dir",
+            str(args.queries_dir),
+            "--out",
+            "cli_test",
+            "--threads",
+            "2",
+            "--rounds",
+            "3",
+            "--no-drop-caches",
+        ],
+    )
+    marco_v2_cost.main()
+    assert json.loads((results / "cli_test.json").read_text())["phase"] == "done"
+    monkeypatch.setattr("search_engine.bench.evaluator_ab.RESULTS_DIR", results)
+    monkeypatch.setattr(sys, "argv", ["marco_v2_cost", "summary", "cli_test"])
+    marco_v2_cost.main()
+    assert json.loads((results / "cli_test_summary.json").read_text())["queries"] == 8

@@ -385,6 +385,8 @@ def summarize(run: dict[str, Any], raw: dict[str, Any]) -> dict[str, Any]:
     cold = raw["one_thread_cold"][0]
     by_position = {}
     for a, b in ((0, 100), (100, 1000), (1000, n)):
+        if a >= n:  # a short run has no queries past its end
+            continue
         by_position[f"{a}-{b}"] = sum(cold[a:b]) / sum(warm[a:b])
     one_qps = sorted(n / r["wall_s"] for r in ph["one_thread_warm"]["rounds"])
     one_qps_median = one_qps[len(one_qps) // 2]
@@ -411,8 +413,8 @@ def summarize(run: dict[str, Any], raw: dict[str, Any]) -> dict[str, Any]:
     return {
         "queries": n,
         "cold": {
-            "cache_before_gb": go["cached_before"] / 1e9,
-            "cache_after_gb": go["cached_after"] / 1e9,
+            "cache_before_gb": go["cached_before"] / 1e9 if "cached_before" in go else None,
+            "cache_after_gb": go["cached_after"] / 1e9 if "cached_after" in go else None,
             "read_gb": ph["one_thread_cold"]["rounds"][0]["read_bytes"] / 1e9,
             "time_over_warm": sum(cold) / sum(warm),
             "time_over_warm_by_position": by_position,
@@ -447,11 +449,11 @@ def main() -> None:
         from search_engine.bench.evaluator_ab import RESULTS_DIR
 
         name = sys.argv[2] if len(sys.argv) > 2 else "marco_v2_cost"
-        run = json.loads((RESULTS_DIR / f"{name}.json").read_text())
+        result = json.loads((RESULTS_DIR / f"{name}.json").read_text())
         with gzip.open(RESULTS_DIR / f"{name}_raw.json.gz") as f:
             raw = json.loads(f.read())
         path = RESULTS_DIR / f"{name}_summary.json"
-        path.write_text(json.dumps(summarize(run, raw), indent=1) + "\n")
+        path.write_text(json.dumps(summarize(result, raw), indent=1) + "\n")
         print(path)
         return
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
