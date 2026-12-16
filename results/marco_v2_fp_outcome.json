@@ -1,0 +1,250 @@
+{
+ "claims": [
+  {
+   "id": "same_results",
+   "claim": "Every arm returns plain MaxScore's top-k (documents and score bits) on every query in every pass, one thread, 4 threads and paired.",
+   "value": {
+    "maxscore": 0,
+    "maxscore+nt+pf8": 0,
+    "maxscore+nt+pf8+fp": 0,
+    "maxscore+fp": 0
+   },
+   "held": true
+  },
+  {
+   "id": "fp_same_work",
+   "claim": "maxscore+fp and maxscore+nt+pf8+fp record every work counter equal to plain MaxScore's on every query, except pivot_scan, which is at least plain MaxScore's and at most plain MaxScore's plus the query's terms squared.",
+   "value": {
+    "maxscore+fp": {
+     "counters_differ": [],
+     "pivot_scan_below_plain": 0,
+     "pivot_scan_above_bound": 0,
+     "pivot_scan_extra_max": 143,
+     "pivot_scan_over_plain": 1.000006887904021
+    },
+    "maxscore+nt+pf8+fp": {
+     "counters_differ": [],
+     "pivot_scan_below_plain": 0,
+     "pivot_scan_above_bound": 0,
+     "pivot_scan_extra_max": 143,
+     "pivot_scan_over_plain": 1.000006887904021
+    }
+   },
+   "held": true
+  },
+  {
+   "id": "fp_alone_faster",
+   "claim": "maxscore+fp's ratio over all queries is at most 0.95.",
+   "value": 0.976018881759128,
+   "bound": 0.95,
+   "held": false
+  },
+  {
+   "id": "fp_alone_paired",
+   "claim": "maxscore+fp's paired ratio is at most 0.95.",
+   "value": 0.9763763023522939,
+   "bound": 0.95,
+   "held": false
+  },
+  {
+   "id": "fp_tail_no_worse",
+   "claim": "maxscore+fp's ratio on the slowest 1% is at most its ratio over all queries plus 0.02: the gain is not smaller in the tail.",
+   "value": 0.973471036786498,
+   "bound": 0.996018881759128,
+   "held": true
+  },
+  {
+   "id": "fp_on_nt_tail",
+   "claim": "maxscore+nt+pf8+fp's ratio on the slowest 1% is at most 0.95 times maxscore+nt+pf8's.",
+   "value": 0.9197265192880942,
+   "bound": 0.8895586371079338,
+   "held": false
+  },
+  {
+   "id": "fp_on_nt_tail_not_huge",
+   "claim": "maxscore+nt+pf8+fp's ratio on the slowest 1% is at least 0.75 times maxscore+nt+pf8's.",
+   "value": 0.9197265192880942,
+   "bound": 0.7022831345588951,
+   "held": true
+  },
+  {
+   "id": "fp_on_nt_loaded",
+   "claim": "maxscore+nt+pf8+fp's loaded queries a second are at least maxscore+nt+pf8's.",
+   "value": 190.49094616900157,
+   "bound": 185.61742509558778,
+   "held": true
+  },
+  {
+   "id": "fp_on_nt_p99",
+   "claim": "maxscore+nt+pf8+fp's loaded p99 is below maxscore+nt+pf8's.",
+   "value": 134.7296195,
+   "bound": 143.41556450000002,
+   "held": true
+  },
+  {
+   "id": "no_arm_meets_p99",
+   "claim": "No arm's loaded p99 is under 100 ms, so the 50 ms target is still not met by an evaluator switch, and the next change follows with its own prediction.",
+   "value": {
+    "maxscore": 150.4737125,
+    "maxscore+nt+pf8": 143.41556450000002,
+    "maxscore+nt+pf8+fp": 134.7296195,
+    "maxscore+fp": 144.963274
+   },
+   "held": true
+  }
+ ],
+ "held": 7,
+ "of": 10,
+ "missed": [
+  "fp_alone_faster",
+  "fp_alone_paired",
+  "fp_on_nt_tail"
+ ],
+ "values": {
+  "queries": 8184,
+  "slowest": 81,
+  "arms": {
+   "maxscore": {
+    "ratio": 1.0,
+    "tail_ratio": 1.0,
+    "one_thread_qps": 43.64046454268981,
+    "loaded_qps": 116.09710330675219,
+    "loaded_p99_ms": 150.4737125,
+    "one_thread_p99_ms": 106.107669,
+    "mismatches": 0
+   },
+   "maxscore+nt+pf8": {
+    "ratio": 0.6167945207504287,
+    "tail_ratio": 0.9363775127451935,
+    "one_thread_qps": 70.77731805630907,
+    "loaded_qps": 185.61742509558778,
+    "loaded_p99_ms": 143.41556450000002,
+    "one_thread_p99_ms": 92.424301,
+    "mismatches": 0,
+    "paired_ratio": 0.6183270311879534
+   },
+   "maxscore+nt+pf8+fp": {
+    "ratio": 0.603714194938119,
+    "tail_ratio": 0.9197265192880942,
+    "one_thread_qps": 72.38332456461022,
+    "loaded_qps": 190.49094616900157,
+    "loaded_p99_ms": 134.7296195,
+    "one_thread_p99_ms": 90.38268550000001,
+    "mismatches": 0,
+    "paired_ratio": 0.6082551668125297
+   },
+   "maxscore+fp": {
+    "ratio": 0.976018881759128,
+    "tail_ratio": 0.973471036786498,
+    "one_thread_qps": 44.74631725634434,
+    "loaded_qps": 121.1088814356722,
+    "loaded_p99_ms": 144.963274,
+    "one_thread_p99_ms": 103.94027249999999,
+    "mismatches": 0,
+    "paired_ratio": 0.9763763023522939
+   }
+  }
+ },
+ "fp_on_nt": {
+  "ratio": 0.9787930577003254,
+  "tail_ratio": 0.9822176491527618,
+  "loaded_qps": 1.0262557304138018,
+  "loaded_p99_ms": 0.9394351301388909
+ },
+ "deciles": {
+  "maxscore+nt+pf8": [
+   0.6319511426568013,
+   0.5986355012441168,
+   0.560348155154814,
+   0.5408728094106962,
+   0.5306147781957476,
+   0.5242697949245797,
+   0.5244764934275158,
+   0.5297773685557265,
+   0.5678725241004203,
+   0.7477826667817645
+  ],
+  "maxscore+nt+pf8+fp": [
+   0.6256548966261456,
+   0.5907191865824654,
+   0.5515319549255463,
+   0.5309255501587075,
+   0.5201431019106779,
+   0.513412084196964,
+   0.5127997948094739,
+   0.5177525847806048,
+   0.5550974951979935,
+   0.7322574141132469
+  ],
+  "maxscore+fp": [
+   0.9857721357688245,
+   0.9822830876049929,
+   0.9785566605134154,
+   0.9768683659493099,
+   0.9761575141002687,
+   0.9753011798295945,
+   0.9749314177746542,
+   0.9745291605940094,
+   0.9769561700925166,
+   0.9760394764716971
+  ]
+ },
+ "ns_per_plain_step": {
+  "maxscore": {
+   "slowest": 35.787146116918876,
+   "rest": 49.49360751479806
+  },
+  "maxscore+nt+pf8": {
+   "slowest": 33.51027886920931,
+   "rest": 29.506713695580853
+  },
+  "maxscore+nt+pf8+fp": {
+   "slowest": 32.91438733336823,
+   "rest": 28.87072504871306
+  },
+  "maxscore+fp": {
+   "slowest": 34.83775023406692,
+   "rest": 48.314832672996204
+  }
+ },
+ "pivot_per_step": {
+  "all": 3.0744078178730123,
+  "slowest": 5.299716619665865,
+  "terms_all": 4.367179863147605,
+  "terms_slowest": 9.296296296296296
+ },
+ "baseline_for_next": "maxscore+nt+pf8",
+ "cpu": "AMD EPYC 9V74 80-Core Processor",
+ "lscpu": {
+  "CPU(s)": "4",
+  "Thread(s) per core": "2",
+  "Core(s) per socket": "2",
+  "L3 cache": "32 MiB (1 instance)"
+ },
+ "extension_build": "release",
+ "order_of_events": [
+  "2026-12-16 07:39Z: the prediction was committed in abadb43 and pushed before any 50M run of the fused pivot. Its basis is the HotpotQA run, offload 49737931822 at 58ef1ec.",
+  "Offload 49746099579 at abadb43 returned rc 0 after 7,073 s on an AMD EPYC 9V74, the CPU model of the arms run. The index was rebuilt with the arms run's recorded sizes (5,056,590,656 bytes; 50,000,000 documents, 6,751,727 terms, 1,389,085,780 postings); no hash of either file was kept."
+ ],
+ "reading": [
+  "Every arm returned plain MaxScore's top 10 on all 8,184 queries in every pass. Both fused arms did plain MaxScore's work on every query: every counter equal but pivot_scan, which was at most 143 more on any query and 1.00001 of plain's in total.",
+  "The fused pivot alone took 0.976 of plain MaxScore's time over all queries, 0.976 paired inside each query, and 0.973 on the slowest 1%. The gain is about the same in every tenth of the queries by plain's time (0.975 to 0.986).",
+  "On top of the norm table and prefetch it took 0.979 of their time over all queries and 0.982 on the slowest 1% (0.920 of plain's time there, against 0.936). Loaded throughput rose from 186 to 190 q/s and the loaded p99 fell from 143 to 135 ms; the fused arm's highest p99 in its 4 four-thread passes (135.2 ms) is under the norm table arm's lowest (142.2 ms).",
+  "The gain follows the number of essential lists a step scans. Plain MaxScore scanned 3.07 a step over these queries and 5.30 on the slowest 1%; the prediction's basis counted 8.4 a step over HotpotQA's queries, where the fused pivot alone took 0.870.",
+  "No arm comes near the 50 ms target under load: the lowest loaded p99 is 135 ms."
+ ],
+ "against_my_expectations": [
+  "fp_alone_faster and fp_alone_paired missed. I expected a smaller gain than HotpotQA's because the 50M queries have fewer terms (9.30 a query on the slowest 1% here), but no 50M run had counted the essential lists a step scans: pivot_scan was not in the arms run's counters. A step scans fewer of them than I allowed for, 3.07 over all queries, where the queries have 4.37 terms on average.",
+  "fp_on_nt_tail missed: the fused arm took 0.982 of the norm table arm's time on the slowest 1%, not 0.95 or less. A step there scans 5.30 essential lists, so the saved scan is a small part of a step that costs 33.5 ns with the norm table and 32.9 ns with both."
+ ],
+ "decisions": [
+  "fp_on_nt_tail missed, so as the prediction decided the fused pivot stays off by default and maxscore+nt+pf8 stays the baseline for the next evaluator change. The switch stays in the code as an opt-in arm: it changes no result or work, and it lowered the loaded p99 here.",
+  "The next change targets the number of steps on the slowest 1%, which neither switch changes, and gets its own prediction."
+ ],
+ "limits": [
+  "One run on one runner (AMD EPYC 9V74, 4 vCPUs on 2 cores).",
+  "Each arm ran 4 one-thread and 4 four-thread passes, one in each position of the rotation; the fused pivot alone took 0.975 to 0.985 of plain MaxScore's time pass by pass. The paired pass runs each query four times in a row, which warms the later runs.",
+  "The slowest 1% is 81 queries.",
+  "The HotpotQA basis ran on another CPU (Intel Xeon Platinum 8573C) and collection; the pivot_scan counts compared here are exact and do not depend on the CPU."
+ ]
+}

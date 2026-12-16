@@ -1,0 +1,83 @@
+{
+ "written": "2026-12-16T07:39Z, after the HotpotQA basis run (offload 49737931822 at 58ef1ec) and before any 50M run of the fused pivot",
+ "question": "Does finding the next candidate in the scoring pass (the fused pivot, +fp) cut the cost of the slowest 1% of 50M MS MARCO v2 queries, where the norm table and prefetch did not (0.95 of plain MaxScore's time there, results/marco_v2_arms_outcome.json)?",
+ "change": "Plain MaxScore scans the essential lists twice a step: once for the smallest current document (the next candidate), once to score it and move the cursors on. With fused_pivot the scoring pass also takes the new smallest document, so a step scans them once. Results and steps are unchanged; when the essential set shrinks the fused minimum is dropped and the new set scanned, so pivot_scan alone may count up to the query's terms squared more.",
+ "arms": {
+  "maxscore": "plain MaxScore, the default",
+  "maxscore+nt+pf8": "the norm table and prefetch 8: the baseline the arms run chose for this change",
+  "maxscore+nt+pf8+fp": "the baseline with the fused pivot",
+  "maxscore+fp": "the fused pivot alone"
+ },
+ "run": "offload -L on a GitHub Actions ubuntu-latest runner: marco_v2_scale rebuilds the 50M index (--limit 50000000), then marco_v2_cost --rounds 1 --arms maxscore maxscore+nt+pf8 maxscore+nt+pf8+fp maxscore+fp on all dev and dev2 queries at k = 10. One thread: 4 rounds, each a rotation of the four arms starting at the next arm; the same with 4 threads at once; then each other arm paired with plain MaxScore inside every query.",
+ "definitions": {
+  "per_query_time": "an arm's median over its 4 one-thread passes, per query",
+  "ratio": "the sum of an arm's per-query times over plain MaxScore's, over the queries named",
+  "slowest_1pct": "the 1% of queries (n // 100) with the largest plain MaxScore per-query time in this run",
+  "paired_ratio": "over every query, the sum of the arm's two runs over the sum of plain MaxScore's two runs, from the paired pass",
+  "loaded_qps": "an arm's queries a second in a 4-thread pass, the median over its 4 such passes",
+  "loaded_p99": "the p99 of per-query times in a 4-thread pass, the median over an arm's 4 such passes"
+ },
+ "basis": [
+  "HotpotQA on a GitHub runner (Intel Xeon Platinum 8573C; results/evaluator_ab_hotpotqa_fp.json, 4,000 queries at k = 10, 8 rounds): every arm returned plain MaxScore's top 10 with the same steps. Held-out round medians: the fused pivot alone 0.870 of plain MaxScore's time (0.855 to 0.879 by round), the norm table and prefetch 0.899, both 0.786; paired inside each query, the fused pivot alone 0.874.",
+  "The same run by query, the per-query median over the 8 rounds against plain MaxScore's slowest 1%: the fused pivot alone 0.841 there against 0.869 over all queries; the norm table and prefetch 0.976 there; both 0.824, which is 0.84 of the norm table and prefetch alone.",
+  "The gain should follow the number of essential lists a step scans: 8.4 a step over HotpotQA's queries (the run's pivot_scan over steps), and 14.6 on its slowest 1% in a scratch run of the same index (counters are exact, so they do not depend on the machine; that run is not committed). The 50M slowest 1% have 9.1 terms against HotpotQA's 20.8 there, so fewer essential lists a step and a smaller gain than on HotpotQA's tail is expected.",
+  "The 50M arms run (AMD EPYC 9V74): plain MaxScore's loaded p99 150 ms, the norm table and prefetch 146 ms. The runner CPU of this run is not chosen, so only ratios inside it are compared."
+ ],
+ "claims": [
+  {
+   "id": "same_results",
+   "p": 0.97,
+   "text": "Every arm returns plain MaxScore's top-k (documents and score bits) on every query in every pass, one thread, 4 threads and paired."
+  },
+  {
+   "id": "fp_same_work",
+   "p": 0.95,
+   "text": "maxscore+fp and maxscore+nt+pf8+fp record every work counter equal to plain MaxScore's on every query, except pivot_scan, which is at least plain MaxScore's and at most plain MaxScore's plus the query's terms squared."
+  },
+  {
+   "id": "fp_alone_faster",
+   "p": 0.8,
+   "text": "maxscore+fp's ratio over all queries is at most 0.95."
+  },
+  {
+   "id": "fp_alone_paired",
+   "p": 0.8,
+   "text": "maxscore+fp's paired ratio is at most 0.95."
+  },
+  {
+   "id": "fp_tail_no_worse",
+   "p": 0.7,
+   "text": "maxscore+fp's ratio on the slowest 1% is at most its ratio over all queries plus 0.02: the gain is not smaller in the tail."
+  },
+  {
+   "id": "fp_on_nt_tail",
+   "p": 0.65,
+   "text": "maxscore+nt+pf8+fp's ratio on the slowest 1% is at most 0.95 times maxscore+nt+pf8's."
+  },
+  {
+   "id": "fp_on_nt_tail_not_huge",
+   "p": 0.85,
+   "text": "maxscore+nt+pf8+fp's ratio on the slowest 1% is at least 0.75 times maxscore+nt+pf8's."
+  },
+  {
+   "id": "fp_on_nt_loaded",
+   "p": 0.8,
+   "text": "maxscore+nt+pf8+fp's loaded queries a second are at least maxscore+nt+pf8's."
+  },
+  {
+   "id": "fp_on_nt_p99",
+   "p": 0.7,
+   "text": "maxscore+nt+pf8+fp's loaded p99 is below maxscore+nt+pf8's."
+  },
+  {
+   "id": "no_arm_meets_p99",
+   "p": 0.9,
+   "text": "No arm's loaded p99 is under 100 ms, so the 50 ms target is still not met by an evaluator switch, and the next change follows with its own prediction."
+  }
+ ],
+ "decisions": [
+  "If same_results or fp_same_work fails for a fused arm, that arm is a bug: its times are not reported and it is fixed first.",
+  "If fp_on_nt_tail holds, maxscore+nt+pf8+fp is the baseline for the next evaluator change. The server default does not change from this run (that needs a served A/B).",
+  "If fp_on_nt_tail fails, the fused pivot stays off by default and the next change targets the number of steps on the slowest 1%, not their cost."
+ ]
+}

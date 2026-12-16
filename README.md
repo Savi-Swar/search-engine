@@ -572,6 +572,21 @@ The norm table with prefetch and block-max MaxScore, the two opt-in switches mea
 
 Every arm returned plain MaxScore's top 10 on every query in every pass. The norm table with prefetch took 0.62 of plain MaxScore's time, a larger cut than the prediction allowed (its bound of 0.75 came from the NQ and HotpotQA runs, two of them on this same CPU model, where it took 0.80 and 0.92 of plain's time paired), but the cut is in the body of the distribution: 0.76 of plain's time in the slowest tenth of the queries and 0.95 in the slowest 1%, so the loaded p99 barely moved, from 150 to 146 ms. In the slowest 1% one plain MaxScore step costs 36 ns, and 35 ns with the norm table, so what those queries cost is their 3.90 million steps each. Why the norm table barely helps there is an inference that no run measured: spread evenly, their candidates would sit about 13 documents apart, under one 64-byte cache line of 4-byte lengths, against about 115 for the other queries, so most of their length reads would land on lines already loaded. Block-max MaxScore was slower overall and slowest of all on the longest lists, 1.60 times plain's time on the slowest 1% against 1.14 overall, the opposite of the prediction. The norm table with prefetch is the baseline for the next change, which has to take steps out of the tail rather than make each one cheaper; the server default does not change.
 
+#### The fused pivot on the slow tail
+
+Plain MaxScore scans the essential lists twice a step: once to find the next candidate, once to score it and move the cursors on. The fused pivot (`fused_pivot`, arm modifier `+fp`) takes the next candidate in the scoring pass, so a step scans them once. On HotpotQA it took 0.870 of plain MaxScore's time on the held-out queries with the same results, so it was run on the same 50M index with a prediction frozen before the run (`results/marco_v2_fp_prediction.json`); 7 of its 10 claims held (`results/marco_v2_fp_outcome.json`). The run landed on the arms run's CPU model (AMD EPYC 9V74), and each arm ran four one-thread and four 4-thread passes in rotation, measured as above.
+
+<!-- BEGIN GENERATED: marco_v2_fp -->
+| Evaluator | Time vs plain, all queries | Slowest 1% | Paired inside each query | 1 thread, q/s | 4 threads, q/s | 4-thread p99, ms |
+|---|---:|---:|---:|---:|---:|---:|
+| MaxScore (default) | 1.000 | 1.000 | 1.000 | 43.6 | 116.1 | 150.5 |
+| MaxScore, fused pivot | 0.976 | 0.973 | 0.976 | 44.7 | 121.1 | 145.0 |
+| MaxScore, norm table + prefetch 8 | 0.617 | 0.936 | 0.618 | 70.8 | 185.6 | 143.4 |
+| MaxScore, norm table + prefetch 8 + fused pivot | 0.604 | 0.920 | 0.608 | 72.4 | 190.5 | 134.7 |
+<!-- END GENERATED: marco_v2_fp -->
+
+All four arms gave plain MaxScore's top 10 on every query, and both fused arms did plain MaxScore's work, counter for counter. The gain is small: the fused pivot alone took 0.976 of plain's time, and on top of the norm table and prefetch it took 0.982 of their time on the slowest 1%, short of the 0.95 the prediction set for making it the baseline. So it stays off, and the norm table with prefetch stays the baseline for the next change. The counters say why: a 50M step scans 3.07 essential lists on average and 5.30 on the slowest 1%, against 8.4 on HotpotQA, so the scan it saves is a small part of a step. It did lower the loaded p99, from 143 to 135 ms, with all four passes of the fused arm under all four of the other; at 135 ms no evaluator switch comes near the 50 ms target, and the next change has to take steps out of the tail.
+
 ### Hybrid fusion and reranking on BEIR (nDCG@10)
 
 Dense retrieval: `BAAI/bge-small-en-v1.5` (`384`-dimensional) encoded on MPS, served from our HNSW (`M = 16`, `ef_construction = 200`, `ef = 256`, `k = 100`). Fusion: reciprocal rank fusion, `k = 60`, over the BM25 and dense top-100. Convex fusion is implemented and unit-tested but not tuned or reported. Reranker: zero-shot `cross-encoder/ms-marco-MiniLM-L-6-v2` over the top-100 of the list named. Deltas are nDCG@10 points over our BM25. Quality numbers are deterministic given the model weights; no timing is claimed here.

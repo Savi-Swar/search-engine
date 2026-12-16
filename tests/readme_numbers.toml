@@ -7224,3 +7224,119 @@ near = "against about 115 for the other queries"
 text = "115"
 expr = "J('marco_v2_arms_outcome')['docs_per_plain_step']['rest']"
 fmt = ".0f"
+
+# -- The fused pivot on the slow tail (marco_v2_fp) ---------------------------
+
+[[n]]
+near = "On HotpotQA it took 0.870 of plain"
+text = "0.870"
+expr = "[c for c in J('evaluator_ab_hotpotqa_fp')['configs'] if c['arm'] == 'maxscore+fp' and c['part'] == 'held_out' and c['k'] == 10][0]['ratio_to_maxscore_median']"
+fmt = ".3f"
+
+[[n]]
+near = "so it was run on the same 50M index"
+kind = "definition"
+reason = "the collection size named by the 50M run, a label"
+
+[[n]]
+near = "7 of its 10 claims held (`results/marco_v2_fp"
+text = "7"
+expr = "J('marco_v2_fp_outcome')['held']"
+fmt = "d"
+
+[[n]]
+near = "7 of its 10 claims held (`results/marco_v2_fp"
+text = "10"
+expr = "J('marco_v2_fp_outcome')['of']"
+fmt = "d"
+
+[[n]]
+near = "CPU model (AMD EPYC 9V74), and"
+kind = "definition"
+reason = "the CPU model as the run records it under machine.cpu"
+
+[[n]]
+near = "four one-thread and four 4-thread passes in rotation, measured"
+text = "4"
+expr = "J('marco_v2_fp')['threads']"
+fmt = "d"
+
+[[n]]
+near = "gave plain MaxScore's top 10 on every query"
+text = "10"
+expr = "J('marco_v2_fp')['k']"
+fmt = "d"
+
+[[n]]
+near = "the fused pivot alone took 0.976 of plain's"
+text = "0.976"
+expr = "J('marco_v2_fp_outcome')['values']['arms']['maxscore+fp']['ratio']"
+fmt = ".3f"
+
+[[n]]
+near = "it took 0.982 of their time"
+text = "0.982"
+expr = "J('marco_v2_fp_outcome')['fp_on_nt']['tail_ratio']"
+fmt = ".3f"
+
+[[n]]
+near = "of their time on the slowest 1%, short"
+kind = "definition"
+reason = "the share of slowest queries the tail is cut at"
+
+[[n]]
+near = "short of the 0.95 the prediction set"
+text = "0.95"
+expr = "float([c for c in J('marco_v2_fp_prediction')['claims'] if c['id'] == 'fp_on_nt_tail'][0]['text'].split('at most ')[1].split(' ')[0])"
+fmt = ".2f"
+
+[[n]]
+near = "The counters say why: a 50M step"
+kind = "definition"
+reason = "the collection size named by the 50M run, a label"
+
+[[n]]
+near = "step scans 3.07 essential lists"
+text = "3.07"
+expr = "J('marco_v2_fp_outcome')['pivot_per_step']['all']"
+fmt = ".2f"
+
+[[n]]
+near = "on average and 5.30 on the slowest"
+text = "5.30"
+expr = "J('marco_v2_fp_outcome')['pivot_per_step']['slowest']"
+fmt = ".2f"
+
+[[n]]
+near = "5.30 on the slowest 1%, against"
+kind = "definition"
+reason = "the share of slowest queries the tail is cut at"
+
+[[n]]
+near = "against 8.4 on HotpotQA"
+text = "8.4"
+expr = "[c['per_query']['pivot_scan'] / c['per_query']['steps'] for c in J('evaluator_ab_hotpotqa_fp')['configs'] if c['arm'] == 'maxscore' and c['part'] == 'all' and c['k'] == 10][0]"
+fmt = ".1f"
+
+[[n]]
+near = "the loaded p99, from 143 to"
+text = "143"
+expr = "J('marco_v2_fp_outcome')['values']['arms']['maxscore+nt+pf8']['loaded_p99_ms']"
+fmt = ".0f"
+
+[[n]]
+near = "from 143 to 135 ms, with"
+text = "135"
+expr = "J('marco_v2_fp_outcome')['values']['arms']['maxscore+nt+pf8+fp']['loaded_p99_ms']"
+fmt = ".0f"
+
+[[n]]
+near = "at 135 ms no evaluator switch"
+text = "135"
+expr = "J('marco_v2_fp_outcome')['values']['arms']['maxscore+nt+pf8+fp']['loaded_p99_ms']"
+fmt = ".0f"
+
+[[n]]
+near = "comes near the 50 ms target"
+kind = "target"
+reason = "the roadmap's p99 latency target, restated"

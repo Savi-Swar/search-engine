@@ -83,6 +83,14 @@ pub struct Bm25Params {
     /// first use (4 bytes per document) and rebuilt when k1, b, the average
     /// length or `lucene_norms` change.
     pub norm_table: bool,
+    /// With `maxscore` (not `block_maxscore`): find the next candidate in the
+    /// same pass over the essential lists that scores the current one, so a
+    /// step scans them once instead of twice. When the essential set shrinks
+    /// the fused minimum is dropped and the new set scanned, so the
+    /// candidates, results and every work counter but `pivot_scan` are
+    /// unchanged; `pivot_scan` also counts the dropped passes' comparisons,
+    /// at most the query's terms squared more.
+    pub fused_pivot: bool,
 }
 
 impl Default for Bm25Params {
@@ -99,6 +107,7 @@ impl Default for Bm25Params {
             block_maxscore: false,
             prefetch: 0,
             norm_table: false,
+            fused_pivot: false,
         }
     }
 }
@@ -1390,12 +1399,23 @@ impl InvertedIndex {
         let mut blk_end = vec![0usize; n];
         let mut blk_ub = vec![0.0f32; n];
         let mut blk_norm = vec![0.0f32; n];
+        // Fused pivot: the smallest document over ord[ne..] after this step's
+        // essential cursors moved, found in the pass that moved them; None
+        // when it must be scanned (first step, block-max, or ne grew since).
+        let fuse = params.fused_pivot && !use_blocks;
+        let mut next_d: Option<u32> = None;
         loop {
-            let mut d = u32::MAX;
-            for &i in &ord[ne..] {
-                work.pivot_scan += 1;
-                d = d.min(at(&cursors[i]));
-            }
+            let d = match next_d.take() {
+                Some(d) => d,
+                None => {
+                    let mut d = u32::MAX;
+                    for &i in &ord[ne..] {
+                        work.pivot_scan += 1;
+                        d = d.min(at(&cursors[i]));
+                    }
+                    d
+                }
+            };
             if d == u32::MAX {
                 break;
             }
@@ -1464,10 +1484,18 @@ impl InvertedIndex {
                 work.steps += 1;
             }
             if deleted.is_some_and(|del| del[d as usize]) {
+                let mut m = u32::MAX;
                 for &i in &ord[ne..] {
                     if at(&cursors[i]) == d {
                         cursors[i].advance();
                     }
+                    if fuse {
+                        work.pivot_scan += 1;
+                        m = m.min(at(&cursors[i]));
+                    }
+                }
+                if fuse {
+                    next_d = Some(m);
                 }
                 continue;
             }
@@ -1477,6 +1505,7 @@ impl InvertedIndex {
             };
             parts.clear();
             let mut partial = 0.0f32;
+            let mut m = u32::MAX;
             for &i in &ord[ne..] {
                 let c = &mut cursors[i];
                 if at(c) == d {
@@ -1495,6 +1524,13 @@ impl InvertedIndex {
                         }
                     }
                 }
+                if fuse {
+                    work.pivot_scan += 1;
+                    m = m.min(at(c));
+                }
+            }
+            if fuse {
+                next_d = Some(m);
             }
             let mut alive = true;
             for j in (0..ne).rev() {
@@ -1526,8 +1562,14 @@ impl InvertedIndex {
             work.heap_pushes += Self::offer(&mut heap, k, score, d);
             if heap.len() >= k {
                 theta = heap.peek().map_or(f32::NEG_INFINITY, |t| t.0);
+                let was = ne;
                 while ne < n && !can_beat(prefix[ne + 1], theta) {
                     ne += 1;
+                }
+                if ne != was {
+                    // the essential set shrank: the minimum found over the old
+                    // one may sit in a list that is no longer essential
+                    next_d = None;
                 }
             }
         }
@@ -2956,6 +2998,7 @@ mod tests {
                                 block_maxscore: false,
                                 prefetch: 0,
                                 norm_table: false,
+                                fused_pivot: false,
                             };
                             let bmw = Bm25Params {
                                 block_max: true,
@@ -3015,6 +3058,7 @@ mod tests {
                     block_maxscore: false,
                     prefetch: 0,
                     norm_table: false,
+                    fused_pivot: false,
                 };
                 let want = ix.search_weighted(&base, 100, p, None, None);
                 assert!(!want.is_empty());
@@ -3043,6 +3087,7 @@ mod tests {
                 block_maxscore: false,
                 prefetch: 0,
                 norm_table: false,
+                fused_pivot: false,
             };
             let first = ix.search_with(&q, 100, p, None, None);
             for _ in 0..50 {
@@ -3225,6 +3270,81 @@ mod tests {
         assert_eq!(wm.doc_skips, 0);
         assert!(wb.scored <= wm.scored);
         assert_eq!(wm.range_skips, 0);
+    }
+
+    #[test]
+    fn fused_pivot_changes_no_result_or_work_on_either_format() {
+        use rand::RngExt;
+        let (raw, mut rng) = random_index(37, 6000);
+        let (mut packed, _) = random_index(37, 6000);
+        packed.pack().unwrap();
+        // long queries too, so the essential set shrinks inside a query
+        let queries: Vec<String> = (0..60)
+            .map(|_| {
+                let n = 1 + rng.random_range(0..14usize);
+                (0..n)
+                    .map(|_| random_word(&mut rng))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+            .collect();
+        let mut deleted = vec![false; raw.num_docs()];
+        for d in deleted.iter_mut().step_by(7) {
+            *d = true;
+        }
+        let mut dropped = 0;
+        for ix in [&raw, &packed] {
+            for q in &queries {
+                for k in [1, 3, 10, 100] {
+                    for del in [None, Some(deleted.as_slice())] {
+                        for (prefetch, norm_table, block_maxscore) in [
+                            (0, false, false),
+                            (8, true, false),
+                            (0, true, false),
+                            (0, false, true),
+                        ] {
+                            let base = Bm25Params {
+                                prefetch,
+                                norm_table,
+                                block_maxscore,
+                                ..Bm25Params::default()
+                            };
+                            let fused = Bm25Params {
+                                fused_pivot: true,
+                                ..base
+                            };
+                            let (mut wb, mut wf) = (EvalStats::default(), EvalStats::default());
+                            let want = ix.search_with_stats(q, k, base, None, del, &mut wb);
+                            let got = ix.search_with_stats(q, k, fused, None, del, &mut wf);
+                            assert_eq!(want.len(), got.len(), "{q} k {k} {fused:?}");
+                            for (x, y) in want.iter().zip(&got) {
+                                assert_eq!(
+                                    (x.doc, x.score.to_bits()),
+                                    (y.doc, y.score.to_bits()),
+                                    "{q} k {k} {fused:?}"
+                                );
+                            }
+                            // the same candidates; pivot_scan also counts the
+                            // fused passes dropped when the essential set
+                            // shrinks, at most terms^2 more
+                            let extra = wf.pivot_scan - wb.pivot_scan;
+                            assert!(extra <= wb.terms * wb.terms, "{q} k {k} {fused:?}");
+                            if block_maxscore {
+                                assert_eq!(extra, 0, "block-max MaxScore does not fuse");
+                            }
+                            let wf = EvalStats {
+                                pivot_scan: wb.pivot_scan,
+                                ..wf
+                            };
+                            assert_eq!(wb, wf, "{q} k {k} {fused:?}");
+                            dropped += extra;
+                        }
+                    }
+                }
+            }
+        }
+        // the queries did shrink the essential set mid-query
+        assert!(dropped > 0);
     }
 
     #[test]
