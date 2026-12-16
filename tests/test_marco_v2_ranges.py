@@ -243,18 +243,19 @@ def outcome2_fragments(o: dict, first: dict) -> list[str]:
         f"was {ob['one_client_cpu_ms_per_query']:.2f} times the base's",
         f"{g['base_tenths'][0]['cpu']:.2f} times on the base's fastest tenth and "
         f"{g['base_tenths'][9]['cpu']:.2f} times on its slowest tenth",
-        f"(the first run: {g1['base_tenths'][0]['cpu']:.2f} and {g1['base_tenths'][9]['cpu']:.2f})",
+        f"(the first run, on another CPU: {g1['base_tenths'][0]['cpu']:.2f} and "
+        f"{g1['base_tenths'][9]['cpu']:.2f})",
         f"({ob['loaded_cpu_ms_per_query']:.2f} times the base's per query at four clients)",
         f"it was {ob['one_client_p99_ms']:.3f}",
         f"({ob1['loaded_p99_ms']:.3f} at {ob1['loaded_qps']:.3f}); it was",
         f"I expected CPU per query at most 1.15 times the base's; it was "
         f"{ob['one_client_cpu_ms_per_query']:.2f}",
-        f"at one client ({ob['one_client_p99_ms']:.3f} of the base's here, "
-        f"{ob1['one_client_p99_ms']:.3f} before the fix)",
-        f"at two clients ({ob['two_client_p99_ms']:.3f} here, "
-        f"{ob1['two_client_p99_ms']:.3f} before)",
-        f"({ob['loaded_p99_ms']:.3f} at {ob['loaded_qps']:.3f} here, "
-        f"{ob1['loaded_p99_ms']:.3f} at {ob1['loaded_qps']:.3f} before)",
+        f"at one client ({ob['one_client_p99_ms']:.3f} of the base's on the AMD EPYC 7763; "
+        f"the first run, on the Intel Xeon 6975P-C, {ob1['one_client_p99_ms']:.3f})",
+        f"at two clients ({ob['two_client_p99_ms']:.3f}; the first run "
+        f"{ob1['two_client_p99_ms']:.3f})",
+        f"({ob['loaded_p99_ms']:.3f} at {ob['loaded_qps']:.3f}; the first run "
+        f"{ob1['loaded_p99_ms']:.3f} at {ob1['loaded_qps']:.3f})",
     ]
 
 
@@ -279,3 +280,10 @@ def test_the_second_runs_prose_numbers_follow_from_its_values():
     pred = json.loads((RESULTS / "marco_v2_ranges2_prediction.json").read_text())
     assert "0.55 to 0.70" in " ".join(pred["basis"]) and "0.55 to 0.70" in prose
     assert 0.55 <= o["ranges_over_base"]["one_client_p99_ms"] <= 0.70
+    # the slowed-query count is a defined measure (over 20 ms, more than 1.2
+    # times), not "no query got slower": hundreds of short queries did
+    readme = (RESULTS.parent / "README.md").read_text()
+    for text in (readme, prose):
+        assert "No query got slower" not in text and "slowed queries are gone" not in text
+    assert "no query that took over 20 ms under the base took more than 1.2 times that" in readme
+    assert "did not measure" in readme and "without having measured it" in prose

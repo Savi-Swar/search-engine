@@ -261,9 +261,9 @@
  "reading": [
   "Exact: every arm returned plain MaxScore's top 10 on every query in every pass, one, two and four threads and paired, and on no query did a range publish its k-th score more often than it pushed into its heap.",
   "One client: the ranges arm's p99 was 71.6 ms against the base's 115.4 ms (0.620), and its queries a second 1.607 times the base's. Two clients: 104.9 ms against 117.9 ms (0.890). Four clients, every vCPU busy: 198.3 ms against 179.5 ms (1.105), at 0.872 of the base's queries a second.",
-  "The slowed queries are gone: 0 queries that took over 20 ms under the base took more than 1.2 times that split (the first run: 44). The ranges arm's own slowest 1% took 0.593 of the base's time on the same queries, at 1.111 times its CPU; the base's slowest 1% took 0.586 of its time split.",
-  "CPU per query at one client was 1.17 times the base's: 1.41 times on the base's fastest tenth and 1.11 times on its slowest tenth (the first run: 4.02 and 1.10).",
-  "With every vCPU busy the split costs throughput: a split query adds CPU (1.15 times the base's per query at four clients) and its second range takes a core another query would have used, so the p99 rose.",
+  "By the slowed-query measure, 0 queries that took over 20 ms under the base took more than 1.2 times that split (the first run: 44); queries that took under 20 ms under the base are outside that measure. The ranges arm's own slowest 1% took 0.593 of the base's time on the same queries, at 1.111 times its CPU; the base's slowest 1% took 0.586 of its time split.",
+  "CPU per query at one client was 1.17 times the base's: 1.41 times on the base's fastest tenth and 1.11 times on its slowest tenth (the first run, on another CPU: 4.02 and 1.10).",
+  "With every vCPU busy the split costs throughput: a split query adds CPU (1.15 times the base's per query at four clients) and, as I read it without having measured it, its second range takes a core another query would have used, so the p99 rose.",
   "The process clock agreed with the threads' sum within 0.3% in every pass."
  ],
  "against_my_expectations": [
@@ -272,8 +272,8 @@
   "I expected CPU per query at most 1.15 times the base's; it was 1.17."
  ],
  "decisions": [
-  "The fix holds: exact, no slowed queries, publishes bounded by heap pushes.",
-  "Ranges improve the p99 at one client (0.620 of the base's here, 0.735 before the fix) and at two clients (0.890 here, 0.793 before), and cost p99 and throughput with every vCPU busy (1.105 at 0.872 here, 0.975 at 0.924 before). They stay opt-in; the server default does not change, which would need a served A/B at the load it would run under."
+  "The fix holds: exact, no slowed queries by the 20 ms and 1.2 times measure, publishes bounded by heap pushes.",
+  "Ranges improve the p99 at one client (0.620 of the base's on the AMD EPYC 7763; the first run, on the Intel Xeon 6975P-C, 0.735) and at two clients (0.890; the first run 0.793), and cost p99 and throughput with every vCPU busy (1.105 at 0.872; the first run 0.975 at 0.924). They stay opt-in; the server default does not change, which would need a served A/B at the load it would run under."
  ],
  "limits": [
   "Two runs, one per code state, on two CPU models: each run compares its arms on one machine, but the two runs do not compare with each other.",

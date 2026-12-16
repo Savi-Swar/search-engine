@@ -7563,7 +7563,7 @@ expr = "J('marco_v2_ranges2_outcome')['ranges_over_base']['loaded_p99_ms']"
 fmt = ".3f"
 
 [[n]]
-near = "at 0.872 of its queries a second, because"
+near = "at 0.872 of its queries a second. The likely"
 text = "0.872"
 expr = "J('marco_v2_ranges2_outcome')['ranges_over_base']['loaded_qps']"
 fmt = ".3f"
@@ -7591,13 +7591,13 @@ expr = "J('marco_v2_ranges_outcome')['ranges_over_base']['one_client_cpu_ms_per_
 fmt = ".2f"
 
 [[n]]
-near = "fell from 4.02 times"
+near = "against 4.02 times in the first run"
 text = "4.02"
 expr = "J('marco_v2_ranges_outcome')['by_group']['base_tenths'][0]['cpu']"
 fmt = ".2f"
 
 [[n]]
-near = "to 1.41 times. The two runs"
+near = "fastest tenth was 1.41 times"
 text = "1.41"
 expr = "J('marco_v2_ranges2_outcome')['by_group']['base_tenths'][0]['cpu']"
 fmt = ".2f"
@@ -7630,3 +7630,23 @@ fmt = "d"
 near = "CPU per query at most 1.15 times the base's. Ranges"
 kind = "definition"
 reason = "the bound in the second prediction's cpu_bounded claim (results/marco_v2_ranges2_prediction.json), which the scorer's CLAIMS factor matches (tests/test_marco_v2_ranges.py)"
+
+[[n]]
+near = "no query that took over 20 ms under the base took more"
+kind = "definition"
+reason = "the slowed-query threshold fixed in the scorer (marco_v2_ranges.SLOW_MS)"
+
+[[n]]
+near = "took more than 1.2 times that, and CPU"
+kind = "definition"
+reason = "the slowed-query factor fixed in the scorer (marco_v2_ranges.SLOW_FACTOR)"
+
+[[n]]
+near = "(AMD EPYC 7763), against"
+kind = "definition"
+reason = "the second run's CPU model as it records it under machine.cpu"
+
+[[n]]
+near = "(Intel Xeon 6975P-C). The two runs"
+kind = "definition"
+reason = "the first run's CPU model as it records it under machine.cpu"
