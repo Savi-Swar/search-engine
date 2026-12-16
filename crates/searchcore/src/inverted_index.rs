@@ -877,6 +877,27 @@ impl InvertedIndex {
         }
     }
 
+    /// Drop this process's page-table entries for the whole mapped file
+    /// (`madvise(MADV_DONTNEED)`), so that the kernel can evict the file's
+    /// page-cache pages (for example through `drop_caches`) and the next
+    /// searches read them from disk: how a benchmark sees cold-cache queries,
+    /// since `load` reads every posting once. Returns false, doing nothing,
+    /// for an index on the heap. Searches stay correct during and after it.
+    pub fn release_pages(&self) -> std::io::Result<bool> {
+        match self.doc_len.map() {
+            // SAFETY: the map is a read-only shared mapping of a file that is
+            // never written in place (see `load`). MADV_DONTNEED drops only
+            // this process's page-table entries; the next access to a page
+            // faults it in again from the page cache or the file, with the
+            // same bytes, so every slice borrowed from the map stays valid.
+            Some(map) => unsafe {
+                map.unchecked_advise(memmap2::UncheckedAdvice::DontNeed)?;
+                Ok(true)
+            },
+            None => Ok(false),
+        }
+    }
+
     /// Bytes of index data on the heap; a mapped index has only what was
     /// recomputed after loading (a changed block size) here.
     pub fn heap_bytes(&self) -> usize {
@@ -2136,6 +2157,25 @@ mod tests {
                 assert_eq!(a.search(&q, 10, p), b.search(&q, 10, p), "{q}");
             }
         }
+    }
+
+    #[test]
+    fn releasing_a_mapped_files_pages_keeps_every_result() {
+        let (idx, mut rng) = random_index(12, 3000);
+        assert!(!idx.release_pages().unwrap()); // on the heap: nothing to release
+        let dir = temp_dir("release");
+        for packed in [false, true] {
+            let path = dir.join(format!("r{packed}.idx"));
+            idx.save_as(&path, packed).unwrap();
+            let back = InvertedIndex::load(&path).unwrap();
+            assert!(back.is_mapped() && back.is_packed() == packed);
+            assert_same_results(&idx, &back, &mut rng);
+            assert!(back.release_pages().unwrap());
+            assert_same_results(&idx, &back, &mut rng);
+            assert!(back.release_pages().unwrap()); // again, after searches touched it
+            assert_same_results(&idx, &back, &mut rng);
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

@@ -541,6 +541,23 @@ The first arm repeats the whole-collection run's MRR@100 to the last bit. Anseri
 
 Limits: one run, on an Intel Xeon Platinum 8370C runner. Query time, 52.9 ms at 10 results, is one thread on the first 1,000 dev queries with the whole file in memory. The merge's memory with swap is a bound, not a reading, because the two peaks were sampled apart.
 
+### What one query costs at 50M passages
+
+The roadmap's serving target is 50M documents at 10,000 queries a second with a p99 under 50 ms. `bench/marco_v2_cost.py` measured where one node stands: the first 50,000,000 MS MARCO v2 passages, rebuilt for this run with the same recorded sizes as the 50M run's index (5.06 GB packed; no hash of either file was kept), on one standard GitHub Actions runner (Intel Xeon 6975P-C, 4 vCPUs: 2 cores, 2 threads each), every dev and dev2 query (8,184) at `k = 10` with MaxScore, each query's time and work counters recorded (`results/marco_v2_cost.json`). Warm rows are the median of three passes per query; a cold pass follows `release_pages` and a drop of the page cache.
+
+<!-- BEGIN GENERATED: marco_v2_cost -->
+| Pass | Page cache | Queries/s | Mean, ms | p50, ms | p99, ms | p99.9, ms |
+|---|---|---:|---:|---:|---:|---:|
+| one thread | warm | 51 | 19.4 | 11.3 | 93.6 | 180.2 |
+| 4 threads at once | warm | 154 | 25.2 | 14.0 | 130.2 | 256.5 |
+| one thread | cold (dropped) | 50 | 19.8 | 11.5 | 95.0 | 183.1 |
+| 4 threads at once | cold (dropped) | 159 | 24.6 | 13.4 | 134.4 | 256.7 |
+<!-- END GENERATED: marco_v2_cost -->
+
+One node answers 154 queries a second with all 4 vCPUs busy, 3.0 times its one-thread rate on 2 physical cores, and under that load a query's p99 is 130 ms. A cold page cache barely matters on this runner: the drop took the cache from 5.47 GB to 0.40 GB, and the cold pass read 2.76 GB from disk and took 1.02 times as long as the per-query median of the warm passes, which themselves ranged from 0.98 to 1.01 times it. Its first 100 queries took 1.52 times as long, against 0.99 to 1.26 for the warm passes (the first warm pass still read 0.33 GB from disk, since `load` left part of the file uncached), and after its first 1,000 the difference was under 1%. These cuts by query position were chosen after the run. The time sits in the tail: the slowest 10% of queries take 35% of it. Their posting lists are long: a query in the slowest 1% takes 3.9 million evaluator steps, nearly all of them candidates dropped at a block bound, to score 1,710 documents. A query's time follows the total length of its lists (Pearson r 0.61), not the documents it scores (0.05).
+
+Projection, not measured: at 154 queries a second a node, 10,000 a second takes 65 replicas of this node, assuming each query goes to one replica and throughput adds across replicas. No number of replicas brings the loaded p99 of 130 ms under 50 ms: even one query at a time, the p99 is 93.6 ms. The slow queries need to cost 2.6 times less under load (1.9 times less on one thread), which is the next change, with its own prediction.
+
 ### Hybrid fusion and reranking on BEIR (nDCG@10)
 
 Dense retrieval: `BAAI/bge-small-en-v1.5` (`384`-dimensional) encoded on MPS, served from our HNSW (`M = 16`, `ef_construction = 200`, `ef = 256`, `k = 100`). Fusion: reciprocal rank fusion, `k = 60`, over the BM25 and dense top-100. Convex fusion is implemented and unit-tested but not tuned or reported. Reranker: zero-shot `cross-encoder/ms-marco-MiniLM-L-6-v2` over the top-100 of the list named. Deltas are nDCG@10 points over our BM25. Quality numbers are deterministic given the model weights; no timing is claimed here.
