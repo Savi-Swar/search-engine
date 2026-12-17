@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/searchcore", "crates/py", "crates/loadgen", "crates/coordinator"]
+members = ["crates/searchcore", "crates/py", "crates/loadgen", "crates/coordinator", "crates/shard"]
 # CI's rkv leg checks storage-engine out into .rkv/ and builds it there with
 # its own manifest and lock file; it is not part of this workspace.
 exclude = [".rkv"]

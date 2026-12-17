@@ -1,0 +1,505 @@
+{
+  "claims": [
+    {
+      "id": "exact",
+      "what": "every block agrees with one process, up to tie order",
+      "value": 0,
+      "op": "eq",
+      "bound": 0,
+      "held": true
+    },
+    {
+      "id": "paths_pure",
+      "what": "timed rows take no two-phase or stale query and fetch no statistics",
+      "value": 0,
+      "op": "eq",
+      "bound": 0,
+      "held": true
+    },
+    {
+      "id": "programs",
+      "what": "blocks whose shard processes ran another program than their arm's",
+      "value": 0,
+      "op": "eq",
+      "bound": 0,
+      "held": true
+    },
+    {
+      "id": "cpu_4",
+      "what": "4 shards, 8 clients: rs over py shard CPU per query",
+      "value": 0.7262182168277314,
+      "op": "le",
+      "bound": 0.85,
+      "held": true
+    },
+    {
+      "id": "cpu_4_much",
+      "what": "4 shards, 8 clients: rs over py shard CPU per query",
+      "value": 0.7262182168277314,
+      "op": "le",
+      "bound": 0.7,
+      "held": false
+    },
+    {
+      "id": "cpu_1",
+      "what": "1 shard, 8 clients: rs over py shard CPU per query",
+      "value": 0.8703951203421071,
+      "op": "le",
+      "bound": 0.95,
+      "held": true
+    },
+    {
+      "id": "cpu_falls_with_shards",
+      "what": "8 clients: rs over py shard CPU per query, 4 shards over 1",
+      "value": 0.8343546509570191,
+      "op": "lt",
+      "bound": 1,
+      "held": true
+    },
+    {
+      "id": "split_cost_4",
+      "what": "in-process search CPU per query, 4 shards summed over 1",
+      "value": 1.3879819715346418,
+      "op": "ge",
+      "bound": 1.2,
+      "held": true
+    },
+    {
+      "id": "qps_4",
+      "what": "4 shards, 8 clients: rs over py q/s",
+      "value": 1.3941658097050205,
+      "op": "ge",
+      "bound": 1.15,
+      "held": true
+    },
+    {
+      "id": "qps_4_much",
+      "what": "4 shards, 8 clients: rs over py q/s",
+      "value": 1.3941658097050205,
+      "op": "ge",
+      "bound": 1.4,
+      "held": false
+    },
+    {
+      "id": "qps_2",
+      "what": "2 shards, 8 clients: rs over py q/s",
+      "value": 1.2798633112981486,
+      "op": "ge",
+      "bound": 1.1,
+      "held": true
+    },
+    {
+      "id": "qps_1",
+      "what": "1 shard, 8 clients: rs over py q/s",
+      "value": 1.198723245750907,
+      "op": "ge",
+      "bound": 1.03,
+      "held": true
+    },
+    {
+      "id": "qps_32_all",
+      "what": "32 clients, every layout: rs over py q/s, the smallest",
+      "value": 1.171920548092902,
+      "op": "ge",
+      "bound": 1.0,
+      "held": true
+    },
+    {
+      "id": "p99_8_all",
+      "what": "8 clients, every layout: rs over py p99, the largest",
+      "value": 0.7817951488493948,
+      "op": "le",
+      "bound": 1.0,
+      "held": true
+    },
+    {
+      "id": "p99_target_4",
+      "what": "4 shards, 8 clients: rs p99 in ms (the row's 50 ms)",
+      "value": 40.01073050000059,
+      "op": "lt",
+      "bound": 50,
+      "held": true
+    },
+    {
+      "id": "vcpus_4",
+      "what": "4 shards, 8 clients: server vCPUs rs needs for 10,000 q/s",
+      "value": 67.84792462586037,
+      "op": "le",
+      "bound": 65,
+      "held": false
+    }
+  ],
+  "held": 13,
+  "of": 16,
+  "missed": [
+    "cpu_4_much",
+    "qps_4_much",
+    "vcpus_4"
+  ],
+  "summary": [
+    {
+      "shards": 1,
+      "clients": 1,
+      "in_process_cpu_ms_per_query": 3.33502832589803,
+      "py": {
+        "qps": 234.94228519428356,
+        "p50": 3.5611990000006255,
+        "p99": 14.03327399999954,
+        "coordinator_vcpus": 0.036562375105626,
+        "busiest_coordinator_vcpus": 0.036562375105626,
+        "shard_vcpus": 0.9612221825015462,
+        "server_vcpus": 0.9977845576071722,
+        "coordinator_cpu_ms_per_query": 0.156375135939851,
+        "shard_cpu_ms_per_query": 4.1113572340891515,
+        "qps_per_server_vcpu": 235.46250736366156,
+        "vcpus_for_target": 42.46960635883927
+      },
+      "rs": {
+        "qps": 273.52844407371356,
+        "p50": 2.957549000000448,
+        "p99": 13.513549999999874,
+        "coordinator_vcpus": 0.03678451913674321,
+        "busiest_coordinator_vcpus": 0.03678451913674321,
+        "shard_vcpus": 0.9464437853080236,
+        "server_vcpus": 0.9832283044447667,
+        "coordinator_cpu_ms_per_query": 0.13519006751119989,
+        "shard_cpu_ms_per_query": 3.4780458613669003,
+        "qps_per_server_vcpu": 278.1981639529437,
+        "vcpus_for_target": 35.94560027970375
+      },
+      "rs_over_py": {
+        "qps": 1.164236756476262,
+        "p50": 0.8304924830092135,
+        "p99": 0.9629648790439292,
+        "shard_cpu_ms_per_query": 0.8459605097141217
+      }
+    },
+    {
+      "shards": 1,
+      "clients": 8,
+      "in_process_cpu_ms_per_query": 3.33502832589803,
+      "py": {
+        "qps": 541.1059681584068,
+        "p50": 13.285317499999838,
+        "p99": 40.47332349999966,
+        "coordinator_vcpus": 0.07872838131695387,
+        "busiest_coordinator_vcpus": 0.07872838131695387,
+        "shard_vcpus": 2.7122362099427657,
+        "server_vcpus": 2.790964591259719,
+        "coordinator_cpu_ms_per_query": 0.14606751950052926,
+        "shard_cpu_ms_per_query": 5.0318793825698,
+        "qps_per_server_vcpu": 193.87671146683743,
+        "vcpus_for_target": 51.57917072319693
+      },
+      "rs": {
+        "qps": 648.6363024460322,
+        "p50": 11.464981499999638,
+        "p99": 28.564351999999182,
+        "coordinator_vcpus": 0.08237117870078142,
+        "busiest_coordinator_vcpus": 0.08237117870078142,
+        "shard_vcpus": 2.8343469290565957,
+        "server_vcpus": 2.916718107757377,
+        "coordinator_cpu_ms_per_query": 0.12728143965812724,
+        "shard_cpu_ms_per_query": 4.379723260738809,
+        "qps_per_server_vcpu": 222.38316779746856,
+        "vcpus_for_target": 44.96743210847378
+      },
+      "rs_over_py": {
+        "qps": 1.198723245750907,
+        "p50": 0.8629813702231639,
+        "p99": 0.7057575096346962,
+        "shard_cpu_ms_per_query": 0.8703951203421071
+      }
+    },
+    {
+      "shards": 1,
+      "clients": 32,
+      "in_process_cpu_ms_per_query": 3.33502832589803,
+      "py": {
+        "qps": 556.8865214619577,
+        "p50": 54.625123999999744,
+        "p99": 111.33369749999922,
+        "coordinator_vcpus": 0.07172616770020405,
+        "busiest_coordinator_vcpus": 0.07172616770020405,
+        "shard_vcpus": 2.7627534415613937,
+        "server_vcpus": 2.834479609261598,
+        "coordinator_cpu_ms_per_query": 0.12922829902744531,
+        "shard_cpu_ms_per_query": 4.977628478753524,
+        "qps_per_server_vcpu": 196.46878003436493,
+        "vcpus_for_target": 50.898672034563816
+      },
+      "rs": {
+        "qps": 652.6267574572471,
+        "p50": 48.26968450000102,
+        "p99": 70.46651150000028,
+        "coordinator_vcpus": 0.0883220955912122,
+        "busiest_coordinator_vcpus": 0.0883220955912122,
+        "shard_vcpus": 2.8645294538461954,
+        "server_vcpus": 2.9528515494374075,
+        "coordinator_cpu_ms_per_query": 0.13536339763759275,
+        "shard_cpu_ms_per_query": 4.390201648453148,
+        "qps_per_server_vcpu": 221.01582787522568,
+        "vcpus_for_target": 45.245628316020394
+      },
+      "rs_over_py": {
+        "qps": 1.171920548092902,
+        "p50": 0.8836535455736676,
+        "p99": 0.632930667734275,
+        "shard_cpu_ms_per_query": 0.8819866061101699
+      }
+    },
+    {
+      "shards": 2,
+      "clients": 1,
+      "in_process_cpu_ms_per_query": 3.905286794901506,
+      "py": {
+        "qps": 279.6737519328469,
+        "p50": 3.0751194999991682,
+        "p99": 10.46956550000111,
+        "coordinator_vcpus": 0.06532529856367451,
+        "busiest_coordinator_vcpus": 0.06532529856367451,
+        "shard_vcpus": 1.5987390915697088,
+        "server_vcpus": 1.6640643901333834,
+        "coordinator_cpu_ms_per_query": 0.23443813870882832,
+        "shard_cpu_ms_per_query": 5.737546895292972,
+        "qps_per_server_vcpu": 168.06778838013688,
+        "vcpus_for_target": 59.49980121938614
+      },
+      "rs": {
+        "qps": 349.21661775090604,
+        "p50": 2.343914999999974,
+        "p99": 9.798292000000153,
+        "coordinator_vcpus": 0.06945214309417648,
+        "busiest_coordinator_vcpus": 0.06945214309417648,
+        "shard_vcpus": 1.66685144575295,
+        "server_vcpus": 1.7363035888471263,
+        "coordinator_cpu_ms_per_query": 0.1992749819649594,
+        "shard_cpu_ms_per_query": 4.7825702011584905,
+        "qps_per_server_vcpu": 201.12135667809554,
+        "vcpus_for_target": 49.72122386786344
+      },
+      "rs_over_py": {
+        "qps": 1.2486571061368577,
+        "p50": 0.7622191592881539,
+        "p99": 0.9358833468303067,
+        "shard_cpu_ms_per_query": 0.8335566207017958
+      }
+    },
+    {
+      "shards": 2,
+      "clients": 8,
+      "in_process_cpu_ms_per_query": 3.905286794901506,
+      "py": {
+        "qps": 424.94976494387026,
+        "p50": 17.32090150000065,
+        "p99": 44.175006000000124,
+        "coordinator_vcpus": 0.0919393478982585,
+        "busiest_coordinator_vcpus": 0.0919393478982585,
+        "shard_vcpus": 2.769429143378085,
+        "server_vcpus": 2.8613684912763437,
+        "coordinator_cpu_ms_per_query": 0.21651838757925207,
+        "shard_cpu_ms_per_query": 6.5219984658027546,
+        "qps_per_server_vcpu": 148.51258314000904,
+        "vcpus_for_target": 67.3343617663197
+      },
+      "rs": {
+        "qps": 543.8776132964317,
+        "p50": 13.852425000000501,
+        "p99": 34.003948000000506,
+        "coordinator_vcpus": 0.10336482818206817,
+        "busiest_coordinator_vcpus": 0.10336482818206817,
+        "shard_vcpus": 2.8576681820734953,
+        "server_vcpus": 2.961033010255563,
+        "coordinator_cpu_ms_per_query": 0.19061979393975909,
+        "shard_cpu_ms_per_query": 5.269986385872574,
+        "qps_per_server_vcpu": 183.6792110767073,
+        "vcpus_for_target": 54.442742547624746
+      },
+      "rs_over_py": {
+        "qps": 1.2798633112981486,
+        "p50": 0.79975196441132,
+        "p99": 0.7697553680015439,
+        "shard_cpu_ms_per_query": 0.8080324479536538
+      }
+    },
+    {
+      "shards": 2,
+      "clients": 32,
+      "in_process_cpu_ms_per_query": 3.905286794901506,
+      "py": {
+        "qps": 429.12106378862165,
+        "p50": 72.55547250000038,
+        "p99": 133.7116740000006,
+        "coordinator_vcpus": 0.08841349480194571,
+        "busiest_coordinator_vcpus": 0.08841349480194571,
+        "shard_vcpus": 2.8160460961428715,
+        "server_vcpus": 2.904459590944817,
+        "coordinator_cpu_ms_per_query": 0.20612823618139062,
+        "shard_cpu_ms_per_query": 6.565392059997739,
+        "qps_per_server_vcpu": 147.74556492970703,
+        "vcpus_for_target": 67.68392678831141
+      },
+      "rs": {
+        "qps": 539.2337774662639,
+        "p50": 58.19112050000008,
+        "p99": 90.05780550000031,
+        "coordinator_vcpus": 0.11573011710794467,
+        "busiest_coordinator_vcpus": 0.11573011710794467,
+        "shard_vcpus": 2.858918637225724,
+        "server_vcpus": 2.9746487543336686,
+        "coordinator_cpu_ms_per_query": 0.21484503626359647,
+        "shard_cpu_ms_per_query": 5.307286136034433,
+        "qps_per_server_vcpu": 181.27593168925853,
+        "vcpus_for_target": 55.16452132841278
+      },
+      "rs_over_py": {
+        "qps": 1.2566005795788249,
+        "p50": 0.8020224870012359,
+        "p99": 0.6735223844404185,
+        "shard_cpu_ms_per_query": 0.8083730701127787
+      }
+    },
+    {
+      "shards": 4,
+      "clients": 1,
+      "in_process_cpu_ms_per_query": 4.6289591909038235,
+      "py": {
+        "qps": 250.9176980473814,
+        "p50": 3.5955960000002563,
+        "p99": 9.729850500000747,
+        "coordinator_vcpus": 0.10061272227047852,
+        "busiest_coordinator_vcpus": 0.10061272227047852,
+        "shard_vcpus": 2.226677859997273,
+        "server_vcpus": 2.3272905822677514,
+        "coordinator_cpu_ms_per_query": 0.40235325291898527,
+        "shard_cpu_ms_per_query": 8.904571032434554,
+        "qps_per_server_vcpu": 107.815993035751,
+        "vcpus_for_target": 92.75061814515841
+      },
+      "rs": {
+        "qps": 328.2784528801004,
+        "p50": 2.6766599999996643,
+        "p99": 8.743428000000275,
+        "coordinator_vcpus": 0.10796474795145551,
+        "busiest_coordinator_vcpus": 0.10796474795145551,
+        "shard_vcpus": 2.0197408857642674,
+        "server_vcpus": 2.1277056337157227,
+        "coordinator_cpu_ms_per_query": 0.3295122182654417,
+        "shard_cpu_ms_per_query": 6.164541912725081,
+        "qps_per_server_vcpu": 154.2846784702415,
+        "vcpus_for_target": 64.8152499596958
+      },
+      "rs_over_py": {
+        "qps": 1.3083112727190362,
+        "p50": 0.7444273494573566,
+        "p99": 0.8986189458922934,
+        "shard_cpu_ms_per_query": 0.6922895993833927
+      }
+    },
+    {
+      "shards": 4,
+      "clients": 8,
+      "in_process_cpu_ms_per_query": 4.6289591909038235,
+      "py": {
+        "qps": 312.34981439633805,
+        "p50": 24.55601850000022,
+        "p99": 51.178023500000336,
+        "coordinator_vcpus": 0.11525877579309175,
+        "busiest_coordinator_vcpus": 0.11525877579309175,
+        "shard_vcpus": 2.7960545023332752,
+        "server_vcpus": 2.911313278126367,
+        "coordinator_cpu_ms_per_query": 0.3704632812907639,
+        "shard_cpu_ms_per_query": 8.987375377081559,
+        "qps_per_server_vcpu": 107.28868754178748,
+        "vcpus_for_target": 93.20647152203382
+      },
+      "rs": {
+        "qps": 435.4674318990835,
+        "p50": 17.337028000000032,
+        "p99": 40.01073050000059,
+        "coordinator_vcpus": 0.12911242027097003,
+        "busiest_coordinator_vcpus": 0.12911242027097003,
+        "shard_vcpus": 2.82533474625615,
+        "server_vcpus": 2.95444716652712,
+        "coordinator_cpu_ms_per_query": 0.29827253993201697,
+        "shard_cpu_ms_per_query": 6.526795720305629,
+        "qps_per_server_vcpu": 147.38844342172376,
+        "vcpus_for_target": 67.84792462586037
+      },
+      "rs_over_py": {
+        "qps": 1.3941658097050205,
+        "p50": 0.7060195039354559,
+        "p99": 0.7817951488493948,
+        "shard_cpu_ms_per_query": 0.7262182168277314
+      }
+    },
+    {
+      "shards": 4,
+      "clients": 32,
+      "in_process_cpu_ms_per_query": 4.6289591909038235,
+      "py": {
+        "qps": 306.93759425893944,
+        "p50": 102.84243349999977,
+        "p99": 180.41905299999962,
+        "coordinator_vcpus": 0.10953130117486513,
+        "busiest_coordinator_vcpus": 0.10953130117486513,
+        "shard_vcpus": 2.826214738669301,
+        "server_vcpus": 2.9357460398441666,
+        "coordinator_cpu_ms_per_query": 0.3573925545191202,
+        "shard_cpu_ms_per_query": 9.221434750760764,
+        "qps_per_server_vcpu": 104.55025138479125,
+        "vcpus_for_target": 95.64778532378243
+      },
+      "rs": {
+        "qps": 429.7595611643855,
+        "p50": 72.89409650000067,
+        "p99": 115.41980999999967,
+        "coordinator_vcpus": 0.135866114682931,
+        "busiest_coordinator_vcpus": 0.135866114682931,
+        "shard_vcpus": 2.819721533142473,
+        "server_vcpus": 2.9555876478254044,
+        "coordinator_cpu_ms_per_query": 0.3150796937389099,
+        "shard_cpu_ms_per_query": 6.539148447290416,
+        "qps_per_server_vcpu": 145.41771986655115,
+        "vcpus_for_target": 68.767410252182
+      },
+      "rs_over_py": {
+        "qps": 1.4001528949296145,
+        "p50": 0.7087939678129148,
+        "p99": 0.6397318247757343,
+        "shard_cpu_ms_per_query": 0.7091248405516224
+      }
+    }
+  ],
+  "cpu": "AMD EPYC 7763 64-Core Processor",
+  "extension_build": "release",
+  "order_of_events": [
+    "The prediction (results/shard_rs_nq_prediction.json) was committed and pushed at 6398366 before the run; the run is offload 49989526774 at that commit, on one GitHub Actions runner (AMD EPYC 7763 64-Core Processor, 4 vCPUs on 2 cores), release build, 1,590 s.",
+    "After the run Verifier 2's hand mutants found one survivor (a score that is not finite written as 0.0 instead of null), and the module doc wrongly said serve answers such a score with a 500. 57bc71d moved that rule into score_json, corrected the doc and added tests that reach it; 57bc71d changes no answer se-shard gives, so the binary that ran answers as the head's does.",
+    "The run started on a runner that had just built the three binaries (a load average of 10.8 at the start, no other busy process recorded); every block ran after the build had finished."
+  ],
+  "reading": [
+    "13 of 16 claims held; missed: cpu_4_much, qps_4_much, vcpus_4. Every block, serve or se-shard shards behind one se-coordinator, answered all 200 checked queries like one process up to tie order (197 or 198 in the identical order), every warm pass answered all 3,452 queries, every shard process ran its arm's program, and no timed row took a two-phase or stale query or fetched statistics.",
+    "At 8 clients se-shard used 0.87, 0.81 and 0.73 of serve's shard CPU per query over 1, 2 and 4 shards (5.03 to 4.38, 6.52 to 5.27 and 8.99 to 6.53 ms). The saving was 0.65, 0.63 and 0.62 ms a shard request, near constant across layouts, inside the prediction's 0.30 to 0.99 ms for O - o. So the ratio falls as the shards per query grow, and the 4-shard one (0.726) sits inside the model's 0.43 to 0.83.",
+    "The q/s followed: at 8 clients se-shard served 1.20, 1.28 and 1.39 times serve's over 1, 2 and 4 shards, at 32 clients 1.17, 1.26 and 1.40, with one client 1.16, 1.25 and 1.31. In every 8- and 32-client cell the slower se-shard block served more queries a second than the faster serve block. At 4 shards and 8 clients the server side kept 2.95 of its 3 vCPUs busy in the se-shard arm.",
+    "At 8 clients se-shard's p99 was 0.71, 0.77 and 0.78 of serve's p99 over 1, 2 and 4 shards; at 4 shards 40.0 ms against serve's 51.2, under the row's 50 ms on this machine at this load.",
+    "In-process, on one idle vCPU with each shard's own statistics, the search cost 3.34, 3.91 and 4.63 ms per query summed over 1, 2 and 4 shards (81,152, 92,545 and 106,317 MaxScore steps), so splitting the index costs 1.17 and 1.39 times one shard's in search alone. Loaded, se-shard's shards spent 1.04 ms at 1 shard and 1.90 ms at 4 beyond that, serve's 1.70 and 4.36 ms. This run does not split se-shard's excess between the server's own work and a search slowed by the hyperthreads it shares under load.",
+    "At 4 shards and 8 clients se-shard's q/s per busy server vCPU puts 10,000 q/s at 67.8 server vCPUs against serve's 93.2, and 45.0 at 1 shard (serve 51.6): on one host, fewer shards are cheaper per query, and shards are for a collection that does not fit one index, not for throughput."
+  ],
+  "against_my_expectations": [
+    "The two 'much' claims missed by a little: 0.726 against 0.70 and 1.394 against 1.40. The per-request saving came out near the middle of the model's range, not its top.",
+    "vcpus_4 missed because of the CPU this runner drew, as the prediction warned: serve's shards needed 93.2 server vCPUs per 10,000 q/s here at 4 shards and 8 clients (71.2 in the basis, on a Xeon 6975P-C with the same Python shards), so se-shard's 0.73 of serve's landed at 67.8, above the bound of 65. Compare arms within a run, not vCPUs across runners.",
+    "The profile's share put Python's cost at 0.45 ms a request at the least; the measured saving over se-shard was larger, 0.62 to 0.65 ms, so serve spends more per shard request with statistics and a generation than the single-process profile showed."
+  ],
+  "decisions": [
+    "cpu_4 and qps_4 held, so the README recommends se-shard for shard processes that serve only a lexical index, behind se-coordinator; serve stays the reference and the server for every other mode.",
+    "With both the coordinator and the shards compiled, what more shards add is the split (1.17 and 1.39 times one shard's in search alone) and what the shards spend beyond the search under load (1.04 ms at 1 shard and 1.90 ms at 4). The next step is a perf profile of se-shard shards under load, as query_cost did for one serve process, to split that excess; the split's own cost points at the evaluator (a k-th score shared across shards) or at fewer shards per host.",
+    "The Targets row stays not claimed: this is one 4-vCPU machine and a 2.68M-document index, not a cluster at 50M documents."
+  ],
+  "limits": [
+    "One machine: every shard, the coordinator and the generator share 4 vCPUs on 2 cores, so a q/s ratio here is a CPU-per-query ratio under contention, not a cluster's throughput, and the vCPU projection assumes the q/s per vCPU of a 3-vCPU server side holds at scale.",
+    "NQ has 2.68M documents; at the row's 50M a shard's search grows and its per-request cost does not, so the saving would be a smaller share there.",
+    "The in-process stage runs on an idle vCPU with each shard's own statistics; the shards under load search with the coordinator's summed statistics on shared hyperthreads, so its numbers bound the search's share, they do not split the loaded CPU exactly.",
+    "One run on one CPU model (AMD EPYC 7763); the basis came from two other runner CPUs."
+  ]
+}

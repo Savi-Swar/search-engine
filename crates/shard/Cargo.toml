@@ -1,0 +1,23 @@
+[package]
+name = "shard"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Compiled shard server: a serve process that holds only a lexical index (the /health, /stats and /search of search_engine/serve.py)"
+
+[[bin]]
+name = "se-shard"
+path = "src/main.rs"
+
+[dependencies]
+bytes = "1"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+searchcore = { path = "../searchcore" }
+# float_roundtrip: global statistics parse to the same numbers Python reads
+serde_json = { version = "1", features = ["float_roundtrip"] }
+tokio = { version = "1", features = ["rt", "rt-multi-thread", "net", "time", "macros"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["io-util"] }

@@ -8079,3 +8079,212 @@ reason = "the roadmap's win-rate bar"
 near = "The roadmap's 55% is about real clicks"
 kind = "target"
 reason = "the roadmap's win-rate bar"
+
+# -- Shards: se-shard against serve (results/shard_rs_nq_outcome.json) --
+
+[[n]]
+near = "`; 4 vCPUs, 2"
+text = "4"
+expr = "int(J('shard_rs_nq')['machine']['lscpu']['CPU(s)'])"
+
+[[n]]
+near = "vCPUs, 2 cores; shards and"
+text = "2"
+expr = "int(J('shard_rs_nq')['machine']['lscpu']['Core(s) per socket']) * int(J('shard_rs_nq')['machine']['lscpu']['Socket(s)'])"
+
+[[n]]
+near = "and on about 90 odd requests"
+kind = "definition"
+reason = "the odd requests in tests/test_shard_bin.py's STRANGE list, rounded; that test compares every one"
+
+[[n]]
+near = "(3 search threads each)"
+kind = "definition"
+reason = "--shard-threads 3, the prediction's command"
+
+[[n]]
+near = "and 13 of 16"
+text = "13"
+expr = "J('shard_rs_nq_outcome')['held']"
+
+[[n]]
+near = "of 16 held (`results/shard_rs_nq_outcome.json`)"
+text = "16"
+expr = "J('shard_rs_nq_outcome')['of']"
+
+[[n]]
+near = "At 8 clients `se-shard` uses"
+kind = "definition"
+reason = "the client count of the row compared (--concurrency 1 8 32)"
+
+[[n]]
+near = "uses 0.87, 0.81 and 0.73 of serve's"
+text = "0.87"
+expr = "[r for r in J('shard_rs_nq_outcome')['summary'] if r['shards'] == 1 and r['clients'] == 8][0]['rs_over_py']['shard_cpu_ms_per_query']"
+fmt = ".2f"
+
+[[n]]
+near = "uses 0.87, 0.81 and 0.73 of serve's"
+text = "0.81"
+expr = "[r for r in J('shard_rs_nq_outcome')['summary'] if r['shards'] == 2 and r['clients'] == 8][0]['rs_over_py']['shard_cpu_ms_per_query']"
+fmt = ".2f"
+
+[[n]]
+near = "uses 0.87, 0.81 and 0.73 of serve's"
+text = "0.73"
+expr = "[r for r in J('shard_rs_nq_outcome')['summary'] if r['shards'] == 4 and r['clients'] == 8][0]['rs_over_py']['shard_cpu_ms_per_query']"
+fmt = ".2f"
+
+[[n]]
+near = "per query over 1, 2 and 4 shards and serves"
+kind = "definition"
+reason = "the shard counts the A/B runs (--shards 1 2 4)"
+
+[[n]]
+near = "serves 1.20, 1.28 and 1.39 times its QPS"
+text = "1.20"
+expr = "[r for r in J('shard_rs_nq_outcome')['summary'] if r['shards'] == 1 and r['clients'] == 8][0]['rs_over_py']['qps']"
+fmt = ".2f"
+
+[[n]]
+near = "serves 1.20, 1.28 and 1.39 times its QPS"
+text = "1.28"
+expr = "[r for r in J('shard_rs_nq_outcome')['summary'] if r['shards'] == 2 and r['clients'] == 8][0]['rs_over_py']['qps']"
+fmt = ".2f"
+
+[[n]]
+near = "serves 1.20, 1.28 and 1.39 times its QPS"
+text = "1.39"
+expr = "[r for r in J('shard_rs_nq_outcome')['summary'] if r['shards'] == 4 and r['clients'] == 8][0]['rs_over_py']['qps']"
+fmt = ".2f"
+
+[[n]]
+near = "near constant, 0.65, 0.63 and 0.62 ms"
+text = "0.65"
+expr = "([r for r in J('shard_rs_nq_outcome')['summary'] if r['shards'] == 1 and r['clients'] == 8][0]['py']['shard_cpu_ms_per_query'] - [r for r in J('shard_rs_nq_outcome')['summary'] if r['shards'] == 1 and r['clients'] == 8][0]['rs']['shard_cpu_ms_per_query']) / 1"
+fmt = ".2f"
+
+[[n]]
+near = "near constant, 0.65, 0.63 and 0.62 ms"
+text = "0.63"
+expr = "([r for r in J('shard_rs_nq_outcome')['summary'] if r['shards'] == 2 and r['clients'] == 8][0]['py']['shard_cpu_ms_per_query'] - [r for r in J('shard_rs_nq_outcome')['summary'] if r['shards'] == 2 and r['clients'] == 8][0]['rs']['shard_cpu_ms_per_query']) / 2"
+fmt = ".2f"
+
+[[n]]
+near = "near constant, 0.65, 0.63 and 0.62 ms"
+text = "0.62"
+expr = "([r for r in J('shard_rs_nq_outcome')['summary'] if r['shards'] == 4 and r['clients'] == 8][0]['py']['shard_cpu_ms_per_query'] - [r for r in J('shard_rs_nq_outcome')['summary'] if r['shards'] == 4 and r['clients'] == 8][0]['rs']['shard_cpu_ms_per_query']) / 4"
+fmt = ".2f"
+
+[[n]]
+near = "At 4 shards and 8 clients the p99 falls"
+kind = "definition"
+reason = "the row the sentence reads (--shards 4, --concurrency 8)"
+
+[[n]]
+near = "p99 falls from 51.2 to"
+text = "51.2"
+expr = "[r for r in J('shard_rs_nq_outcome')['summary'] if r['shards'] == 4 and r['clients'] == 8][0]['py']['p99']"
+fmt = ".1f"
+
+[[n]]
+near = "to 40.0 ms. Two claims"
+text = "40.0"
+expr = "[r for r in J('shard_rs_nq_outcome')['summary'] if r['shards'] == 4 and r['clients'] == 8][0]['rs']['p99']"
+fmt = ".1f"
+
+[[n]]
+near = "(0.726 against"
+text = "0.726"
+expr = "[c for c in J('shard_rs_nq_outcome')['claims'] if c['id'] == 'cpu_4_much'][0]['value']"
+fmt = ".3f"
+
+[[n]]
+near = "against 0.70 for CPU"
+text = "0.70"
+expr = "[c for c in J('shard_rs_nq_outcome')['claims'] if c['id'] == 'cpu_4_much'][0]['bound']"
+fmt = ".2f"
+
+[[n]]
+near = "1.394 against 1.40"
+text = "1.394"
+expr = "[c for c in J('shard_rs_nq_outcome')['claims'] if c['id'] == 'qps_4_much'][0]['value']"
+fmt = ".3f"
+
+[[n]]
+near = "against 1.40 for QPS"
+text = "1.40"
+expr = "[c for c in J('shard_rs_nq_outcome')['claims'] if c['id'] == 'qps_4_much'][0]['bound']"
+fmt = ".2f"
+
+[[n]]
+near = "vCPUs for 10,000 queries a second came out"
+kind = "target"
+reason = "the roadmap row's 10k QPS (shard_rs.TARGET_QPS)"
+
+[[n]]
+near = "came out at 67.8 against"
+text = "67.8"
+expr = "[c for c in J('shard_rs_nq_outcome')['claims'] if c['id'] == 'vcpus_4'][0]['value']"
+fmt = ".1f"
+
+[[n]]
+near = "against a bound of 65,"
+text = "65"
+expr = "[c for c in J('shard_rs_nq_outcome')['claims'] if c['id'] == 'vcpus_4'][0]['bound']"
+
+[[n]]
+near = "on this CPU needed 93.2 where"
+text = "93.2"
+expr = "[r for r in J('shard_rs_nq_outcome')['summary'] if r['shards'] == 4 and r['clients'] == 8][0]['py']['vcpus_for_target']"
+fmt = ".1f"
+
+[[n]]
+near = "on another CPU, had 71.2."
+text = "71.2"
+expr = "10000 / ([r for r in J('coord_rs_nq_outcome')['summary'] if r['shards'] == 4 and r['clients'] == 8][0]['rs1']['qps'] / [r for r in J('coord_rs_nq_outcome')['summary'] if r['shards'] == 4 and r['clients'] == 8][0]['rs1']['server_vcpus'])"
+fmt = ".1f"
+
+[[n]]
+near = "one idle vCPU, 4 shards"
+kind = "definition"
+reason = "the 4-shard layout of the in-process stage"
+
+[[n]]
+near = "cost 1.39 times one shard's search"
+text = "1.39"
+expr = "[c for c in J('shard_rs_nq_outcome')['claims'] if c['id'] == 'split_cost_4'][0]['value']"
+fmt = ".2f"
+
+[[n]]
+near = "query: at 1 shard `se-shard` puts 10,000 queries"
+kind = "definition"
+reason = "the 1-shard layout and the roadmap row's 10k QPS (shard_rs.TARGET_QPS)"
+
+[[n]]
+near = "a second at 45.0 server vCPUs"
+text = "45.0"
+expr = "[r for r in J('shard_rs_nq_outcome')['summary'] if r['shards'] == 1 and r['clients'] == 8][0]['rs']['vcpus_for_target']"
+fmt = ".1f"
+
+[[n]]
+near = "search (1.90 ms a query"
+text = "1.90"
+expr = "[r for r in J('shard_rs_nq_outcome')['summary'] if r['shards'] == 4 and r['clients'] == 8][0]['rs']['shard_cpu_ms_per_query'] - [r for r in J('shard_rs_nq_outcome')['summary'] if r['shards'] == 4 and r['clients'] == 8][0]['in_process_cpu_ms_per_query']"
+fmt = ".2f"
+
+[[n]]
+near = "a query at 4 shards) between"
+kind = "definition"
+reason = "the 4-shard layout at 8 clients, the row the sentence reads"
+
+[[n]]
+near = "still one 4-vCPU machine"
+kind = "definition"
+reason = "the runner's vCPUs, as in the sentences above"
+
+[[n]]
+near = "and a 2.68M-document index"
+text = "2.68"
+expr = "J('shard_rs_nq')['documents'] / 1e6"
+fmt = ".2f"
