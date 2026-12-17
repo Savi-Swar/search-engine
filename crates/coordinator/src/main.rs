@@ -8,9 +8,8 @@
 //! one core, as one Python coordinator does.
 
 use std::sync::Arc;
-use std::time::Duration;
 
-use coordinator::{Config, Coordinator, parse_shards, serve};
+use coordinator::{Config, Coordinator, check_replicas, parse_cooldown, parse_shards, serve};
 
 fn usage() -> ! {
     eprintln!("usage: SE_SHARDS=... se-coordinator [--host H] --port P");
@@ -35,11 +34,14 @@ fn main() {
         eprintln!("SE_SHARDS is not set");
         std::process::exit(2);
     }
-    let cooldown = env("SE_SHARD_COOLDOWN_S")
-        .and_then(|v| v.parse::<f64>().ok())
-        .unwrap_or(5.0);
+    let checked = check_replicas(&groups)
+        .and_then(|()| parse_cooldown(env("SE_SHARD_COOLDOWN_S").as_deref()));
+    let cooldown = checked.unwrap_or_else(|e| {
+        eprintln!("{e}");
+        std::process::exit(2)
+    });
     let config = Config {
-        cooldown: Duration::from_secs_f64(cooldown),
+        cooldown,
         one_trip: env("SE_COORD_ONE_TRIP").as_deref() != Some("0"),
         ..Config::default()
     };

@@ -25,8 +25,19 @@
 //!   otherwise every term of the query is fetched again. A cached number is
 //!   therefore always of its entry's generation, and the shard's check of
 //!   `gen` still decides whether a score is served.
-//! - a 2xx whose body is not the expected JSON falls back on the one-trip path
-//!   and is a 502 in the two phases (Python raises a 500).
+//! - a 2xx whose body is not the expected JSON (not JSON, a missing field, a
+//!   count that is not a non-negative integer, sums past 64 bits) falls back
+//!   on the one-trip path and is a 502 in the two phases (Python raises a 500).
+//! - every group's request runs to its end before a failure is acted on, so a
+//!   hung replica delays the fallback by up to the timeout; Python falls back
+//!   on the first failure and lets the others finish behind it. The timeout
+//!   (10 s) covers a whole request, where httpx's applies to each of connect,
+//!   write and read.
+//! - replicas are `http://` only (no TLS, no proxy from the environment);
+//!   `check_replicas` refuses anything else at start.
+//! - only `/search` and `/health` exist (no `/docs`), a refused request's
+//!   `detail` is one string where FastAPI lists error objects, and JSON keys
+//!   come out in alphabetical order.
 
 use std::collections::HashMap;
 use std::convert::Infallible;
@@ -275,6 +286,75 @@ fn stats_json(num_docs: u64, total_len: u64, df: &[(&str, u64)]) -> String {
     format!("{{\"num_docs\": {num_docs}, \"total_len\": {total_len}, \"df\": {{{df}}}}}")
 }
 
+/// How long an idle connection to a shard is kept.
+const POOL_IDLE: Duration = Duration::from_secs(2);
+
+/// `SE_SHARD_COOLDOWN_S`: seconds a failed replica is skipped (default 5). A
+/// negative value means no cooldown, as in Python; anything that is not a
+/// number is refused.
+pub fn parse_cooldown(text: Option<&str>) -> Result<Duration, String> {
+    let Some(text) = text else {
+        return Ok(Duration::from_secs(5));
+    };
+    match text.trim().parse::<f64>() {
+        Ok(s) if s.is_nan() => Err(format!("SE_SHARD_COOLDOWN_S={text:?} is not a number")),
+        // a day is as good as forever, and keeps `Instant + cooldown` in range
+        Ok(s) => Ok(Duration::from_secs_f64(s.clamp(0.0, 86_400.0))),
+        Err(_) => Err(format!("SE_SHARD_COOLDOWN_S={text:?} is not a number")),
+    }
+}
+
+/// Every replica must be a plain `http://` URL: this client has no TLS.
+pub fn check_replicas(groups: &[Vec<String>]) -> Result<(), String> {
+    for r in groups.iter().flatten() {
+        let ok = r.strip_prefix("http://").is_some_and(|rest| {
+            !rest.is_empty() && !rest.starts_with('/') && !rest.contains(['?', '#', '@'])
+        });
+        if !ok {
+            return Err(format!("replica {r:?} is not an http://host[:port] URL"));
+        }
+    }
+    Ok(())
+}
+
+/// `k` as pydantic reads an integer from a query string: white space around
+/// it, a sign, single underscores between digits and a fraction of zeros are
+/// accepted. A value past 64 bits is still an integer (the nearest one that
+/// fits, so it is out of range rather than malformed).
+pub fn parse_k(text: &str) -> Option<i64> {
+    let s = text.trim();
+    let (negative, s) = match s.as_bytes().first()? {
+        b'-' => (true, &s[1..]),
+        b'+' => (false, &s[1..]),
+        _ => (false, s),
+    };
+    let (int, frac) = match s.split_once('.') {
+        Some((int, frac)) => (int, Some(frac)),
+        None => (s, None),
+    };
+    if frac.is_some_and(|f| f.is_empty() || f.bytes().any(|b| b != b'0')) || s.len() > 4300 {
+        return None;
+    }
+    let mut value: i64 = 0;
+    let mut last = b'_';
+    for b in int.bytes() {
+        match b {
+            b'0'..=b'9' => {
+                let d = i64::from(b - b'0');
+                value = value.saturating_mul(10).saturating_add(d);
+            }
+            b'_' if last != b'_' => {}
+            _ => return None,
+        }
+        last = b;
+    }
+    if last == b'_' {
+        // empty, or an underscore at an end
+        return None;
+    }
+    Some(if negative { -value } else { value })
+}
+
 fn ms(d: Duration) -> f64 {
     d.as_secs_f64() * 1e3
 }
@@ -291,7 +371,10 @@ impl Coordinator {
         connector.set_nodelay(true);
         let client = Client::builder(TokioExecutor::new())
             .pool_timer(TokioTimer::new())
-            .pool_idle_timeout(Duration::from_secs(90))
+            // under uvicorn's 5 s keep-alive, so a pooled connection is not
+            // one the shard is about to close (a request written into a
+            // closing connection is an error, and would mark the replica down)
+            .pool_idle_timeout(POOL_IDLE)
             .build(connector);
         Coordinator {
             groups: groups.into_iter().map(Group::new).collect(),
@@ -505,13 +588,18 @@ impl Coordinator {
             .await
             .into_iter()
             .collect::<Result<Vec<Snap>, Fallback>>()?;
-        let num_docs: u64 = stats.iter().map(|s| s.num_docs).sum();
-        let df: Vec<(&str, u64)> = terms
-            .iter()
-            .enumerate()
-            .map(|(i, t)| (t.as_str(), stats.iter().map(|s| s.df[i]).sum()))
-            .collect();
-        let merged = stats_json(num_docs, stats.iter().map(|s| s.total_len).sum(), &df);
+        // sums past 64 bits are left to the two phases, which refuse them
+        let sum = |of: &dyn Fn(&Snap) -> u64| {
+            let total = stats.iter().try_fold(0u64, |a, s| a.checked_add(of(s)));
+            total.ok_or(Fallback)
+        };
+        let num_docs = sum(&|s| s.num_docs)?;
+        let total_len = sum(&|s| s.total_len)?;
+        let mut df: Vec<(&str, u64)> = Vec::with_capacity(terms.len());
+        for (i, t) in terms.iter().enumerate() {
+            df.push((t.as_str(), sum(&|s| s.df[i])?));
+        }
+        let merged = stats_json(num_docs, total_len, &df);
         let t_stats = Instant::now();
         let k_text = k.to_string();
         let results = join_all(picks.iter().zip(&stats).map(|(r, s)| {
@@ -579,14 +667,16 @@ impl Coordinator {
         let (mut num_docs, mut total_len) = (0u64, 0u64);
         let mut df: Vec<(&str, u64)> = Vec::new();
         for s in &stats {
-            let (n, len, shard_df) =
-                stats_numbers(s).ok_or_else(|| err(502, "a shard's /stats lacks a field"))?;
-            num_docs += n;
-            total_len += len;
+            let bad = || err(502, "a shard's /stats lacks a field");
+            let over = || err(502, "the shards' statistics pass 64 bits");
+            let (n, len, shard_df) = stats_numbers(s).ok_or_else(bad)?;
+            num_docs = num_docs.checked_add(n).ok_or_else(over)?;
+            total_len = total_len.checked_add(len).ok_or_else(over)?;
             for (term, n) in shard_df {
-                let n = n.as_u64().unwrap_or(0);
+                // a count that is not a count is refused, not scored as 0
+                let n = n.as_u64().ok_or_else(bad)?;
                 match df.iter_mut().find(|(t, _)| *t == term.as_str()) {
-                    Some(entry) => entry.1 += n,
+                    Some(entry) => entry.1 = entry.1.checked_add(n).ok_or_else(over)?,
                     None => df.push((term.as_str(), n)),
                 }
             }
@@ -711,10 +801,10 @@ pub async fn handle(coord: &Coordinator, method: &Method, path: &str, query: &st
             let Some(q) = params.get("q") else {
                 return detail(422, "q is required");
             };
-            let k = match params.get("k").map(|k| k.parse::<i64>()) {
+            let k = match params.get("k").map(|k| parse_k(k)) {
                 None => 10,
-                Some(Ok(k)) => k,
-                Some(Err(_)) => return detail(422, "k must be an integer"),
+                Some(Some(k)) => k,
+                Some(None) => return detail(422, "k must be an integer"),
             };
             if !(1..=1000).contains(&k) {
                 return detail(400, "k must be in 1..1000");
@@ -732,6 +822,8 @@ pub async fn handle(coord: &Coordinator, method: &Method, path: &str, query: &st
 pub async fn serve(listener: TcpListener, coord: Arc<Coordinator>) {
     loop {
         let Ok((stream, _)) = listener.accept().await else {
+            // out of file descriptors, most likely: let some close
+            tokio::time::sleep(Duration::from_millis(100)).await;
             continue;
         };
         let _ = stream.set_nodelay(true);
@@ -746,7 +838,10 @@ pub async fn serve(listener: TcpListener, coord: Arc<Coordinator>) {
                     Ok::<_, Infallible>(respond(status, &body))
                 }
             });
-            let conn = hyper::server::conn::http1::Builder::new();
+            let mut conn = hyper::server::conn::http1::Builder::new();
+            // a client that sends its request and closes its sending side
+            // still gets its answer, as from uvicorn
+            conn.half_close(true);
             let _ = conn.serve_connection(TokioIo::new(stream), service).await;
         });
     }
