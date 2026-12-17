@@ -336,3 +336,45 @@ def test_a_value_exactly_at_its_bound_holds(monkeypatch) -> None:
     scored = sf.score({})
     assert {c["op"] for c in scored} == {"eq", "ge", "le"}
     assert all(c["held"] for c in scored)
+
+
+def test_a_block_s_off_steps_reach_the_score() -> None:
+    run = fake_run()
+    run["layouts"][1]["blocks"][1]["steps_off"] = 3
+    assert sf.ratios(run)["4"]["steps_off"] == 3
+    assert sf.ratios(run)["1"]["steps_off"] == 0
+
+
+def test_cpu_per_query_is_the_mean_over_both_runs_of_an_arm(monkeypatch) -> None:
+    calls: list[str] = []
+
+    def fake(ixs, q, k, stats, arm, floors):
+        calls.append(arm)
+        return {"steps": 7, "scored": 1, "cpu_ns": 1_000_000, "top": []}
+
+    monkeypatch.setattr(sf, "search", fake)
+    queries = ["a", "b", "c"]
+    steps = {a: {"steps": [7] * 3} for a in sf.ARMS[:-1]}
+    b = sf.timed_block([], queries, 5, None, [{}] * 3, steps)
+    # one untimed run and two of each arm per query
+    assert len(calls) == 3 * (1 + 2 * len(sf.ARMS))
+    assert b["cpu_ms_per_query"] == {a: 1.0 for a in sf.ARMS}
+    assert b["steps_off"] == 0
+
+
+def test_each_query_in_a_batch_takes_its_own_floor(layouts) -> None:
+    ix = InvertedIndex.load(str(layouts[1][0]))
+    saved = []
+    for q in QUERIES:
+        ((top, _, w),) = ix.profile_batch([q], 5)
+        if len(top) == 5:
+            kth = sf.as_f32(top[4][1])
+            ((_, _, wf),) = ix.profile_batch([q], 5, floors=[kth])
+            if wf["steps"] < w["steps"]:
+                saved.append((q, kth, w["steps"], wf["steps"]))
+    assert len(saved) >= 2
+    (q1, f1, s1, s1f), (q2, f2, s2, s2f) = saved[:2]
+    rows = ix.profile_batch([q1, q2], 5, floors=[sf.NONE, f2])
+    assert [r[2]["steps"] for r in rows] == [s1, s2f]
+    rows = ix.profile_batch([q1, q2], 5, floors=[f1, sf.NONE])
+    assert [r[2]["steps"] for r in rows] == [s1f, s2]

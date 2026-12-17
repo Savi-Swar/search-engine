@@ -4140,6 +4140,51 @@ mod tests {
     }
 
     #[test]
+    fn tiers_ignore_the_floor() {
+        use rand::RngExt;
+        let (ix, mut rng) = random_index(53, 20000);
+        let (mut bit, mut tiered) = (0, 0);
+        for _ in 0..40 {
+            let n = 2 + rng.random_range(0..8usize);
+            let q: String = (0..n)
+                .map(|_| random_word(&mut rng))
+                .collect::<Vec<_>>()
+                .join(" ");
+            for k in [3, 10] {
+                let base = Bm25Params {
+                    tiers: 8,
+                    ..Bm25Params::default()
+                };
+                let mut w0 = EvalStats::default();
+                let want = ix.search_with_stats(&q, k, base, None, None, &mut w0);
+                if want.len() < k {
+                    continue;
+                }
+                let floor = want[k - 1].score;
+                let mut w = EvalStats::default();
+                let got =
+                    ix.search_with_stats(&q, k, Bm25Params { floor, ..base }, None, None, &mut w);
+                let bits = |h: &[Hit]| {
+                    h.iter()
+                        .map(|x| (x.doc, x.score.to_bits()))
+                        .collect::<Vec<_>>()
+                };
+                assert_eq!(bits(&got), bits(&want), "{q} k {k}");
+                assert_eq!((w.steps, w.scored), (w0.steps, w0.scored), "{q} k {k}");
+                tiered += 1;
+                // without tiers the same floor saves steps on this query
+                let plain = Bm25Params::default();
+                let mut p0 = EvalStats::default();
+                ix.search_with_stats(&q, k, plain, None, None, &mut p0);
+                let mut p1 = EvalStats::default();
+                ix.search_with_stats(&q, k, Bm25Params { floor, ..plain }, None, None, &mut p1);
+                bit += (p1.steps < p0.steps) as usize;
+            }
+        }
+        assert!(tiered > 40 && bit > 20, "{tiered} {bit}");
+    }
+
+    #[test]
     fn a_term_s_k_th_part_is_a_floor_for_the_whole_query() {
         use rand::RngExt;
         let (ix, mut rng) = random_index(52, 5000);
