@@ -1,0 +1,244 @@
+{
+  "run": "results/shard_floor_nq.json",
+  "prediction": "results/shard_floor_nq_prediction.json",
+  "cpu": "AMD EPYC 7763 64-Core Processor",
+  "extension_build": "release",
+  "held": 12,
+  "of": 14,
+  "missed": [
+    "term_excess_4",
+    "term_cpu_4"
+  ],
+  "claims": [
+    {
+      "id": "exact",
+      "what": "top-k mismatches: every floored arm against indep, 4 and 8 shards against the whole index",
+      "value": 0,
+      "op": "eq",
+      "bound": 0,
+      "held": true
+    },
+    {
+      "id": "steps_repeat",
+      "what": "timed runs whose steps differ from the exact pass",
+      "value": 0,
+      "op": "eq",
+      "bound": 0,
+      "held": true
+    },
+    {
+      "id": "indep_1",
+      "what": "indep steps per query at 1 shard repeat shard_place's",
+      "value": 81151.57126303592,
+      "op": "eq",
+      "bound": 81151.57126303592,
+      "held": true
+    },
+    {
+      "id": "indep_4",
+      "what": "indep steps per query at 4 shards repeat shard_place's",
+      "value": 106304.91251448436,
+      "op": "eq",
+      "bound": 106304.91251448436,
+      "held": true
+    },
+    {
+      "id": "term_excess_4",
+      "what": "the term floor removes at least a quarter of the 4-shard split's excess steps",
+      "value": 0.1011249608340884,
+      "op": "ge",
+      "bound": 0.25,
+      "held": false
+    },
+    {
+      "id": "term_8_vs_4",
+      "what": "the term floor saves a larger share of steps at 8 shards than at 4 (term/indep at 8 minus at 4)",
+      "value": -0.017772705026780078,
+      "op": "le",
+      "bound": 0.0,
+      "held": true
+    },
+    {
+      "id": "seq_excess_4",
+      "what": "sequential shards remove at least 60% of the excess",
+      "value": 0.7523329270267121,
+      "op": "ge",
+      "bound": 0.6,
+      "held": true
+    },
+    {
+      "id": "oracle_excess_4",
+      "what": "the oracle floor removes at least 1.2 times the excess (4 shards below 1 unfloored shard)",
+      "value": 1.4229358133738537,
+      "op": "ge",
+      "bound": 1.2,
+      "held": true
+    },
+    {
+      "id": "oracle_split",
+      "what": "with the oracle floor, 4 shards take no more steps than 1 shard with it",
+      "value": 0.987024759075129,
+      "op": "le",
+      "bound": 1.0,
+      "held": true
+    },
+    {
+      "id": "oracle_steps_1",
+      "what": "the oracle floor saves at least 8% of one index's steps",
+      "value": 0.8803314109474502,
+      "op": "le",
+      "bound": 0.92,
+      "held": true
+    },
+    {
+      "id": "term_cpu_4",
+      "what": "the term floor's CPU per query at 4 shards, over indep's",
+      "value": 0.9736444688022197,
+      "op": "le",
+      "bound": 0.97,
+      "held": false
+    },
+    {
+      "id": "oracle_cpu_4",
+      "what": "the oracle floor's CPU per query at 4 shards, over indep's",
+      "value": 0.6484846284856753,
+      "op": "le",
+      "bound": 0.85,
+      "held": true
+    },
+    {
+      "id": "cpu_tracks_steps",
+      "what": "at 4 shards each floored arm's CPU ratio is within 0.10 of its steps ratio (largest gap)",
+      "value": 0.01482735544711633,
+      "op": "le",
+      "bound": 0.1,
+      "held": true
+    },
+    {
+      "id": "aa_noise_4",
+      "what": "A/A: indep2 over indep, the larger distance from 1 over the 4-shard blocks",
+      "value": 0.0022059546183574863,
+      "op": "le",
+      "bound": 0.02,
+      "held": true
+    }
+  ],
+  "ratios": {
+    "1": {
+      "steps_over_indep": {
+        "term": 0.9921345092968388,
+        "seq": 1.0,
+        "oracle": 0.8803314109474502
+      },
+      "steps_over_one_shard": {
+        "indep": 1.0,
+        "term": 0.9921345092968388,
+        "seq": 1.0,
+        "oracle": 0.8803314109474502
+      },
+      "cpu_over_indep": {
+        "indep": 1.0,
+        "term": 0.9901058945872835,
+        "seq": 1.0013769920634452,
+        "oracle": 0.8658711079161301,
+        "indep2": 1.0004248325719942
+      },
+      "cpu_over_indep_blocks": {
+        "indep": [
+          1.0,
+          1.0
+        ],
+        "term": [
+          0.9894885440888482,
+          0.9907232450857187
+        ],
+        "seq": [
+          1.0016056830511697,
+          1.0011483010757207
+        ],
+        "oracle": [
+          0.8595310643561198,
+          0.8722111514761404
+        ],
+        "indep2": [
+          0.9999566732608993,
+          1.000892991883089
+        ]
+      },
+      "aa_noise": 0.0008929918830888894,
+      "steps_off": 0
+    },
+    "4": {
+      "steps_over_indep": {
+        "term": 0.9760723132286797,
+        "seq": 0.8219867134961846,
+        "oracle": 0.6633119839327917
+      },
+      "steps_over_one_shard": {
+        "indep": 1.3099550736968373,
+        "term": 1.2786108790089177,
+        "seq": 1.0767656658557154,
+        "oracle": 0.8689088987966754
+      },
+      "excess_removed": {
+        "term": 0.1011249608340884,
+        "seq": 0.7523329270267121,
+        "oracle": 1.4229358133738537
+      },
+      "cpu_over_indep": {
+        "indep": 1.0,
+        "term": 0.9736444688022197,
+        "seq": 0.8114886974639367,
+        "oracle": 0.6484846284856753,
+        "indep2": 1.0018395312322546
+      },
+      "cpu_over_indep_blocks": {
+        "indep": [
+          1.0,
+          1.0
+        ],
+        "term": [
+          0.9747422631397225,
+          0.9725466744647169
+        ],
+        "seq": [
+          0.8161143442042641,
+          0.8068630507236093
+        ],
+        "oracle": [
+          0.6565162504791427,
+          0.640453006492208
+        ],
+        "indep2": [
+          1.0014731078461516,
+          1.0022059546183575
+        ]
+      },
+      "aa_noise": 0.0022059546183574863,
+      "steps_off": 0
+    },
+    "8": {
+      "steps_over_indep": {
+        "term": 0.9582996082018996,
+        "seq": 0.7128261736269136,
+        "oracle": 0.5727248488393095
+      },
+      "steps_over_one_shard": {
+        "indep": 1.5028556601650351,
+        "term": 1.4401859903201606,
+        "seq": 1.0712748497489912,
+        "oracle": 0.8607227807953205
+      },
+      "excess_removed": {
+        "term": 0.1246275518193566,
+        "seq": 0.8582598240505055,
+        "oracle": 1.2769725593999863
+      }
+    }
+  },
+  "reading": "Exact: no top-10 mismatch over 3,452 queries, 3 floored arms and 3 layouts, and 4 and 8 shards gave the whole index's scores and the unfloored arm repeated shard_place's 81,152 and 106,305 steps a query to the last digit. The oracle floor took 4 shards to 70,513 steps a query, 0.869 of one unfloored index (1.42 of the excess removed), at 0.648 of the unfloored 4-shard CPU per query, and saved 12.0% of one index's own steps, so the split's excess is the threshold's warm-up, paid once per shard. Sequential shards removed 0.75 of the excess at 4 shards and 0.86 at 8, at 0.811 of the CPU. The deployable term floor removed 0.10 of it at 4 shards and 0.12 at 8, at 0.974 of the CPU: it halved the documents scored in full (3,240 to 1,648 a query at 4 shards), but MaxScore's steps are candidates on the essential lists, which fall only when a list leaves the essential set, and the steps fell 2.4%. A/A within 0.22% in every block.",
+  "against_my_expectations": "The term floor: I predicted it would remove at least a quarter of the 4-shard excess (SciFact 0.41) and got 0.10; I read NQ's many near-maximal one-term scores as a strong floor, and it did halve the full scorings, but those are not where the steps are: it saved 2.6% of the CPU, just outside the 0.97 bound. The oracle saved more at one shard than my warm-up model's tenth (12.0%).",
+  "limits": "In process, one thread, one query at a time: served q/s is not measured, since se-shard takes no floor yet. Sequential shards cost a second round (latency) on a cluster, and the oracle is not deployable. The term floors come from each term's exact top k under the summed statistics, the best a per-term cache could hold; their cost (55 s of CPU at 4 shards for 5,037 distinct terms, computed per query here) is left out of the query CPU. One run on one runner (AMD EPYC 7763 64-Core Processor).",
+  "next": "As the prediction's decision says for this case: only the sequential and oracle floors hold, so the lever is a two-round protocol (one shard first, its k-th score as the others' floor), measured in steps in process and then served with a loaded A/B before it is recommended; the term floor is not served.",
+  "runs": "Prediction pushed at 7534835 before the run; NQ offload 50144935829 at that SHA (AMD EPYC 7763 64-Core Processor, release, 1,723 s, rc 0); basis: SciFact smoke offload 50142542057 at f57e40a, and local SciFact debug runs disclosed in the prediction."
+}
