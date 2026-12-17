@@ -106,6 +106,7 @@ impl PyInvertedIndex {
             ranges: self.ranges.load(AtomicOrdering::Relaxed),
             range_mass: self.range_mass.load(AtomicOrdering::Relaxed),
             range_min: f32::from_bits(self.range_min.load(AtomicOrdering::Relaxed)),
+            floor: f32::NEG_INFINITY,
         }
     }
 
@@ -695,8 +696,11 @@ impl PyInvertedIndex {
     /// run to run like the wall time (so it is left out by default, and equal
     /// work stays equal dicts). `stats` scores every query with those
     /// collection statistics, as `search(stats=...)` does (a shard scoring
-    /// with the coordinator's summed statistics).
-    #[pyo3(signature = (queries, k = 10, cpu = false, stats = None))]
+    /// with the coordinator's summed statistics). `floors`, one per query,
+    /// starts each query's MaxScore threshold at that score
+    /// (`Bm25Params::floor`): a lower bound on the k-th score, such as one
+    /// another shard of the collection reached with the same statistics.
+    #[pyo3(signature = (queries, k = 10, cpu = false, stats = None, floors = None))]
     #[allow(clippy::type_complexity)]
     fn profile_batch(
         &self,
@@ -705,16 +709,34 @@ impl PyInvertedIndex {
         k: usize,
         cpu: bool,
         stats: Option<PyStats>,
+        floors: Option<Vec<f32>>,
     ) -> PyResult<Vec<(Vec<(u32, u32)>, u64, HashMap<&'static str, u64>)>> {
         let idx = self.built()?;
         let (p, snap) = (self.params(), self.snapshot());
         let st = to_stats(stats);
+        if let Some(f) = &floors {
+            if f.len() != queries.len() {
+                return Err(PyValueError::new_err(format!(
+                    "floors has {} values for {} queries",
+                    f.len(),
+                    queries.len()
+                )));
+            }
+            if f.iter().any(|x| x.is_nan()) {
+                return Err(PyValueError::new_err("a floor is NaN"));
+            }
+        }
         let rows = py.detach(|| {
             let del = snap.as_deref().map(Vec::as_slice);
             queries
                 .iter()
-                .map(|q| {
+                .enumerate()
+                .map(|(i, q)| {
                     let mut w = EvalStats::default();
+                    let p = match &floors {
+                        Some(f) => Bm25Params { floor: f[i], ..p },
+                        None => p,
+                    };
                     let cpu = thread_cpu_ns();
                     let t = std::time::Instant::now();
                     let hits = idx.search_with_stats(q, k, p, st.as_ref(), del, &mut w);
@@ -753,6 +775,29 @@ impl PyInvertedIndex {
                 (top, ns, m)
             })
             .collect())
+    }
+
+    /// For each distinct analyzed term of `query`, in first-seen order: the
+    /// term, its count in the query, and the scores of the term's best `k`
+    /// documents for that term alone, weighted by the count, as a full score
+    /// adds them (with `stats` when given). The k-th largest of any k of
+    /// these, pooled over a collection's shards searched with the same
+    /// statistics, is a valid `floor` for the whole query.
+    #[pyo3(signature = (query, k = 10, stats = None))]
+    fn term_top_scores(
+        &self,
+        py: Python<'_>,
+        query: &str,
+        k: usize,
+        stats: Option<PyStats>,
+    ) -> PyResult<Vec<(String, f32, Vec<f32>)>> {
+        let idx = self.built()?;
+        let (p, snap) = (self.params(), self.snapshot());
+        let st = to_stats(stats);
+        Ok(py.detach(|| {
+            let del = snap.as_deref().map(Vec::as_slice);
+            idx.term_top_scores(query, k, p, st.as_ref(), del)
+        }))
     }
 
     /// Top-k for many queries, evaluated in parallel with the GIL released.

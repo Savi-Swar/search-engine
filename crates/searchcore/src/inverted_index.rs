@@ -121,6 +121,17 @@ pub struct Bm25Params {
     /// With `ranges`: split only a query whose lists hold at least
     /// `range_min` postings per document of the collection (0 splits all).
     pub range_min: f32,
+    /// With `maxscore` (not `tiers`): a lower bound on the k-th score the
+    /// caller already knows, such as a k-th score another shard of the same
+    /// collection reached with the same statistics. MaxScore starts its
+    /// threshold there instead of at minus infinity, so a document whose
+    /// bound is clearly below it is never scored. While `floor` is at most
+    /// the true k-th score the top k and their scores are unchanged (a
+    /// document scoring exactly the floor is kept); above it, the result
+    /// holds only documents that could beat the floor and may have fewer than
+    /// k. Minus infinity (the default) is off; block-max WAND and exhaustive
+    /// evaluation ignore it.
+    pub floor: f32,
 }
 
 /// The shortest posting list `Bm25Params::tiers` splits.
@@ -145,6 +156,7 @@ impl Default for Bm25Params {
             ranges: 0,
             range_mass: false,
             range_min: 0.0,
+            floor: f32::NEG_INFINITY,
         }
     }
 }
@@ -1312,6 +1324,52 @@ impl InvertedIndex {
         self.search_weighted_stats(&terms, k, params, stats, deleted, work)
     }
 
+    /// For each distinct analyzed term of `query`: the term, its count in the
+    /// query, and the scores of the term's best `k` documents for that term
+    /// alone, weighted by its count, as the evaluator adds them into a full
+    /// score (with `stats` when given). Every document's full score is at
+    /// least any one term's part (the parts are non-negative and added in
+    /// order), so the k-th largest of any k real documents' parts for one
+    /// term, pooled over the shards of a collection searched with the same
+    /// statistics, is a valid `Bm25Params::floor` for that collection.
+    pub fn term_top_scores(
+        &self,
+        query: &str,
+        k: usize,
+        params: Bm25Params,
+        stats: Option<&CollectionStats>,
+        deleted: Option<&[bool]>,
+    ) -> Vec<(String, f32, Vec<f32>)> {
+        let toks = self.analyzer.analyze(query);
+        let mut counts: Vec<(String, f32)> = Vec::new();
+        for t in toks {
+            match counts.iter_mut().find(|(u, _)| *u == t) {
+                Some((_, c)) => *c += 1.0,
+                None => counts.push((t, 1.0)),
+            }
+        }
+        let alone = Bm25Params {
+            floor: f32::NEG_INFINITY,
+            ranges: 0,
+            ..params
+        };
+        counts
+            .into_iter()
+            .map(|(t, c)| {
+                let hits = self.search_weighted_stats(
+                    &[(t.as_str(), c)],
+                    k,
+                    alone,
+                    stats,
+                    deleted,
+                    &mut EvalStats::default(),
+                );
+                let scores = hits.iter().map(|h| h.score).collect();
+                (t, c, scores)
+            })
+            .collect()
+    }
+
     /// Postings per block of the block-max metadata.
     pub fn block_size(&self) -> usize {
         self.blocks.size
@@ -1737,9 +1795,20 @@ impl InvertedIndex {
         let can_beat = |bound: f32, theta: f32| bound * (1.0 + 1e-5) + 1e-6 > theta;
         let at = |c: &Cursor<L>| c.doc();
         let k1 = params.k1;
-        let mut theta = f32::NEG_INFINITY;
+        // Bm25Params::floor: start from a k-th score the caller already knows
+        // (tiers ignore it: their idle tiers wake only as the threshold rises)
+        let mut theta = if TIER {
+            f32::NEG_INFINITY
+        } else {
+            params.floor
+        };
         // ord[..ne] are the non-essential lists
         let mut ne = 0;
+        if !TIER {
+            while ne < n && !can_beat(prefix[ne + 1], theta) {
+                ne += 1;
+            }
+        }
         // Bm25Params::tiers: a high tier is idle (not scanned, not moved) while
         // its whole list is essential, since the whole list then offers and
         // scores every one of the term's documents. When the whole list
@@ -1966,7 +2035,8 @@ impl InvertedIndex {
                         work.shares += 1;
                         theta = local;
                     }
-                } else {
+                } else if local > theta {
+                    // never below a floor the caller gave
                     theta = local;
                 }
                 let was = ne;
@@ -2016,7 +2086,9 @@ impl InvertedIndex {
         work: &mut EvalStats,
     ) -> BinaryHeap<HeapItem> {
         let cuts = self.range_cuts(cursors, params.ranges as usize, params.range_mass);
-        let shared = AtomicU32::new(0.0f32.to_bits());
+        // scores are non-negative, so their bits order as they do; a floor
+        // below zero (or off) starts the ranges at zero, as before
+        let shared = AtomicU32::new(params.floor.max(0.0).to_bits());
         let runs: Vec<(BinaryHeap<HeapItem>, EvalStats)> = std::thread::scope(|s| {
             let others: Vec<_> = (1..cuts.len() - 1)
                 .map(|r| {
@@ -3556,6 +3628,7 @@ mod tests {
                                 ranges: 0,
                                 range_mass: false,
                                 range_min: 0.0,
+                                floor: f32::NEG_INFINITY,
                             };
                             let bmw = Bm25Params {
                                 block_max: true,
@@ -3620,6 +3693,7 @@ mod tests {
                     ranges: 0,
                     range_mass: false,
                     range_min: 0.0,
+                    floor: f32::NEG_INFINITY,
                 };
                 let want = ix.search_weighted(&base, 100, p, None, None);
                 assert!(!want.is_empty());
@@ -3653,6 +3727,7 @@ mod tests {
                 ranges: 0,
                 range_mass: false,
                 range_min: 0.0,
+                floor: f32::NEG_INFINITY,
             };
             let first = ix.search_with(&q, 100, p, None, None);
             for _ in 0..50 {
@@ -3910,6 +3985,151 @@ mod tests {
         }
         // the queries did shrink the essential set mid-query
         assert!(dropped > 0);
+    }
+
+    #[test]
+    fn a_floor_at_most_the_k_th_score_changes_no_result_and_takes_no_more_steps() {
+        use rand::RngExt;
+        let (raw, mut rng) = random_index(51, 20000);
+        let (mut packed, _) = random_index(51, 20000);
+        packed.pack().unwrap();
+        let queries: Vec<String> = (0..30)
+            .map(|_| {
+                let n = 1 + rng.random_range(0..12usize);
+                (0..n)
+                    .map(|_| random_word(&mut rng))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+            .collect();
+        let mut deleted = vec![false; raw.num_docs()];
+        for d in deleted.iter_mut().step_by(5) {
+            *d = true;
+        }
+        let (mut with, mut without, mut checked, mut above) = (0u64, 0u64, 0, 0);
+        for ix in [&raw, &packed] {
+            for q in &queries {
+                for k in [1, 3, 10, 100] {
+                    for del in [None, Some(deleted.as_slice())] {
+                        for base in [
+                            Bm25Params::default(),
+                            Bm25Params {
+                                prefetch: 8,
+                                norm_table: true,
+                                fused_pivot: true,
+                                ..Bm25Params::default()
+                            },
+                            Bm25Params {
+                                ranges: 3,
+                                ..Bm25Params::default()
+                            },
+                            Bm25Params {
+                                block_maxscore: true,
+                                ..Bm25Params::default()
+                            },
+                        ] {
+                            let mut w0 = EvalStats::default();
+                            let want = ix.search_with_stats(q, k, base, None, del, &mut w0);
+                            if want.len() < k {
+                                continue;
+                            }
+                            let kth = want[k - 1].score;
+                            let below = f32::from_bits(kth.to_bits() - 1);
+                            for floor in [kth, below, kth * 0.5, 0.0, f32::NEG_INFINITY] {
+                                let p = Bm25Params { floor, ..base };
+                                let mut w = EvalStats::default();
+                                let got = ix.search_with_stats(q, k, p, None, del, &mut w);
+                                assert_eq!(want.len(), got.len(), "{q} k {k} {p:?}");
+                                for (x, y) in want.iter().zip(&got) {
+                                    assert_eq!(
+                                        (x.doc, x.score.to_bits()),
+                                        (y.doc, y.score.to_bits()),
+                                        "{q} k {k} {p:?}"
+                                    );
+                                }
+                                if base.ranges == 0 {
+                                    assert!(w.steps <= w0.steps, "{q} k {k} {p:?}");
+                                    if floor == kth {
+                                        with += w.steps;
+                                        without += w0.steps;
+                                    }
+                                }
+                                checked += 1;
+                            }
+                            // above the k-th score: every document clearly above
+                            // the floor is still found, in its place
+                            if kth > 0.0 {
+                                let floor = kth * 1.5;
+                                let p = Bm25Params { floor, ..base };
+                                let got = ix.search_with_stats(
+                                    q,
+                                    k,
+                                    p,
+                                    None,
+                                    del,
+                                    &mut EvalStats::default(),
+                                );
+                                for (i, x) in want.iter().enumerate() {
+                                    if x.score > floor * (1.0 + 1e-4) + 1e-5 {
+                                        assert_eq!(
+                                            (got[i].doc, got[i].score.to_bits()),
+                                            (x.doc, x.score.to_bits()),
+                                            "{q} k {k} {p:?}"
+                                        );
+                                        above += 1;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(checked > 2000, "{checked}");
+        assert!(above > 50, "{above}");
+        // starting at the k-th score saves steps overall
+        assert!(with < without, "{with} {without}");
+    }
+
+    #[test]
+    fn a_term_s_k_th_part_is_a_floor_for_the_whole_query() {
+        use rand::RngExt;
+        let (ix, mut rng) = random_index(52, 5000);
+        let mut floors = 0;
+        for _ in 0..200 {
+            let n = 1 + rng.random_range(0..8usize);
+            let q: String = (0..n)
+                .map(|_| random_word(&mut rng))
+                .collect::<Vec<_>>()
+                .join(" ");
+            for k in [1, 5, 20] {
+                let p = Bm25Params::default();
+                let parts = ix.term_top_scores(&q, k, p, None, None);
+                let want = ix.search_with(&q, k, p, None, None);
+                let toks = ix.analyzer.analyze(&q);
+                let distinct: std::collections::HashSet<&String> = toks.iter().collect();
+                assert_eq!(parts.len(), distinct.len(), "{q}");
+                for (t, c, scores) in &parts {
+                    assert_eq!(*c, toks.iter().filter(|u| *u == t).count() as f32, "{q}");
+                    // the same scores a weighted search of the term alone gives
+                    let alone = ix.search_weighted_stats(
+                        &[(t.as_str(), *c)],
+                        k,
+                        p,
+                        None,
+                        None,
+                        &mut EvalStats::default(),
+                    );
+                    let bits: Vec<u32> = alone.iter().map(|h| h.score.to_bits()).collect();
+                    assert_eq!(scores.iter().map(|s| s.to_bits()).collect::<Vec<_>>(), bits);
+                    if scores.len() == k && want.len() == k {
+                        assert!(scores[k - 1] <= want[k - 1].score, "{q} {t} k {k}");
+                        floors += 1;
+                    }
+                }
+            }
+        }
+        assert!(floors > 100, "{floors}");
     }
 
     #[test]

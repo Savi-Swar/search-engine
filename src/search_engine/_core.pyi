@@ -99,7 +99,11 @@ class InvertedIndex:
         k: int = 10,
         cpu: bool = False,
         stats: Stats | None = None,
+        floors: list[float] | None = None,
     ) -> list[tuple[list[tuple[int, int]], int, dict[str, int]]]: ...
+    def term_top_scores(
+        self, query: str, k: int = 10, stats: Stats | None = None
+    ) -> list[tuple[str, float, list[float]]]: ...
 
 class Hnsw:
     def __init__(
