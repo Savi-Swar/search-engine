@@ -312,3 +312,27 @@ def test_the_outcome_command_rescores_the_committed_run(tmp_path) -> None:
     assert json.loads((tmp_path / "shard_floor_nq_outcome.json").read_text()) == json.loads(
         (res / "shard_floor_nq_outcome.json").read_text()
     )
+
+
+def test_a_timed_run_whose_steps_differ_is_counted(layouts) -> None:
+    paths = layouts[4]
+    stats = summed_stats(paths, QUERIES)
+    ixs = [InvertedIndex.load(str(p)) for p in paths]
+    floors, _ = sf.floors_for(ixs, QUERIES, 5, stats)
+    per, _, _ = sf.exact_pass(ixs, QUERIES, 5, stats, floors, None)
+    per["indep"]["steps"][0] += 1
+    # indep and indep2 each run twice against indep's count
+    assert sf.timed_block(ixs, QUERIES, 5, stats, floors, per)["steps_off"] == 4
+
+
+def test_a_drop_in_the_a_a_arm_counts_as_noise() -> None:
+    run = fake_run()
+    run["layouts"][1]["blocks"][1]["over_indep"]["indep2"] = 0.96
+    assert sf.ratios(run)["4"]["aa_noise"] == pytest.approx(0.04)
+
+
+def test_a_value_exactly_at_its_bound_holds(monkeypatch) -> None:
+    monkeypatch.setattr(sf, "claim_values", lambda run: {c[0]: c[3] for c in sf.CLAIMS})
+    scored = sf.score({})
+    assert {c["op"] for c in scored} == {"eq", "ge", "le"}
+    assert all(c["held"] for c in scored)

@@ -2086,9 +2086,9 @@ impl InvertedIndex {
         work: &mut EvalStats,
     ) -> BinaryHeap<HeapItem> {
         let cuts = self.range_cuts(cursors, params.ranges as usize, params.range_mass);
-        // scores are non-negative, so their bits order as they do; a floor
-        // below zero (or off) starts the ranges at zero, as before
-        let shared = AtomicU32::new(params.floor.max(0.0).to_bits());
+        // every range starts its own threshold at `params.floor`, so the
+        // shared score starts at zero, as without a floor
+        let shared = AtomicU32::new(0.0f32.to_bits());
         let runs: Vec<(BinaryHeap<HeapItem>, EvalStats)> = std::thread::scope(|s| {
             let others: Vec<_> = (1..cuts.len() - 1)
                 .map(|r| {
@@ -4092,6 +4092,36 @@ mod tests {
     }
 
     #[test]
+    fn a_floor_holds_the_threshold_up_while_the_heap_fills_with_lower_scores() {
+        // d0, short and with "b" only, is scored and fills the heap's first
+        // slot low; the long "b"-only documents after the first "a b" cannot
+        // reach the k-th score with "a"'s bound, so a floor at that score
+        // skips them, while a threshold taken from the heap scores them
+        let mut b = IndexBuilder::new();
+        b.add("d0", "bee");
+        b.add("d1", "ant bee");
+        for i in 0..6 {
+            b.add(&format!("long{i}"), "bee zed zed zed zed zed zed zed zed");
+        }
+        b.add("d2", "ant bee");
+        let ix = b.build();
+        let p = Bm25Params::default();
+        let mut w0 = EvalStats::default();
+        let want = ix.search_with_stats("ant bee", 2, p, None, None, &mut w0);
+        assert_eq!(want.len(), 2);
+        let floor = want[1].score;
+        let mut w = EvalStats::default();
+        let got = ix.search_with_stats("ant bee", 2, Bm25Params { floor, ..p }, None, None, &mut w);
+        let bits = |h: &[Hit]| {
+            h.iter()
+                .map(|x| (x.doc, x.score.to_bits()))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(bits(&got), bits(&want));
+        assert!(w0.scored >= w.scored + 6, "{} {}", w0.scored, w.scored);
+    }
+
+    #[test]
     fn a_term_s_k_th_part_is_a_floor_for_the_whole_query() {
         use rand::RngExt;
         let (ix, mut rng) = random_index(52, 5000);
@@ -4105,6 +4135,9 @@ mod tests {
             for k in [1, 5, 20] {
                 let p = Bm25Params::default();
                 let parts = ix.term_top_scores(&q, k, p, None, None);
+                // a floor in the caller's params does not cut the one-term scores
+                let high = Bm25Params { floor: 1e9, ..p };
+                assert_eq!(ix.term_top_scores(&q, k, high, None, None), parts, "{q}");
                 let want = ix.search_with(&q, k, p, None, None);
                 let toks = ix.analyzer.analyze(&q);
                 let distinct: std::collections::HashSet<&String> = toks.iter().collect();
