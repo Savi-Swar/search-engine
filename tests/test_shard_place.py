@@ -4,7 +4,9 @@ and ratios, the scorer, and one real block per kind of arm."""
 
 import argparse
 import copy
+import json
 import sys
+from pathlib import Path
 
 import pytest
 from test_shard_rs import QUERIES, built
@@ -324,3 +326,77 @@ def test_the_checks_count_every_fault() -> None:
     run["layouts"][1]["blocks"][0]["allowed_cpus"][2] = "0-3"
     run["layouts"][0]["blocks"][7]["search_threads"] = [1]
     assert claim_values(run)["placed"] == 2
+
+
+RESULTS = Path(__file__).resolve().parents[1] / "results"
+
+
+def basis_numbers() -> dict[str, float]:
+    """The prediction's basis, rebuilt from committed files: PR 120's NQ run
+    of ``bench/shard_prof.py`` (``shard_prof_nq.json``: its setup is this
+    harness's ``free`` arm with the coordinator on the shards' vCPUs) and
+    this harness's SciFact smoke run (``shard_place_smoke.json``)."""
+    run = json.loads((RESULTS / "shard_prof_nq.json").read_text())
+    s = {(r["shards"], r["clients"]): r for r in run["summary"]}
+    ip = {lay["shards"]: lay["in_process"] for lay in run["layouts"]}
+    q = {(n, c): n * s[(n, c)]["shard_ms_per_request"] for n, c in s}
+    smoke = json.loads((RESULTS / "shard_place_smoke.json").read_text())
+    sv = claim_values(smoke)
+    return {
+        "q_1_1": q[(1, 1)],
+        "q_1_8": q[(1, 8)],
+        "q_4_1": q[(4, 1)],
+        "q_4_8": q[(4, 8)],
+        "split_1": q[(4, 1)] / q[(1, 1)],
+        "split_8": q[(4, 8)] / q[(1, 8)],
+        "load_1": q[(1, 8)] / q[(1, 1)],
+        "qps_1_8": s[(1, 8)]["qps"],
+        "qps_4_8": s[(4, 8)]["qps"],
+        "mig_4_1": s[(4, 1)]["per_request"]["cpu-migrations"],
+        "mig_4_8": s[(4, 8)]["per_request"]["cpu-migrations"],
+        "ip_1": ip[1]["summed"]["cpu_ms_per_query"],
+        "ip_4": ip[4]["summed"]["cpu_ms_per_query"],
+        "ip_split": ip[4]["summed"]["cpu_ms_per_query"] / ip[1]["summed"]["cpu_ms_per_query"],
+        "steps_1": ip[1]["summed"]["steps_per_query"],
+        "steps_4": ip[4]["summed"]["steps_per_query"],
+        "steps_split": ip[4]["summed"]["steps_per_query"] / ip[1]["summed"]["steps_per_query"],
+        "ns_step_1": 1e6 * ip[1]["summed"]["cpu_ms_per_query"] / ip[1]["summed"]["steps_per_query"],
+        "ns_step_4": 1e6 * ip[4]["summed"]["cpu_ms_per_query"] / ip[4]["summed"]["steps_per_query"],
+        "stage_spread": ip[1]["summed"]["cpu_ms_per_query"] / ip[1]["own"]["cpu_ms_per_query"],
+        "smoke_exact": sv["exact"],
+        "smoke_clean": sv["clean"],
+        "smoke_placed": sv["placed"],
+        "smoke_noise": sv["ip_noise_1"],
+        "smoke_t1_4_8": sv["t1_4_8_qps"],
+    }
+
+
+def test_the_prediction_states_the_claims_and_the_basis_it_was_built_from() -> None:
+    p = json.loads((RESULTS / "shard_place_nq_prediction.json").read_text())
+    assert [(c["id"], c["op"], c["bound"]) for c in p["claims"]] == [
+        (c, op, b) for c, _, op, b in CLAIMS
+    ]
+    assert all(0 < c["p"] < 1 for c in p["claims"])
+    v = basis_numbers()
+    text = " ".join(p["basis"])
+    for frag in (
+        f"shard CPU per query {v['q_1_1']:.3f} and {v['q_1_8']:.3f} ms at 1 shard",
+        f"{v['q_4_1']:.3f} and {v['q_4_8']:.3f} ms at 4 shards",
+        f"the split cost {v['split_1']:.2f} with one client and {v['split_8']:.2f} with eight",
+        f"{v['qps_1_8']:.0f} at 1 shard and {v['qps_4_8']:.0f} at 4",
+        f"{v['mig_4_1']:.2f} CPU migrations a shard request at 4 shards with one client and "
+        f"{v['mig_4_8']:.2f} with eight",
+        f"{v['ip_1']:.3f} ms a query at 1 shard and {v['ip_4']:.3f} summed over 4 "
+        f"(split {v['ip_split']:.3f})",
+        f"{v['steps_1']:,.0f} and {v['steps_4']:,.0f} MaxScore steps "
+        f"(split {v['steps_split']:.2f})",
+        f"{v['ns_step_1']:.1f} ns a step at 1 shard against {v['ns_step_4']:.1f} at 4",
+        f"differed by {v['stage_spread'] - 1:.3f}",
+        f"a query cost {v['load_1']:.2f} times its one-client cost",
+        f"{v['smoke_exact']} faults in the top-k checks, {v['smoke_clean']} in the timed rows, and "
+        f"{v['smoke_placed']} shard processes off",
+    ):
+        assert frag in text, frag
+    assert v["smoke_exact"] == v["smoke_clean"] == v["smoke_placed"] == 0
+    assert "--arms free=0-2:3 t1=0-2:1 core=0,2:3 one=0:3" in p["command"]
+    assert "50112347111" in " ".join(p["limits"]) and "50116057497" in " ".join(p["limits"])
