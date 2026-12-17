@@ -1,0 +1,156 @@
+{
+  "written_at": "2026-12-17T17:43:21+00:00",
+  "written_before": "the NQ run of bench/shard_place.py; frozen once pushed",
+  "roadmap_row": "Distributed index: 50M documents, 10k QPS across the cluster, p99 under 50 ms",
+  "question": "PR 120 found a loaded 4-shard se-shard layout spending about 1.4 times its in-process search CPU per query, with one client as with eight, the server around the search costing about 5%. Is that excess the shard searches sharing the host's cores (a placement lever), or the split itself (a search lever)?",
+  "change": "none: a measurement of placements already available (taskset lists and SE_SHARD_THREADS).",
+  "command": "uv run python -m search_engine.bench.shard_place nq --shards 1 4 --clients 1 8 --blocks 2 --seconds 12 --warmup 2 --check 200 --arms free=0-2:3 t1=0-2:1 core=0,2:3 one=0:3 --coord-cpus 3 --client-cpus 3 --out shard_place_nq",
+  "where": "one GitHub Actions ubuntu-latest runner through ~/Projects/bin/offload -L, built release; the arms assume 4 vCPUs with vCPUs 0 and 1 on one core and 2 and 3 on the other (lscpu -e is in the log, and each block records its shards' allowed CPUs); every claim compares numbers from this one run",
+  "arms": {
+    "free": "shards on vCPUs 0-2, 3 search threads each (PR 120's placement)",
+    "t1": "vCPUs 0-2, 1 search thread each",
+    "core": "vCPUs 0 and 2, one hyperthread of each core, 3 threads each",
+    "one": "vCPU 0 alone with its sibling idle: no two shard searches run at once",
+    "all": "the coordinator (one thread) and the generator on vCPU 3; per layout the blocks run free, t1, core, one, one, core, t1, free with fresh processes, each warmed on every query"
+  },
+  "definitions": {
+    "shard CPU per query": "the server side's CPU less the coordinator's (/proc) over the queries the coordinator handled, summed over the shards; each value is the median of the arm's two blocks",
+    "split": "an arm's shard CPU per query at 4 shards over 1 shard, at one client count",
+    "in process": "the layout's shards searched in the driver on one thread with the summed statistics, by shard (each shard over every query) and by query (every shard for one query), each the mean of two passes in the order by shard, by query, by query, by shard",
+    "ip_locality": "by query over by shard at 4 shards, over the same ratio at 1 shard, where the two orders are the same work and differ only in the call pattern"
+  },
+  "basis": [
+    "PR 120's NQ run (results/shard_prof_nq.json, AMD EPYC 9V45; its placement is this run's free arm with the coordinator on the shards' vCPUs): shard CPU per query 3.479 and 3.753 ms at 1 shard with 1 and 8 clients, 5.772 and 5.701 ms at 4 shards, so the split cost 1.66 with one client and 1.52 with eight; q/s at 8 clients 767 at 1 shard and 496 at 4; 1.06 CPU migrations a shard request at 4 shards with one client and 0.11 with eight.",
+    "Its in-process stage, by shard with the summed statistics: 3.683 ms a query at 1 shard and 3.845 summed over 4 (split 1.044), for 81,152 and 106,305 MaxScore steps (split 1.31): 45.4 ns a step at 1 shard against 36.2 at 4. Each quarter's k-th score rises more slowly, so the split takes more steps, and searched by shard each quarter's hot data stays in the caches, so a step costs less. The stage's two passes over the same work differed by 0.033.",
+    "With three searches at once on vCPUs 0-2 (1 shard, 8 clients) a query cost 1.08 times its one-client cost: sharing the cores' hyperthreads cost little there.",
+    "This harness's SciFact smoke run (results/shard_place_smoke.json, offload 50116057497 at e533e7a, AMD EPYC 9V74, one block per arm; SciFact's search is under 0.1 ms, so it checks the harness, not the sizes): 0 faults in the top-k checks, 0 in the timed rows, and 0 shard processes off their arm's CPUs or threads. A first smoke run (offload 50112347111) warmed 200 queries and fetched statistics for unseen terms in the timed rows; blocks now warm every query.",
+    "The model: the loaded 4-shard excess is mostly the split, more steps at a quarter's size that lose their in-process cache advantage when a query touches all four quarters, and hyperthread sharing adds under a tenth. So searched by query in process the split costs about its step ratio, the one arm keeps most of the excess, one hyperthread per core saves under a tenth, one search thread per shard serves 4 shards as well and 1 shard far worse, and three vCPUs serve more than two."
+  ],
+  "claims": [
+    {
+      "id": "exact",
+      "claim": "every block agrees with one process up to tie order and answers every query eq 0",
+      "op": "eq",
+      "bound": 0,
+      "p": 0.95
+    },
+    {
+      "id": "clean",
+      "claim": "generator errors, two-phase or stale queries and statistics fetches in timed rows eq 0",
+      "op": "eq",
+      "bound": 0,
+      "p": 0.9
+    },
+    {
+      "id": "placed",
+      "claim": "shard processes not running se-shard on their arm's CPUs and threads eq 0",
+      "op": "eq",
+      "bound": 0,
+      "p": 0.95
+    },
+    {
+      "id": "split_free_1",
+      "claim": "free, 1 client: shard CPU per query, 4 shards over 1 ge 1.4",
+      "op": "ge",
+      "bound": 1.4,
+      "p": 0.8
+    },
+    {
+      "id": "split_free_8",
+      "claim": "free, 8 clients: shard CPU per query, 4 shards over 1 ge 1.3",
+      "op": "ge",
+      "bound": 1.3,
+      "p": 0.8
+    },
+    {
+      "id": "split_one_1",
+      "claim": "one, 1 client: shard CPU per query, 4 shards over 1 ge 1.25",
+      "op": "ge",
+      "bound": 1.25,
+      "p": 0.6
+    },
+    {
+      "id": "one_4_1",
+      "claim": "4 shards, 1 client: one over free, shard CPU per query ge 0.85",
+      "op": "ge",
+      "bound": 0.85,
+      "p": 0.65
+    },
+    {
+      "id": "core_4_8",
+      "claim": "4 shards, 8 clients: core over free, shard CPU per query ge 0.9",
+      "op": "ge",
+      "bound": 0.9,
+      "p": 0.6
+    },
+    {
+      "id": "t1_4_8_qps",
+      "claim": "4 shards, 8 clients: t1 over free, q/s ge 0.95",
+      "op": "ge",
+      "bound": 0.95,
+      "p": 0.7
+    },
+    {
+      "id": "t1_1_8_qps",
+      "claim": "1 shard, 8 clients: t1 over free, q/s le 0.6",
+      "op": "le",
+      "bound": 0.6,
+      "p": 0.9
+    },
+    {
+      "id": "free_over_core_4_8_qps",
+      "claim": "4 shards, 8 clients: free over core, q/s ge 1.15",
+      "op": "ge",
+      "bound": 1.15,
+      "p": 0.7
+    },
+    {
+      "id": "ip_by_query_split",
+      "claim": "in process, by query: 4 shards over 1, CPU per query ge 1.2",
+      "op": "ge",
+      "bound": 1.2,
+      "p": 0.6
+    },
+    {
+      "id": "ip_by_shard_split",
+      "claim": "in process, by shard: 4 shards over 1, CPU per query le 1.1",
+      "op": "le",
+      "bound": 1.1,
+      "p": 0.85
+    },
+    {
+      "id": "ip_steps_split",
+      "claim": "in process: 4 shards over 1, MaxScore steps per query ge 1.2",
+      "op": "ge",
+      "bound": 1.2,
+      "p": 0.9
+    },
+    {
+      "id": "ip_noise_1",
+      "claim": "in process, 1 shard: by query over by shard, distance from 1 le 0.05",
+      "op": "le",
+      "bound": 0.05,
+      "p": 0.8
+    },
+    {
+      "id": "ip_locality",
+      "claim": "in process: by query over by shard at 4 shards, over the same at 1 shard ge 1.1",
+      "op": "ge",
+      "bound": 1.1,
+      "p": 0.55
+    }
+  ],
+  "scored_by": "python -m search_engine.bench.shard_place outcome shard_place_nq (shard_place.CLAIMS) into results/shard_place_nq_outcome.json",
+  "decisions": [
+    "If exact, clean or placed fails, no placement number is reported.",
+    "If split_one_1 and ip_by_query_split hold and core_4_8 holds, the excess is the split, not placement: the next lever is in the search across shards (each shard's top-k bound starting from what the others already reached), and the README's placement advice is the arm with the most q/s at 8 clients.",
+    "If split_one_1 misses and one_4_1 or core_4_8 misses, shard searches sharing cores make the excess: the next lever is placement (shards pinned one per core, or fewer shard processes per host).",
+    "Mixed results are reported claim by claim, with no lever named from a claim that missed."
+  ],
+  "limits": [
+    "One run on one runner: 4 vCPUs on 2 cores shared by the shards, the coordinator and the generator; vCPU 3, the sibling of vCPU 2, runs the coordinator and the generator in every arm.",
+    "No cycle or cache counters on the runner VM, so causes are read from which arms and orders differ, not counted.",
+    "The core and one arms have fewer vCPUs than free, so their q/s compare capacity, and their CPU per query compares cost per query.",
+    "Before this file was pushed the harness ran twice on SciFact (offloads 50112347111 at cba9991 and 50116057497 at e533e7a), never on NQ."
+  ]
+}

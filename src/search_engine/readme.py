@@ -860,6 +860,29 @@ def shard_prof() -> str:
     return "\n".join(rows)
 
 
+def shard_place() -> str:
+    """se-shard placements on one runner (results/shard_place_nq_outcome.json):
+    each cell is the median of the arm's two blocks."""
+    d = J("shard_place_nq_outcome")
+    arms = {a["name"]: a for a in J("shard_place_nq")["arms"]}
+    free = {(r["shards"], r["clients"]): r for r in d["summary"] if r["arm"] == "free"}
+    rows = [
+        "| Shards (single machine) | Clients | Arm | Shard vCPUs | Search threads per shard "
+        "| Shard CPU ms per query | Over free | q/s | Over free | p99 ms |",
+        "|---:|---:|---|---|---:|---:|---:|---:|---:|---:|",
+    ]
+    for r in sorted(d["summary"], key=lambda r: (r["shards"], r["clients"])):
+        f = free[(r["shards"], r["clients"])]
+        a = arms[r["arm"]]
+        rows.append(
+            f"| {r['shards']} | {r['clients']} | {r['arm']} | {a['cpus']} | {a['threads']} "
+            f"| {r['shard_cpu_ms_per_query']:.2f} "
+            f"| {r['shard_cpu_ms_per_query'] / f['shard_cpu_ms_per_query']:.2f} "
+            f"| {r['qps']:.0f} | {r['qps'] / f['qps']:.2f} | {r['p99']:.1f} |"
+        )
+    return "\n".join(rows)
+
+
 def xproc_faults() -> str:
     """A serve process of shard 0 killed under open-loop load, with and
     without a second replica (results/xproc_scale_nq.json, ``faults``)."""
@@ -1834,6 +1857,7 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "coord_rs": coord_rs,
     "shard_rs": shard_rs,
     "shard_prof": shard_prof,
+    "shard_place": shard_place,
     "ltr_sim": ltr_sim,
     "evaluator_ab": evaluator_ab,
     "evaluator_ab_runs": evaluator_ab_runs,

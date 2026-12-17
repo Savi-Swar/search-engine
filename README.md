@@ -1097,6 +1097,31 @@ At 8 clients `se-shard` uses 0.87, 0.81 and 0.73 of serve's shard CPU per query 
 
 The server is not where a shard's CPU goes: at 8 clients the search takes 0.988 of it at 1 shard and 0.952 at 4, and everything else, HTTP, JSON, the runtime, the allocator and the kernel together, costs 0.045 and 0.068 ms a shard request. At 4 shards the search itself costs 1.42 times its in-process cost with one client and 1.41 with eight, so it is the four shard searches running side by side on 3 vCPUs that cost more, not the load; at 1 shard the loaded search is level with its in-process cost within the windows' spread, which missed the one claim that expected 8 clients to slow it (1.007 against 1.15; the basis came from another CPU). The runner counts no cycles or cache misses, so this run does not split the 4-shard excess between the caches, the shared hyperthreads and the shards moving between CPUs (1.06 moves a shard request with one client). The next step is placement: how a host's shard processes share its cores, measured against free placement; nothing in `se-shard`'s server path is worth a change now.
 
+**How a host's shards share its cores.** `bench/shard_place.py` runs the same layouts under four placements of the shard processes: `free` (vCPUs 0-2, 3 search threads each, as above), `t1` (the same vCPUs, 1 thread each), `core` (vCPUs 0 and 2, one hyperthread of each core) and `one` (vCPU 0 alone, so no two shard searches run at once), with the coordinator and the generator on vCPU 3 in every arm. The arms run forward then back per layout with fresh processes, every block exact and every shard on its arm's CPUs and threads; an in-process stage searches the shards by shard and by query with the summed statistics. One runner (`AMD EPYC 9V74`, `results/shard_place_nq.json`); 12 of 16 claims written before the run held (`results/shard_place_nq_prediction.json`, `results/shard_place_nq_outcome.json`).
+
+<!-- BEGIN GENERATED: shard_place -->
+| Shards (single machine) | Clients | Arm | Shard vCPUs | Search threads per shard | Shard CPU ms per query | Over free | q/s | Over free | p99 ms |
+|---:|---:|---|---|---:|---:|---:|---:|---:|---:|
+| 1 | 1 | free | 0-2 | 3 | 4.92 | 1.00 | 198 | 1.00 | 18.7 |
+| 1 | 1 | t1 | 0-2 | 1 | 5.23 | 1.06 | 188 | 0.95 | 19.8 |
+| 1 | 1 | core | 0,2 | 3 | 6.13 | 1.25 | 158 | 0.80 | 22.5 |
+| 1 | 1 | one | 0 | 3 | 5.59 | 1.14 | 172 | 0.87 | 21.6 |
+| 1 | 8 | free | 0-2 | 3 | 5.62 | 1.00 | 523 | 1.00 | 33.3 |
+| 1 | 8 | t1 | 0-2 | 1 | 5.17 | 0.92 | 198 | 0.38 | 75.4 |
+| 1 | 8 | core | 0,2 | 3 | 5.81 | 1.03 | 343 | 0.66 | 52.6 |
+| 1 | 8 | one | 0 | 3 | 5.83 | 1.04 | 171 | 0.33 | 103.5 |
+| 4 | 1 | free | 0-2 | 3 | 9.00 | 1.00 | 235 | 1.00 | 11.5 |
+| 4 | 1 | t1 | 0-2 | 1 | 8.94 | 0.99 | 238 | 1.01 | 11.5 |
+| 4 | 1 | core | 0,2 | 3 | 7.60 | 0.85 | 228 | 0.97 | 12.5 |
+| 4 | 1 | one | 0 | 3 | 7.77 | 0.86 | 125 | 0.53 | 23.2 |
+| 4 | 8 | free | 0-2 | 3 | 9.08 | 1.00 | 329 | 1.00 | 51.4 |
+| 4 | 8 | t1 | 0-2 | 1 | 8.78 | 0.97 | 326 | 0.99 | 47.1 |
+| 4 | 8 | core | 0,2 | 3 | 7.67 | 0.85 | 264 | 0.80 | 61.4 |
+| 4 | 8 | one | 0 | 3 | 7.96 | 0.88 | 126 | 0.38 | 128.8 |
+<!-- END GENERATED: shard_place -->
+
+The split is real work: with the four shard searches never running at once (`one`), the 4-shard layout still cost 1.39 times the 1-shard layout's CPU per query with one client, close to the 1.31 times the MaxScore steps it takes, an exact count (each quarter's k-th score rises more slowly); with `free` placement it cost 1.83 times. Placement moved the cost by about the size of this runner's drift: the same arm's two blocks differed by more than a quarter in one cell, so `core`'s 0.845 of `free`'s CPU per query, on two vCPUs and at 0.80 of its q/s, is not resolved, and no placement change is recommended from this run. One search thread per shard serves 4 shards as well as three (0.99 of the q/s) and caps 1 shard at 0.38. The next lever is in the search across shards: each shard's top-k bound starting from what the other shards have already reached.
+
 ### Click logging and interleaving
 
 Online evaluation infrastructure for the learning-to-rank row: `/search?interleave=bm25,hybrid` merges two rankers' lists by team draft and tags each result with its team, `POST /click` records clicks against the returned `query_id`, and `/interleaving` reports wins per ranker with a 95% confidence interval (`SE_CLICK_LOG` turns it on; the log is JSONL with no user identifiers). Before any real traffic exists, the harness is checked with simulated users on SciFact: ranker A is our BM25, ranker B is the same index with length normalisation off (`b = 0`), a known worse ranker (nDCG@10 0.6777 against 0.6655, a gap of 1.22 points). Users follow a cascade click model over the qrels: click a relevant result with probability 0.7, stop after a click with probability 0.5, never click a non-relevant one. Impressions and clicks go through the same `ClickLog` the server writes.
