@@ -1,0 +1,158 @@
+{
+  "written_at": "2026-12-17",
+  "written_before": "the run: this file is committed and pushed before the offload job that runs the command below, and is frozen once pushed (corrections go in a dated addendum)",
+  "roadmap_row": "Distributed index: 50M documents, 10k QPS across the cluster, p99 < 50 ms (README Targets: needs a cluster; not claimed). This run measures the per-query CPU that sets how many vCPUs 10k QPS needs; it claims no cluster.",
+  "question": "With the coordinator compiled, does a compiled shard server cut the shards' CPU per query, and with it raise the q/s the same machine serves, with the same results?",
+  "change": "crates/shard (binary se-shard): /health, /stats and /search of a serve process that holds only a lexical index, over the same index file and the same searchcore calls, without uvicorn, FastAPI or pydantic. bench/shard_rs.py runs one se-coordinator (SE_COORD_THREADS=1, one-trip path) in front of two arms of shard processes: py (uvicorn search_engine.serve:app) and rs (se-shard, SE_SHARD_THREADS=3).",
+  "command": "cargo build --release -p shard -p coordinator -p loadgen && uv run python -m search_engine.bench.shard_rs nq --shards 1 2 4 --server-cpus 0-2 --client-cpus 3 --concurrency 1 8 32 --seconds 20 --warmup 3 --check 200 --shard-threads 3 --out shard_rs_nq",
+  "where": "one GitHub Actions ubuntu-latest runner (4 vCPUs on 2 cores) through ~/Projects/bin/offload -L, as the coord_ab, coord_workers and coord_rs runs; the CPU model is recorded, not chosen. Shards and the coordinator are pinned to vCPUs 0-2, the compiled generator and the driver to vCPU 3.",
+  "arms": {
+    "py": "uvicorn search_engine.serve:app shard processes",
+    "rs": "se-shard shard processes, SE_SHARD_THREADS=3"
+  },
+  "order": "per layout the blocks run py, rs, rs, py, each with fresh shard processes and a fresh coordinator",
+  "definitions": [
+    "A block: fresh shards and one fresh se-coordinator, every NQ query sent once untimed (fills the coordinator's term cache), the first 200 checked against one serve process over the whole corpus (same documents up to the order of equal scores), then closed-loop rows at 1, 8 and 32 clients, 20 s each after 3 s of warm-up.",
+    "q/s, p50 and p99 of a row are the generator's (external latency); an arm's value at a layout and client count is the median of its two blocks, and a ratio is rs over py.",
+    "vCPUs busy: user + system CPU from /proc over the row's wall time, warm-up included, of every shard and the coordinator (the server side).",
+    "Shard CPU per query: the server side's CPU minus the coordinator's, over the queries the coordinator handled in the same window (its own path counts, warm-up included), as in coord_workers and coord_rs.",
+    "Server vCPUs for 10,000 q/s: 10,000 over the row's q/s per busy server vCPU. A projection from one 3-vCPU server side at 8 clients, not a cluster measurement.",
+    "In-process search CPU: before a layout's blocks, the driver loads each of its shard indexes and searches every query on one thread with the index's own statistics (profile_batch with cpu=True), one untimed pass then one measured; the layout's value is the sum over its shards of thread CPU per query."
+  ],
+  "basis": [
+    "results/coord_rs_nq.json (Intel(R) Xeon(R) 6975P-C, same pinning), the rs1 arm (one se-coordinator in front of Python shards) at 8 clients, per block and then the median: 1 shard 707 q/s, shards 3.78 ms a query, server side 2.73 vCPUs busy, p99 30.2 ms; 2 shards 551 q/s, 5.02 ms, 2.83 vCPUs, p99 32.9 ms; 4 shards 409 q/s, 6.89 ms, 2.91 vCPUs, p99 39.6 ms. At 4 shards that is 71.2 server vCPUs for 10,000 q/s.",
+    "results/query_cost_nq.json (INTEL(R) XEON(R) PLATINUM 8573C): perf samples of one serve process over the whole NQ index at 8 clients put 86.1% of its CPU in the Rust extension, 2.0% in the kernel and 11.8% in the interpreter, pydantic, libc and the rest; its CPU per query was 4.41 ms, so 0.52 ms of a request was Python's.",
+    "A model, not a measurement: a Python shard request costs O beyond its search and an se-shard request o, with o 0.05 to 0.15 ms (assumed; no number from this laptop is used). O is at least the profile's 11.8% of the 1-shard 3.78 ms, 0.45 ms, and at most 1.04 ms, the most that leaves 4 shards' search no cheaper than one shard's ((6.89 - 3.78) / 3). Then rs over py shard CPU per query, (C - n(O - o)) / C at n shards, is 0.74 to 0.92 at 1 shard, 0.61 to 0.88 at 2 and 0.43 to 0.83 at 4, and if the server side stays as busy, q/s rises 1.09 to 1.35, 1.13 to 1.65 and 1.21 to 2.34 times.",
+    "The same model splits 4 shards' Python CPU into search and overhead: search summed over the 4 shards is 1.00 to 1.53 times one shard's, the low end with O at 1.04 ms. The in-process stage measures that ratio directly, on an idle vCPU and with each shard's own statistics.",
+    "At 1 shard the server side was 2.73 of its 3 vCPUs busy, so less of a saving turns into q/s there than at 4 shards (2.91)."
+  ],
+  "claims": [
+    {
+      "id": "exact",
+      "op": "eq",
+      "bound": 0,
+      "claim": "Every block, Python or compiled shards, answers all 200 checked queries like one serve process over the whole corpus up to tie order, and its warm pass answers every query with 200.",
+      "p": 0.95
+    },
+    {
+      "id": "paths_pure",
+      "op": "eq",
+      "bound": 0,
+      "claim": "No timed row takes a two-phase or stale query or fetches statistics: the coordinator's cache, filled by the warm pass, is valid for se-shard's generations as for serve's.",
+      "p": 0.95
+    },
+    {
+      "id": "programs",
+      "op": "eq",
+      "bound": 0,
+      "claim": "Every shard process of a py block runs Python and every one of an rs block runs se-shard (ps).",
+      "p": 0.97
+    },
+    {
+      "id": "cpu_4",
+      "op": "le",
+      "bound": 0.85,
+      "claim": "At 4 shards and 8 clients se-shard's shard CPU per query is at most 0.85 of serve's (model: 0.43 to 0.83).",
+      "p": 0.8
+    },
+    {
+      "id": "cpu_4_much",
+      "op": "le",
+      "bound": 0.7,
+      "claim": "At 4 shards and 8 clients it is at most 0.70 of serve's: only if a Python shard request costs well over the 0.45 ms the profile share gives.",
+      "p": 0.35
+    },
+    {
+      "id": "cpu_1",
+      "op": "le",
+      "bound": 0.95,
+      "claim": "At 1 shard and 8 clients it is at most 0.95 of serve's (model: 0.74 to 0.92).",
+      "p": 0.8
+    },
+    {
+      "id": "cpu_falls_with_shards",
+      "op": "lt",
+      "bound": 1,
+      "claim": "The ratio is lower at 4 shards than at 1: the saving is per shard request, and 4 shards make 4 requests a query.",
+      "p": 0.85
+    },
+    {
+      "id": "split_cost_4",
+      "op": "ge",
+      "bound": 1.2,
+      "claim": "In-process, one thread, each index with its own statistics: the 4 shard indexes' search CPU per query summed is at least 1.20 times the whole index's (each shard's top-10 threshold rises over a quarter of the documents, and each pays its own setup). Model: 1.00 to 1.53.",
+      "p": 0.55
+    },
+    {
+      "id": "qps_4",
+      "op": "ge",
+      "bound": 1.15,
+      "claim": "At 4 shards and 8 clients the rs arm serves at least 1.15 times the py arm's q/s (model: 1.21 to 2.34).",
+      "p": 0.75
+    },
+    {
+      "id": "qps_4_much",
+      "op": "ge",
+      "bound": 1.4,
+      "claim": "At 4 shards and 8 clients at least 1.40 times.",
+      "p": 0.35
+    },
+    {
+      "id": "qps_2",
+      "op": "ge",
+      "bound": 1.1,
+      "claim": "At 2 shards and 8 clients at least 1.10 times (model: 1.13 to 1.65).",
+      "p": 0.7
+    },
+    {
+      "id": "qps_1",
+      "op": "ge",
+      "bound": 1.03,
+      "claim": "At 1 shard and 8 clients at least 1.03 times (model: 1.09 to 1.35; the server side was 2.73 of 3 vCPUs busy here, so not all of a saving turns into q/s).",
+      "p": 0.65
+    },
+    {
+      "id": "qps_32_all",
+      "op": "ge",
+      "bound": 1.0,
+      "claim": "At 32 clients rs is no slower than py in any layout.",
+      "p": 0.7
+    },
+    {
+      "id": "p99_8_all",
+      "op": "le",
+      "bound": 1.0,
+      "claim": "At 8 clients rs's p99 is no higher than py's in any layout.",
+      "p": 0.65
+    },
+    {
+      "id": "p99_target_4",
+      "op": "lt",
+      "bound": 50,
+      "claim": "At 4 shards and 8 clients rs's p99 is under 50 ms, the roadmap row's p99 (PR 118 measured 39.6 ms with Python shards on a Xeon 6975P-C).",
+      "p": 0.85
+    },
+    {
+      "id": "vcpus_4",
+      "op": "le",
+      "bound": 65,
+      "claim": "At 4 shards and 8 clients rs's q/s per busy server vCPU puts 10,000 q/s at no more than 65 server vCPUs (PR 118: 71.2 with Python shards). The runner's CPU model moves this number more than the others.",
+      "p": 0.5
+    }
+  ],
+  "scored_by": "python -m search_engine.bench.shard_rs outcome shard_rs_nq (shard_rs.CLAIMS and score, committed with this file)",
+  "decisions": [
+    "If exact, paths_pure or programs fails, the port or the harness is wrong: no ratio is reported until it is fixed.",
+    "If cpu_4 and qps_4 hold, the README recommends se-shard for shard processes that serve only a lexical index, and serve stays the reference and the server for every other mode.",
+    "If cpu_4 holds and qps_4 misses, something other than shard CPU limits the server side (the coordinator's one thread, the hyperthreads it shares, or the shards' threads): the next step reads the per-process CPU of the rows before any other change.",
+    "If cpu_4 misses, Python's per-request cost is not what the shards spend; with split_cost_4 holding, the cost of splitting the index (each shard's own threshold) is what more shards add, and the next cut is on the evaluator (a shared threshold or fewer shards per host), not the server.",
+    "Whatever holds, the Targets row stays not claimed: it needs a cluster and a 50M-document index."
+  ],
+  "limits": [
+    "One machine: every shard, the coordinator and the generator share 4 vCPUs on 2 cores, so a q/s ratio here is a CPU-per-query ratio under contention, not a cluster's throughput.",
+    "NQ has 2.68M documents, not the row's 50M; per-query search work grows with the collection, and Python's per-request cost does not, so the saving here is larger than it would be at 50M per shard.",
+    "se-shard serves only a lexical index: no snippets (SE_DOCS), live index, dense or hybrid modes, spelling, autocomplete or clicks. It refuses to start with any of them set.",
+    "The basis comes from runs on other runner CPUs (Xeon 6975P-C for coord_rs, Xeon Platinum 8573C for query_cost); the model's ranges carry that, the bounds do not move with the CPU drawn.",
+    "Before this file was pushed the harness ran only in tests, on a 30-document corpus; there has been no NQ run of shard_rs."
+  ]
+}
