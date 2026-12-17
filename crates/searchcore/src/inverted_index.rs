@@ -4052,6 +4052,23 @@ mod tests {
                                     if floor == kth {
                                         with += w.steps;
                                         without += w0.steps;
+                                        // no k-th score passes the floor, so the
+                                        // threshold stays at it for the whole run:
+                                        // the same work as a heap that never fills
+                                        let mut wall = EvalStats::default();
+                                        ix.search_with_stats(
+                                            q,
+                                            ix.num_docs(),
+                                            p,
+                                            None,
+                                            del,
+                                            &mut wall,
+                                        );
+                                        assert_eq!(
+                                            (w.steps, w.scored),
+                                            (wall.steps, wall.scored),
+                                            "{q} k {k} {p:?}"
+                                        );
                                     }
                                 }
                                 checked += 1;
@@ -4092,11 +4109,11 @@ mod tests {
     }
 
     #[test]
-    fn a_floor_holds_the_threshold_up_while_the_heap_fills_with_lower_scores() {
-        // d0, short and with "b" only, is scored and fills the heap's first
-        // slot low; the long "b"-only documents after the first "a b" cannot
-        // reach the k-th score with "a"'s bound, so a floor at that score
-        // skips them, while a threshold taken from the heap scores them
+    fn a_floor_at_the_k_th_score_leaves_out_a_list_that_cannot_reach_it() {
+        // "bee" is in every document, so its bound is tiny: with the floor at
+        // the k-th score ("ant bee"), "bee" is non-essential from the first
+        // step and only "ant"'s documents are visited, while without a floor
+        // every document is (the heap fills with low "bee" scores first)
         let mut b = IndexBuilder::new();
         b.add("d0", "bee");
         b.add("d1", "ant bee");
@@ -4118,7 +4135,8 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert_eq!(bits(&got), bits(&want));
-        assert!(w0.scored >= w.scored + 6, "{} {}", w0.scored, w.scored);
+        assert_eq!((w.steps, w.scored), (2, 2), "only d1 and d2");
+        assert_eq!((w0.steps, w0.scored), (9, 9));
     }
 
     #[test]
