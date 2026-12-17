@@ -33,6 +33,9 @@
 //!   on the first failure and lets the others finish behind it. The timeout
 //!   (10 s) covers a whole request, where httpx's applies to each of connect,
 //!   write and read.
+//! - connections to a replica are not capped (httpx stops at 100), so a burst
+//!   of callers opens as many; a connection the shard refuses is a failed
+//!   request like any other.
 //! - replicas are `http://` only (no TLS, no proxy from the environment);
 //!   `check_replicas` refuses anything else at start.
 //! - only `/search` and `/health` exist (no `/docs`), a refused request's

@@ -1014,10 +1014,14 @@ async fn searches_at_once_across_generation_changes_never_mix_generations() {
         "alpha search",
         "beta",
     ];
+    // 32 searches in flight at a time, so the shard's listen queue is never
+    // the thing under test
+    let in_flight = Arc::new(tokio::sync::Semaphore::new(32));
     let mut tasks = Vec::new();
     for i in 0..400usize {
-        let (c, s) = (c.clone(), s.clone());
+        let (c, s, in_flight) = (c.clone(), s.clone(), in_flight.clone());
         tasks.push(tokio::spawn(async move {
+            let _permit = in_flight.acquire().await.unwrap();
             if i % 40 == 20 {
                 s.set_generation(&format!("g{i}"));
             }
@@ -1028,7 +1032,8 @@ async fn searches_at_once_across_generation_changes_never_mix_generations() {
         assert_eq!(ids(&t.await.unwrap().unwrap()), ["a1"]);
     }
     assert_eq!(count(&c, "one_trip") + count(&c, "two_phase"), 400);
-    assert!(count(&c, "one_trip") > 0 && count(&c, "stats_fetches") > 0);
+    // the generation changed under searches on the one-trip path
+    assert!(count(&c, "one_trip") > 0 && count(&c, "stats_fetches") > 10);
     // every search the shard accepted for a generation carried the shard's
     // own numbers at that generation, and the cache never passed its bound
     assert_eq!(*s.wrong.lock().unwrap(), Vec::<String>::new());
