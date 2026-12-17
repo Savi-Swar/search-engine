@@ -5,6 +5,9 @@ and the scorer reads the summary the way the prediction says."""
 import argparse
 import copy
 import json
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -15,6 +18,7 @@ from search_engine.bench.coord_workers import (
     ARMS,
     CLAIMS,
     ORDER,
+    PROSE,
     block,
     claim_values,
     row_values,
@@ -259,3 +263,135 @@ def test_the_predictions_basis_follows_from_the_coord_ab_run() -> None:
     ]
     spread = max(max(one[i : i + 2]) / min(one[i : i + 2]) - 1 for i in range(0, len(one), 2))
     assert f"up to {spread:.0%} in q/s at 1 client" in basis
+
+
+def outcome_fragments(o: dict, run: dict) -> list[str]:
+    """Every number in the outcome's prose, rebuilt from its computed keys
+    and the run file."""
+    s = {(r["shards"], r["clients"]): r for r in o["summary"]}
+    v = {c["id"]: c["value"] for c in o["claims"]}
+
+    def f2(x: float) -> str:
+        return f"{x:.2f}"
+
+    def ratios(c: int, key: str = "qps") -> str:
+        r = [f2(s[(n, c)]["c2_over_c1"][key]) for n in (1, 2, 4)]
+        return f"{r[0]}, {r[1]} and {r[2]}"
+
+    a, b = s[(4, 8)]["c1"], s[(4, 8)]["c2"]
+    q32 = s[(4, 32)]
+    srv = [s[(n, c)]["c2"]["server_vcpus"] for n in (1, 2, 4) for c in (8, 32)]
+    ident = sorted(
+        {
+            c["identical_top_k"]
+            for lay in run["layouts"]
+            for blk in lay["blocks"]
+            for c in blk["check"]
+        }
+    )
+    return [
+        f"({o['cpu']}, 4 vCPUs on 2 cores)",
+        f"{o['held']} of {o['of']} claims held",
+        f"({ident[0]} or {ident[-1]} in the identical order)",
+        f"all {run['queries']:,} queries",
+        f"within {v['split_even']:.4f} of half",
+        f"differed by {v['control_1_client']:.1%} at most",
+        f"served {ratios(8)} times one coordinator's",
+        ", ".join(
+            f"{s[(n, 8)]['c2']['qps']:.0f} against {s[(n, 8)]['c1']['qps']:.0f}" for n in (1, 2, 4)
+        ),
+        f"at 32 clients {ratios(32)} times",
+        f"one coordinator kept {f2(a['busiest_coordinator_vcpus'])} vCPUs busy",
+        f"the busier kept {f2(b['busiest_coordinator_vcpus'])} and both together "
+        f"{f2(b['coordinator_vcpus'])}",
+        f"the shards went from {f2(a['shard_vcpus'])} to {f2(b['shard_vcpus'])} vCPUs",
+        f"the server side from {f2(a['server_vcpus'])} to {f2(b['server_vcpus'])} of its 3",
+        f"kept {f2(min(srv))} to {f2(max(srv))} vCPUs busy in every layout",
+        f"the p50 was {ratios(8, 'p50')} of one coordinator's and the p99 {ratios(8, 'p99')}",
+        f"at 32 clients the p99 was {ratios(32, 'p99')}",
+        f"fell from {1e3 * a['server_vcpus'] / a['qps']:.1f} to "
+        f"{1e3 * b['server_vcpus'] / b['qps']:.1f} ms",
+        f"raised p99 to {f2(q32['c2_over_c1']['p99'])} of one coordinator's "
+        f"({q32['c2']['p99']:.1f} against {q32['c1']['p99']:.1f} ms)",
+        f"q/s rose {f2(q32['c2_over_c1']['qps'])} times and p50 fell to "
+        f"{f2(q32['c2_over_c1']['p50'])}",
+        f"({s[(2, 32)]['c2']['coordinator_cpu_ms_per_query']:.2f} and "
+        f"{q32['c2']['coordinator_cpu_ms_per_query']:.2f} ms against "
+        f"{s[(2, 32)]['c1']['coordinator_cpu_ms_per_query']:.2f} and "
+        f"{q32['c1']['coordinator_cpu_ms_per_query']:.2f})",
+        f"took {f2(b['coordinator_vcpus'])} of the {f2(b['server_vcpus'])} busy server vCPUs "
+        f"({b['coordinator_vcpus'] / b['server_vcpus']:.0%})",
+    ]
+
+
+def test_the_outcomes_prose_numbers_follow_from_its_values() -> None:
+    o = json.loads((RESULTS / "coord_workers_nq_outcome.json").read_text())
+    run = json.loads((RESULTS / "coord_workers_nq.json").read_text())
+    pred = json.loads((RESULTS / "coord_workers_nq_prediction.json").read_text())
+    prose = " ".join(" ".join(o[k]) for k in PROSE)
+    for f in outcome_fragments(o, run):
+        assert f in prose, f
+    # the bounds stated in the prose are true, not rounded down
+    v = {c["id"]: c["value"] for c in o["claims"]}
+    assert v["split_even"] <= float(f"{v['split_even']:.4f}")
+    assert v["control_1_client"] <= float(f"{v['control_1_client']:.3f}")
+    # the model's ranges quoted against the gains are the prediction's
+    basis = " ".join(pred["basis"])
+    for lo, hi in (("1.03", "1.15"), ("1.10", "1.22"), ("1.00", "1.11")):
+        assert f"({lo} to {hi}" in basis and f"{lo} to {hi}" in prose
+    s = {(r["shards"], r["clients"]): r["c2_over_c1"]["qps"] for r in o["summary"]}
+    assert s[(2, 8)] > 1.15 and s[(4, 8)] > 1.22 and 1.00 <= s[(1, 8)] <= 1.11
+    assert o["cpu"] in " ".join(o["order_of_events"])
+    assert (
+        "AMD EPYC 7763" in json.loads((RESULTS / "coord_ab_nq.json").read_text())["machine"]["cpu"]
+    )
+
+
+def test_in_every_loaded_cell_the_arms_blocks_are_apart() -> None:
+    run = json.loads((RESULTS / "coord_workers_nq.json").read_text())
+    for lay in run["layouts"]:
+        for c in (8, 32):
+            qps = {
+                arm: [
+                    next(r for r in blk["rows"] if r["concurrency"] == c)["qps"]
+                    for blk in lay["blocks"]
+                    if blk["arm"] == arm
+                ]
+                for arm in ARMS
+            }
+            assert len(qps["c1"]) == len(qps["c2"]) == 2
+            assert min(qps["c2"]) > max(qps["c1"]), (lay["shards"], c, qps)
+
+
+def rescore(tmp_path: Path) -> dict:
+    """Run ``coord_workers outcome`` as a script over the files in ``tmp_path``
+    (code below the main guard would fail here) and read what it wrote."""
+    done = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "search_engine.bench.coord_workers",
+            "outcome",
+            "coord_workers_nq",
+            str(tmp_path),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert done.returncode == 0, done.stderr
+    assert "11 of 11 held" in done.stdout
+    return json.loads((tmp_path / "coord_workers_nq_outcome.json").read_text())
+
+
+def test_the_outcome_command_rescores_the_committed_run(tmp_path: Path) -> None:
+    committed = json.loads((RESULTS / "coord_workers_nq_outcome.json").read_text())
+    shutil.copy(RESULTS / "coord_workers_nq.json", tmp_path)
+    # with no outcome file yet: the computed keys, no prose
+    assert rescore(tmp_path) == {k: v for k, v in committed.items() if k not in PROSE}
+    # over the committed outcome: the same file, its prose kept
+    shutil.copy(RESULTS / "coord_workers_nq_outcome.json", tmp_path)
+    assert rescore(tmp_path) == committed
+    assert all(committed[k] for k in PROSE)
+    written = (tmp_path / "coord_workers_nq_outcome.json").read_text()
+    assert written == (RESULTS / "coord_workers_nq_outcome.json").read_text()
