@@ -1,0 +1,118 @@
+{
+  "written_at": "2026-12-17",
+  "written_before": "the run: this file is committed and pushed before the offload job that runs the command below, and is frozen once pushed (corrections go in a dated addendum)",
+  "question": "Does a second coordinator process take the coordinator off the critical path, so the same shards serve more queries a second, over 1, 2 and 4 shards on one machine, with the same results?",
+  "change": "bench/coord_workers.py starts one coordinator process (arm c1) or two (c2) over the same shard processes, both on the one-trip path (SE_COORD_ONE_TRIP=1); the compiled generator gains an addrs list for its closed loop and keeps client i on coordinator i mod N. No change to the coordinator itself.",
+  "command": "uv run python -m search_engine.bench.coord_workers nq --shards 1 2 4 --server-cpus 0-2 --client-cpus 3 --concurrency 1 8 32 --seconds 20 --warmup 3 --check 200 --out coord_workers_nq",
+  "where": "one GitHub Actions ubuntu-latest runner (4 vCPUs on 2 cores) through ~/Projects/bin/offload -L, as the coord_ab run; the CPU model is recorded, not chosen. Shards and coordinators are pinned to vCPUs 0-2, the compiled generator and the driver to vCPU 3.",
+  "arms": {
+    "c1": "1 coordinator process",
+    "c2": "2 coordinator processes"
+  },
+  "order": "per layout the shard processes start once; coordinator blocks run c1, c2, c2, c1, each with fresh coordinator processes",
+  "definitions": [
+    "A block: fresh coordinators, each sent every NQ query once untimed (fills its own term cache), each checked on the first 200 queries against one serve process over the whole corpus (same documents up to the order of equal scores), then closed-loop rows at 1, 8 and 32 clients, 20 s each after 3 s of warm-up. Client i keeps one connection to coordinator i mod N, so a 1-client row sends everything to the first coordinator in both arms.",
+    "q/s, p50 and p99 of a row are the generator's (external latency); an arm's value at a layout and client count is the median of its two blocks, and a ratio is c2 over c1.",
+    "vCPUs busy: a process's user + system CPU from /proc over the row's wall time, warm-up included. Server vCPUs: shards and coordinators together; the busiest coordinator is the one with the most CPU in the row.",
+    "Coordinator CPU per query: the coordinators' CPU over the row divided by the queries they handled over the same window (their own path counts, warm-up included), not by the timed requests as in coord_ab.",
+    "A coordinator's share in a row: its handled queries over all coordinators' handled queries; split_even reads c2 rows with more than one client."
+  ],
+  "basis": [
+    "results/coord_ab_nq.json, the one-trip arm (AMD EPYC 7763, same pinning), medians of its two blocks at 8 clients, recomputed per handled query: 1 shard 386 q/s, coordinator 0.61 vCPUs and 1.57 ms a query, server side 2.60 vCPUs and 6.76 ms a query; 2 shards 245 q/s, coordinator 0.81 and 3.35 ms, server 2.50 and 10.31 ms; 4 shards 144 q/s, coordinator 0.94 and 6.55 ms, server 2.36 and 16.47 ms.",
+    "The most the server side kept busy in any coord_ab row was 2.66 of its 3 vCPUs, which are hyperthreads on two cores, one shared with the generator.",
+    "A model, not a measurement: with two coordinators each takes half the queries, so neither is near one vCPU, and the limit moves to the server side's vCPUs. If they can keep 2.6 to 2.9 busy at the same CPU per query, the 8-client ceiling is 2.6 / 16.47 ms = 158 to 2.9 / 16.47 ms = 176 q/s at 4 shards (1.10 to 1.22 times c1), 252 to 281 at 2 shards (1.03 to 1.15), and 385 to 429 at 1 shard (1.00 to 1.11). Busy hyperthreads make each query's CPU rise, so expect the low end or under it; at 1 shard, where the shards and not the coordinator were the limit, a second coordinator may cost.",
+    "The 1-client rows go to one coordinator in both arms, so their ratio is a control: coord_ab's one-trip blocks differed by up to 8% in q/s at 1 client."
+  ],
+  "claims": [
+    {
+      "id": "exact",
+      "op": "eq",
+      "bound": 0,
+      "claim": "Every coordinator of every block answers all 200 checked queries like one process up to tie order, and its warm pass answers every query with 200.",
+      "p": 0.97
+    },
+    {
+      "id": "paths_pure",
+      "op": "eq",
+      "bound": 0,
+      "claim": "No timed row takes a two-phase or stale query or fetches statistics (every coordinator's cache is warm).",
+      "p": 0.9
+    },
+    {
+      "id": "split_even",
+      "op": "le",
+      "bound": 0.05,
+      "claim": "In every c2 row with more than one client, each coordinator handles between 45% and 55% of the queries.",
+      "p": 0.9
+    },
+    {
+      "id": "control_1_client",
+      "op": "le",
+      "bound": 0.1,
+      "claim": "1 client, every layout: c2's q/s is within 10% of c1's.",
+      "p": 0.8
+    },
+    {
+      "id": "qps_up_4",
+      "op": "ge",
+      "bound": 1.05,
+      "claim": "4 shards, 8 clients: c2 q/s at least 1.05 times c1's.",
+      "p": 0.6
+    },
+    {
+      "id": "qps_much_up_4",
+      "op": "ge",
+      "bound": 1.2,
+      "claim": "4 shards, 8 clients: c2 q/s at least 1.20 times c1's.",
+      "p": 0.2
+    },
+    {
+      "id": "qps_up_2",
+      "op": "ge",
+      "bound": 1.05,
+      "claim": "2 shards, 8 clients: c2 q/s at least 1.05 times c1's.",
+      "p": 0.45
+    },
+    {
+      "id": "not_worse_1",
+      "op": "ge",
+      "bound": 0.95,
+      "claim": "1 shard, 8 clients: c2 q/s at least 0.95 times c1's.",
+      "p": 0.6
+    },
+    {
+      "id": "coord_off_path_4",
+      "op": "le",
+      "bound": 0.85,
+      "claim": "4 shards, 8 clients, c2: the busiest coordinator keeps at most 0.85 vCPUs busy.",
+      "p": 0.85
+    },
+    {
+      "id": "server_busier_4",
+      "op": "ge",
+      "bound": 2.6,
+      "claim": "4 shards, 8 clients, c2: the server side keeps at least 2.60 of its 3 vCPUs busy.",
+      "p": 0.6
+    },
+    {
+      "id": "qps_32_not_worse",
+      "op": "ge",
+      "bound": 0.95,
+      "claim": "32 clients, every layout: c2 q/s at least 0.95 times c1's.",
+      "p": 0.6
+    }
+  ],
+  "scored_by": "python -m search_engine.bench.coord_workers outcome coord_workers_nq (coord_workers.CLAIMS and score, committed with this file)",
+  "decisions": [
+    "If exact, paths_pure, split_even or control_1_client fails, the harness or the split is wrong: no ratio is reported until it is fixed.",
+    "If qps_up_4 and qps_up_2 hold, the README recommends two coordinator processes per host at 2 or more shards on a machine like this, and says the server side's shared vCPUs are the next limit.",
+    "If both miss while coord_off_path_4 holds, the coordinator is off the critical path but the machine's shared vCPUs are the limit: CPU per query is the lever, and the compiled coordinator is next. If both miss and coord_off_path_4 misses too, the coordinator is still the limit and the compiled coordinator is next.",
+    "No cluster-scale claim: every process shares one machine of 4 vCPUs on 2 cores."
+  ],
+  "limits": [
+    "One runner, one CPU model, two blocks an arm per layout; a ratio inside the spread of an arm's two blocks is not a difference.",
+    "Two coordinators, not more: a third would leave the shards one vCPU between them at most.",
+    "The query set repeats, so every coordinator's cache is warm after its pass: the best case for the one-trip path, as in coord_ab.",
+    "The second coordinator takes CPU the shards could use, so this measures a trade on one machine, not what a coordinator on its own host would give."
+  ]
+}
