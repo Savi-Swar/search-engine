@@ -1,0 +1,175 @@
+{
+  "written_at": "2026-12-17",
+  "written_before": "the run: this file is committed and pushed before the offload job that runs the command below, and is frozen once pushed (corrections go in a dated addendum). No number here comes from running the harness: the basis is committed results and reasoning.",
+  "question": "With simulated users, does a ranker trained on clicks logged against our offline BM25 win 55% or more of team-draft interleaving comparisons against that BM25 on held-out queries, and does the harness that says so read one half when the offline ranker meets itself?",
+  "change": "bench/ltr_sim.py runs datasets x feature sets x pair rules x seeds in one invocation, with a null control (the offline ranker interleaved with itself over the same test traffic), a random stream per role, an exact dense search, a by-query bootstrap interval next to the one over impressions, and a scorer. Training pairs are FairPairs votes (ltr.fair_pairs_order, ltr.fair_pair_votes); the skip-above rule the harness started with reverses the ranker that wrote the log and stays as a negative arm. This is simulated users on BEIR qrels, not real traffic: the roadmap's number is about real clicks and stays unclaimed whatever this run shows.",
+  "command": "uv sync --group bench && uv run --no-sync python -m search_engine.bench.ltr_sim scifact nfcorpus fiqa --dense scifact nfcorpus --seeds 5 --seed 17 --train-users 5000 --test-users 5000 --out ltr_sim",
+  "where": "one GitHub Actions ubuntu-latest runner (4 vCPUs, 16 GB, no GPU) through ~/Projects/bin/offload -L; the CPU model is recorded, not chosen. Nothing is timed: the machine matters only through the bi-encoder's floating point (BAAI/bge-small-en-v1.5 through torch on the CPU, 256 tokens, exact inner-product search).",
+  "arms": {
+    "lexical": "features from our BM25 (score over the query's top score, reciprocal rank), the same index with b = 0 (reciprocal rank), title overlap and length; candidate pool: the union of the two top 50s",
+    "dense": "lexical plus the bi-encoder's cosine and reciprocal rank; the pool adds its top 50. SciFact and NFCorpus only",
+    "fair_pairs": "the pair rule to train on: logged users see the offline top 10 in FairPairs order, and a vote is a click on the lower result of a pair whose upper result was not clicked",
+    "skip_above": "the negative arm: logged users see the offline top 10 as ranked, and a clicked result is preferred to every unclicked result above it"
+  },
+  "definitions": [
+    "A simulated user scans a list of 10 from the top (cascade): a result the test or train qrels judge relevant is clicked with probability 0.7, any other with probability 0.05, and after a click the user stops with probability 0.5.",
+    "Logging: 5,000 users each issue a BEIR train query drawn uniformly with replacement and see the offline ranker's top 10 (our BM25, k1 = 0.9, b = 0.4) as the pair rule presents it. FairPairs order pairs neighbours from an offset of 0 or 1 and flips each pair with probability one half, so a result is shown at most one position from its rank. A train query whose text is also a test query's is dropped; test qrels are never read in training.",
+    "Training: a linear ranker over the feature set, logistic loss on the pairs' feature differences, 200 epochs of gradient descent at rate 0.5 with L2 0.001, from zero weights. No tuning.",
+    "Test: 5,000 users each issue a BEIR test query drawn uniformly with replacement and see a team-draft interleaving of the click-trained ranker's top 10 (team a) and the offline ranker's top 10, logged and scored through ClickLog as in serving. An impression is decided when one team has more credited clicks. The win rate is team a's share of decided impressions.",
+    "Two 95% intervals per run: ci95_low/ci95_high, the normal approximation over decided impressions that serving reports, which counts repeat visits to one query as independent; and ci95_by_query, a bootstrap over test queries (1,000 resamples, a drawn query brings all its impressions). 'Beats' and 'loses to' mean the by-query interval lies above or below 0.5.",
+    "Null control: per dataset and seed, the same test traffic sees the offline ranker interleaved with itself. Its interval is the one over impressions, which is exact for it (every decided impression is a fair coin).",
+    "A seed (17 to 21) fixes the training users, the test traffic and each arm's test users, each from its own stream; the queries, the features and the offline ranker do not change with it. 'Median' is over the five seeds of one dataset, feature set and pair rule.",
+    "nDCG@10 is on the test qrels, for the click-trained ranker's top 10 and the offline ranker's; a gain is the first minus the second."
+  ],
+  "basis": [
+    "results/interleaving_sim.json (SciFact, our BM25 against the same index with b = 0, 5,000 simulated users who never misclick): nDCG@10 0.6777 against 0.6655, a gap of 1.22 points, read as a win rate of 0.530 over 2,916 decided impressions (95% interval 0.512 to 0.548). That is 0.0245 of win rate per nDCG point.",
+    "results/beir_hybrid.json, nDCG@10 on the test queries for BM25, the bi-encoder alone and RRF of the two: SciFact 0.6777, 0.7005, 0.7247; NFCorpus 0.3206, 0.3433, 0.3620; FiQA 0.2353, 0.3881, 0.3580. Over BM25 that is 2.28 points (bi-encoder) and 4.70 (RRF) on SciFact, 2.26 and 4.14 on NFCorpus.",
+    "A model, not a measurement: a click-trained linear ranker over these features should land between the bi-encoder alone and RRF. At 0.0245 of win rate per point that is 0.556 to 0.615 on SciFact and 0.556 to 0.602 on NFCorpus. Two things pull below that line. This run's users misclick and interleaving_sim.json's did not: a misclick decides an impression by coin. And the line is one pair of rankers on one dataset. So 0.55 sits at the low end of the model and I hold it at about even odds, lower on NFCorpus, where a query has many relevant documents and both rankers' first results are often both relevant, again a coin.",
+    "results/beir_bm25.json: the offline ranker is that file's BM25, nDCG@10 0.6777 on SciFact (5,183 documents, 300 test queries), 0.3206 on NFCorpus (3,633, 323) and 0.2353 on FiQA (57,638, 648). 5,000 test users are 16.7, 15.5 and 7.7 visits a test query, which is why 'beats' reads the by-query interval.",
+    "The null control's noise: a fair coin over 2,916 decided impressions has a standard error of 0.0093 (95% half-width 0.0181), so 0.015 is 1.6 standard errors of one run and more of a median of five. Of 15 null runs (3 datasets, 5 seeds) at most 2 fall outside their own 95% interval with probability 0.964 when the harness is fair.",
+    "Lexical only: under FairPairs the lexical features can only re-weigh lists the offline ranker already is or beats (b = 0 is 1.22 points worse on SciFact), so the trained ranker should sit near one half, a little under it if the b = 0 rank, the title or the length get weight they do not deserve.",
+    "Skip-above: every pair prefers the lower result, so BM25's score and rank get negative weights and the trained ranker lists its pool from the bottom (pinned on synthetic data in tests/test_ltr_sim.py). Its results are then almost never relevant and it wins an impression only by a misclick; on a query whose BM25 top 10 holds nothing relevant both teams have only misclicks and split evenly, and FiQA's BM25 nDCG@10 of 0.2353 says such queries are common there. Hence a bound of 0.35 and not lower.",
+    "Why FiQA has no dense arm: results/onnx_encoder_quality.json has torch encoding 25,657 documents in 1,891 s on a 4-vCPU runner (13.6 a second). At that rate SciFact and NFCorpus together (8,816 documents) take 650 s and FiQA's 57,638 take 71 minutes."
+  ],
+  "claims": [
+    {
+      "id": "split_disjoint",
+      "op": "eq",
+      "bound": 0,
+      "claim": "After the drop, no training query of any dataset has a test query's id or text.",
+      "p": 0.99
+    },
+    {
+      "id": "offline_is_published_bm25",
+      "op": "le",
+      "bound": 0.0005,
+      "claim": "The offline ranker's test nDCG@10 is within 0.0005 of results/beir_bm25.json's on all three datasets.",
+      "p": 0.93
+    },
+    {
+      "id": "null_centred",
+      "op": "le",
+      "bound": 0.015,
+      "claim": "Null control, every dataset: the median win rate over seeds is within 0.015 of 0.5.",
+      "p": 0.97
+    },
+    {
+      "id": "null_intervals",
+      "op": "le",
+      "bound": 2,
+      "claim": "Null control: at most 2 of the 15 runs have a 95% interval that excludes 0.5.",
+      "p": 0.95
+    },
+    {
+      "id": "win55_dense_scifact",
+      "op": "ge",
+      "bound": 0.55,
+      "claim": "The roadmap's bar, simulated: SciFact, dense features, FairPairs: the median win rate over seeds is at least 0.55.",
+      "p": 0.5
+    },
+    {
+      "id": "win55_dense_nfcorpus",
+      "op": "ge",
+      "bound": 0.55,
+      "claim": "The roadmap's bar, simulated: NFCorpus, dense features, FairPairs: the median win rate over seeds is at least 0.55.",
+      "p": 0.4
+    },
+    {
+      "id": "win60_dense",
+      "op": "ge",
+      "bound": 0.6,
+      "claim": "Dense features, FairPairs: on SciFact or NFCorpus the median win rate reaches 0.60.",
+      "p": 0.15
+    },
+    {
+      "id": "dense_beats_offline",
+      "op": "ge",
+      "bound": 0.8,
+      "claim": "Dense features, FairPairs: in at least 8 of the 10 runs (2 datasets, 5 seeds) the by-query interval lies above 0.5.",
+      "p": 0.45
+    },
+    {
+      "id": "lexical_under_55",
+      "op": "le",
+      "bound": 0.55,
+      "claim": "Lexical features, FairPairs: no dataset's median win rate is above 0.55.",
+      "p": 0.85
+    },
+    {
+      "id": "lexical_near_half",
+      "op": "ge",
+      "bound": 0.45,
+      "claim": "Lexical features, FairPairs: no dataset's median win rate is below 0.45.",
+      "p": 0.55
+    },
+    {
+      "id": "dense_over_lexical",
+      "op": "ge",
+      "bound": 0.03,
+      "claim": "FairPairs, SciFact and NFCorpus: the dense median win rate is at least 0.03 above the lexical one.",
+      "p": 0.65
+    },
+    {
+      "id": "skip_above_reverses",
+      "op": "le",
+      "bound": 0.35,
+      "claim": "Lexical features, skip-above pairs: no dataset's median win rate is above 0.35.",
+      "p": 0.9
+    },
+    {
+      "id": "fair_over_skip_dense",
+      "op": "ge",
+      "bound": 0.05,
+      "claim": "Dense features, SciFact and NFCorpus: the FairPairs median win rate is at least 0.05 above the skip-above one.",
+      "p": 0.85
+    },
+    {
+      "id": "ndcg_agrees",
+      "op": "eq",
+      "bound": 0,
+      "claim": "In no run, of any arm, does the by-query interval lie above 0.5 with a lower nDCG@10 than the offline ranker's, or below 0.5 with a higher one.",
+      "p": 0.8
+    },
+    {
+      "id": "ndcg_gain_dense",
+      "op": "ge",
+      "bound": 0.02,
+      "claim": "Dense features, FairPairs, SciFact and NFCorpus: the median nDCG@10 gain over the offline ranker is at least 0.02.",
+      "p": 0.6
+    },
+    {
+      "id": "reaches_rrf",
+      "op": "ge",
+      "bound": 0.0,
+      "claim": "Dense features, FairPairs, SciFact and NFCorpus: the click-trained ranker's median nDCG@10 is at least RRF's in results/beir_hybrid.json.",
+      "p": 0.25
+    },
+    {
+      "id": "seed_spread",
+      "op": "le",
+      "bound": 0.06,
+      "claim": "FairPairs, every dataset and feature set: the win rate's highest and lowest seed are at most 0.06 apart.",
+      "p": 0.65
+    }
+  ],
+  "scored_by": "python -m search_engine.bench.ltr_sim outcome ltr_sim (ltr_sim.CLAIMS and score, committed with this file)",
+  "decisions": [
+    "If split_disjoint, offline_is_published_bm25, null_centred or null_intervals fails, the harness is wrong: no win rate is reported until it is fixed.",
+    "If both win55 claims hold, the README says the click-trained ranker clears 55% against the offline ranker in simulation on SciFact and NFCorpus, with each median and its lowest and highest seed, next to the null control's. If one holds, it reports both datasets and says which; it does not say the bar is met.",
+    "If both miss and dense_beats_offline holds, the README says the click-trained ranker beats the offline ranker but short of 55% under this click model, with its nDCG@10 gain next to RRF's. If dense_beats_offline misses too, it is a negative result and the README says so; the weights and reaches_rrf say whether the features or the pairs are short.",
+    "Whatever holds, the README says simulated users, names the click model, and says the roadmap's number needs real clicks and is not claimed. The next step toward it is the FairPairs order in the serving path behind a flag, since serving logs clicks but shows no FairPairs today.",
+    "If skip_above_reverses holds, the README says in one sentence why the first pair rule was replaced. If it misses, the explanation in ltr.py is wrong or incomplete and is not repeated in the README until the run's weights are read.",
+    "If lexical_under_55 misses, a ranker with no new evidence beat its own teacher by 5 points: look for a leak before reporting it.",
+    "If ndcg_agrees misses, the README reports the runs where the two disagree and does not use nDCG@10 as a stand-in for the interleaving verdict."
+  ],
+  "limits": [
+    "Simulated users, not real traffic. Clicks come from the qrels through one cascade model with fixed probabilities, the same in logging and in the test, and a real user's examination does not follow it.",
+    "The win rate depends on the click model: misclicks pull it toward one half, so 55% here and 55% on real clicks are different bars.",
+    "FairPairs needs the logging side to show a perturbed list. The harness does; serving does not yet. What the perturbation costs logged users is not measured.",
+    "Three datasets, dense features on two: FiQA's corpus takes about 71 minutes to encode on the runner, so it runs lexical only.",
+    "One linear model, seven features, fixed training settings; nothing is tuned, and the opponent is only our BM25.",
+    "The test queries are the same in every seed (300, 323 and 648 of them): the spread over seeds covers users and the training log, and the by-query interval covers the query sample.",
+    "One run on one runner.",
+    "Smoke runs of the harness came before this file: SciFact's lexical arm on 40 queries with 300 users and 2 seeds was on screen before the bounds were written, and a dense smoke on 30 queries with 1 seed after. No bound was changed after either; each comes from the basis above. The command's sizes had not run."
+  ]
+}

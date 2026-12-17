@@ -1,12 +1,25 @@
 """Learning to rank from clicks.
 
 Clicks are biased: people click what is shown high, whatever it is. The
-pairs used here are the classic position-robust ones (Joachims, 2002): a
-clicked result is preferred to every unclicked result shown *above* it
-("skip-above"), since the user saw and passed over those. A linear model over
-per-(query, document) features is fitted to those pairs with logistic loss on
-feature differences (a RankNet with no hidden layer), by plain gradient
-descent in numpy.
+classic position-robust pairs (Joachims, 2002) prefer a clicked result to
+every unclicked result shown *above* it ("skip-above"), since the user saw and
+passed over those. On a log written by one deterministic ranker they have a
+flaw of their own: every such pair prefers the lower-ranked document, so any
+feature that follows the logging ranker's order (its score, its reciprocal
+rank) has a negative difference in every pair and the fitted ranker reverses
+the ranker that wrote the log (Radlinski and Joachims, 2006; pinned in
+``tests/test_ltr.py``). ``skip_above_pairs`` is kept as that negative arm.
+
+The pairs to train on are FairPairs (the same paper): the logging side shows
+its list with adjacent results paired off from a random offset and each pair
+flipped with probability one half (``fair_pairs_order``), and a click on the
+lower result of a pair whose upper result was not clicked is a vote for the
+lower one (``fair_pair_votes``). Either document of a pair is equally likely
+to be the upper one, so a vote cannot be explained by position.
+
+A linear model over per-(query, document) features is fitted to the pairs with
+logistic loss on feature differences (a RankNet with no hidden layer), by plain
+gradient descent in numpy.
 
 Features are computed for a candidate pool (the union of several first-stage
 rankers' top lists), so the learned ranker reorders candidates the offline
@@ -17,6 +30,7 @@ results produced the clicks.
 from __future__ import annotations
 
 import math
+import random
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
@@ -87,12 +101,42 @@ def candidates(
 
 def skip_above_pairs(shown: Sequence[str], clicked: set[str]) -> list[tuple[str, str]]:
     """(preferred, other) pairs: each clicked result over every unclicked
-    result ranked above it."""
+    result ranked above it. Every pair prefers the lower result: on the log of
+    one deterministic ranker this trains a ranker that reverses it."""
     pairs = []
     for i, d in enumerate(shown):
         if d in clicked:
             pairs.extend((d, above) for above in shown[:i] if above not in clicked)
     return pairs
+
+
+def fair_pairs_order(
+    ranked: Sequence[str], rng: random.Random
+) -> tuple[list[str], list[tuple[int, int]]]:
+    """FairPairs presentation of ``ranked``: positions are paired off from an
+    offset of 0 or 1 (a coin), and each pair is flipped with probability one
+    half. Returns the list to show and the paired positions ``(upper, lower)``
+    in it. A result moves by at most one position."""
+    shown = list(ranked)
+    pairs = []
+    for i in range(rng.randrange(2), len(shown) - 1, 2):
+        if rng.random() < 0.5:
+            shown[i], shown[i + 1] = shown[i + 1], shown[i]
+        pairs.append((i, i + 1))
+    return shown, pairs
+
+
+def fair_pair_votes(
+    shown: Sequence[str], pairs: Sequence[tuple[int, int]], clicked: set[str]
+) -> list[tuple[str, str]]:
+    """(preferred, other) pairs: the lower result of a FairPair when it was
+    clicked and the upper one was not. Nothing else is a vote: not a click on
+    the upper result, and not a click against a result of another pair."""
+    return [
+        (shown[lo], shown[up])
+        for up, lo in pairs
+        if shown[lo] in clicked and shown[up] not in clicked
+    ]
 
 
 class LinearRanker:
@@ -112,9 +156,12 @@ class LinearRanker:
         l2: float = 1e-3,
     ) -> list[float]:
         """Logistic loss on ``diffs`` (rows: preferred minus other features).
-        Returns the loss per epoch."""
-        losses = []
-        n = max(1, len(diffs))
+        Returns the loss per epoch; with no pairs the weights stay as they are
+        and no loss is returned."""
+        losses: list[float] = []
+        if len(diffs) == 0:
+            return losses
+        n = len(diffs)
         for _ in range(epochs):
             margin = diffs @ self.w
             p = 1.0 / (1.0 + np.exp(-margin))
