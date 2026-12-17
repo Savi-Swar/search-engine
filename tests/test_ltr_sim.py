@@ -912,3 +912,161 @@ def test_claims_have_unique_ids_and_known_comparisons() -> None:
     ids = [c[0] for c in CLAIMS]
     assert len(set(ids)) == len(ids) and set(claim_values(fake_run())) == set(ids)
     assert copy.deepcopy(CLAIMS) == CLAIMS
+
+
+# --- the prediction ---
+
+
+def prediction() -> dict:
+    return json.loads((RESULTS / "ltr_sim_prediction.json").read_text())
+
+
+def test_the_predictions_claims_are_the_ones_the_scorer_checks() -> None:
+    pred = prediction()
+    assert [c["id"] for c in pred["claims"]] == [c[0] for c in CLAIMS]
+    for c, (cid, _, op, bound) in zip(pred["claims"], CLAIMS, strict=True):
+        assert (c["id"], c["op"], c["bound"]) == (cid, op, bound)
+        assert set(c) == {"id", "op", "bound", "claim", "p"} and 0 < c["p"] < 1
+    # some claims are bets against: the file is not a list of sure things
+    assert sum(c["p"] < 0.5 for c in pred["claims"]) >= 3
+    model = json.loads((RESULTS / "coord_workers_nq_prediction.json").read_text())
+    assert set(pred) == set(model) - {"order"}
+    assert pred["written_at"] == "2026-12-17"
+    assert "ltr_sim outcome ltr_sim" in pred["scored_by"]
+
+
+def test_the_prediction_says_simulated_users_and_leaves_the_roadmap_number_unclaimed() -> None:
+    pred = prediction()
+    assert "simulated users on BEIR qrels, not real traffic" in pred["change"]
+    assert "real clicks and stays unclaimed" in pred["change"]
+    assert pred["limits"][0].startswith("Simulated users, not real traffic.")
+    assert any("is not claimed" in d for d in pred["decisions"])
+    assert "No number here comes from running the harness" in pred["written_before"]
+
+
+def test_the_predictions_command_is_the_run_its_claims_describe() -> None:
+    pred = prediction()
+    argv = pred["command"].split("search_engine.bench.ltr_sim ")[1].split()
+    assert argv[:3] == ["scifact", "nfcorpus", "fiqa"]
+    assert argv[3:6] == ["--dense", "scifact", "nfcorpus"]
+    opts = dict(zip(argv[6::2], argv[7::2], strict=True))
+    assert opts == {
+        "--seeds": "5",
+        "--seed": "17",
+        "--train-users": "5000",
+        "--test-users": "5000",
+        "--out": "ltr_sim",
+    }
+    # 3 datasets x 5 seeds of null control; 2 dense datasets x 5 seeds
+    by = {c["id"]: c["claim"] for c in pred["claims"]}
+    assert "2 of the 15 runs" in by["null_intervals"]
+    assert "8 of the 10 runs" in by["dense_beats_offline"]
+    text = " ".join(pred["definitions"])
+    for said in ("probability 0.7", "probability 0.05", "probability one half", "17 to 21"):
+        assert said in text
+    assert "5,000 users each issue a BEIR train query" in text
+    assert "200 epochs of gradient descent at rate 0.5 with L2 0.001" in text
+
+
+def basis_fragments() -> list[str]:
+    """Every number in the prediction's basis, rebuilt from the committed file
+    it cites."""
+    sim = json.loads((RESULTS / "interleaving_sim.json").read_text())
+    a, b = sim["ranker_a"]["ndcg@10"], sim["ranker_b"]["ndcg@10"]
+    last = sim["curve"][-1]
+    gap = 100 * (a - b)
+    per_point = (last["win_rate_a"] - 0.5) / gap
+    assert sim["dataset"] == "scifact" and "p_click_nonrelevant" not in sim["click_model"]
+    frags = [
+        f"{last['queries']:,} simulated users who never misclick",
+        f"nDCG@10 {a:.4f} against {b:.4f}, a gap of {gap:.2f} points",
+        f"a win rate of {last['win_rate_a']:.3f} over {last['decided']:,} decided impressions",
+        f"(95% interval {last['ci95_low']:.3f} to {last['ci95_high']:.3f})",
+        f"That is {per_point:.4f} of win rate per nDCG point",
+        f"At {per_point:.4f} of win rate per point",
+        f"(b = 0 is {gap:.2f} points worse on SciFact)",
+    ]
+    hybrid = {
+        r["dataset"]: r["ndcg@10"]
+        for r in json.loads((RESULTS / "beir_hybrid.json").read_text())["results"]
+    }
+    names = {"scifact": "SciFact", "nfcorpus": "NFCorpus", "fiqa": "FiQA"}
+    for d, name in names.items():
+        n = hybrid[d]
+        frags.append(f"{name} {n['bm25']:.4f}, {n['dense']:.4f}, {n['rrf']:.4f}")
+    gaps = {
+        d: (100 * (n["dense"] - n["bm25"]), 100 * (n["rrf"] - n["bm25"])) for d, n in hybrid.items()
+    }
+    lo, hi = gaps["scifact"]
+    frags.append(f"{lo:.2f} points (bi-encoder) and {hi:.2f} (RRF) on SciFact")
+    frags.append(f"{0.5 + per_point * lo:.3f} to {0.5 + per_point * hi:.3f} on SciFact")
+    lo, hi = gaps["nfcorpus"]
+    frags.append(f"{lo:.2f} and {hi:.2f} on NFCorpus")
+    frags.append(f"{0.5 + per_point * lo:.3f} to {0.5 + per_point * hi:.3f} on NFCorpus")
+    bm25 = {
+        r["dataset"]: r for r in json.loads((RESULTS / "beir_bm25.json").read_text())["results"]
+    }
+    s, n, f = (bm25[d] for d in names)
+    frags += [
+        f"nDCG@10 {s['ndcg@10']:.4f} on SciFact ({s['num_docs']:,} documents, "
+        f"{s['num_queries']} test queries)",
+        f"{n['ndcg@10']:.4f} on NFCorpus ({n['num_docs']:,}, {n['num_queries']})",
+        f"{f['ndcg@10']:.4f} on FiQA ({f['num_docs']:,}, {f['num_queries']})",
+        "5,000 test users are "
+        + ", ".join(f"{5000 / r['num_queries']:.1f}" for r in (s, n))
+        + f" and {5000 / f['num_queries']:.1f} visits a test query",
+        f"FiQA's BM25 nDCG@10 of {f['ndcg@10']:.4f}",
+    ]
+    for d in names:  # the offline ranker of both files is one BM25
+        assert bm25[d]["ndcg@10"] == hybrid[d]["bm25"]
+    se = 0.5 / math.sqrt(last["decided"])
+    within = sum(math.comb(15, k) * 0.05**k * 0.95 ** (15 - k) for k in range(3))
+    frags += [
+        f"a fair coin over {last['decided']:,} decided impressions has a standard error of "
+        f"{se:.4f} (95% half-width {1.96 * se:.4f})",
+        f"0.015 is {0.015 / se:.1f} standard errors of one run",
+        f"with probability {within:.3f} when the harness is fair",
+    ]
+    enc = json.loads((RESULTS / "onnx_encoder_quality.json").read_text())
+    rate = enc["documents"] / enc["encode_corpus_torch_s"]
+    both = s["num_docs"] + n["num_docs"]
+    assert enc["machine"]["cores"] == 4 and enc["model"] == "BAAI/bge-small-en-v1.5"
+    frags += [
+        f"torch encoding {enc['documents']:,} documents in {enc['encode_corpus_torch_s']:,.0f} s "
+        f"on a 4-vCPU runner ({rate:.1f} a second)",
+        f"SciFact and NFCorpus together ({both:,} documents) take {both / rate:.0f} s",
+        f"FiQA's {f['num_docs']:,} take {f['num_docs'] / rate / 60:.0f} minutes",
+    ]
+    return frags
+
+
+def test_the_predictions_basis_follows_from_the_committed_results() -> None:
+    pred = prediction()
+    basis = " ".join(pred["basis"])
+    frags = basis_fragments()
+    for frag in frags:
+        assert frag in basis, frag
+    # the limits repeat two of them
+    limits = " ".join(pred["limits"])
+    bm25 = {
+        r["dataset"]: r for r in json.loads((RESULTS / "beir_bm25.json").read_text())["results"]
+    }
+    q = [bm25[d]["num_queries"] for d in ("scifact", "nfcorpus", "fiqa")]
+    assert f"({q[0]}, {q[1]} and {q[2]} of them)" in limits
+    minutes = next(f for f in frags if f.startswith("FiQA's") and f.endswith("minutes"))
+    assert f"about {minutes.split(' take ')[1]} to encode" in limits
+    # every file the basis names is committed
+    for name in ("interleaving_sim", "beir_hybrid", "beir_bm25", "onnx_encoder_quality"):
+        assert f"results/{name}.json" in basis and (RESULTS / f"{name}.json").is_file()
+
+
+def test_every_number_in_the_basis_is_one_the_test_rebuilds() -> None:
+    import re
+
+    basis = " ".join(prediction()["basis"])
+    rebuilt = " ".join(basis_fragments())
+    # the click model's settings, the bounds and the run's shape are stated, not measured
+    stated = {"0", "2", "3", "5", "10", "15", "0.05", "0.015", "0.35", "0.55", "95", "4"}
+    for number in re.findall(r"\d[\d,]*\.?\d*", basis):
+        number = number.rstrip(".,")
+        assert number in rebuilt or number in stated, number
