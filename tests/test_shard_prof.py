@@ -10,16 +10,19 @@ from test_xproc_scale import DOCS
 
 from search_engine._core import InvertedIndex
 from search_engine.bench.shard_prof import (
+    CLAIMS,
     GROUP_NAMES,
     STAT_EVENTS,
     block,
     by_group,
+    claim_values,
     count,
     file_group_of,
     group_of,
     in_process,
     parse_perf_stat,
     per_request,
+    score,
     summary,
     summed_stats,
     window_values,
@@ -49,10 +52,26 @@ LIBC = "libc.so.6"
         (BIN, "httparse::parse_headers_iter", "http"),
         (BIN, "tokio::runtime::blocking::pool::Inner::run", "runtime"),
         (BIN, "mio::poll::Poll::poll", "runtime"),
+        (BIN, "searchcore::query::Speller::lookup", "analysis"),
         (BIN, "serde_json::de::Deserializer::parse_str", "json"),
         (BIN, "form_urlencoded::Parse::next", "json"),
         (BIN, "core::fmt::write", "rust_std"),
         (BIN, "_ZN3foo3barE", "other"),
+        (BIN, "<hyper::proto::h1::dispatch::Dispatcher<ServiceFn<shard::serve>>>::poll", "http"),
+        (BIN, "<core::iter::adapters::filter_map::FilterMap<searchcore::X>>::next", "rust_std"),
+        (BIN, "<alloc::string::String as core::fmt::Write>::write_str", "rust_std"),
+        (BIN, "<std::sys::sync::mutex::futex::Mutex>::lock_contended", "rust_std"),
+        (BIN, "<searchcore::analyzer::Analyzer>::analyze", "analysis"),
+        (BIN, "<serde_json::value::Value as serde_core::de::Deserialize>::deserialize", "json"),
+        (BIN, "some_crate::f", "other"),
+        (BIN, "<str>::to_lowercase", "rust_std"),
+        (BIN, "<f64 as core::str::traits::FromStr>::from_str", "rust_std"),
+        (BIN, "<&str as core::fmt::Display>::fmt", "rust_std"),
+        (BIN, "<[u8]>::to_vec", "rust_std"),
+        (BIN, "<bytes::bytes_mut::BytesMut>::reserve_inner", "http"),
+        (BIN, "se_shard::main", "shard"),
+        (BIN, "<Foo>::bar", "other"),
+        (LIBC, "0x00000000001a2e9d", "libc_other"),
         (LIBC, "malloc", "alloc"),
         (LIBC, "_int_free", "alloc"),
         (LIBC, "__memmove_avx_unaligned_erms", "memory"),
@@ -167,7 +186,7 @@ def row(server_s, coord_s, one_trip, errors=0, qps=100.0, fetches=0):
         "qps": qps,
         "server_cpu_s": server_s,
         "coordinator_cpu_s": coord_s,
-        "paths": {"one_trip": one_trip, "two_phase": 0, "stats_fetches": fetches},
+        "paths": {"one_trip": one_trip, "two_phase": 0, "stale": 0, "stats_fetches": fetches},
         "errors": errors,
         "external_latency_ms": {"p99": 9.0},
     }
@@ -290,8 +309,8 @@ def test_profile_batch_scores_with_the_statistics_it_is_given(indexes) -> None:
     for q, (top, _, _) in zip(QUERIES, given, strict=True):
         want = shard.search(q, 5, stats=stats)
         assert len(top) == len(want)
-        for (_, bits), (_, score) in zip(top, want, strict=True):
-            assert _f32(bits) == score
+        for (_, bits), (_, got) in zip(top, want, strict=True):
+            assert _f32(bits) == got
     # the whole collection's statistics move some score on a half
     assert [r[0] for r in given] != plain
 
@@ -352,3 +371,100 @@ def test_a_block_runs_se_shard_and_agrees_with_one_process(indexes, tmp_path) ->
         assert w["sampled"]["row"]["paths"]["one_trip"] > 0
         assert w["values"]["stats_fetches"] == 0
         assert "groups" not in w["sampled"]
+
+
+def fake_run(search_share=0.95, outside=0.1, slow=1.3, slow_1_1=1.02, kernel=0.02, ratio=1.03):
+    """A run in the shape ``claim_values`` reads, one block per layout."""
+
+    def srow(n, c):
+        ms = 1.6 if n == 4 else 4.4
+        return {
+            "shards": n,
+            "clients": c,
+            "search_share": search_share,
+            "outside_search_ms": outside,
+            "search_slowdown": slow_1_1 if (n, c) == (1, 1) else slow,
+            "kernel_ms": kernel * ms,
+            "shard_ms_per_request": ms,
+            "shard_ms_per_request_sampled": ms * ratio,
+            "file_ms": {"search": ms * search_share, "http": ms * (1 - search_share)},
+        }
+
+    def win(c, samples=60_000):
+        r = row(5.0, 1.0, 1000)
+        return {
+            "clients": c,
+            "timed": r,
+            "sampled": {"row": r, "record_rc": 0, "samples": samples, "groups": {"search": 1}},
+        }
+
+    lay = [
+        {
+            "shards": n,
+            "in_process": {"own": {"cpu_ms_per_query": 4.6}, "summed": {"cpu_ms_per_query": 4.7}},
+            "blocks": [
+                {
+                    "programs": ["se-shard"] * n,
+                    "warm": [{"not_200": 0}],
+                    "check": [{"queries": 200, "same_up_to_ties": 200, "not_answered_200": 0}],
+                    "windows": [win(1), win(8)],
+                }
+            ],
+        }
+        for n in (1, 4)
+    ]
+    return {
+        "clients": [1, 8],
+        "summary": [srow(n, c) for n in (1, 4) for c in (1, 8)],
+        "layouts": lay,
+        "machine": {"cpu": "x", "extension_build": "release"},
+    }
+
+
+def test_a_run_as_modelled_holds_every_claim() -> None:
+    claims = score(fake_run())
+    assert [c["id"] for c in claims] == [c[0] for c in CLAIMS]
+    assert all(c["held"] for c in claims), [c for c in claims if not c["held"]]
+    v = claim_values(fake_run())
+    assert v["stats_close_4"] == pytest.approx(4.7 / 4.6 - 1)
+    assert v["views_agree_4"] == pytest.approx(0)
+    assert v["kernel_4"] == pytest.approx(0.02)
+
+
+def test_each_claim_misses_on_its_own_number() -> None:
+    def missed(run):
+        return {c["id"] for c in score(run) if not c["held"]}
+
+    assert missed(fake_run(search_share=0.84)) == {"search_share_1", "search_share_4"}
+    assert missed(fake_run(outside=0.2)) == {"outside_4_much"}
+    assert missed(fake_run(outside=0.3)) == {"outside_1", "outside_4", "outside_4_much"}
+    assert missed(fake_run(slow=1.1)) == {"slowdown_1_8", "slowdown_4_8"}
+    assert missed(fake_run(slow=1.05)) == {"slowdown_1_8", "slowdown_4_8", "slowdown_4_1"}
+    assert missed(fake_run(slow_1_1=1.2)) == {"slowdown_1_1"}
+    assert missed(fake_run(kernel=0.11)) == {"kernel_4"}
+    assert missed(fake_run(ratio=1.11)) == {"perf_light_4"}
+    run = fake_run()
+    run["layouts"][1]["in_process"]["summed"]["cpu_ms_per_query"] = 5.1
+    assert missed(run) == {"stats_close_4"}
+    run = fake_run()
+    run["summary"][3]["file_ms"] = {"search": 1.0, "http": 0.6}
+    assert missed(run) == {"views_agree_4"}
+
+
+def test_the_checks_count_every_fault() -> None:
+    run = fake_run()
+    b = run["layouts"][1]["blocks"][0]
+    b["check"][0]["same_up_to_ties"] = 199
+    b["warm"][0]["not_200"] = 2
+    assert claim_values(run)["exact"] == 3
+    run = fake_run()
+    b = run["layouts"][0]["blocks"][0]
+    b["programs"] = ["python3"]
+    b["windows"][0]["timed"] = row(5.0, 1.0, 1000, errors=1, fetches=2)
+    assert claim_values(run)["clean"] == 4
+    run = fake_run()
+    run["layouts"][0]["blocks"][0]["windows"][1]["sampled"]["samples"] = 4_999
+    run["layouts"][1]["blocks"][0]["windows"][1]["sampled"]["record_rc"] = 1
+    # the 1-client windows are not counted
+    run["layouts"][1]["blocks"][0]["windows"][0]["sampled"]["samples"] = 0
+    assert claim_values(run)["sampled"] == 2

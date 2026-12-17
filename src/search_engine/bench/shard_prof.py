@@ -49,7 +49,9 @@ from __future__ import annotations
 import argparse
 import copy
 import gzip
+import json
 import os
+import re
 import shutil
 import statistics
 import subprocess
@@ -122,18 +124,48 @@ KERNEL_GROUPS: list[tuple[str, tuple[str, ...]]] = [
     ("kernel_poll", ("ep_", "epoll", "poll")),
     ("kernel_syscall", ("entry_syscall", "syscall", "do_syscall", "syscall_exit", "entry_")),
 ]
-USER_GROUPS: list[tuple[str, tuple[str, ...]]] = [
-    ("analysis", ("searchcore::analyzer", "searchcore::porter", "unicode_segmentation")),
-    ("search", ("searchcore::",)),
-    ("shard", ("shard::",)),
-    ("http", ("hyper::", "hyper_util::", "http::", "httparse::", "h1::")),
-    ("runtime", ("tokio::", "mio::", "futures", "parking_lot", "crossbeam")),
-    ("json", ("serde", "itoa::", "ryu::", "form_urlencoded", "percent_encoding")),
-    ("alloc", ("malloc", "free", "realloc", "calloc", "_int_", "tcache", "alloc::alloc")),
-    ("memory", ("memcpy", "memmove", "memset", "memcmp", "__memcpy", "__memmove", "__memset")),
-    ("rust_std", ("core::", "alloc::", "std::", "<core", "<alloc", "<std")),
+# A Rust symbol's group is its leading crate's (``<hyper::...<shard::...>>`` is
+# hyper's): ``search`` is searchcore's, ``analysis`` its analyzer and stemmer.
+# A generic function of the standard library counts as ``rust_std`` wherever
+# it was called from; the source-file view puts inlined code where it was
+# written.
+CRATE_GROUPS: dict[str, str] = {
+    "searchcore": "search",
+    "unicode_segmentation": "analysis",
+    "shard": "shard",
+    "se_shard": "shard",
+    "bytes": "http",
+    **dict.fromkeys(("hyper", "hyper_util", "http", "httparse", "http_body", "h1"), "http"),
+    **dict.fromkeys(
+        (
+            "tokio",
+            "mio",
+            "futures",
+            "futures_util",
+            "futures_core",
+            "parking_lot",
+            "crossbeam",
+            "crossbeam_utils",
+            "socket2",
+        ),
+        "runtime",
+    ),
+    **dict.fromkeys(
+        ("serde", "serde_core", "serde_json", "itoa", "ryu", "form_urlencoded", "percent_encoding"),
+        "json",
+    ),
+    **dict.fromkeys(("core", "alloc", "std", "hashbrown", "memchr"), "rust_std"),
+}
+PRIMITIVES = {"str", "char", "bool", "f32", "f64", "u8", "u16", "u32", "u64", "u128", "usize"}
+PRIMITIVES |= {"i8", "i16", "i32", "i64", "i128", "isize"}
+ANALYSIS_MODULES = ("searchcore::analyzer", "searchcore::porter", "searchcore::query")
+C_GROUPS: list[tuple[str, tuple[str, ...]]] = [
+    ("alloc", ("malloc", "free", "realloc", "calloc", "_int_", "tcache")),
+    ("memory", ("memcpy", "memmove", "memset", "memcmp")),
 ]
-GROUP_NAMES = [g for g, _ in USER_GROUPS] + [g for g, _ in KERNEL_GROUPS]
+USER_GROUPS = ["analysis", "search", "shard", "http", "runtime", "json", "alloc", "memory"]
+USER_GROUPS += ["rust_std"]
+GROUP_NAMES = USER_GROUPS + [g for g, _ in KERNEL_GROUPS]
 GROUP_NAMES += ["kernel_other", "libc_other", "other"]
 
 # By source file: the crate a path belongs to (cargo registry paths carry
@@ -142,10 +174,13 @@ FILE_GROUPS: list[tuple[str, tuple[str, ...]]] = [
     ("analysis", ("searchcore/src/analyzer", "searchcore/src/porter", "/unicode-segmentation-")),
     ("search", ("crates/searchcore/",)),
     ("shard", ("crates/shard/",)),
-    ("http", ("/hyper-", "/hyper-util-", "/http-", "/httparse-", "/http-body")),
+    ("http", ("/hyper-", "/hyper-util-", "/http-", "/httparse-", "/http-body", "/bytes-")),
     ("runtime", ("/tokio-", "/mio-", "/futures-", "/parking_lot", "/crossbeam")),
     ("json", ("/serde", "/itoa-", "/ryu-", "/form_urlencoded-", "/percent-encoding-")),
-    ("rust_std", ("library/core/", "library/alloc/", "library/std/", "/rustc/")),
+    (
+        "rust_std",
+        ("library/core/", "library/alloc/", "library/std/", "/rustc/", "/hashbrown-", "/memchr-"),
+    ),
 ]
 
 
@@ -157,14 +192,33 @@ def _first(groups: list[tuple[str, tuple[str, ...]]], text: str, default: str) -
     return default
 
 
+def leading_crate(sym: str) -> str | None:
+    """The first path segment of a Rust symbol (``<a::B as c::D>::f`` is
+    ``a``), or None for a C symbol or an address."""
+    m = re.match(r"<*([A-Za-z_][A-Za-z0-9_]*)::", sym)
+    if m:
+        return m.group(1)
+    # a primitive type's impl: <str>::to_lowercase, <f64 as core::str::FromStr>::from_str
+    m = re.match(r"<+(?:&(?:mut )?)?\[?([a-z0-9]+)[\]>; ]", sym)
+    return "core" if m and m.group(1) in PRIMITIVES else None
+
+
 def group_of(dso: str, sym: str) -> str:
     """The group of one ``perf report --sort dso,sym`` row."""
     if dso.startswith("[kernel") or dso == "[vdso]":
         return _first(KERNEL_GROUPS, sym, "kernel_other")
-    group = _first(USER_GROUPS, sym, "other")
-    if group == "other" and ("libc" in dso or "ld-linux" in dso or "libm" in dso):
+    crate = leading_crate(sym)
+    if crate is not None:
+        group = CRATE_GROUPS.get(crate, "other")
+        if group == "search" and sym.lstrip("<").startswith(ANALYSIS_MODULES):
+            return "analysis"
+        return group
+    c = _first(C_GROUPS, sym, "")
+    if c:
+        return c
+    if "libc" in dso or "ld-linux" in dso or "libm" in dso:
         return "libc_other"
-    return group
+    return "other"
 
 
 def file_group_of(dso: str, srcfile: str) -> str:
@@ -307,7 +361,7 @@ def sampled(
 
     def report(sort: str) -> str:
         cmd = [*sudo, str(args.perf), "report", "-i", str(data), "--stdio", "--no-children"]
-        cmd += ["--sort", sort, "--percent-limit", "0.02"]
+        cmd += ["--sort", sort, "--percent-limit", "0.02", "--full-source-path"]
         done = subprocess.run(cmd, capture_output=True, text=True, timeout=1200)
         return done.stdout
 
@@ -496,7 +550,127 @@ def summary(payload: dict) -> list[dict]:
     return out
 
 
+CLAIMS = (
+    ("exact", "every block agrees with one process, up to tie order", "eq", 0),
+    (
+        "clean",
+        "errors, two-phase or stale queries, statistics fetches and other programs, all windows",
+        "eq",
+        0,
+    ),
+    ("sampled", "8-client windows without a perf record of at least 5,000 samples", "eq", 0),
+    ("search_share_1", "1 shard, 8 clients: the search's share of shard CPU", "ge", 0.90),
+    ("search_share_4", "4 shards, 8 clients: the search's share of shard CPU", "ge", 0.85),
+    ("outside_1", "1 shard, 8 clients: ms per shard request outside the search", "le", 0.25),
+    ("outside_4", "4 shards, 8 clients: ms per shard request outside the search", "le", 0.25),
+    ("outside_4_much", "4 shards, 8 clients: ms per shard request outside the search", "le", 0.15),
+    ("slowdown_1_8", "1 shard, 8 clients: loaded search over in-process search", "ge", 1.15),
+    ("slowdown_4_8", "4 shards, 8 clients: loaded search over in-process search", "ge", 1.15),
+    ("slowdown_1_1", "1 shard, 1 client: loaded search over in-process search", "le", 1.10),
+    ("slowdown_4_1", "4 shards, 1 client: loaded search over in-process search", "ge", 1.10),
+    ("kernel_4", "4 shards, 8 clients: the kernel's share of shard CPU", "le", 0.10),
+    ("stats_close_4", "4 shards in process: |summed over own statistics - 1|", "le", 0.10),
+    (
+        "views_agree_4",
+        "4 shards, 8 clients: |search share by symbol - by source file|",
+        "le",
+        0.05,
+    ),
+    ("perf_light_4", "4 shards, 8 clients: shard CPU while sampled over timed", "le", 1.10),
+)
+SAMPLES_MIN = 5_000
+
+
+def claim_values(run: dict) -> dict[str, float]:
+    """The value each claim compares with its bound."""
+    s = {(r["shards"], r["clients"]): r for r in run["summary"]}
+    top = max(run["clients"])
+    bad = dirty = unsampled = 0
+    for lay in run["layouts"]:
+        for b in lay["blocks"]:
+            for c in b["check"]:
+                bad += c["queries"] - c["same_up_to_ties"] + c["not_answered_200"]
+            bad += sum(w["not_200"] for w in b["warm"])
+            dirty += sum(not (p or "").startswith("se-shard") for p in b["programs"])
+            for w in b["windows"]:
+                for r in (w["timed"], w["sampled"]["row"]):
+                    dirty += r["errors"] + r["paths"]["two_phase"] + r["paths"]["stale"]
+                    dirty += r["paths"]["stats_fetches"]
+                sp = w["sampled"]
+                if w["clients"] == top:
+                    unsampled += bool(
+                        sp.get("record_rc") != 0
+                        or not sp.get("groups")
+                        or (sp.get("samples") or 0) < SAMPLES_MIN
+                    )
+    ip = {lay["shards"]: lay["in_process"] for lay in run["layouts"]}
+    at = s[(4, 8)]
+    files = at["file_ms"]
+    by_file = (files.get("search", 0) + files.get("analysis", 0)) / sum(files.values())
+    return {
+        "exact": bad,
+        "clean": dirty,
+        "sampled": unsampled,
+        "search_share_1": s[(1, 8)]["search_share"],
+        "search_share_4": at["search_share"],
+        "outside_1": s[(1, 8)]["outside_search_ms"],
+        "outside_4": at["outside_search_ms"],
+        "outside_4_much": at["outside_search_ms"],
+        "slowdown_1_8": s[(1, 8)]["search_slowdown"],
+        "slowdown_4_8": at["search_slowdown"],
+        "slowdown_1_1": s[(1, 1)]["search_slowdown"],
+        "slowdown_4_1": s[(4, 1)]["search_slowdown"],
+        "kernel_4": at["kernel_ms"] / at["shard_ms_per_request"],
+        "stats_close_4": abs(
+            ip[4]["summed"]["cpu_ms_per_query"] / ip[4]["own"]["cpu_ms_per_query"] - 1
+        ),
+        "views_agree_4": abs(at["search_share"] - by_file),
+        "perf_light_4": at["shard_ms_per_request_sampled"] / at["shard_ms_per_request"],
+    }
+
+
+def score(run: dict) -> list[dict]:
+    values = claim_values(run)
+    out = []
+    for cid, what, op, bound in CLAIMS:
+        v = values[cid]
+        held = {"eq": v == bound, "ge": v >= bound, "le": v <= bound, "lt": v < bound}[op]
+        out.append({"id": cid, "what": what, "value": v, "op": op, "bound": bound, "held": held})
+    return out
+
+
+def outcome(name: str, results: Path | None = None) -> dict:
+    """Score ``<results>/<name>.json`` into ``<results>/<name>_outcome.json``
+    (``results/`` by default), keeping any prose keys already there."""
+    from search_engine.bench.util import RESULTS_DIR
+
+    res = results or RESULTS_DIR
+    run = json.loads((res / f"{name}.json").read_text())
+    path = res / f"{name}_outcome.json"
+    old = json.loads(path.read_text()) if path.exists() else {}
+    claims = score(run)
+    out = {
+        "claims": claims,
+        "held": sum(c["held"] for c in claims),
+        "of": len(claims),
+        "missed": [c["id"] for c in claims if not c["held"]],
+        "summary": run["summary"],
+        "cpu": run["machine"].get("cpu"),
+        "extension_build": run["machine"].get("extension_build"),
+    }
+    out.update({k: old[k] for k in PROSE if k in old})
+    path.write_text(json.dumps(out, indent=2) + "\n")
+    return out
+
+
 def main() -> None:
+    import sys
+
+    if sys.argv[1:2] == ["outcome"]:
+        rest = sys.argv[2:]
+        o = outcome(rest[0] if rest else "shard_prof_nq", Path(rest[1]) if len(rest) > 1 else None)
+        print(f"{o['held']} of {o['of']} held; missed {o['missed']}")
+        return
     ap = argparse.ArgumentParser()
     ap.add_argument("dataset", nargs="?", default="nq")
     ap.add_argument("--shards", type=int, nargs="+", default=[1, 4])
