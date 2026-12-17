@@ -1,0 +1,325 @@
+"""How a host's se-shard processes share its cores: arm parsing, the block
+order, the placement record and its check, the in-process orders, the summary
+and ratios, the scorer, and one real block per kind of arm."""
+
+import argparse
+import copy
+import sys
+
+import pytest
+from test_shard_rs import QUERIES, built
+from test_xproc_scale import DOCS
+
+from search_engine.bench.shard_place import (
+    CLAIMS,
+    DEFAULT_ARMS,
+    ORDERS,
+    allowed_cpus,
+    block,
+    block_order,
+    claim_values,
+    in_process,
+    misplaced,
+    parse_arm,
+    ratios,
+    score,
+    summary,
+)
+from search_engine.bench.xproc_scale import Procs, build_indexes, wait_healthy
+
+
+def test_an_arm_names_its_cpus_and_threads() -> None:
+    assert parse_arm("free=0-2:3") == ("free", "0-2", 3)
+    assert parse_arm("core=0,2:3") == ("core", "0,2", 3)
+    assert parse_arm("local=:2") == ("local", None, 2)
+    for bad in ("free", "free=0-2", "=0:1"):
+        with pytest.raises(ValueError):
+            parse_arm(bad)
+    names = [parse_arm(a)[0] for a in DEFAULT_ARMS]
+    assert names == ["free", "t1", "core", "one"]
+    assert [parse_arm(a)[1:] for a in DEFAULT_ARMS] == [
+        ("0-2", 3),
+        ("0-2", 1),
+        ("0,2", 3),
+        ("0", 3),
+    ]
+
+
+def test_the_blocks_run_the_arms_forward_then_back() -> None:
+    assert block_order(["a", "b", "c"], 2) == ["a", "b", "c", "c", "b", "a"]
+    assert block_order(["a", "b"], 3) == ["a", "b", "b", "a", "a", "b"]
+    order = block_order(["free", "t1", "core", "one"], 2)
+    assert order == order[::-1]
+    # every arm's mean position is the middle
+    for a in ("free", "t1", "core", "one"):
+        assert sum(i for i, x in enumerate(order) if x == a) / 2 == pytest.approx(3.5)
+
+
+def test_the_in_process_orders_run_by_shard_by_query_by_query_by_shard() -> None:
+    assert ORDERS == ("by_shard", "by_query", "by_query", "by_shard")
+
+
+def placed_block(**kw):
+    b = {
+        "cpus": "0-2",
+        "threads": 3,
+        "programs": ["se-shard", "se-shard"],
+        "allowed_cpus": ["0-2", "0,1,2"],
+        "search_threads": [3, 3],
+    }
+    return {**b, **kw}
+
+
+def test_a_shard_off_its_arms_cpus_threads_or_program_is_misplaced() -> None:
+    assert misplaced(placed_block()) == 0
+    assert misplaced(placed_block(allowed_cpus=["0-3", "0-2"])) == 1
+    assert misplaced(placed_block(allowed_cpus=[None, "0-2"])) == 1
+    assert misplaced(placed_block(search_threads=[1, 3])) == 1
+    assert misplaced(placed_block(programs=["python3", "se-shard"])) == 1
+    assert misplaced(placed_block(programs=[None, "python3"], search_threads=[None, 3])) == 3
+    # an unpinned arm checks the program and threads only
+    assert misplaced(placed_block(cpus=None, allowed_cpus=[None, "0-3"])) == 0
+
+
+def test_allowed_cpus_reads_the_kernels_list() -> None:
+    import os
+
+    got = allowed_cpus(os.getpid())
+    if sys.platform.startswith("linux"):
+        assert got is not None and len(got) > 0
+    else:
+        assert got is None
+    assert allowed_cpus(2**30) is None
+
+
+@pytest.fixture(scope="module")
+def indexes(tmp_path_factory):
+    work = tmp_path_factory.mktemp("shard_place")
+    build_indexes(DOCS, [2], work)
+    return work
+
+
+def test_both_in_process_orders_do_the_same_search(indexes) -> None:
+    for paths in ([indexes / "whole.idx"], [indexes / f"s2_{j}.idx" for j in range(2)]):
+        ip = in_process(paths, QUERIES, 5)
+        assert [p["order"] for p in ip["passes"]] == list(ORDERS)
+        steps = {p["steps_per_query"] for p in ip["passes"]}
+        assert len(steps) == 1 and steps.pop() > 0
+        for o in ("by_shard", "by_query"):
+            assert ip[o]["cpu_ms_per_query"] > 0
+            mine = [p["cpu_ms_per_query"] for p in ip["passes"] if p["order"] == o]
+            assert ip[o]["cpu_ms_per_query"] == pytest.approx(sum(mine) / 2)
+        assert ip["stats_docs"] == len(DOCS)
+
+
+def test_the_split_searches_more_steps_with_summed_statistics(indexes) -> None:
+    one = in_process([indexes / "whole.idx"], QUERIES, 5)
+    two = in_process([indexes / f"s2_{j}.idx" for j in range(2)], QUERIES, 5)
+    assert two["by_shard"]["steps_per_query"] >= one["by_shard"]["steps_per_query"]
+
+
+@built
+@pytest.mark.parametrize("threads", [1, 2])
+def test_a_block_places_its_shards_and_agrees_with_one_process(indexes, threads) -> None:
+    args = argparse.Namespace(
+        k=5,
+        check=5,
+        warm=3,
+        clients=[1, 4],
+        seconds=0.5,
+        warmup=0.2,
+        generator="rust",
+        gen_threads=1,
+        coord_cpus=None,
+        client_cpus=None,
+    )
+    shards = [indexes / f"s2_{j}.idx" for j in range(2)]
+    with Procs() as procs:
+        ref = procs.start(
+            "search_engine.serve:app", {"SE_LEXICAL_INDEX": str(indexes / "whole.idx")}
+        )
+        wait_healthy(ref, timeout=120)
+        b = block("free", None, threads, 0, shards, ref, QUERIES, args)
+    assert b["arm"] == "free" and b["cpus"] is None and b["threads"] == threads
+    assert b["programs"] == ["se-shard", "se-shard"]
+    assert b["search_threads"] == [threads, threads]
+    assert b["coordinator_program"] == "se-coordinator"
+    assert misplaced(b) == 0
+    assert b["warm"][0]["queries"] == 3 and b["warm"][0]["not_200"] == 0
+    assert all(c["same_up_to_ties"] == 5 and c["not_answered_200"] == 0 for c in b["check"])
+    assert [r["concurrency"] for r in b["rows"]] == [1, 4]
+    for r in b["rows"]:
+        assert r["errors"] == 0 and r["paths"]["two_phase"] == 0
+    if sys.platform.startswith("linux"):
+        assert all(a is not None for a in b["allowed_cpus"])
+
+
+ARMS = [
+    {"name": "free", "cpus": "0-2", "threads": 3},
+    {"name": "t1", "cpus": "0-2", "threads": 1},
+    {"name": "core", "cpus": "0,2", "threads": 3},
+    {"name": "one", "cpus": "0", "threads": 3},
+]
+# shard CPU ms per query and q/s by (shards, arm, clients)
+CPU = {
+    (1, "free", 1): 3.5,
+    (1, "free", 8): 3.75,
+    (4, "free", 1): 5.6,
+    (4, "free", 8): 5.4,
+    (1, "t1", 1): 3.5,
+    (1, "t1", 8): 3.5,
+    (4, "t1", 1): 5.5,
+    (4, "t1", 8): 5.3,
+    (1, "core", 1): 3.4,
+    (1, "core", 8): 3.6,
+    (4, "core", 1): 5.2,
+    (4, "core", 8): 5.0,
+    (1, "one", 1): 3.4,
+    (1, "one", 8): 3.4,
+    (4, "one", 1): 5.0,
+    (4, "one", 8): 4.9,
+}
+QPS = {(n, a, c): 100.0 * c for n, a, c in CPU}
+QPS[(1, "t1", 8)] = 300.0  # one search thread caps one shard
+QPS[(4, "core", 8)] = 600.0
+
+
+def fake_row(c, cpu_ms, qps, **paths):
+    handled = 1000
+    return {
+        "concurrency": c,
+        "qps": qps,
+        "server_cpu_s": 1.0 + cpu_ms,
+        "server_cpu_cores": 2.0,
+        "coordinator_cpu_s": 1.0,
+        "coordinator_cpu_s_each": [1.0],
+        "paths": {"one_trip": handled, "two_phase": 0, "stale": 0, "stats_fetches": 0, **paths},
+        "errors": 0,
+        "external_latency_ms": {"p50": 3.0, "p99": 9.0},
+    }
+
+
+def fake_run(cpu=None, qps=None, ip=None):
+    """A run in the shape ``summary``, ``ratios`` and ``claim_values`` read:
+    two blocks per arm and layout, both with the same values."""
+    cpu, qps = cpu or CPU, qps or QPS
+    ip = ip or {1: (3.5, 3.55, 80_000), 4: (3.7, 4.6, 106_000)}
+    layouts = []
+    for n in (1, 4):
+        blocks = []
+        for order, a in enumerate(block_order([x["name"] for x in ARMS], 2)):
+            arm = next(x for x in ARMS if x["name"] == a)
+            blocks.append(
+                {
+                    "arm": a,
+                    "order": order,
+                    "cpus": arm["cpus"],
+                    "threads": arm["threads"],
+                    "programs": ["se-shard"] * n,
+                    "allowed_cpus": [arm["cpus"]] * n,
+                    "search_threads": [arm["threads"]] * n,
+                    "warm": [{"queries": 1000, "not_200": 0}],
+                    "check": [{"queries": 200, "same_up_to_ties": 200, "not_answered_200": 0}],
+                    "rows": [fake_row(c, cpu[(n, a, c)], qps[(n, a, c)]) for c in (1, 8)],
+                }
+            )
+        by_shard, by_query, steps = ip[n]
+        layouts.append(
+            {
+                "shards": n,
+                "blocks": blocks,
+                "in_process": {
+                    "by_shard": {"cpu_ms_per_query": by_shard, "steps_per_query": steps},
+                    "by_query": {"cpu_ms_per_query": by_query, "steps_per_query": steps},
+                },
+            }
+        )
+    run = {"arms": ARMS, "clients": [1, 8], "layouts": layouts}
+    run["summary"] = summary(run)
+    return run
+
+
+def test_the_summary_takes_each_arms_median_per_layout_and_clients() -> None:
+    run = fake_run()
+    s = {(r["shards"], r["arm"], r["clients"]): r for r in run["summary"]}
+    assert len(s) == 2 * 4 * 2
+    for key, ms in CPU.items():
+        assert s[key]["shard_cpu_ms_per_query"] == pytest.approx(ms)
+        assert s[key]["qps"] == QPS[key]
+        assert s[key]["blocks"] == 2
+    # a median: one block's outlier does not move it with three blocks
+    run["layouts"][1]["blocks"].append(copy.deepcopy(run["layouts"][1]["blocks"][0]))
+    run["layouts"][1]["blocks"][-1]["rows"][0]["server_cpu_s"] = 100.0
+    s2 = {(r["shards"], r["arm"], r["clients"]): r for r in summary(run)}
+    assert s2[(4, "free", 1)]["shard_cpu_ms_per_query"] == pytest.approx(5.6)
+    assert s2[(4, "free", 1)]["blocks"] == 3
+
+
+def test_the_ratios_compare_layouts_arms_and_in_process_orders() -> None:
+    q = ratios(fake_run())
+    assert q["split"]["free_1"] == pytest.approx(5.6 / 3.5)
+    assert q["split"]["one_8"] == pytest.approx(4.9 / 3.4)
+    assert q["over_free"]["core_4_8"]["shard_cpu_ms_per_query"] == pytest.approx(5.0 / 5.4)
+    assert q["over_free"]["core_4_8"]["qps"] == pytest.approx(600 / 800)
+    assert q["over_free"]["free_1_1"]["qps"] == 1
+    assert q["in_process"][4]["by_query_over_by_shard"] == pytest.approx(4.6 / 3.7)
+    assert q["in_process_split"]["by_query"] == pytest.approx(4.6 / 3.55)
+    assert q["in_process_split"]["by_shard"] == pytest.approx(3.7 / 3.5)
+    assert q["in_process_split"]["steps"] == pytest.approx(106 / 80)
+
+
+def test_the_claims_hold_on_a_run_built_to_hold_them() -> None:
+    claims = score(fake_run())
+    assert [c["id"] for c in claims] == [c[0] for c in CLAIMS]
+    assert all(c["held"] for c in claims), [c for c in claims if not c["held"]]
+    v = claim_values(fake_run())
+    assert v["free_over_core_4_8_qps"] == pytest.approx(800 / 600)
+    assert v["ip_noise_1"] == pytest.approx(abs(3.55 / 3.5 - 1))
+
+
+@pytest.mark.parametrize(
+    "cid,key,value",
+    [
+        ("split_free_1", (4, "free", 1), 4.8),
+        ("split_one_1", (4, "one", 1), 4.0),
+        ("one_4_1", (4, "one", 1), 4.6),
+        ("core_4_8", (4, "core", 8), 4.8),
+    ],
+)
+def test_a_cpu_claim_misses_when_its_value_crosses_the_bound(cid, key, value) -> None:
+    cpu = {**CPU, key: value}
+    held = {c["id"]: c["held"] for c in score(fake_run(cpu=cpu))}
+    assert not held[cid]
+
+
+def test_the_qps_and_in_process_claims_miss_across_their_bounds() -> None:
+    held = {c["id"]: c["held"] for c in score(fake_run(qps={**QPS, (4, "t1", 8): 700.0}))}
+    assert not held["t1_4_8_qps"]
+    held = {c["id"]: c["held"] for c in score(fake_run(qps={**QPS, (1, "t1", 8): 500.0}))}
+    assert not held["t1_1_8_qps"]
+    held = {c["id"]: c["held"] for c in score(fake_run(qps={**QPS, (4, "core", 8): 750.0}))}
+    assert not held["free_over_core_4_8_qps"]
+    ip = {1: (3.5, 3.8, 80_000), 4: (3.9, 4.0, 90_000)}
+    held = {c["id"]: c["held"] for c in score(fake_run(ip=ip))}
+    assert not held["ip_by_query_split"] and not held["ip_by_shard_split"]
+    assert not held["ip_steps_split"] and not held["ip_noise_1"]
+
+
+def test_the_checks_count_every_fault() -> None:
+    run = fake_run()
+    b = run["layouts"][1]["blocks"][3]
+    b["check"][0]["same_up_to_ties"] = 199
+    b["check"][0]["not_answered_200"] = 1
+    b["warm"][0]["not_200"] = 2
+    assert claim_values(run)["exact"] == 4
+    run = fake_run()
+    b = run["layouts"][0]["blocks"][5]
+    b["rows"][0]["errors"] = 1
+    b["rows"][0]["paths"]["two_phase"] = 2
+    b["rows"][1]["paths"]["stale"] = 3
+    b["rows"][1]["paths"]["stats_fetches"] = 4
+    assert claim_values(run)["clean"] == 10
+    run = fake_run()
+    run["layouts"][1]["blocks"][0]["allowed_cpus"][2] = "0-3"
+    run["layouts"][0]["blocks"][7]["search_threads"] = [1]
+    assert claim_values(run)["placed"] == 2
