@@ -1098,6 +1098,9 @@ def outcome_fragments(o: dict, run: dict) -> dict[str, str]:
 
     lexical = [med(d, "win_rate", "lexical") for d in ("scifact", "nfcorpus", "fiqa")]
     skip = [med(d, "win_rate", "lexical", "skip_above") for d in ("scifact", "nfcorpus", "fiqa")]
+    near_half = sum(
+        any(abs(e - 0.5) <= 0.003 for e in r["interleaving"]["ci95_by_query"]) for r in run["runs"]
+    )
     above = {
         d: arms[(d, "dense", "fair_pairs")]["by_query_interval_above_half"]
         for d in ("scifact", "nfcorpus")
@@ -1134,7 +1137,10 @@ def outcome_fragments(o: dict, run: dict) -> dict[str, str]:
             for d in ("scifact", "nfcorpus", "fiqa")
         ),
         "fair_over_skip": f"by {math.floor(v['fair_over_skip_dense'] * 100) / 100:.2f} or more",
-        "spread": f"at most {math.ceil(v['seed_spread'] * 1000) / 1000:.3f} apart",
+        "spread": "each FairPairs arm's seeds were at most "
+        f"{math.ceil(v['seed_spread'] * 1000) / 1000:.3f} apart",
+        "borderline": f"{near_half} of the {len(run['runs'])} runs have a by-query interval "
+        "with an end within 0.003 of 0.5",
         "expected": f"{0.5 + basis_rate * med('scifact', 'ndcg@10_gain') * 100:.3f} on SciFact "
         f"and {0.5 + basis_rate * med('nfcorpus', 'ndcg@10_gain') * 100:.3f} on NFCorpus",
     }
