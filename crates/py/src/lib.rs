@@ -693,8 +693,10 @@ impl PyInvertedIndex {
     /// `cpu=True` the counters also hold `cpu_ns`, the CPU time of this thread
     /// and of any threads the query started (`ranges`), which differs from
     /// run to run like the wall time (so it is left out by default, and equal
-    /// work stays equal dicts).
-    #[pyo3(signature = (queries, k = 10, cpu = false))]
+    /// work stays equal dicts). `stats` scores every query with those
+    /// collection statistics, as `search(stats=...)` does (a shard scoring
+    /// with the coordinator's summed statistics).
+    #[pyo3(signature = (queries, k = 10, cpu = false, stats = None))]
     #[allow(clippy::type_complexity)]
     fn profile_batch(
         &self,
@@ -702,9 +704,11 @@ impl PyInvertedIndex {
         queries: Vec<String>,
         k: usize,
         cpu: bool,
+        stats: Option<PyStats>,
     ) -> PyResult<Vec<(Vec<(u32, u32)>, u64, HashMap<&'static str, u64>)>> {
         let idx = self.built()?;
         let (p, snap) = (self.params(), self.snapshot());
+        let st = to_stats(stats);
         let rows = py.detach(|| {
             let del = snap.as_deref().map(Vec::as_slice);
             queries
@@ -713,7 +717,7 @@ impl PyInvertedIndex {
                     let mut w = EvalStats::default();
                     let cpu = thread_cpu_ns();
                     let t = std::time::Instant::now();
-                    let hits = idx.search_with_stats(q, k, p, None, del, &mut w);
+                    let hits = idx.search_with_stats(q, k, p, st.as_ref(), del, &mut w);
                     let ns = t.elapsed().as_nanos() as u64;
                     w.cpu_ns += thread_cpu_ns().saturating_sub(cpu);
                     let top = hits.iter().map(|h| (h.doc, h.score.to_bits())).collect();

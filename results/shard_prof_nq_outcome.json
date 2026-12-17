@@ -1,0 +1,356 @@
+{
+  "claims": [
+    {
+      "id": "exact",
+      "what": "every block agrees with one process, up to tie order",
+      "value": 0,
+      "op": "eq",
+      "bound": 0,
+      "held": true
+    },
+    {
+      "id": "clean",
+      "what": "errors, two-phase or stale queries, statistics fetches and other programs, all windows",
+      "value": 0,
+      "op": "eq",
+      "bound": 0,
+      "held": true
+    },
+    {
+      "id": "sampled",
+      "what": "8-client windows without a perf record of at least 5,000 samples",
+      "value": 0,
+      "op": "eq",
+      "bound": 0,
+      "held": true
+    },
+    {
+      "id": "search_share_1",
+      "what": "1 shard, 8 clients: the search's share of shard CPU",
+      "value": 0.9879844883680567,
+      "op": "ge",
+      "bound": 0.9,
+      "held": true
+    },
+    {
+      "id": "search_share_4",
+      "what": "4 shards, 8 clients: the search's share of shard CPU",
+      "value": 0.9524582962287483,
+      "op": "ge",
+      "bound": 0.85,
+      "held": true
+    },
+    {
+      "id": "outside_1",
+      "what": "1 shard, 8 clients: ms per shard request outside the search",
+      "value": 0.045089985721159076,
+      "op": "le",
+      "bound": 0.25,
+      "held": true
+    },
+    {
+      "id": "outside_4",
+      "what": "4 shards, 8 clients: ms per shard request outside the search",
+      "value": 0.06776020142809014,
+      "op": "le",
+      "bound": 0.25,
+      "held": true
+    },
+    {
+      "id": "outside_4_much",
+      "what": "4 shards, 8 clients: ms per shard request outside the search",
+      "value": 0.06776020142809014,
+      "op": "le",
+      "bound": 0.12,
+      "held": true
+    },
+    {
+      "id": "slowdown_1_8",
+      "what": "1 shard, 8 clients: loaded search over in-process search",
+      "value": 1.0067508400004321,
+      "op": "ge",
+      "bound": 1.15,
+      "held": false
+    },
+    {
+      "id": "slowdown_4_8",
+      "what": "4 shards, 8 clients: loaded search over in-process search",
+      "value": 1.4122851145799327,
+      "op": "ge",
+      "bound": 1.15,
+      "held": true
+    },
+    {
+      "id": "slowdown_1_1",
+      "what": "1 shard, 1 client: loaded search over in-process search",
+      "value": 0.9311821154492305,
+      "op": "le",
+      "bound": 1.1,
+      "held": true
+    },
+    {
+      "id": "slowdown_4_1",
+      "what": "4 shards, 1 client: loaded search over in-process search",
+      "value": 1.42152476908824,
+      "op": "ge",
+      "bound": 1.1,
+      "held": true
+    },
+    {
+      "id": "kernel_4",
+      "what": "4 shards, 8 clients: the kernel's share of shard CPU",
+      "value": 0.014734699474083127,
+      "op": "le",
+      "bound": 0.05,
+      "held": true
+    },
+    {
+      "id": "stats_close_4",
+      "what": "4 shards in process: |summed over own statistics - 1|",
+      "value": 0.031996419644094054,
+      "op": "le",
+      "bound": 0.1,
+      "held": true
+    },
+    {
+      "id": "perf_light_4",
+      "what": "4 shards, 8 clients: shard CPU while sampled over timed",
+      "value": 0.9930488664776744,
+      "op": "le",
+      "bound": 1.1,
+      "held": true
+    }
+  ],
+  "held": 14,
+  "of": 15,
+  "missed": [
+    "slowdown_1_8"
+  ],
+  "summary": [
+    {
+      "shards": 1,
+      "clients": 1,
+      "blocks": 2,
+      "qps": 274.4889268280837,
+      "p99": 10.015625500000347,
+      "shard_ms_per_request": 3.4792575427388996,
+      "shard_ms_per_request_sampled": 3.4552552770972724,
+      "search_ms": 3.4292613224386033,
+      "outside_search_ms": 0.04999622030029616,
+      "kernel_ms": 0.020591977137573936,
+      "ipc": null,
+      "ms": {
+        "analysis": 0.002516119139906447,
+        "search": 3.4267452032986974,
+        "shard": 0.002372630682423643,
+        "http": 0.001810893524455348,
+        "runtime": 0.00032869806481174873,
+        "json": 0.000493047097217623,
+        "alloc": 0.004114834146128319,
+        "memory": 0.0,
+        "rust_std": 0.009329227865279427,
+        "kernel_net": 0.000941318876598375,
+        "kernel_sched": 0.016710182084602163,
+        "kernel_poll": 0.00037652755063934996,
+        "kernel_syscall": 0.000564791325959025,
+        "kernel_other": 0.0019991572997750226,
+        "libc_other": 0.010954911782405829,
+        "other": 0.0
+      },
+      "file_ms": {},
+      "per_request": {
+        "task-clock": 3.450798182854505,
+        "context-switches": 3.02098102304796,
+        "cpu-migrations": 0.011607186267836474,
+        "page-faults": 0.0,
+        "cycles": null,
+        "instructions": null
+      },
+      "errors": 0,
+      "stats_fetches": 0,
+      "search_share": 0.9856302042357753,
+      "in_process_ms_per_request": 3.682696720162225,
+      "in_process_own_ms_per_request": 3.564075353707995,
+      "search_slowdown": 0.9311821154492305
+    },
+    {
+      "shards": 1,
+      "clients": 8,
+      "blocks": 2,
+      "qps": 767.3380067484711,
+      "p99": 22.394964999999267,
+      "shard_ms_per_request": 3.7526480022113153,
+      "shard_ms_per_request_sampled": 3.667649025083688,
+      "search_ms": 3.7075580164901565,
+      "outside_search_ms": 0.045089985721159076,
+      "kernel_ms": 0.015630837733001855,
+      "ipc": null,
+      "ms": {
+        "analysis": 0.00036772475403422855,
+        "search": 3.707190291736122,
+        "shard": 0.0021086830299257993,
+        "http": 0.0009562534062588036,
+        "runtime": 0.0,
+        "json": 0.0,
+        "alloc": 0.005675951235597434,
+        "memory": 0.0,
+        "rust_std": 0.009157867787380577,
+        "kernel_net": 0.0,
+        "kernel_sched": 0.012958253731633635,
+        "kernel_poll": 0.0,
+        "kernel_syscall": 0.002084055349143644,
+        "kernel_other": 0.0005885286522245751,
+        "libc_other": 0.01156039252899414,
+        "other": 0.0
+      },
+      "file_ms": {
+        "analysis": 0.0011498751456470524,
+        "rust_std": 1.1216976398225376,
+        "search": 2.6282551346254044,
+        "shard": 0.001545352617726346
+      },
+      "per_request": {
+        "task-clock": 3.661038731173315,
+        "context-switches": 3.7274166432873788,
+        "cpu-migrations": 0.02781685410641073,
+        "page-faults": 0.00018590763982990436,
+        "cycles": null,
+        "instructions": null
+      },
+      "errors": 0,
+      "stats_fetches": 0,
+      "search_share": 0.9879844883680567,
+      "in_process_ms_per_request": 3.682696720162225,
+      "in_process_own_ms_per_request": 3.564075353707995,
+      "search_slowdown": 1.0067508400004321
+    },
+    {
+      "shards": 4,
+      "clients": 1,
+      "blocks": 2,
+      "qps": 347.0528736510752,
+      "p99": 6.845757000000674,
+      "shard_ms_per_request": 1.443008855306117,
+      "shard_ms_per_request_sampled": 1.4241432010292026,
+      "search_ms": 1.3664003524328234,
+      "outside_search_ms": 0.0766085028732938,
+      "kernel_ms": 0.02380824175237933,
+      "ipc": null,
+      "ms": {
+        "analysis": 0.003998714664613072,
+        "search": 1.3624016377682104,
+        "shard": 0.0052218967223044595,
+        "http": 0.002574232675455907,
+        "runtime": 0.00029559671284053505,
+        "json": 0.00044339506926080246,
+        "alloc": 0.007381758779747526,
+        "memory": 0.0,
+        "rust_std": 0.019106783184543754,
+        "kernel_net": 0.0009729278786305129,
+        "kernel_sched": 0.020379855103465218,
+        "kernel_poll": 0.0,
+        "kernel_syscall": 0.0006528540419924297,
+        "kernel_other": 0.001802604728291172,
+        "libc_other": 0.01777659797676135,
+        "other": 0.0
+      },
+      "file_ms": {},
+      "per_request": {
+        "task-clock": 1.4184082093653763,
+        "context-switches": 3.601277361224972,
+        "cpu-migrations": 1.0554268719545332,
+        "page-faults": 0.0006623189607263371,
+        "cycles": null,
+        "instructions": null
+      },
+      "errors": 0,
+      "stats_fetches": 0,
+      "search_share": 0.9469105802146709,
+      "in_process_ms_per_request": 0.9612216277520278,
+      "in_process_own_ms_per_request": 0.9314195373696408,
+      "search_slowdown": 1.42152476908824
+    },
+    {
+      "shards": 4,
+      "clients": 8,
+      "blocks": 2,
+      "qps": 496.31431220669225,
+      "p99": 32.77896700000005,
+      "shard_ms_per_request": 1.425279198114572,
+      "shard_ms_per_request_sampled": 1.4153718921018845,
+      "search_ms": 1.357518996686482,
+      "outside_search_ms": 0.06776020142809014,
+      "kernel_ms": 0.021001060650880407,
+      "ipc": null,
+      "ms": {
+        "analysis": 0.002923000159245313,
+        "search": 1.3545959965272367,
+        "shard": 0.004739282109910297,
+        "http": 0.0024095535834440336,
+        "runtime": 0.00022173780539470138,
+        "json": 0.00028776713362022006,
+        "alloc": 0.008101816243158654,
+        "memory": 0.0,
+        "rust_std": 0.013404807709950319,
+        "kernel_net": 0.0025573787870405013,
+        "kernel_sched": 0.014433671679946055,
+        "kernel_poll": 0.0,
+        "kernel_syscall": 0.0024795245484559095,
+        "kernel_other": 0.001530485635437943,
+        "libc_other": 0.0175941761917315,
+        "other": 0.0
+      },
+      "file_ms": {
+        "analysis": 0.0015871129282541033,
+        "http": 0.0008328654022026696,
+        "json": 0.000754247526051434,
+        "other": 0.001132435663592515,
+        "rust_std": 0.42220633175529987,
+        "search": 0.9973320701651585,
+        "shard": 0.0014341346740130885
+      },
+      "per_request": {
+        "task-clock": 1.4087025435929912,
+        "context-switches": 2.6497063112351924,
+        "cpu-migrations": 0.10640859737222384,
+        "page-faults": 0.0002469151286114003,
+        "cycles": null,
+        "instructions": null
+      },
+      "errors": 0,
+      "stats_fetches": 0,
+      "search_share": 0.9524582962287483,
+      "in_process_ms_per_request": 0.9612216277520278,
+      "in_process_own_ms_per_request": 0.9314195373696408,
+      "search_slowdown": 1.4122851145799327
+    }
+  ],
+  "cpu": "AMD EPYC 9V45 96-Core Processor",
+  "extension_build": "release",
+  "order_of_events": [
+    "The prediction (results/shard_prof_nq_prediction.json) was committed and pushed at 8a6d842 before the run; the run is offload 50095163827 at that commit, on one GitHub Actions runner (AMD EPYC 9V45 96-Core Processor, 4 vCPUs on 2 cores), release build with line tables, 847 s.",
+    "Before it the harness ran three times on SciFact: offload 50083282783 at 54693e4 failed on a BEIR download timeout before it measured anything (rc 1); offload 50084471016 at 54693e4 found two grouping bugs (generic symbols counted by any crate inside them, source files as basenames), fixed in 4838a62; offload 50092615710 at 4838a62 is results/shard_prof_smoke.json, part of the prediction's basis.",
+    "The run started on a runner that had just built the binaries (a load average of 9.4 at the start, no other busy process recorded); every window ran after the build had finished."
+  ],
+  "reading": [
+    "14 of 15 claims held; missed: slowdown_1_8. Every block answered all 200 checked queries like one process up to tie order (197 or 198 in the identical order), every warm pass answered all 3,452 queries, every shard process ran se-shard, and no window had an error, a two-phase or stale query or a statistics fetch. perf's event was task-clock; the shard CPU while sampled was 0.993 of the timed windows' at 4 shards and 8 clients.",
+    "The server is not where the CPU goes. At 8 clients the search took 0.988 of the shard CPU at 1 shard and 0.952 at 4; outside it a shard request cost 0.045 and 0.068 ms over 1 and 4 shards, 0.050 and 0.077 ms with one client. At 4 shards and 8 clients the largest parts outside the search, in ms a shard request, were libc outside the allocator (addresses without symbols) 0.018; the kernel's scheduling and wake-ups 0.014; the standard library 0.013; the allocator 0.008; se-shard's own code 0.005; HTTP 0.0024, JSON 0.0003 and the runtime 0.0002 ms. That includes the kernel's 0.021 ms (1.5%), with 2.65 to 3.73 context switches a shard request.",
+    "The excess is the search itself at 4 shards: there it cost 1.42 times its in-process cost with one client and 1.41 with 8, so the load does not make it. At 1 shard the loaded search cost 0.93 and 1.01 times its in-process cost with 1 and 8 clients, inside the spread of the 1-shard windows (3.24 to 3.87 ms a request). Loaded, the search took 5.43 ms a query at 4 shards against 3.71 at 1, while in process the 4-shard split cost 1.045 times one shard's with their own statistics, on this CPU. So four shard processes searching different index files at the same time on 3 vCPUs (2 cores) cost about 1.4 times what each search costs alone, with one client as with eight.",
+    "The shards moved between CPUs more with one client: 1.06 CPU migrations a shard request with one client against 0.11 with 8. This run has no cycle or cache counters, so it cannot say whether the 4-shard excess is the four index files competing for the caches, the hyperthreads the searches share, or the moves between CPUs."
+  ],
+  "against_my_expectations": [
+    "slowdown_1_8 missed (1.007 against 1.15): the model read PR 119's 1-shard excess at 8 clients (on an AMD EPYC 7763) as the search slowed by load; on this CPU a single shard's search is not slowed by 8 clients, and the excess at 4 shards is there with one client. The basis came from another CPU, so compare within this run.",
+    "The in-process stage cost 3.564 against 3.683 ms at 1 shard with its own and with the summed statistics, which at 1 shard are the same numbers and the same 81,152 steps: the summed pass runs second, and about 3% is this stage's own spread (stats_close_4 is 0.032 for the same reason)."
+  ],
+  "decisions": [
+    "The prediction's rule: the search share, outside and slowdown claims at 4 shards held, and the 4-shard slowdown is the same with one client as with eight, so the next lever is placement, not the server and not threads per core: how the shard processes of one host share its cores (one shard pinned per core, or fewer shards per host), measured as shard CPU per query against free placement, with cache and migration counts where the machine has them.",
+    "Nothing in se-shard's server path is worth a lever now: everything outside the search is about 5% of a 4-shard request.",
+    "The Targets row stays not claimed: one 4-vCPU machine and a 2.68M-document index."
+  ],
+  "limits": [
+    "One run on one CPU model (AMD EPYC 9V45); the prediction's basis came from an EPYC 7763, so the slowdown's size is this CPU's.",
+    "Flat on-CPU samples without call graphs: a standard-library function that is not inlined counts as the standard library's, not its caller's, and libc's addresses without symbols are not split further.",
+    "task-clock sampling on a VM: no cycle, instruction or cache counts, so the 4-shard slowdown is not split into its causes.",
+    "The in-process stage runs one query at a time on an idle vCPU, with about 3% spread between its two passes; the 1-shard windows spread by more than the 1-shard slowdown."
+  ]
+}

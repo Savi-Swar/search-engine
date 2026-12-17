@@ -8288,3 +8288,129 @@ near = "and a 2.68M-document index"
 text = "2.68"
 expr = "J('shard_rs_nq')['documents'] / 1e6"
 fmt = ".2f"
+
+# -- Shards: where a loaded se-shard shard's CPU goes (results/shard_prof_nq_outcome.json) --
+
+[[n]]
+near = "`se-shard` shards with 3 search threads, pinned as before"
+kind = "definition"
+reason = "--shard-threads 3, the prediction's command"
+
+[[n]]
+near = "pinned as before) at 1 and 4 shards"
+kind = "definition"
+reason = "the shard counts the profile runs (--shards 1 4)"
+
+[[n]]
+near = "`: 4 vCPUs over 2"
+text = "4"
+expr = "int(J('shard_prof_nq')['machine']['lscpu']['CPU(s)'])"
+
+[[n]]
+near = "4 vCPUs over 2 cores; `results/shard_prof_nq.json`"
+text = "2"
+expr = "int(J('shard_prof_nq')['machine']['lscpu']['Core(s) per socket']) * int(J('shard_prof_nq')['machine']['lscpu']['Socket(s)'])"
+
+[[n]]
+near = "`); 14 of 15 claims written"
+text = "14"
+expr = "J('shard_prof_nq_outcome')['held']"
+
+[[n]]
+near = "14 of 15 claims written before the run held"
+text = "15"
+expr = "J('shard_prof_nq_outcome')['of']"
+
+[[n]]
+near = "CPU goes: at 8 clients the search takes"
+kind = "definition"
+reason = "the client count of the rows read (--clients 1 8)"
+
+[[n]]
+near = "the search takes 0.988 of it"
+text = "0.988"
+expr = "[c for c in J('shard_prof_nq_outcome')['claims'] if c['id'] == 'search_share_1'][0]['value']"
+fmt = ".3f"
+
+[[n]]
+near = "0.988 of it at 1 shard and"
+kind = "definition"
+reason = "the 1-shard layout"
+
+[[n]]
+near = "at 1 shard and 0.952 at 4,"
+text = "0.952"
+expr = "[c for c in J('shard_prof_nq_outcome')['claims'] if c['id'] == 'search_share_4'][0]['value']"
+fmt = ".3f"
+
+[[n]]
+near = "and 0.952 at 4, and everything"
+kind = "definition"
+reason = "the 4-shard layout"
+
+[[n]]
+near = "together, costs 0.045 and 0.068 ms"
+text = "0.045"
+expr = "[c for c in J('shard_prof_nq_outcome')['claims'] if c['id'] == 'outside_1'][0]['value']"
+fmt = ".3f"
+
+[[n]]
+near = "0.045 and 0.068 ms a shard request."
+text = "0.068"
+expr = "[c for c in J('shard_prof_nq_outcome')['claims'] if c['id'] == 'outside_4'][0]['value']"
+fmt = ".3f"
+
+[[n]]
+near = "a shard request. At 4 shards the search itself"
+kind = "definition"
+reason = "the 4-shard layout"
+
+[[n]]
+near = "itself costs 1.42 times its in-process"
+text = "1.42"
+expr = "[c for c in J('shard_prof_nq_outcome')['claims'] if c['id'] == 'slowdown_4_1'][0]['value']"
+fmt = ".2f"
+
+[[n]]
+near = "one client and 1.41 with eight"
+text = "1.41"
+expr = "[c for c in J('shard_prof_nq_outcome')['claims'] if c['id'] == 'slowdown_4_8'][0]['value']"
+fmt = ".2f"
+
+[[n]]
+near = "side by side on 3 vCPUs that cost more"
+kind = "definition"
+reason = "the server side's vCPUs (--server-cpus 0-2)"
+
+[[n]]
+near = "not the load; at 1 shard the loaded search"
+kind = "definition"
+reason = "the 1-shard layout"
+
+[[n]]
+near = "claim that expected 8 clients to slow it"
+kind = "definition"
+reason = "the 8-client rows of slowdown_1_8"
+
+[[n]]
+near = "slow it (1.007 against"
+text = "1.007"
+expr = "[c for c in J('shard_prof_nq_outcome')['claims'] if c['id'] == 'slowdown_1_8'][0]['value']"
+fmt = ".3f"
+
+[[n]]
+near = "1.007 against 1.15; the basis"
+text = "1.15"
+expr = "[c for c in J('shard_prof_nq_outcome')['claims'] if c['id'] == 'slowdown_1_8'][0]['bound']"
+fmt = ".2f"
+
+[[n]]
+near = "does not split the 4-shard excess"
+kind = "definition"
+reason = "the 4-shard layout"
+
+[[n]]
+near = "CPUs (1.06 moves a shard request"
+text = "1.06"
+expr = "[r for r in J('shard_prof_nq_outcome')['summary'] if r['shards'] == 4 and r['clients'] == 1][0]['per_request']['cpu-migrations']"
+fmt = ".2f"

@@ -94,7 +94,11 @@ class InvertedIndex:
     ) -> list[list[tuple[str, float]]]: ...
     block_size: int
     def profile_batch(
-        self, queries: list[str], k: int = 10
+        self,
+        queries: list[str],
+        k: int = 10,
+        cpu: bool = False,
+        stats: Stats | None = None,
     ) -> list[tuple[list[tuple[int, int]], int, dict[str, int]]]: ...
 
 class Hnsw:
