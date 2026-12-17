@@ -8414,3 +8414,107 @@ near = "CPUs (1.06 moves a shard request"
 text = "1.06"
 expr = "[r for r in J('shard_prof_nq_outcome')['summary'] if r['shards'] == 4 and r['clients'] == 1][0]['per_request']['cpu-migrations']"
 fmt = ".2f"
+
+# -- Shards: placement of se-shard processes on one host (results/shard_place_nq_outcome.json) --
+
+[[n]]
+near = "`free` (vCPUs 0-2, 3 search"
+kind = "definition"
+reason = "the free arm's taskset list, free=0-2:3"
+
+[[n]]
+near = "(vCPUs 0-2, 3 search threads each, as above)"
+kind = "definition"
+reason = "the free arm's SE_SHARD_THREADS, free=0-2:3"
+
+[[n]]
+near = "the same vCPUs, 1 thread each"
+kind = "definition"
+reason = "the t1 arm's SE_SHARD_THREADS, t1=0-2:1"
+
+[[n]]
+near = "`core` (vCPUs 0 and 2, one"
+kind = "definition"
+reason = "the core arm's taskset list, core=0,2:3"
+
+[[n]]
+near = "(vCPU 0 alone, so no two"
+kind = "definition"
+reason = "the one arm's taskset list, one=0:3"
+
+[[n]]
+near = "the generator on vCPU 3 in every arm"
+kind = "definition"
+reason = "--coord-cpus 3 --client-cpus 3"
+
+[[n]]
+near = "`); 12 of 16 claims written"
+text = "12"
+expr = "J('shard_place_nq_outcome')['held']"
+
+[[n]]
+near = "12 of 16 claims written before the run held (`results/shard_place"
+text = "16"
+expr = "J('shard_place_nq_outcome')['of']"
+
+[[n]]
+near = "(`one`), the 4-shard layout still cost"
+kind = "definition"
+reason = "the 4-shard layout of the split"
+
+[[n]]
+near = "still cost 1.39 times the"
+text = "1.39"
+expr = "[c for c in J('shard_place_nq_outcome')['claims'] if c['id'] == 'split_one_1'][0]['value']"
+fmt = ".2f"
+
+[[n]]
+near = "1.39 times the 1-shard layout's CPU"
+kind = "definition"
+reason = "the 1-shard layout of the split"
+
+[[n]]
+near = "close to the 1.31 times the MaxScore"
+text = "1.31"
+expr = "[c for c in J('shard_place_nq_outcome')['claims'] if c['id'] == 'ip_steps_split'][0]['value']"
+fmt = ".2f"
+
+[[n]]
+near = "placement it cost 1.83 times"
+text = "1.83"
+expr = "[c for c in J('shard_place_nq_outcome')['claims'] if c['id'] == 'split_free_1'][0]['value']"
+fmt = ".2f"
+
+[[n]]
+near = "so `core`'s 0.845 of"
+text = "0.845"
+expr = "[c for c in J('shard_place_nq_outcome')['claims'] if c['id'] == 'core_4_8'][0]['value']"
+fmt = ".3f"
+
+[[n]]
+near = "vCPUs and at 0.80 of its q/s"
+text = "0.80"
+expr = "J('shard_place_nq_outcome')['ratios']['over_free']['core_4_8']['qps']"
+fmt = ".2f"
+
+[[n]]
+near = "per shard serves 4 shards as well"
+kind = "definition"
+reason = "the 4-shard layout"
+
+[[n]]
+near = "as well as three (0.99 of the q/s)"
+text = "0.99"
+expr = "[c for c in J('shard_place_nq_outcome')['claims'] if c['id'] == 't1_4_8_qps'][0]['value']"
+fmt = ".2f"
+
+[[n]]
+near = "of the q/s) and caps 1 shard at"
+kind = "definition"
+reason = "the 1-shard layout"
+
+[[n]]
+near = "and caps 1 shard at 0.38."
+text = "0.38"
+expr = "[c for c in J('shard_place_nq_outcome')['claims'] if c['id'] == 't1_1_8_qps'][0]['value']"
+fmt = ".2f"

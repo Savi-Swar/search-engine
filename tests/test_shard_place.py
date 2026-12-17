@@ -5,6 +5,8 @@ and ratios, the scorer, and one real block per kind of arm."""
 import argparse
 import copy
 import json
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -16,6 +18,7 @@ from search_engine.bench.shard_place import (
     CLAIMS,
     DEFAULT_ARMS,
     ORDERS,
+    PROSE,
     allowed_cpus,
     block,
     block_order,
@@ -400,3 +403,142 @@ def test_the_prediction_states_the_claims_and_the_basis_it_was_built_from() -> N
     assert v["smoke_exact"] == v["smoke_clean"] == v["smoke_placed"] == 0
     assert "--arms free=0-2:3 t1=0-2:1 core=0,2:3 one=0:3" in p["command"]
     assert "50112347111" in " ".join(p["limits"]) and "50116057497" in " ".join(p["limits"])
+
+
+def block_spreads(run: dict) -> dict[tuple[int, str, int], float]:
+    """Per layout, arm and client count: the larger of the arm's block values
+    of shard CPU per query over the smaller."""
+    from search_engine.bench.shard_rs import shard_values
+
+    out = {}
+    for lay in run["layouts"]:
+        for arm in run["arms"]:
+            for c in run["clients"]:
+                v = [
+                    shard_values(next(r for r in b["rows"] if r["concurrency"] == c))[
+                        "shard_cpu_ms_per_query"
+                    ]
+                    for b in lay["blocks"]
+                    if b["arm"] == arm["name"]
+                ]
+                out[(lay["shards"], arm["name"], c)] = max(v) / min(v)
+    return out
+
+
+def outcome_fragments(o: dict, run: dict) -> dict[str, str]:
+    """Every number the outcome's prose states, rebuilt from the outcome and
+    the run file, by name."""
+    v = {c["id"]: c["value"] for c in o["claims"]}
+    q = o["ratios"]
+    sp, of = q["split"], q["over_free"]
+    s = {(r["shards"], r["arm"], r["clients"]): r for r in o["summary"]}
+    checks = [c for lay in run["layouts"] for b in lay["blocks"] for c in b["check"]]
+    ident = sorted({c["identical_top_k"] for c in checks})
+    passes = {lay["shards"]: lay["in_process"]["passes"] for lay in run["layouts"]}
+    p1 = [p["cpu_ms_per_query"] for p in passes[1]]
+    p4 = ", ".join(f"{p['cpu_ms_per_query']:.2f}" for p in passes[4])
+    spread = block_spreads(run)
+    worst = max(spread, key=spread.get)
+    ip4 = q["in_process"]["4"]  # JSON keys are strings
+    f1 = s[(1, "free", 1)]["shard_cpu_ms_per_query"]
+    return {
+        "held": f"{o['held']} of {o['of']} claims held",
+        "where": f"{o['cpu']}, 4 vCPUs on 2 cores), {o['extension_build']} build",
+        "load": f"load average of {run['machine']['loadavg_at_start'][0]:.1f}",
+        "slower": f"{f1:.2f} ms a query at 1 shard and one client",
+        "exact": f"all {checks[0]['queries']} checked queries like one process up to tie order "
+        f"({ident[0]} or {ident[-1]} in the identical order)",
+        "warm": f"warmed all {run['queries']:,} queries",
+        "drift_ip": f"from {p1[0]:.2f} to {max(p1):.2f} ms",
+        "drift_blocks": f"up to {spread[worst]:.2f} times apart ({worst[1]}, {worst[0]} shards, "
+        f"{worst[2]} clients)",
+        "one_tight": f"within {spread[(4, 'one', 1)] - 1:.1%} of each other at 4 shards "
+        "and one client",
+        "split_free": f"{sp['free_1']:.2f} with one client and {sp['free_8']:.2f} with eight",
+        "split_one": f"{sp['one_1']:.2f} and {sp['one_8']:.2f}",
+        "steps": f"{v['ip_steps_split']:.2f} times the MaxScore steps",
+        "ip_bq": f"{v['ip_by_query_split']:.2f} by query and {v['ip_by_shard_split']:.2f} by shard",
+        "ip4": f"{p4} ms",
+        "ip4_ratio": f"{ip4['by_query_over_by_shard']:.2f} times",
+        "core": f"{of['core_4_1']['shard_cpu_ms_per_query']:.3f} and "
+        f"{of['core_4_8']['shard_cpu_ms_per_query']:.3f} of free's shard CPU per query",
+        "core_qps": f"{of['core_4_8']['qps']:.2f} of its q/s",
+        "one": f"{v['one_4_1']:.3f} of free's",
+        "one_qps": f"{of['one_4_1']['qps']:.2f} and {of['one_4_8']['qps']:.2f} of free's q/s",
+        "t1": f"{of['t1_4_8']['qps']:.2f} of free's q/s at 4 shards and {of['t1_1_8']['qps']:.2f} "
+        "at 1 shard",
+        "free_qps": f"{s[(1, 'free', 8)]['qps']:.0f} q/s at 1 shard and "
+        f"{s[(4, 'free', 8)]['qps']:.0f} at 4",
+        "load_1": f"{s[(1, 'free', 8)]['shard_cpu_ms_per_query'] / f1:.2f} times "
+        "its one-client cost",
+        "noise": f"{v['ip_noise_1']:.3f}",
+        "locality": f"{v['ip_locality']:.3f}",
+        "free_over_core": f"{v['free_over_core_4_8_qps']:.2f}",
+    }
+
+
+def test_the_outcomes_prose_numbers_follow_from_its_values() -> None:
+    o = json.loads((RESULTS / "shard_place_nq_outcome.json").read_text())
+    run = json.loads((RESULTS / "shard_place_nq.json").read_text())
+    prose = " ".join(" ".join(o[k]) for k in PROSE)
+    for name, f in outcome_fragments(o, run).items():
+        assert f in prose, (name, f)
+    v = {c["id"]: c["value"] for c in o["claims"]}
+    b = basis_numbers()
+    assert f"against {b['q_1_1']:.2f} in the basis" in prose
+    assert f"cost {b['load_1']:.2f} times one" in prose
+    assert f"{v['ip_by_shard_split']:.3f} against at most 1.10; {b['ip_split']:.3f} on the" in prose
+    assert f"{v['core_4_8']:.3f} against at least 0.90" in prose
+    spread = block_spreads(run)
+    assert f"differ by up to {max(spread.values()):.2f} times" in prose
+    assert f"near its {v['ip_steps_split']:.2f} times the MaxScore steps" in prose
+    # the loose numbers: about 1.4 times; differences of a fifth or less sit in the drift
+    assert "still costs about 1.4 times" in prose
+    sp = o["ratios"]["split"]
+    assert 1.35 <= sp["one_1"] < 1.45 and 1.35 <= sp["one_8"] < 1.45
+    assert "of a fifth or less" in prose
+    assert max(spread.values()) > 1.2
+    assert o["extension_build"] == "release" and o["held"] == 12
+    assert o["missed"] == ["core_4_8", "ip_by_shard_split", "ip_noise_1", "ip_locality"]
+    events = " ".join(o["order_of_events"])
+    for run_id in ("50118295576", "50112347111", "50116057497"):
+        assert run_id in events, run_id
+    assert "12,080" in events and o["cpu"] in events
+
+
+def test_the_committed_summary_is_rebuilt_from_its_blocks() -> None:
+    """``outcome`` copies the run's summary: rebuild it from the raw rows."""
+    run = json.loads((RESULTS / "shard_place_nq.json").read_text())
+    assert summary(run) == run["summary"]
+
+
+def rescore(tmp_path: Path) -> dict:
+    """Run ``shard_place outcome`` as a script over the files in ``tmp_path``
+    and read what it wrote."""
+    done = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "search_engine.bench.shard_place",
+            "outcome",
+            "shard_place_nq",
+            str(tmp_path),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert done.returncode == 0, done.stderr
+    assert "12 of 16 held" in done.stdout
+    return json.loads((tmp_path / "shard_place_nq_outcome.json").read_text())
+
+
+def test_the_outcome_command_rescores_the_committed_run(tmp_path: Path) -> None:
+    committed = json.loads((RESULTS / "shard_place_nq_outcome.json").read_text())
+    shutil.copy(RESULTS / "shard_place_nq.json", tmp_path)
+    assert rescore(tmp_path) == {k: v for k, v in committed.items() if k not in PROSE}
+    shutil.copy(RESULTS / "shard_place_nq_outcome.json", tmp_path)
+    assert rescore(tmp_path) == committed
+    assert all(committed[k] for k in PROSE)
+    written = (tmp_path / "shard_place_nq_outcome.json").read_text()
+    assert written == (RESULTS / "shard_place_nq_outcome.json").read_text()
