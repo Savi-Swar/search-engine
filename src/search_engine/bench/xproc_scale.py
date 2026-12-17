@@ -140,7 +140,7 @@ class Procs:
     def __init__(self, cpus: str | None = None) -> None:
         self.cpus = cpus  # the default taskset list of every process started
         self.procs: dict[str, subprocess.Popen] = {}
-        self.spec: dict[str, tuple[str, dict[str, str], int]] = {}
+        self.spec: dict[str, tuple] = {}
 
     def start(
         self,
@@ -149,20 +149,26 @@ class Procs:
         port: int | None = None,
         workers: int = 1,
         cpus: str | None = None,
+        command: list[str] | None = None,
     ) -> str:
         """Start ``app`` under uvicorn, with ``workers`` processes (uvicorn's
         own supervisor shares one listening socket between them), pinned to
-        the ``cpus`` taskset list when given."""
+        the ``cpus`` taskset list when given. With ``command`` that program is
+        started instead, given ``--port PORT`` (``app`` is then only a name)."""
         port = port or free_port()
         url = f"http://127.0.0.1:{port}"
-        cmd = [sys.executable, "-m", "uvicorn", app, "--port", str(port), "--log-level", "warning"]
-        if workers > 1:
-            cmd += ["--workers", str(workers)]
+        if command:
+            cmd = [*command, "--port", str(port)]
+        else:
+            cmd = [sys.executable, "-m", "uvicorn", app, "--port", str(port)]
+            cmd += ["--log-level", "warning"]
+            if workers > 1:
+                cmd += ["--workers", str(workers)]
         cpus = cpus or self.cpus
         self.procs[url] = subprocess.Popen(
             [*loadgen.pin_command(cpus), *cmd], env={**os.environ, **env}
         )
-        self.spec[url] = (app, env, port, workers, cpus)
+        self.spec[url] = (app, env, port, workers, cpus, command)
         return url
 
     def pids(self) -> list[int]:
@@ -177,8 +183,8 @@ class Procs:
     def restart(self, url: str) -> None:
         """Start the process of ``url`` again on the same port (does not wait
         for it to be ready)."""
-        app, env, port, workers, cpus = self.spec[url]
-        self.start(app, env, port, workers, cpus)
+        app, env, port, workers, cpus, command = self.spec[url]
+        self.start(app, env, port, workers, cpus, command)
 
     def __enter__(self) -> Procs:
         return self
