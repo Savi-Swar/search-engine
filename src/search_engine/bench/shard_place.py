@@ -27,7 +27,8 @@ The coordinator (one ``se-coordinator`` on one runtime thread) and the load
 generator share ``--coord-cpus``/``--client-cpus`` (vCPU 3) in every arm, so the
 arms differ only in where the shards run. Per layout the blocks run the arms in
 order and then in reverse, each block with fresh shards and coordinator, an
-untimed pass over the first ``--warm`` queries, a top-k check against one
+untimed pass over every query (so the coordinator has every term's statistics
+before the timed rows), a top-k check against one
 process over the whole corpus, and one closed-loop row per client count. A block
 records each shard process's allowed CPUs (``/proc/PID/status``), its program
 and its search threads (``/health``), so the record shows the placement each
@@ -320,6 +321,12 @@ CLAIMS = (
     ("ip_by_shard_split", "in process, by shard: 4 shards over 1, CPU per query", "le", 1.10),
     ("ip_steps_split", "in process: 4 shards over 1, MaxScore steps per query", "ge", 1.20),
     ("ip_noise_1", "in process, 1 shard: by query over by shard, distance from 1", "le", 0.05),
+    (
+        "ip_locality",
+        "in process: by query over by shard at 4 shards, over the same at 1 shard",
+        "ge",
+        1.10,
+    ),
 )
 
 
@@ -354,6 +361,7 @@ def claim_values(run: dict) -> dict[str, float]:
         "ip_by_shard_split": q["in_process_split"]["by_shard"],
         "ip_steps_split": q["in_process_split"]["steps"],
         "ip_noise_1": abs(ip[1]["by_query_over_by_shard"] - 1),
+        "ip_locality": ip[4]["by_query_over_by_shard"] / ip[1]["by_query_over_by_shard"],
     }
 
 
@@ -427,7 +435,7 @@ def main() -> None:
     ap.add_argument("--warmup", type=float, default=2)
     ap.add_argument("--k", type=int, default=10)
     ap.add_argument("--check", type=int, default=200)
-    ap.add_argument("--warm", type=int, default=1000, help="queries in each block's untimed pass")
+    ap.add_argument("--warm", type=int, help="queries in each block's untimed pass (default: all)")
     ap.add_argument("--no-in-process", action="store_true")
     ap.add_argument("--limit", type=int, help="first N documents only (a smoke run)")
     ap.add_argument("--max-queries", type=int, help="first N queries only (a smoke run)")
@@ -483,7 +491,7 @@ def main() -> None:
             "build": os.environ.get("SE_BUILD_NOTE", "unknown"),
             "clients": args.clients,
             "closed_loop": {"seconds": args.seconds, "warmup_s": args.warmup},
-            "warm_queries": min(args.warm, len(queries)),
+            "warm_queries": len(queries[: args.warm]),
             "generator": args.generator,
             "generator_threads": args.gen_threads,
             "coord_cpus": args.coord_cpus,

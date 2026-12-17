@@ -275,6 +275,7 @@ def test_the_claims_hold_on_a_run_built_to_hold_them() -> None:
     v = claim_values(fake_run())
     assert v["free_over_core_4_8_qps"] == pytest.approx(800 / 600)
     assert v["ip_noise_1"] == pytest.approx(abs(3.55 / 3.5 - 1))
+    assert v["ip_locality"] == pytest.approx((4.6 / 3.7) / (3.55 / 3.5))
 
 
 @pytest.mark.parametrize(
@@ -302,7 +303,7 @@ def test_the_qps_and_in_process_claims_miss_across_their_bounds() -> None:
     ip = {1: (3.5, 3.8, 80_000), 4: (3.9, 4.0, 90_000)}
     held = {c["id"]: c["held"] for c in score(fake_run(ip=ip))}
     assert not held["ip_by_query_split"] and not held["ip_by_shard_split"]
-    assert not held["ip_steps_split"] and not held["ip_noise_1"]
+    assert not held["ip_steps_split"] and not held["ip_noise_1"] and not held["ip_locality"]
 
 
 def test_the_checks_count_every_fault() -> None:
