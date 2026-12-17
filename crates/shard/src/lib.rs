@@ -165,13 +165,13 @@ impl Shard {
     }
 
     /// `{"generation", "num_docs", "total_len", "df"}` with `df` in the order
-    /// Python's `dict` keeps: each term where it first appears.
+    /// Python's `dict` keeps: each term where it first appears (a repeated
+    /// term has the same count each time).
     fn stats_body(&self, df: &[(String, u64)]) -> String {
         let mut seen: Vec<(&str, u64)> = Vec::with_capacity(df.len());
         for (t, n) in df {
-            match seen.iter_mut().find(|(s, _)| s == t) {
-                Some(e) => e.1 = *n,
-                None => seen.push((t, *n)),
+            if !seen.iter().any(|(s, _)| s == t) {
+                seen.push((t, *n));
             }
         }
         let df: Vec<String> = seen.iter().map(|(t, n)| format!("{}:{n}", js(t))).collect();
@@ -431,14 +431,10 @@ fn int_of(v: &Value) -> Result<PyInt, String> {
             } else if let Some(u) = n.as_u64() {
                 Ok(PyInt::Fits(i128::from(u)))
             } else {
+                // truncated; the cast saturates past i128, which overflows
+                // a u64 as the true value would
                 let f = n.as_f64().expect("a JSON number");
-                let t = f.trunc();
-                // every finite f64 below 2^127 fits; anything above overflows u64 anyway
-                Ok(if t.abs() < 1.7e38 {
-                    PyInt::Fits(t as i128)
-                } else {
-                    PyInt::Huge
-                })
+                Ok(PyInt::Fits(f.trunc() as i128))
             }
         }
         Value::String(s) => py_int(s),

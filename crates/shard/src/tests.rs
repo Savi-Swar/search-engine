@@ -95,6 +95,8 @@ fn floats_are_written_as_python_repr_writes_them() {
         (1.0000000000000002, "1.0000000000000002"),
         (0.30000000000000004, "0.30000000000000004"),
         (0.125, "0.125"),
+        // beside a power of two the nearest 16 digits do not round-trip
+        (7.120236347223045e-307, "7.120236347223045e-307"),
     ] {
         assert_eq!(py_float(x), want);
     }
@@ -227,6 +229,8 @@ fn epochs_are_sixteen_hex_and_differ() {
     );
     assert_ne!(a, b);
     assert_ne!(shard().epoch(), shard().epoch());
+    assert_eq!(Shard::new(index(), false, 0, 0).threads(), 1);
+    assert_eq!(Shard::new(index(), false, 0, 4).threads(), 4);
 }
 
 /// What serve.py answered for each `stats` value (recorded from uvicorn).
@@ -282,6 +286,10 @@ fn stats_parse_with_serve_statuses_and_messages() {
     );
     assert_eq!(
         bad(&df(r#"[["a",1],"abc"]"#)),
+        "dictionary update sequence element #1 has length 3; 2 is required"
+    );
+    assert_eq!(
+        bad(&df(r#"[["a",1],["b",2,3]]"#)),
         "dictionary update sequence element #1 has length 3; 2 is required"
     );
     assert_eq!(
@@ -463,6 +471,15 @@ fn search_answers_as_serve_does() {
         assert_eq!(h["doc_id"], s.index.ext_id(d.doc));
         assert_eq!(h["score"].as_f64().unwrap(), f64::from(d.score));
     }
+    // k defaults to 10: all six documents of a query that matches each
+    let r = get(&s, "/search?q=search+shard+coordinator+engine+nothing");
+    assert_eq!(json_of(&r)["hits"].as_array().unwrap().len(), 6);
+    // took_ms is milliseconds, within the time the whole request took
+    let t0 = Instant::now();
+    let r = get(&s, "/search?q=search+engine");
+    let wall_ms = t0.elapsed().as_secs_f64() * 1e3;
+    let took = json_of(&r)["took_ms"].as_f64().unwrap();
+    assert!(took > 0.0 && took <= wall_ms, "{took} of {wall_ms}");
     // a query with no hits, an empty one, and k of 1000 and 1
     for t in ["/search?q=zzz", "/search?q=", "/search?q=a+the&k=1000"] {
         let r = get(&s, t);
