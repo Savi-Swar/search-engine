@@ -205,6 +205,10 @@ def test_per_request_divides_shard_cpu_by_queries_times_shards() -> None:
     assert per_request(row(5.0, 1.0, 1000), 1) == pytest.approx(4.0)
     assert per_request(row(None, 1.0, 1000), 4) is None
     assert per_request(row(5.0, 1.0, 0), 4) is None
+    # a query that fell back to two phases is a handled query too
+    r = row(5.0, 1.0, 600)
+    r["paths"]["two_phase"] = 400
+    assert per_request(r, 4) == pytest.approx(1.0)
 
 
 def window(groups, files=None, stat=None):
@@ -219,7 +223,14 @@ def window(groups, files=None, stat=None):
 def test_a_window_spreads_its_cpu_over_the_groups_by_share() -> None:
     # perf's percent-limit drops small rows: the shares are rescaled to sum to one
     w = window(
-        {"search": 0.72, "analysis": 0.03, "http": 0.09, "kernel_net": 0.06, "kernel_sched": 0.0},
+        {
+            "search": 0.72,
+            "analysis": 0.03,
+            "http": 0.09,
+            "kernel_net": 0.06,
+            "kernel_sched": 0.0,
+            "kernel_other": 0.02,
+        },
         files={"search": 0.70, "http": 0.20},
         stat={
             "task-clock": 8000.0,
@@ -231,12 +242,13 @@ def test_a_window_spreads_its_cpu_over_the_groups_by_share() -> None:
     v = window_values(w, 4)
     assert v["shard_ms_per_request"] == pytest.approx(1.0)
     assert v["shard_ms_per_request_sampled"] == pytest.approx(1.25)
-    assert v["sampled_share"] == pytest.approx(0.90)
+    assert v["sampled_share"] == pytest.approx(0.92)
     assert sum(v["ms"].values()) == pytest.approx(1.0)
-    assert v["ms"]["search"] == pytest.approx(0.8)
-    assert v["search_ms"] == pytest.approx(0.75 / 0.9)
-    assert v["outside_search_ms"] == pytest.approx(1 - 0.75 / 0.9)
-    assert v["kernel_ms"] == pytest.approx(0.06 / 0.9)
+    assert v["ms"]["search"] == pytest.approx(0.72 / 0.92)
+    assert v["search_ms"] == pytest.approx(0.75 / 0.92)
+    assert v["outside_search_ms"] == pytest.approx(1 - 0.75 / 0.92)
+    # every kernel group, the unnamed one ([vdso] among them) included
+    assert v["kernel_ms"] == pytest.approx(0.08 / 0.92)
     assert v["file_ms"] == pytest.approx({"search": 0.7 / 0.9, "http": 0.2 / 0.9})
     assert v["per_request"]["context-switches"] == pytest.approx(3.0)
     assert v["per_request"]["page-faults"] is None
@@ -458,13 +470,17 @@ def test_the_checks_count_every_fault() -> None:
     run = fake_run()
     b = run["layouts"][1]["blocks"][0]
     b["check"][0]["same_up_to_ties"] = 199
+    b["check"][0]["not_answered_200"] = 1
     b["warm"][0]["not_200"] = 2
-    assert claim_values(run)["exact"] == 3
+    assert claim_values(run)["exact"] == 4
     run = fake_run()
     b = run["layouts"][0]["blocks"][0]
     b["programs"] = ["python3"]
     b["windows"][0]["timed"] = row(5.0, 1.0, 1000, errors=1, fetches=2)
-    assert claim_values(run)["clean"] == 4
+    b["windows"][0]["timed"]["paths"]["stale"] = 3
+    b["windows"][1]["sampled"]["row"] = row(5.0, 1.0, 1000)
+    b["windows"][1]["sampled"]["row"]["paths"]["two_phase"] = 5
+    assert claim_values(run)["clean"] == 1 + 1 + 2 + 3 + 5
     run = fake_run()
     run["layouts"][0]["blocks"][0]["windows"][1]["sampled"]["samples"] = 4_999
     run["layouts"][1]["blocks"][0]["windows"][1]["sampled"]["record_rc"] = 1
@@ -705,6 +721,17 @@ def rescore(tmp_path: Path) -> dict:
     assert done.returncode == 0, done.stderr
     assert "14 of 15 held" in done.stdout
     return json.loads((tmp_path / "shard_prof_nq_outcome.json").read_text())
+
+
+def test_the_committed_summary_is_rebuilt_from_its_windows() -> None:
+    """``outcome`` copies the run's summary: rebuild every window's values and
+    the summary from the raw rows and samples, and compare."""
+    run = json.loads((RESULTS / "shard_prof_nq.json").read_text())
+    for lay in run["layouts"]:
+        for b in lay["blocks"]:
+            for w in b["windows"]:
+                assert window_values(w, lay["shards"]) == w["values"]
+    assert summary(run) == run["summary"]
 
 
 def test_the_outcome_command_rescores_the_committed_run(tmp_path: Path) -> None:
