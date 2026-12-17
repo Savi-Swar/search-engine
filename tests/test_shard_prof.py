@@ -3,6 +3,9 @@ parsers, the per-request arithmetic, the summed statistics the in-process
 stage searches with, and one real block without perf."""
 
 import argparse
+import json
+import statistics
+from pathlib import Path
 
 import pytest
 from test_shard_rs import QUERIES, built
@@ -427,7 +430,6 @@ def test_a_run_as_modelled_holds_every_claim() -> None:
     assert all(c["held"] for c in claims), [c for c in claims if not c["held"]]
     v = claim_values(fake_run())
     assert v["stats_close_4"] == pytest.approx(4.7 / 4.6 - 1)
-    assert v["views_agree_4"] == pytest.approx(0)
     assert v["kernel_4"] == pytest.approx(0.02)
 
 
@@ -441,14 +443,11 @@ def test_each_claim_misses_on_its_own_number() -> None:
     assert missed(fake_run(slow=1.1)) == {"slowdown_1_8", "slowdown_4_8"}
     assert missed(fake_run(slow=1.05)) == {"slowdown_1_8", "slowdown_4_8", "slowdown_4_1"}
     assert missed(fake_run(slow_1_1=1.2)) == {"slowdown_1_1"}
-    assert missed(fake_run(kernel=0.11)) == {"kernel_4"}
+    assert missed(fake_run(kernel=0.051)) == {"kernel_4"}
     assert missed(fake_run(ratio=1.11)) == {"perf_light_4"}
     run = fake_run()
     run["layouts"][1]["in_process"]["summed"]["cpu_ms_per_query"] = 5.1
     assert missed(run) == {"stats_close_4"}
-    run = fake_run()
-    run["summary"][3]["file_ms"] = {"search": 1.0, "http": 0.6}
-    assert missed(run) == {"views_agree_4"}
 
 
 def test_the_checks_count_every_fault() -> None:
@@ -468,3 +467,113 @@ def test_the_checks_count_every_fault() -> None:
     # the 1-client windows are not counted
     run["layouts"][1]["blocks"][0]["windows"][0]["sampled"]["samples"] = 0
     assert claim_values(run)["sampled"] == 2
+
+
+RESULTS = Path(__file__).resolve().parents[1] / "results"
+O_RANGE = (0.08, 0.14)  # ms per shard request outside the search, the model's range
+
+
+def basis_numbers() -> dict[str, float]:
+    """The prediction's basis, rebuilt from the committed files: PR 119's
+    run (``shard_rs_nq.json``, its ``rs`` arm, median of two blocks) and the
+    SciFact smoke run of this harness (``shard_prof_smoke.json``)."""
+    run = json.loads((RESULTS / "shard_rs_nq.json").read_text())
+    smoke = json.loads((RESULTS / "shard_prof_smoke.json").read_text())
+    rs: dict = {}
+    for lay in run["layouts"]:
+        n = lay["shards"]
+        if n not in (1, 4):
+            continue
+        rs[(n, "in")] = lay["in_process"]["cpu_ms_per_query"]
+        for c in (1, 8):
+            per = []
+            for b in lay["blocks"]:
+                if b["arm"] != "rs":
+                    continue
+                r = next(x for x in b["rows"] if x["concurrency"] == c)
+                handled = r["paths"]["one_trip"] + r["paths"]["two_phase"]
+                per.append(1e3 * (r["server_cpu_s"] - r["coordinator_cpu_s"]) / handled / n)
+            rs[(n, c)] = statistics.median(per)
+    sm = {(r["shards"], r["clients"]): r for r in smoke["summary"]}
+    ip2 = next(lay["in_process"] for lay in smoke["layouts"] if lay["shards"] == 2)
+    lo, hi = O_RANGE
+    v = {
+        "req_1_1": rs[(1, 1)],
+        "req_1_8": rs[(1, 8)],
+        "req_4_1": rs[(4, 1)],
+        "req_4_8": rs[(4, 8)],
+        "in_1": rs[(1, "in")],
+        "in_4": rs[(4, "in")],
+        "smoke_out_1_8": sm[(1, 8)]["outside_search_ms"],
+        "smoke_out_2_8": sm[(2, 8)]["outside_search_ms"],
+        "smoke_out_1_1": sm[(1, 1)]["outside_search_ms"],
+        "smoke_out_2_1": sm[(2, 1)]["outside_search_ms"],
+        "smoke_kernel_2_8": sm[(2, 8)]["kernel_ms"],
+        "smoke_slow_1_8": sm[(1, 8)]["search_slowdown"],
+        "smoke_slow_2_8": sm[(2, 8)]["search_slowdown"],
+        "smoke_cs_lo": min(r["per_request"]["context-switches"] for r in sm.values()),
+        "smoke_cs_hi": max(r["per_request"]["context-switches"] for r in sm.values()),
+        "smoke_perf_2_8": sm[(2, 8)]["shard_ms_per_request_sampled"]
+        / sm[(2, 8)]["shard_ms_per_request"],
+        "smoke_stats_2": ip2["summed"]["cpu_ms_per_query"] / ip2["own"]["cpu_ms_per_query"],
+    }
+    # the model: shard CPU per request = the search slowed by f, plus o outside it
+    v["slow_1_8_lo"], v["slow_1_8_hi"] = ((v["req_1_8"] - o) / v["in_1"] for o in (hi, lo))
+    v["slow_4_8_lo"], v["slow_4_8_hi"] = (4 * (v["req_4_8"] - o) / v["in_4"] for o in (hi, lo))
+    v["slow_1_1_lo"], v["slow_1_1_hi"] = ((v["req_1_1"] - o) / v["in_1"] for o in (hi, lo))
+    v["slow_4_1_lo"], v["slow_4_1_hi"] = (4 * (v["req_4_1"] - o) / v["in_4"] for o in (hi, lo))
+    v["share_1_lo"], v["share_1_hi"] = (1 - o / v["req_1_8"] for o in (hi, lo))
+    v["share_4_lo"], v["share_4_hi"] = (1 - o / v["req_4_8"] for o in (hi, lo))
+    v["kernel_4"] = v["smoke_kernel_2_8"] / v["req_4_8"]
+    return v
+
+
+def test_the_prediction_states_the_claims_and_the_basis_it_was_built_from() -> None:
+    pred = json.loads((RESULTS / "shard_prof_nq_prediction.json").read_text())
+    assert [(c["id"], c["op"], c["bound"]) for c in pred["claims"]] == [
+        (c, op, bound) for c, _, op, bound in CLAIMS
+    ]
+    assert all(0.5 <= c["p"] <= 0.95 for c in pred["claims"])
+    text = " ".join(pred["basis"])
+    v = basis_numbers()
+    for key in (
+        "req_1_1",
+        "req_1_8",
+        "req_4_1",
+        "req_4_8",
+        "in_1",
+        "in_4",
+        "smoke_out_1_8",
+        "smoke_out_2_8",
+        "smoke_out_1_1",
+        "smoke_out_2_1",
+        "smoke_kernel_2_8",
+    ):
+        assert f"{v[key]:.3f}" in text, key
+    for key in (
+        "smoke_cs_lo",
+        "smoke_cs_hi",
+        "smoke_slow_1_8",
+        "smoke_slow_2_8",
+        "smoke_stats_2",
+        "smoke_perf_2_8",
+        "slow_1_8_lo",
+        "slow_1_8_hi",
+        "slow_4_8_lo",
+        "slow_4_8_hi",
+        "slow_1_1_lo",
+        "slow_1_1_hi",
+        "slow_4_1_lo",
+        "slow_4_1_hi",
+    ):
+        assert f"{v[key]:.2f}" in text, key
+    for key in ("share_1_lo", "share_1_hi", "share_4_lo", "share_4_hi", "kernel_4"):
+        assert f"{v[key]:.3f}" in text, key
+    # every bound lies outside the model's range, on the side the claim expects
+    b = {c["id"]: c["bound"] for c in pred["claims"]}
+    lo, hi = O_RANGE
+    assert b["search_share_1"] < v["share_1_lo"] and b["search_share_4"] < v["share_4_lo"]
+    assert b["outside_1"] > hi and b["outside_4"] > hi and lo < b["outside_4_much"] < hi
+    assert b["slowdown_1_8"] < v["slow_1_8_lo"] and b["slowdown_4_8"] < v["slow_4_8_lo"]
+    assert b["slowdown_1_1"] > v["slow_1_1_hi"] and b["slowdown_4_1"] < v["slow_4_1_lo"]
+    assert b["kernel_4"] > v["kernel_4"] and b["stats_close_4"] > v["smoke_stats_2"] - 1

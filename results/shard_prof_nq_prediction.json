@@ -1,0 +1,144 @@
+{
+  "written_at": "2026-12-17T15:53:25+00:00",
+  "written_before": "the NQ run of bench/shard_prof.py; frozen once pushed",
+  "roadmap_row": "Distributed index: 50M documents, 10k QPS across the cluster, p99 under 50 ms",
+  "question": "Where does a loaded se-shard shard's CPU per shard request go: the search, or the server around it? PR 119 measured 1.90 ms a query at 4 shards and 8 clients beyond what the same search costs in one process, and could not split it.",
+  "change": "none: a measurement. profile_batch gains a stats argument so the in-process stage searches with the summed statistics a loaded shard scores with.",
+  "command": "uv run python -m search_engine.bench.shard_prof nq --shards 1 4 --clients 1 8 --blocks 2 --seconds 20 --warmup 3 --perf-seconds 20 --check 200 --shard-threads 3 --server-cpus 0-2 --client-cpus 3 --perf \"$(command -v perf)\" --perf-sudo --out shard_prof_nq",
+  "where": "one GitHub Actions ubuntu-latest runner (4 vCPUs on 2 cores) through ~/Projects/bin/offload -L; the CPU model is whatever GitHub assigns, so every claim compares numbers from this one run; se-shard, se-coordinator and se-loadgen built release with CARGO_PROFILE_RELEASE_DEBUG=line-tables-only",
+  "definitions": {
+    "shard_ms_per_request": "the timed window's server-side CPU less the coordinator's (/proc), over the queries the coordinator handled times the shards",
+    "search share": "the share of the shard processes' on-CPU samples whose symbol's leading crate is searchcore (search and analysis), the samples perf report lists down to 0.02% rescaled to sum to one",
+    "outside the search": "shard_ms_per_request times one minus the search share",
+    "search slowdown": "the search's ms per query under load (search share x shard_ms_per_request x shards) over the in-process search with the layout's summed statistics",
+    "kernel share": "the share of samples in [kernel.kallsyms] or [vdso]",
+    "8 clients, 1 client": "closed-loop clients of the compiled generator; each value is the median over the layout's two blocks"
+  },
+  "basis": [
+    "PR 119's run (results/shard_rs_nq.json, its rs arm, AMD EPYC 7763, median of two blocks): se-shard shards spent 3.478 and 4.380 ms per shard request at 1 shard with 1 and 8 clients, and 1.541 and 1.632 ms at 4 shards; the same search in one process on an idle vCPU cost 3.335 ms a query at 1 shard and 4.629 ms summed over 4.",
+    "This harness's SciFact smoke run (results/shard_prof_smoke.json, offload 50092615710 at 4838a62, AMD EPYC 7763, one block, 4 s windows; SciFact's search is under 0.1 ms, so the server's own cost shows): 0.079 and 0.082 ms per shard request outside the search at 8 clients over 1 and 2 shards, 0.097 and 0.112 ms at 1 client; the kernel 0.030 ms per request at 2 shards and 8 clients; 1.79 to 3.20 context switches per request; the search under load 1.25 and 1.14 times its in-process cost at 8 clients; perf's event is task-clock, and cycles and instructions are not counted on this VM. A first smoke run (offload 50084471016) found generic symbols counted by any crate inside them and basenames for source files; both were fixed before the second.",
+    "The model: a loaded shard's CPU per request is the search, slowed by a factor f, plus o outside it. o is taken as 0.08 to 0.14 ms: the smoke run's loaded 0.08 ms, up to its 1-client 0.11 ms and some slowing on NQ's busier vCPUs. Then f at 8 clients is 1.27 to 1.29 at 1 shard and 1.29 to 1.34 at 4 shards (taking the summed statistics' in-process cost as the own statistics'; the smoke run's 2 shards differ by 1.03); at 1 client 1.00 to 1.02 at 1 shard and 1.21 to 1.26 at 4 shards, where one query's 4 shard searches share 3 vCPUs on 2 cores. The search share at 8 clients is 0.968 to 0.982 at 1 shard and 0.914 to 0.951 at 4, and the kernel's share at 4 shards about 0.018.",
+    "So the expectation: the excess PR 119 could not split is mostly the search running slower on shared hyperthreads, not the server, and the server's own cost is under a tenth of a millisecond a request. The bounds sit outside the model's ranges, since this run may draw another CPU. perf's own cost was 1.12 times the timed CPU in the smoke run's 2-shard loaded window, where a request is 0.14 ms; NQ's are about ten times larger."
+  ],
+  "claims": [
+    {
+      "id": "exact",
+      "claim": "every block agrees with one process, up to tie order eq 0",
+      "op": "eq",
+      "bound": 0,
+      "p": 0.95
+    },
+    {
+      "id": "clean",
+      "claim": "errors, two-phase or stale queries, statistics fetches and other programs, all windows eq 0",
+      "op": "eq",
+      "bound": 0,
+      "p": 0.85
+    },
+    {
+      "id": "sampled",
+      "claim": "8-client windows without a perf record of at least 5,000 samples eq 0",
+      "op": "eq",
+      "bound": 0,
+      "p": 0.9
+    },
+    {
+      "id": "search_share_1",
+      "claim": "1 shard, 8 clients: the search's share of shard CPU ge 0.9",
+      "op": "ge",
+      "bound": 0.9,
+      "p": 0.85
+    },
+    {
+      "id": "search_share_4",
+      "claim": "4 shards, 8 clients: the search's share of shard CPU ge 0.85",
+      "op": "ge",
+      "bound": 0.85,
+      "p": 0.8
+    },
+    {
+      "id": "outside_1",
+      "claim": "1 shard, 8 clients: ms per shard request outside the search le 0.25",
+      "op": "le",
+      "bound": 0.25,
+      "p": 0.85
+    },
+    {
+      "id": "outside_4",
+      "claim": "4 shards, 8 clients: ms per shard request outside the search le 0.25",
+      "op": "le",
+      "bound": 0.25,
+      "p": 0.8
+    },
+    {
+      "id": "outside_4_much",
+      "claim": "4 shards, 8 clients: ms per shard request outside the search le 0.12",
+      "op": "le",
+      "bound": 0.12,
+      "p": 0.5
+    },
+    {
+      "id": "slowdown_1_8",
+      "claim": "1 shard, 8 clients: loaded search over in-process search ge 1.15",
+      "op": "ge",
+      "bound": 1.15,
+      "p": 0.8
+    },
+    {
+      "id": "slowdown_4_8",
+      "claim": "4 shards, 8 clients: loaded search over in-process search ge 1.15",
+      "op": "ge",
+      "bound": 1.15,
+      "p": 0.8
+    },
+    {
+      "id": "slowdown_1_1",
+      "claim": "1 shard, 1 client: loaded search over in-process search le 1.1",
+      "op": "le",
+      "bound": 1.1,
+      "p": 0.75
+    },
+    {
+      "id": "slowdown_4_1",
+      "claim": "4 shards, 1 client: loaded search over in-process search ge 1.1",
+      "op": "ge",
+      "bound": 1.1,
+      "p": 0.65
+    },
+    {
+      "id": "kernel_4",
+      "claim": "4 shards, 8 clients: the kernel's share of shard CPU le 0.05",
+      "op": "le",
+      "bound": 0.05,
+      "p": 0.8
+    },
+    {
+      "id": "stats_close_4",
+      "claim": "4 shards in process: |summed over own statistics - 1| le 0.1",
+      "op": "le",
+      "bound": 0.1,
+      "p": 0.8
+    },
+    {
+      "id": "perf_light_4",
+      "claim": "4 shards, 8 clients: shard CPU while sampled over timed le 1.1",
+      "op": "le",
+      "bound": 1.1,
+      "p": 0.75
+    }
+  ],
+  "scored_by": "python -m search_engine.bench.shard_prof outcome shard_prof_nq (shard_prof.CLAIMS) into results/shard_prof_nq_outcome.json",
+  "decisions": [
+    "If exact, clean or sampled fails, no profile number is reported.",
+    "If the search share and the slowdown claims hold and outside_4 holds, the next lever is on the search under contention, not on the server: the README names it from the slowdown at 1 and 8 clients (shards sharing cores at 1 client points at placement, the loaded slowdown at threads per core).",
+    "If outside_4 misses, the non-search groups ranked by ms per request name the lever.",
+    "The outcome lists the top groups and symbols per shard request whatever holds; the Targets row stays not claimed."
+  ],
+  "limits": [
+    "One run on one runner: 4 vCPUs on 2 cores shared by the shards, the coordinator and the generator.",
+    "Flat on-CPU samples without call graphs (the release build has no frame pointers): a standard-library function that is not inlined counts as rust_std, not as its caller's.",
+    "task-clock sampling: no cycle or instruction counts on this VM, so the slowdown is not split into hyperthread sharing and cache misses.",
+    "The in-process stage runs one query at a time on an idle vCPU; loaded shards run up to 3 searches each at once.",
+    "Before this file was pushed the harness ran twice on SciFact (offloads 50084471016 and 50092615710), never on NQ."
+  ]
+}

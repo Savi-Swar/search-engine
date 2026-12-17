@@ -33,12 +33,15 @@ threads each), pinned the same way. Per layout:
     clock, context switches, migrations, page faults, cycles and instructions
     (where the machine exposes them).
 
-The samples are put in groups by symbol (``GROUPS``; the search is
-``searchcore``, whose evaluation is never inlined) and, in the loaded windows,
-by source file (the binary is built with line tables, which do not change the
-generated code), so code inlined into another crate's function is still
-counted where it was written. A group's milliseconds per shard request are its
-share of the samples times the timed window's shard CPU per shard request.
+The samples are put in groups by the leading crate of their symbol
+(``CRATE_GROUPS``; code inlined into a function counts as that function's, so
+the search's inlined comparisons and slice code are the search's). In the
+loaded windows the report is also kept by source file (the binary is built
+with line tables, which do not change the generated code): that view puts
+inlined standard-library code in the standard library, so it says which
+library code is hot, not whose; it is recorded, not scored. A group's
+milliseconds per shard request are its share of the samples times the timed
+window's shard CPU per shard request.
 
 Single machine, multi-process: shards, the coordinator and the generator share
 the machine's vCPUs.
@@ -563,19 +566,13 @@ CLAIMS = (
     ("search_share_4", "4 shards, 8 clients: the search's share of shard CPU", "ge", 0.85),
     ("outside_1", "1 shard, 8 clients: ms per shard request outside the search", "le", 0.25),
     ("outside_4", "4 shards, 8 clients: ms per shard request outside the search", "le", 0.25),
-    ("outside_4_much", "4 shards, 8 clients: ms per shard request outside the search", "le", 0.15),
+    ("outside_4_much", "4 shards, 8 clients: ms per shard request outside the search", "le", 0.12),
     ("slowdown_1_8", "1 shard, 8 clients: loaded search over in-process search", "ge", 1.15),
     ("slowdown_4_8", "4 shards, 8 clients: loaded search over in-process search", "ge", 1.15),
     ("slowdown_1_1", "1 shard, 1 client: loaded search over in-process search", "le", 1.10),
     ("slowdown_4_1", "4 shards, 1 client: loaded search over in-process search", "ge", 1.10),
-    ("kernel_4", "4 shards, 8 clients: the kernel's share of shard CPU", "le", 0.10),
+    ("kernel_4", "4 shards, 8 clients: the kernel's share of shard CPU", "le", 0.05),
     ("stats_close_4", "4 shards in process: |summed over own statistics - 1|", "le", 0.10),
-    (
-        "views_agree_4",
-        "4 shards, 8 clients: |search share by symbol - by source file|",
-        "le",
-        0.05,
-    ),
     ("perf_light_4", "4 shards, 8 clients: shard CPU while sampled over timed", "le", 1.10),
 )
 SAMPLES_MIN = 5_000
@@ -605,8 +602,6 @@ def claim_values(run: dict) -> dict[str, float]:
                     )
     ip = {lay["shards"]: lay["in_process"] for lay in run["layouts"]}
     at = s[(4, 8)]
-    files = at["file_ms"]
-    by_file = (files.get("search", 0) + files.get("analysis", 0)) / sum(files.values())
     return {
         "exact": bad,
         "clean": dirty,
@@ -624,7 +619,6 @@ def claim_values(run: dict) -> dict[str, float]:
         "stats_close_4": abs(
             ip[4]["summed"]["cpu_ms_per_query"] / ip[4]["own"]["cpu_ms_per_query"] - 1
         ),
-        "views_agree_4": abs(at["search_share"] - by_file),
         "perf_light_4": at["shard_ms_per_request_sampled"] / at["shard_ms_per_request"],
     }
 
