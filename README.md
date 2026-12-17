@@ -1084,6 +1084,30 @@ Online evaluation infrastructure for the learning-to-rank row: `/search?interlea
 
 Reading: the harness detects the better ranker, but slowly. The 95% interval excludes 0.5 at 1,000 and 5,000 queries yet not at 2,000 (and at 50 by luck), and the win rate settles at 0.530: under this click model a 1.22-point nDCG gap is only a 53% team-draft win rate. The 55% target for a click-trained ranker therefore asks for a ranker clearly better than a one-point improvement, and a live test needs on the order of a thousand decided queries. Real-user numbers (daily searches, retention) cannot be produced on this machine and are not claimed. Script: `uv run python -m search_engine.bench.interleaving_sim scifact --users 5000` writes `results/interleaving_sim.json`. The demo page runs the experiment named in `SE_INTERLEAVE` by default and does not show which ranker placed a result, so the label cannot bias the click.
 
+### A click-trained ranker against the offline BM25, simulated users
+
+The ranker in `ltr.py` is a linear model over seven features (BM25 score and rank, the `b = 0` rank, title overlap, length, and with dense features the bi-encoder's cosine and rank), trained on clicks and tested by team-draft interleaving against the offline BM25 on held-out queries. The users are simulated from the BEIR qrels with the cascade model above plus misclicks (a non-relevant result is clicked with probability 0.05), 5,000 in training and 5,000 in the test, over five seeds; a null control interleaves the offline ranker with itself over the same test traffic. The first pair rule, a click preferred to every unclicked result above it, trained a ranker that lists its pool almost bottom-up: on one ranker's own log every such pair prefers the lower result. It is kept as a negative arm, and training uses FairPairs (Radlinski and Joachims, 2006): the log shows the offline top 10 with neighbours swapped at random, so a vote cannot come from position. The prediction (`results/ltr_sim_prediction.json`) went to GitHub ahead of the run; one runner (`AMD EPYC 7763`, offload 49965593254) scored 15 of 17 claims held (`results/ltr_sim_outcome.json`).
+
+<!-- BEGIN GENERATED: ltr_sim -->
+| Dataset | Features | Training pairs | Seeds | Win rate against offline BM25, median (lowest to highest seed) | Seeds whose by-query 95% interval is above / below 0.5 | nDCG@10 offline / click-trained (median) |
+|---|---|---|---:|---:|---:|---:|
+| scifact | lexical | FairPairs | 5 | 0.501 (0.486 to 0.505) | 0 / 0 | 0.6777 / 0.6767 |
+| scifact | lexical | skip-above (negative arm) | 5 | 0.160 (0.146 to 0.161) | 0 / 5 | 0.6777 / 0.0015 |
+| scifact | dense | FairPairs | 5 | 0.541 (0.531 to 0.547) | 5 / 0 | 0.6777 / 0.7271 |
+| scifact | dense | skip-above (negative arm) | 5 | 0.173 (0.170 to 0.179) | 0 / 5 | 0.6777 / 0.0238 |
+| nfcorpus | lexical | FairPairs | 5 | 0.500 (0.490 to 0.524) | 1 / 0 | 0.3206 / 0.3215 |
+| nfcorpus | lexical | skip-above (negative arm) | 5 | 0.241 (0.233 to 0.252) | 0 / 5 | 0.3206 / 0.1163 |
+| nfcorpus | dense | FairPairs | 5 | 0.595 (0.572 to 0.605) | 5 / 0 | 0.3206 / 0.3636 |
+| nfcorpus | dense | skip-above (negative arm) | 5 | 0.280 (0.257 to 0.313) | 0 / 5 | 0.3206 / 0.0779 |
+| fiqa | lexical | FairPairs | 5 | 0.514 (0.476 to 0.521) | 1 / 0 | 0.2353 / 0.2412 |
+| fiqa | lexical | skip-above (negative arm) | 5 | 0.271 (0.249 to 0.282) | 0 / 5 | 0.2353 / 0.0008 |
+| scifact | n/a | null control: offline against itself | 5 | 0.505 (0.499 to 0.507) | 0 excluded 0.5 (interval over impressions) | n/a |
+| nfcorpus | n/a | null control: offline against itself | 5 | 0.499 (0.491 to 0.507) | 0 excluded 0.5 (interval over impressions) | n/a |
+| fiqa | n/a | null control: offline against itself | 5 | 0.503 (0.489 to 0.510) | 0 excluded 0.5 (interval over impressions) | n/a |
+<!-- END GENERATED: ltr_sim -->
+
+Reading: with dense features the click-trained ranker wins on both datasets in every seed, but it clears 55% only on NFCorpus, so the bar is not met. The roadmap's 55% is about real clicks, and this run does not claim it: misclicks pull a simulated win rate toward one half, and the next step is the FairPairs order in the serving path behind a flag. The null control stays at one half and no null run's interval excludes it, so the harness itself shows no lean. With lexical features alone the trained ranker stays at its teacher; it has no evidence the offline ranker lacks. SciFact gained more nDCG@10 than NFCorpus but won fewer impressions, against the prediction, and this run does not say why. Script: `uv run python -m search_engine.bench.ltr_sim scifact nfcorpus fiqa --dense scifact nfcorpus` (with `uv sync --group bench`); `python -m search_engine.bench.ltr_sim outcome ltr_sim` scores it.
+
 ## Demo
 
 Live page: **https://saviturswarup.com/search-engine/** (GitHub Pages, built by `.github/workflows/pages.yml` from `docs/` plus the committed `results/*.json`; `scripts/build_site.py` assembles it).

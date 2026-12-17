@@ -8024,3 +8024,58 @@ near = "p99 there was 0.54 of theirs"
 text = "0.54"
 expr = "[r for r in J('coord_rs_nq_outcome')['summary'] if r['shards'] == 4 and r['clients'] == 32][0]['rs1_over_py2']['p99']"
 fmt = ".2f"
+
+# -- Click-trained ranker, simulated users (results/ltr_sim_outcome.json) --
+
+[[n]]
+near = "a non-relevant result is clicked with probability 0.05"
+text = "0.05"
+expr = "J('ltr_sim')['click_model']['p_click_nonrelevant']"
+fmt = ".2f"
+
+[[n]]
+near = "probability 0.05), 5,000 in training"
+text = "5,000"
+expr = "J('ltr_sim')['train_users']"
+fmt = ",d"
+
+[[n]]
+near = "5,000 in the test, over five seeds"
+text = "5,000"
+expr = "J('ltr_sim')['test_users']"
+fmt = ",d"
+
+[[n]]
+near = "uses FairPairs (Radlinski and Joachims, 2006)"
+kind = "definition"
+reason = "the year of the cited paper"
+
+[[n]]
+near = "the log shows the offline top 10 with neighbours"
+kind = "definition"
+reason = "the list length shown to a simulated user, a setting"
+
+[[n]]
+near = "offload 49965593254) scored"
+kind = "definition"
+reason = "the offload run id, a name"
+
+[[n]]
+near = "scored 15 of 17 claims held (`results/ltr_sim_outcome.json`)"
+text = "15"
+expr = "J('ltr_sim_outcome')['held']"
+
+[[n]]
+near = "15 of 17 claims held (`results/ltr_sim_outcome.json`)"
+text = "17"
+expr = "J('ltr_sim_outcome')['of']"
+
+[[n]]
+near = "but it clears 55% only on NFCorpus"
+kind = "target"
+reason = "the roadmap's win-rate bar"
+
+[[n]]
+near = "The roadmap's 55% is about real clicks"
+kind = "target"
+reason = "the roadmap's win-rate bar"
