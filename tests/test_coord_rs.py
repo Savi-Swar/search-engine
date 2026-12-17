@@ -450,7 +450,7 @@ def outcome_fragments(o: dict, run: dict) -> list[str]:
         f"from {f2(py2['shard_vcpus'])} behind two Python coordinators to {f2(rs1['shard_vcpus'])}",
         f"kept {f2(rs1['server_vcpus'])} of its 3 busy",
         f"{shard_ms(py2):.1f} ms behind two Python coordinators and {shard_ms(rs1):.1f} behind",
-        f"{1 - shard_ms(rs1) / shard_ms(py2):.0%} less",
+        f"{1 - shard_ms(rs1) / shard_ms(py2):.1%} less",
         f"p50 was {three(8, 'rs1_over_py2', 'p50')} of two Python coordinators' and its p99 "
         f"{three(8, 'rs1_over_py2', 'p99')}",
         f"at 32 clients its p99 was {three(32, 'rs1_over_py2', 'p99')}",
