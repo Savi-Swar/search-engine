@@ -810,6 +810,35 @@ def coord_rs() -> str:
     return "\n".join(rows)
 
 
+def shard_rs() -> str:
+    """se-shard shards against serve shards behind one se-coordinator, on one
+    runner (results/shard_rs_nq_outcome.json): each cell is the median of an
+    arm's two blocks."""
+    d = J("shard_rs_nq_outcome")
+    rows = [
+        "| Shards (single machine) | Clients | QPS serve / se-shard | se-shard over serve "
+        "| p50 ms serve / se-shard | p99 ms serve / se-shard "
+        "| Shard CPU ms per query serve / se-shard | se-shard over serve (CPU) "
+        "| Server vCPUs busy serve / se-shard (of 3) "
+        "| Server vCPUs for 10,000 q/s serve / se-shard |",
+        "|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for r in d["summary"]:
+        arms = (r["py"], r["rs"])
+
+        def cell(key: str, spec: str, arms: tuple = arms) -> str:
+            return " / ".join(format(x[key], spec) for x in arms)
+
+        x = r["rs_over_py"]
+        rows.append(
+            f"| {r['shards']} | {r['clients']} | {cell('qps', ',.0f')} | {x['qps']:.2f} "
+            f"| {cell('p50', '.1f')} | {cell('p99', '.1f')} "
+            f"| {cell('shard_cpu_ms_per_query', '.2f')} | {x['shard_cpu_ms_per_query']:.2f} "
+            f"| {cell('server_vcpus', '.2f')} | {cell('vcpus_for_target', '.1f')} |"
+        )
+    return "\n".join(rows)
+
+
 def xproc_faults() -> str:
     """A serve process of shard 0 killed under open-loop load, with and
     without a second replica (results/xproc_scale_nq.json, ``faults``)."""
@@ -1782,6 +1811,7 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "coord_ab": coord_ab,
     "coord_workers": coord_workers,
     "coord_rs": coord_rs,
+    "shard_rs": shard_rs,
     "ltr_sim": ltr_sim,
     "evaluator_ab": evaluator_ab,
     "evaluator_ab_runs": evaluator_ab_runs,

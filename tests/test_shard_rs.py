@@ -5,7 +5,10 @@ prediction says."""
 import argparse
 import copy
 import json
+import shutil
 import statistics
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -357,3 +360,171 @@ def test_the_predictions_basis_follows_from_the_committed_runs() -> None:
     assert split[0] < b["split_cost_4"] < split[1]
     assert b["p99_target_4"] > c[4]["p99"]
     assert b["vcpus_4"] < TARGET_QPS / (c[4]["qps"] / c[4]["busy"])
+
+
+def model_overhead() -> tuple[float, float]:
+    """The prediction's range for a Python shard request's cost over an
+    se-shard request's (O - o), from the same files as its basis."""
+    run = json.loads((RESULTS / "coord_rs_nq.json").read_text())
+    qc = json.loads((RESULTS / "query_cost_nq.json").read_text())
+    g = qc["sampled"]["groups"]
+    other = 1 - g["rust_extension"] - g["kernel"]
+
+    def shard_ms(n: int) -> float:
+        lay = next(x for x in run["layouts"] if x["shards"] == n)
+        vals = []
+        for b in lay["blocks"]:
+            if b["arm"] == "rs1":
+                r = next(x for x in b["rows"] if x["concurrency"] == 8)
+                handled = r["paths"]["one_trip"] + r["paths"]["two_phase"]
+                vals.append(1e3 * (r["server_cpu_s"] - r["coordinator_cpu_s"]) / handled)
+        return statistics.median(vals)
+
+    lo, hi = other * shard_ms(1), (shard_ms(4) - shard_ms(1)) / 3
+    return lo - 0.15, hi - 0.05
+
+
+def outcome_fragments(o: dict, run: dict) -> dict[str, str]:
+    """Every number the outcome's prose states, rebuilt from the outcome and
+    the run file, by name."""
+    s = {(r["shards"], r["clients"]): r for r in o["summary"]}
+    v = {c["id"]: c["value"] for c in o["claims"]}
+    ip = {lay["shards"]: lay["in_process"] for lay in run["layouts"]}
+
+    def three(fmt: str, f) -> str:
+        a, b, c = (format(f(n), fmt) for n in (1, 2, 4))
+        return f"{a}, {b} and {c}"
+
+    def cpu(n: int, arm: str, c: int = 8) -> float:
+        return s[(n, c)][arm]["shard_cpu_ms_per_query"]
+
+    ident = sorted(
+        {c["identical_top_k"] for lay in run["layouts"] for b in lay["blocks"] for c in b["check"]}
+    )
+    checked = {c["queries"] for lay in run["layouts"] for b in lay["blocks"] for c in b["check"]}
+    assert len(checked) == 1
+    lo, hi = model_overhead()
+    a4 = s[(4, 8)]
+    saved = [(cpu(n, "py") - cpu(n, "rs")) / n for n in (1, 2, 4)]
+    return {
+        "held": f"{o['held']} of {o['of']} claims held",
+        "where": f"{o['cpu']}, 4 vCPUs on 2 cores), {o['extension_build']} build",
+        "exact": f"all {checked.pop()} checked queries like one process up to tie order "
+        f"({ident[0]} or {ident[-1]} in the identical order)",
+        "warm": f"every warm pass answered all {run['queries']:,} queries",
+        "cpu8": f"{three('.2f', lambda n: s[(n, 8)]['rs_over_py']['shard_cpu_ms_per_query'])} "
+        "of serve's",
+        "ms8": "("
+        + ", ".join(f"{cpu(n, 'py'):.2f} to {cpu(n, 'rs'):.2f}" for n in (1, 2))
+        + f" and {cpu(4, 'py'):.2f} to {cpu(4, 'rs'):.2f} ms)",
+        "saved": three(".2f", lambda n: (cpu(n, "py") - cpu(n, "rs")) / n) + " ms a shard request",
+        "model": f"the prediction's {lo:.2f} to {hi:.2f} ms",
+        "qps8": three(".2f", lambda n: s[(n, 8)]["rs_over_py"]["qps"]) + " times serve's",
+        "qps32": "at 32 clients " + three(".2f", lambda n: s[(n, 32)]["rs_over_py"]["qps"]),
+        "qps1": "with one client " + three(".2f", lambda n: s[(n, 1)]["rs_over_py"]["qps"]),
+        "p99": three(".2f", lambda n: s[(n, 8)]["rs_over_py"]["p99"]) + " of serve's p99",
+        "p99_4": f"{a4['rs']['p99']:.1f} ms against serve's {a4['py']['p99']:.1f}",
+        "inproc": three(".2f", lambda n: ip[n]["cpu_ms_per_query"]) + " ms",
+        "steps": three(",.0f", lambda n: ip[n]["steps_per_query"]) + " MaxScore steps",
+        "split": f"{ip[2]['cpu_ms_per_query'] / ip[1]['cpu_ms_per_query']:.2f} and "
+        f"{v['split_cost_4']:.2f} times one shard's",
+        "beyond_rs": f"{cpu(1, 'rs') - ip[1]['cpu_ms_per_query']:.2f} ms at 1 shard and "
+        f"{cpu(4, 'rs') - ip[4]['cpu_ms_per_query']:.2f} ms at 4",
+        "beyond_py": f"{cpu(1, 'py') - ip[1]['cpu_ms_per_query']:.2f} and "
+        f"{cpu(4, 'py') - ip[4]['cpu_ms_per_query']:.2f} ms",
+        "vcpus": f"{a4['rs']['vcpus_for_target']:.1f} server vCPUs against serve's "
+        f"{a4['py']['vcpus_for_target']:.1f}",
+        "vcpus_1": f"{s[(1, 8)]['rs']['vcpus_for_target']:.1f} at 1 shard (serve "
+        f"{s[(1, 8)]['py']['vcpus_for_target']:.1f})",
+        "much": f"{v['cpu_4_much']:.3f} against 0.70 and {v['qps_4_much']:.3f} against 1.40",
+        "load": f"load average of {run['machine']['loadavg_at_start'][0]:.1f}",
+        "busy": f"{a4['rs']['server_vcpus']:.2f} of its 3 vCPUs",
+        "saved_range": f"{min(saved):.2f} to {max(saved):.2f} ms",
+        "serve_vcpus": f"serve's shards needed {a4['py']['vcpus_for_target']:.1f} server vCPUs",
+    }
+
+
+def test_the_outcomes_prose_numbers_follow_from_its_values() -> None:
+    o = json.loads((RESULTS / "shard_rs_nq_outcome.json").read_text())
+    run = json.loads((RESULTS / "shard_rs_nq.json").read_text())
+    pred = json.loads((RESULTS / "shard_rs_nq_prediction.json").read_text())
+    prose = " ".join(" ".join(o[k]) for k in shard_rs.PROSE)
+    for name, f in outcome_fragments(o, run).items():
+        assert f in prose, (name, f)
+    assert o["extension_build"] == "release" and o["missed"] == [
+        "cpu_4_much",
+        "qps_4_much",
+        "vcpus_4",
+    ]
+    # the misses are near misses, and the claims stated as held hold
+    v = {c["id"]: c["value"] for c in o["claims"]}
+    assert 0.70 < v["cpu_4_much"] < 0.73 and 1.39 < v["qps_4_much"] < 1.40
+    # the model's ranges quoted in the prose are the prediction's
+    basis = " ".join(pred["basis"])
+    for r in ("0.43 to 0.83", "1.21 to 2.34", "1.00 to 1.53", "71.2 server vCPUs"):
+        assert r in basis, r
+    assert "0.43 to 0.83" in prose and "(71.2 in the basis" in prose
+    lo, hi = model_overhead()
+    s = {(r["shards"], r["clients"]): r for r in o["summary"]}
+    for n in (1, 2, 4):
+        a = s[(n, 8)]
+        saved = (a["py"]["shard_cpu_ms_per_query"] - a["rs"]["shard_cpu_ms_per_query"]) / n
+        assert lo < saved < hi
+    # the loose numbers: the 4-shard ratio, vCPUs over serve's, the profile's floor
+    a = s[(4, 8)]
+    assert f"({v['cpu_4']:.3f})" in prose
+    ratio = a["rs"]["vcpus_for_target"] / a["py"]["vcpus_for_target"]
+    assert f"se-shard's {ratio:.2f} of serve's landed at" in prose
+    assert f"Python's cost at {lo + 0.15:.2f} ms a request at the least" in prose
+    # the head's commits after the run change no answer se-shard gives
+    assert "57bc71d changes no answer se-shard gives" in prose
+
+
+def test_in_every_loaded_cell_the_slower_se_shard_block_beat_the_faster_serve_block() -> None:
+    run = json.loads((RESULTS / "shard_rs_nq.json").read_text())
+    for lay in run["layouts"]:
+        assert [b["arm"] for b in lay["blocks"]] == list(ORDER)
+        for c in (8, 32):
+            qps = {
+                arm: [
+                    next(r for r in b["rows"] if r["concurrency"] == c)["qps"]
+                    for b in lay["blocks"]
+                    if b["arm"] == arm
+                ]
+                for arm in ARMS
+            }
+            assert min(qps["rs"]) > max(qps["py"]), (lay["shards"], c, qps)
+
+
+def rescore(tmp_path: Path) -> dict:
+    """Run ``shard_rs outcome`` as a script over the files in ``tmp_path``
+    (code below the main guard would fail here) and read what it wrote."""
+    done = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "search_engine.bench.shard_rs",
+            "outcome",
+            "shard_rs_nq",
+            str(tmp_path),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert done.returncode == 0, done.stderr
+    assert "13 of 16 held" in done.stdout
+    return json.loads((tmp_path / "shard_rs_nq_outcome.json").read_text())
+
+
+def test_the_outcome_command_rescores_the_committed_run(tmp_path: Path) -> None:
+    committed = json.loads((RESULTS / "shard_rs_nq_outcome.json").read_text())
+    shutil.copy(RESULTS / "shard_rs_nq.json", tmp_path)
+    # with no outcome file yet: the computed keys, no prose
+    assert rescore(tmp_path) == {k: v for k, v in committed.items() if k not in shard_rs.PROSE}
+    # over the committed outcome: the same file, its prose kept
+    shutil.copy(RESULTS / "shard_rs_nq_outcome.json", tmp_path)
+    assert rescore(tmp_path) == committed
+    assert all(committed[k] for k in shard_rs.PROSE)
+    written = (tmp_path / "shard_rs_nq_outcome.json").read_text()
+    assert written == (RESULTS / "shard_rs_nq_outcome.json").read_text()
