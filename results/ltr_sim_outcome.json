@@ -1,0 +1,603 @@
+{
+  "claims": [
+    {
+      "id": "split_disjoint",
+      "what": "training queries whose id or text is a test query's",
+      "value": 0,
+      "op": "eq",
+      "bound": 0,
+      "held": true
+    },
+    {
+      "id": "offline_is_published_bm25",
+      "what": "offline ranker's test nDCG@10 against results/beir_bm25.json, largest gap",
+      "value": 0.0,
+      "op": "le",
+      "bound": 0.0005,
+      "held": true
+    },
+    {
+      "id": "null_centred",
+      "what": "null control: median win rate off 0.5, largest over datasets",
+      "value": 0.005429997064866465,
+      "op": "le",
+      "bound": 0.015,
+      "held": true
+    },
+    {
+      "id": "null_intervals",
+      "what": "null control: runs whose 95% interval excludes 0.5",
+      "value": 0,
+      "op": "le",
+      "bound": 2,
+      "held": true
+    },
+    {
+      "id": "win55_dense_scifact",
+      "what": "scifact, dense, fair pairs: median win rate",
+      "value": 0.5407775504238527,
+      "op": "ge",
+      "bound": 0.55,
+      "held": false
+    },
+    {
+      "id": "win55_dense_nfcorpus",
+      "what": "nfcorpus, dense, fair pairs: median win rate",
+      "value": 0.5945704057279236,
+      "op": "ge",
+      "bound": 0.55,
+      "held": true
+    },
+    {
+      "id": "win60_dense",
+      "what": "dense, fair pairs: the higher dataset's median win rate",
+      "value": 0.5945704057279236,
+      "op": "ge",
+      "bound": 0.6,
+      "held": false
+    },
+    {
+      "id": "dense_beats_offline",
+      "what": "dense, fair pairs: share of runs whose by-query interval lies above 0.5",
+      "value": 1.0,
+      "op": "ge",
+      "bound": 0.8,
+      "held": true
+    },
+    {
+      "id": "lexical_under_55",
+      "what": "lexical, fair pairs: highest median win rate of a dataset",
+      "value": 0.5136612021857924,
+      "op": "le",
+      "bound": 0.55,
+      "held": true
+    },
+    {
+      "id": "lexical_near_half",
+      "what": "lexical, fair pairs: lowest median win rate of a dataset",
+      "value": 0.500489396411093,
+      "op": "ge",
+      "bound": 0.45,
+      "held": true
+    },
+    {
+      "id": "dense_over_lexical",
+      "what": "fair pairs: dense minus lexical median win rate, lowest over dense datasets",
+      "value": 0.039439459433665336,
+      "op": "ge",
+      "bound": 0.03,
+      "held": true
+    },
+    {
+      "id": "skip_above_reverses",
+      "what": "lexical, skip-above: highest median win rate of a dataset",
+      "value": 0.2711864406779661,
+      "op": "le",
+      "bound": 0.35,
+      "held": true
+    },
+    {
+      "id": "fair_over_skip_dense",
+      "what": "dense: fair pairs minus skip-above median win rate, lowest over dense datasets",
+      "value": 0.31461750611061423,
+      "op": "ge",
+      "bound": 0.05,
+      "held": true
+    },
+    {
+      "id": "ndcg_agrees",
+      "what": "runs whose by-query interval excludes 0.5 against the order of the nDCG@10s",
+      "value": 0,
+      "op": "eq",
+      "bound": 0,
+      "held": true
+    },
+    {
+      "id": "ndcg_gain_dense",
+      "what": "dense, fair pairs: median nDCG@10 gain over offline, lowest over dense datasets",
+      "value": 0.04293557023180966,
+      "op": "ge",
+      "bound": 0.02,
+      "held": true
+    },
+    {
+      "id": "reaches_rrf",
+      "what": "dense, fair pairs: median nDCG@10 minus RRF's in results/beir_hybrid.json, lowest",
+      "value": 0.001534907473053182,
+      "op": "ge",
+      "bound": 0.0,
+      "held": true
+    },
+    {
+      "id": "seed_spread",
+      "what": "fair pairs: widest max minus min win rate over seeds",
+      "value": 0.044863654416990695,
+      "op": "le",
+      "bound": 0.06,
+      "held": true
+    }
+  ],
+  "held": 15,
+  "of": 17,
+  "missed": [
+    "win55_dense_scifact",
+    "win60_dense"
+  ],
+  "summary": {
+    "arms": [
+      {
+        "dataset": "scifact",
+        "features": "lexical",
+        "pairs": "fair_pairs",
+        "seeds": 5,
+        "win_rate": {
+          "median": 0.5013380909901873,
+          "min": 0.48579881656804735,
+          "max": 0.505071599045346
+        },
+        "decided": {
+          "median": 3369,
+          "min": 3352,
+          "max": 3403
+        },
+        "by_query_interval_above_half": 0,
+        "by_query_interval_below_half": 0,
+        "ndcg@10_offline": {
+          "median": 0.6776773829324201,
+          "min": 0.6776773829324201,
+          "max": 0.6776773829324201
+        },
+        "ndcg@10_click_trained": {
+          "median": 0.6767282825990141,
+          "min": 0.6759357456411579,
+          "max": 0.6769267674235442
+        },
+        "ndcg@10_gain": {
+          "median": -0.0009491003334060055,
+          "min": -0.0017416372912621991,
+          "max": -0.0007506155088758959
+        },
+        "train_pairs": {
+          "median": 1531,
+          "min": 1494,
+          "max": 1619
+        }
+      },
+      {
+        "dataset": "scifact",
+        "features": "lexical",
+        "pairs": "skip_above",
+        "seeds": 5,
+        "win_rate": {
+          "median": 0.15963855421686746,
+          "min": 0.14625954198473282,
+          "max": 0.1610271903323263
+        },
+        "decided": {
+          "median": 3299,
+          "min": 3239,
+          "max": 3320
+        },
+        "by_query_interval_above_half": 0,
+        "by_query_interval_below_half": 5,
+        "ndcg@10_offline": {
+          "median": 0.6776773829324201,
+          "min": 0.6776773829324201,
+          "max": 0.6776773829324201
+        },
+        "ndcg@10_click_trained": {
+          "median": 0.0014677548856686568,
+          "min": 0.0014283942618120028,
+          "max": 0.0014677548856686568
+        },
+        "ndcg@10_gain": {
+          "median": -0.6762096280467514,
+          "min": -0.6762489886706081,
+          "max": -0.6762096280467514
+        },
+        "train_pairs": {
+          "median": 8766,
+          "min": 8727,
+          "max": 9074
+        }
+      },
+      {
+        "dataset": "scifact",
+        "features": "dense",
+        "pairs": "fair_pairs",
+        "seeds": 5,
+        "win_rate": {
+          "median": 0.5407775504238527,
+          "min": 0.5312227708393843,
+          "max": 0.5471211687195646
+        },
+        "decided": {
+          "median": 3468,
+          "min": 3421,
+          "max": 3539
+        },
+        "by_query_interval_above_half": 5,
+        "by_query_interval_below_half": 0,
+        "ndcg@10_offline": {
+          "median": 0.6776773829324201,
+          "min": 0.6776773829324201,
+          "max": 0.6776773829324201
+        },
+        "ndcg@10_click_trained": {
+          "median": 0.7270944475753303,
+          "min": 0.7220847148238161,
+          "max": 0.7304050011423737
+        },
+        "ndcg@10_gain": {
+          "median": 0.04941706464291018,
+          "min": 0.04440733189139601,
+          "max": 0.05272761820995364
+        },
+        "train_pairs": {
+          "median": 1531,
+          "min": 1494,
+          "max": 1619
+        }
+      },
+      {
+        "dataset": "scifact",
+        "features": "dense",
+        "pairs": "skip_above",
+        "seeds": 5,
+        "win_rate": {
+          "median": 0.17341211225997047,
+          "min": 0.1697494033412888,
+          "max": 0.17861409796893668
+        },
+        "decided": {
+          "median": 3352,
+          "min": 3306,
+          "max": 3385
+        },
+        "by_query_interval_above_half": 0,
+        "by_query_interval_below_half": 5,
+        "ndcg@10_offline": {
+          "median": 0.6776773829324201,
+          "min": 0.6776773829324201,
+          "max": 0.6776773829324201
+        },
+        "ndcg@10_click_trained": {
+          "median": 0.023807369183331567,
+          "min": 0.023352900698337863,
+          "max": 0.02408656359349275
+        },
+        "ndcg@10_gain": {
+          "median": -0.6538700137490885,
+          "min": -0.6543244822340822,
+          "max": -0.6535908193389274
+        },
+        "train_pairs": {
+          "median": 8766,
+          "min": 8727,
+          "max": 9074
+        }
+      },
+      {
+        "dataset": "nfcorpus",
+        "features": "lexical",
+        "pairs": "fair_pairs",
+        "seeds": 5,
+        "win_rate": {
+          "median": 0.500489396411093,
+          "min": 0.49039098740888004,
+          "max": 0.5242622950819672
+        },
+        "decided": {
+          "median": 3050,
+          "min": 3004,
+          "max": 3067
+        },
+        "by_query_interval_above_half": 1,
+        "by_query_interval_below_half": 0,
+        "ndcg@10_offline": {
+          "median": 0.32064930019307614,
+          "min": 0.32064930019307614,
+          "max": 0.32064930019307614
+        },
+        "ndcg@10_click_trained": {
+          "median": 0.32152324180546166,
+          "min": 0.3211609919139158,
+          "max": 0.3223418371127876
+        },
+        "ndcg@10_gain": {
+          "median": 0.0008739416123855204,
+          "min": 0.0005116917208396465,
+          "max": 0.0016925369197114404
+        },
+        "train_pairs": {
+          "median": 1551,
+          "min": 1509,
+          "max": 1579
+        }
+      },
+      {
+        "dataset": "nfcorpus",
+        "features": "lexical",
+        "pairs": "skip_above",
+        "seeds": 5,
+        "win_rate": {
+          "median": 0.24102079395085066,
+          "min": 0.2328767123287671,
+          "max": 0.25222363405336723
+        },
+        "decided": {
+          "median": 3148,
+          "min": 3130,
+          "max": 3212
+        },
+        "by_query_interval_above_half": 0,
+        "by_query_interval_below_half": 5,
+        "ndcg@10_offline": {
+          "median": 0.32064930019307614,
+          "min": 0.32064930019307614,
+          "max": 0.32064930019307614
+        },
+        "ndcg@10_click_trained": {
+          "median": 0.1163159020457557,
+          "min": 0.11598322696372614,
+          "max": 0.11667860403433605
+        },
+        "ndcg@10_gain": {
+          "median": -0.20433339814732043,
+          "min": -0.20466607322935,
+          "max": -0.20397069615874008
+        },
+        "train_pairs": {
+          "median": 10312,
+          "min": 9651,
+          "max": 10414
+        }
+      },
+      {
+        "dataset": "nfcorpus",
+        "features": "dense",
+        "pairs": "fair_pairs",
+        "seeds": 5,
+        "win_rate": {
+          "median": 0.5945704057279236,
+          "min": 0.5723423697837344,
+          "max": 0.6049790041991602
+        },
+        "decided": {
+          "median": 3334,
+          "min": 3283,
+          "max": 3352
+        },
+        "by_query_interval_above_half": 5,
+        "by_query_interval_below_half": 0,
+        "ndcg@10_offline": {
+          "median": 0.32064930019307614,
+          "min": 0.32064930019307614,
+          "max": 0.32064930019307614
+        },
+        "ndcg@10_click_trained": {
+          "median": 0.3635848704248858,
+          "min": 0.3616961553646236,
+          "max": 0.36458182529449434
+        },
+        "ndcg@10_gain": {
+          "median": 0.04293557023180966,
+          "min": 0.041046855171547436,
+          "max": 0.04393252510141821
+        },
+        "train_pairs": {
+          "median": 1551,
+          "min": 1509,
+          "max": 1579
+        }
+      },
+      {
+        "dataset": "nfcorpus",
+        "features": "dense",
+        "pairs": "skip_above",
+        "seeds": 5,
+        "win_rate": {
+          "median": 0.2799528996173094,
+          "min": 0.2574605032182563,
+          "max": 0.3125734430082256
+        },
+        "decided": {
+          "median": 3397,
+          "min": 3367,
+          "max": 3418
+        },
+        "by_query_interval_above_half": 0,
+        "by_query_interval_below_half": 5,
+        "ndcg@10_offline": {
+          "median": 0.32064930019307614,
+          "min": 0.32064930019307614,
+          "max": 0.32064930019307614
+        },
+        "ndcg@10_click_trained": {
+          "median": 0.0779488226517283,
+          "min": 0.06622685796891188,
+          "max": 0.09708901092340352
+        },
+        "ndcg@10_gain": {
+          "median": -0.24270047754134783,
+          "min": -0.25442244222416427,
+          "max": -0.2235602892696726
+        },
+        "train_pairs": {
+          "median": 10312,
+          "min": 9651,
+          "max": 10414
+        }
+      },
+      {
+        "dataset": "fiqa",
+        "features": "lexical",
+        "pairs": "fair_pairs",
+        "seeds": 5,
+        "win_rate": {
+          "median": 0.5136612021857924,
+          "min": 0.47610294117647056,
+          "max": 0.5209665955934613
+        },
+        "decided": {
+          "median": 2814,
+          "min": 2720,
+          "max": 2845
+        },
+        "by_query_interval_above_half": 1,
+        "by_query_interval_below_half": 0,
+        "ndcg@10_offline": {
+          "median": 0.2353297867473428,
+          "min": 0.2353297867473428,
+          "max": 0.2353297867473428
+        },
+        "ndcg@10_click_trained": {
+          "median": 0.24122375262717288,
+          "min": 0.2316789313792253,
+          "max": 0.24210249675065657
+        },
+        "ndcg@10_gain": {
+          "median": 0.005893965879830071,
+          "min": -0.003650855368117517,
+          "max": 0.006772710003313753
+        },
+        "train_pairs": {
+          "median": 1421,
+          "min": 1395,
+          "max": 1449
+        }
+      },
+      {
+        "dataset": "fiqa",
+        "features": "lexical",
+        "pairs": "skip_above",
+        "seeds": 5,
+        "win_rate": {
+          "median": 0.2711864406779661,
+          "min": 0.24860853432282004,
+          "max": 0.28237070592676483
+        },
+        "decided": {
+          "median": 2655,
+          "min": 2619,
+          "max": 2695
+        },
+        "by_query_interval_above_half": 0,
+        "by_query_interval_below_half": 5,
+        "ndcg@10_offline": {
+          "median": 0.2353297867473428,
+          "min": 0.2353297867473428,
+          "max": 0.2353297867473428
+        },
+        "ndcg@10_click_trained": {
+          "median": 0.0008390813256990632,
+          "min": 0.0008390813256990632,
+          "max": 0.0011533813040807217
+        },
+        "ndcg@10_gain": {
+          "median": -0.23449070542164374,
+          "min": -0.23449070542164374,
+          "max": -0.2341764054432621
+        },
+        "train_pairs": {
+          "median": 10829,
+          "min": 10795,
+          "max": 11038
+        }
+      }
+    ],
+    "null": [
+      {
+        "dataset": "scifact",
+        "runs": 5,
+        "win_rate": {
+          "median": 0.5054299970648665,
+          "min": 0.498536299765808,
+          "max": 0.5067647058823529
+        },
+        "decided": {
+          "median": 3407,
+          "min": 3377,
+          "max": 3416
+        },
+        "interval_excludes_half": 0
+      },
+      {
+        "dataset": "nfcorpus",
+        "runs": 5,
+        "win_rate": {
+          "median": 0.4991773609740046,
+          "min": 0.49126344086021506,
+          "max": 0.507355344883949
+        },
+        "decided": {
+          "median": 3025,
+          "min": 2976,
+          "max": 3059
+        },
+        "interval_excludes_half": 0
+      },
+      {
+        "dataset": "fiqa",
+        "runs": 5,
+        "win_rate": {
+          "median": 0.5025089605734767,
+          "min": 0.48869752421959095,
+          "max": 0.5095633345362685
+        },
+        "decided": {
+          "median": 2787,
+          "min": 2771,
+          "max": 2790
+        },
+        "interval_excludes_half": 0
+      }
+    ]
+  },
+  "cpu": "AMD EPYC 7763 64-Core Processor",
+  "extension_build": "release",
+  "order_of_events": [
+    "The prediction (results/ltr_sim_prediction.json) was committed and first pushed at 8eac1b3 before the run; the run is offload 49965593254 at that commit, on one GitHub Actions ubuntu-latest runner (AMD EPYC 7763 64-Core Processor, 4 vCPUs), release build, 1,013 s, of which encoding the SciFact and NFCorpus corpora with the bi-encoder took 505 s and 351 s.",
+    "Smoke runs of the harness came before the prediction (its last limit says which); none used the command's sizes."
+  ],
+  "reading": [
+    "15 of 17 claims held; the two misses are the SciFact half of the 55% bar and the 60% stretch claim. The harness checks all held: after it dropped 2 SciFact and 4 NFCorpus training queries whose text is also a test query's, no training query shares a test query's id or text; the offline ranker's test nDCG@10 is results/beir_bm25.json's on all three datasets; the null control (the offline ranker interleaved with itself over the same test traffic) read medians 0.505, 0.499, 0.503, none more than 0.006 from one half on SciFact, NFCorpus and FiQA, and 0 of the 15 null runs had a 95% interval that excludes 0.5.",
+    "With dense features and FairPairs training the click-trained ranker won, median over five seeds (lowest to highest seed), NFCorpus 0.595 (0.572 to 0.605) and SciFact 0.541 (0.531 to 0.547) of decided team-draft impressions against the offline BM25. NFCorpus clears 0.55 in every seed and SciFact in none, though its by-query interval lies above 0.5 in 5 of 5 SciFact seeds and 5 of 5 NFCorpus seeds.",
+    "Its test nDCG@10 is 0.7271 against 0.6777 on SciFact (+4.94 points) and 0.3636 against 0.3206 on NFCorpus (+4.29), level with RRF's 0.7247 and 0.3620 from results/beir_hybrid.json, which it was not trained to match. In no run did the by-query interval and the nDCG@10 order disagree, and each arm's seeds were at most 0.045 apart in win rate.",
+    "With lexical features alone: 0.501, 0.500, 0.514 on SciFact, NFCorpus and FiQA (nDCG@10 gains of -0.09, +0.09, +0.59 points): with no feature the offline ranker lacks, the trained ranker stays at its teacher. The dense features add to that by 0.039 or more of win rate.",
+    "With skip-above pairs: 0.160, 0.241, 0.271 on the same three datasets, and a test nDCG@10 of 0.0015, 0.1163, 0.0008: trained on its own log the old pair rule lists the pool almost bottom-up, as the prediction said, and FairPairs beats it with dense features by 0.31 or more."
+  ],
+  "against_my_expectations": [
+    "The prediction held 0.55 at even odds on SciFact and lower on NFCorpus; it came out the other way. SciFact gained more nDCG@10 than NFCorpus yet won fewer impressions. The basis's 0.0245 of win rate per nDCG point, taken from one SciFact pair of rankers, turns these gains into 0.621 on SciFact and 0.605 on NFCorpus: NFCorpus landed near it and SciFact well under it. This run does not say why; one untested reading is that a SciFact test query has about one judged-relevant document and an NFCorpus query dozens (counted from the qrels, which are not committed), so on SciFact both rankers often put that one document in their top 10 and the impression turns on which team placed it, while on NFCorpus a better ranker shows more relevant documents to click."
+  ],
+  "decisions": [
+    "One of the two win55 claims held, so the README reports both datasets, says NFCorpus clears 0.55 and SciFact does not, and does not say the bar is met.",
+    "skip_above_reverses held, so the README says in one sentence why skip-above pairs were replaced by FairPairs.",
+    "The roadmap's number needs real clicks and stays unclaimed. The next step toward it is the FairPairs order in the serving path behind a flag, since serving logs clicks but shows no FairPairs today."
+  ],
+  "limits": [
+    "Simulated users on BEIR qrels with one cascade click model, the same in logging and in the test; 55% here and 55% on real clicks are different bars.",
+    "One run on one runner; the test queries are the same in every seed, so the seed spread covers users and the training log and the by-query interval covers the query sample.",
+    "One linear model, seven features, fixed training settings, and only our BM25 as the opponent; FiQA ran lexical only."
+  ]
+}

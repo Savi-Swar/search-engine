@@ -752,6 +752,37 @@ def coord_workers() -> str:
     return "\n".join(rows)
 
 
+def ltr_sim() -> str:
+    """The click-trained ranker interleaved with the offline BM25 under
+    simulated users (results/ltr_sim_outcome.json): per dataset, feature set
+    and pair rule the median, lowest and highest seed, then each dataset's
+    null control."""
+    d = J("ltr_sim_outcome")["summary"]
+    rows = [
+        "| Dataset | Features | Training pairs | Seeds | Win rate against offline BM25, "
+        "median (lowest to highest seed) | Seeds whose by-query 95% interval is above / below 0.5 "
+        "| nDCG@10 offline / click-trained (median) |",
+        "|---|---|---|---:|---:|---:|---:|",
+    ]
+    names = {"fair_pairs": "FairPairs", "skip_above": "skip-above (negative arm)"}
+    for a in d["arms"]:
+        w, off, got = a["win_rate"], a["ndcg@10_offline"], a["ndcg@10_click_trained"]
+        rows.append(
+            f"| {a['dataset']} | {a['features']} | {names[a['pairs']]} | {a['seeds']} "
+            f"| {w['median']:.3f} ({w['min']:.3f} to {w['max']:.3f}) "
+            f"| {a['by_query_interval_above_half']} / {a['by_query_interval_below_half']} "
+            f"| {off['median']:.4f} / {got['median']:.4f} |"
+        )
+    for n in d["null"]:
+        w = n["win_rate"]
+        rows.append(
+            f"| {n['dataset']} | n/a | null control: offline against itself | {n['runs']} "
+            f"| {w['median']:.3f} ({w['min']:.3f} to {w['max']:.3f}) "
+            f"| {n['interval_excludes_half']} excluded 0.5 (interval over impressions) | n/a |"
+        )
+    return "\n".join(rows)
+
+
 def xproc_faults() -> str:
     """A serve process of shard 0 killed under open-loop load, with and
     without a second replica (results/xproc_scale_nq.json, ``faults``)."""
@@ -1723,6 +1754,7 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "xproc_node": xproc_node,
     "coord_ab": coord_ab,
     "coord_workers": coord_workers,
+    "ltr_sim": ltr_sim,
     "evaluator_ab": evaluator_ab,
     "evaluator_ab_runs": evaluator_ab_runs,
     "served_ab": served_ab,

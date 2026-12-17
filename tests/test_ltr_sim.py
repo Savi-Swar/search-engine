@@ -1070,3 +1070,113 @@ def test_every_number_in_the_basis_is_one_the_test_rebuilds() -> None:
     for number in re.findall(r"\d[\d,]*\.?\d*", basis):
         number = number.rstrip(".,")
         assert number in rebuilt or number in stated, number
+
+
+# -- The run: offload 49965593254 at 8eac1b3, scored into results/ltr_sim_outcome.json --
+
+NAMES = {"scifact": "SciFact", "nfcorpus": "NFCorpus", "fiqa": "FiQA"}
+
+
+def outcome_fragments(o: dict, run: dict) -> dict[str, str]:
+    """Every number in the outcome's prose, rebuilt from its computed keys and
+    the run file (keyed so the prose can be written from the same strings)."""
+    v = {c["id"]: c["value"] for c in o["claims"]}
+    arms = {(a["dataset"], a["features"], a["pairs"]): a for a in o["summary"]["arms"]}
+    nulls = {n["dataset"]: n for n in o["summary"]["null"]}
+    data = run["data"]
+    basis_rate = 0.0245  # win rate per nDCG point, the prediction's basis
+
+    def rate(d: str, f: str = "dense", p: str = "fair_pairs") -> str:
+        w = arms[(d, f, p)]["win_rate"]
+        return f"{w['median']:.3f} ({w['min']:.3f} to {w['max']:.3f})"
+
+    def med(d: str, key: str, f: str = "dense", p: str = "fair_pairs") -> float:
+        return arms[(d, f, p)][key]["median"]
+
+    def points(d: str, f: str = "dense", p: str = "fair_pairs") -> str:
+        return f"{med(d, 'ndcg@10_gain', f, p) * 100:+.2f}"
+
+    lexical = [med(d, "win_rate", "lexical") for d in ("scifact", "nfcorpus", "fiqa")]
+    skip = [med(d, "win_rate", "lexical", "skip_above") for d in ("scifact", "nfcorpus", "fiqa")]
+    above = {
+        d: arms[(d, "dense", "fair_pairs")]["by_query_interval_above_half"]
+        for d in ("scifact", "nfcorpus")
+    }
+    return {
+        "machine": f"({o['cpu']}, {run['cpus']} vCPUs)",
+        "held": f"{o['held']} of {o['of']} claims held",
+        "dropped": f"{data['scifact']['train_dropped_as_test_text']} SciFact and "
+        f"{data['nfcorpus']['train_dropped_as_test_text']} NFCorpus training queries",
+        "encode": f"{data['scifact']['dense']['encode_seconds']:.0f} s and "
+        f"{data['nfcorpus']['dense']['encode_seconds']:.0f} s",
+        "null": "medians "
+        + ", ".join(f"{nulls[d]['win_rate']['median']:.3f}" for d in NAMES)
+        + f", none more than {math.ceil(v['null_centred'] * 1000) / 1000:.3f} from one half",
+        "null_intervals": f"{v['null_intervals']} of the 15 null runs",
+        "nfcorpus": f"NFCorpus {rate('nfcorpus')}",
+        "scifact": f"SciFact {rate('scifact')}",
+        "above": f"in {above['scifact']} of 5 SciFact seeds and {above['nfcorpus']} of 5 "
+        "NFCorpus seeds",
+        "ndcg": f"{med('scifact', 'ndcg@10_click_trained'):.4f} against "
+        f"{med('scifact', 'ndcg@10_offline'):.4f} on SciFact ({points('scifact')} points) and "
+        f"{med('nfcorpus', 'ndcg@10_click_trained'):.4f} against "
+        f"{med('nfcorpus', 'ndcg@10_offline'):.4f} on NFCorpus ({points('nfcorpus')})",
+        "rrf": f"RRF's {data['scifact']['rrf_reference_ndcg@10']:.4f} and "
+        f"{data['nfcorpus']['rrf_reference_ndcg@10']:.4f}",
+        "lexical": "lexical features alone: " + ", ".join(f"{x:.3f}" for x in lexical),
+        "lexical_points": ", ".join(
+            f"{points(d, 'lexical')}" for d in ("scifact", "nfcorpus", "fiqa")
+        ),
+        "dense_over_lexical": f"by {math.floor(v['dense_over_lexical'] * 1000) / 1000:.3f} or more",
+        "skip": "skip-above pairs: " + ", ".join(f"{x:.3f}" for x in skip),
+        "skip_ndcg": ", ".join(
+            f"{med(d, 'ndcg@10_click_trained', 'lexical', 'skip_above'):.4f}"
+            for d in ("scifact", "nfcorpus", "fiqa")
+        ),
+        "fair_over_skip": f"by {math.floor(v['fair_over_skip_dense'] * 100) / 100:.2f} or more",
+        "spread": f"at most {math.ceil(v['seed_spread'] * 1000) / 1000:.3f} apart",
+        "expected": f"{0.5 + basis_rate * med('scifact', 'ndcg@10_gain') * 100:.3f} on SciFact "
+        f"and {0.5 + basis_rate * med('nfcorpus', 'ndcg@10_gain') * 100:.3f} on NFCorpus",
+    }
+
+
+def run_and_outcome() -> tuple[dict, dict]:
+    run = json.loads((RESULTS / "ltr_sim.json").read_text())
+    return json.loads((RESULTS / "ltr_sim_outcome.json").read_text()), run
+
+
+def test_the_outcomes_prose_numbers_follow_from_its_values() -> None:
+    o, run = run_and_outcome()
+    prose = " ".join(" ".join(o[k]) for k in PROSE)
+    for key, frag in outcome_fragments(o, run).items():
+        assert frag in prose, (key, frag)
+    assert "0.0245 of win rate per nDCG point" in " ".join(prediction()["basis"])
+    # the headline as the decisions read it: one dataset clears 0.55 in every seed, one in none
+    v = {c["id"]: c for c in o["claims"]}
+    assert v["win55_dense_nfcorpus"]["held"] and not v["win55_dense_scifact"]["held"]
+    assert o["missed"] == ["win55_dense_scifact", "win60_dense"]
+    assert "does not say the bar is met" in " ".join(o["decisions"])
+
+
+def test_the_committed_run_is_the_predictions_command_on_a_release_build() -> None:
+    o, run = run_and_outcome()
+    pred = prediction()
+    assert run["machine"]["extension_build"] == "release" == o["extension_build"]
+    assert run["datasets"] == ["scifact", "nfcorpus", "fiqa"]
+    assert run["dense_datasets"] == ["nfcorpus", "scifact"]
+    assert run["seeds"] == [17, 18, 19, 20, 21] and run["limit"] is None
+    assert (run["train_users"], run["test_users"]) == (5000, 5000)
+    assert "--seeds 5 --seed 17 --train-users 5000 --test-users 5000" in pred["command"]
+    assert len(run["runs"]) == 5 * (2 * 2 + 2 * 2 + 1 * 2)
+
+
+def test_the_outcome_command_rescores_the_committed_run(tmp_path: Path) -> None:
+    committed = json.loads((RESULTS / "ltr_sim_outcome.json").read_text())
+    (tmp_path / "ltr_sim.json").write_text((RESULTS / "ltr_sim.json").read_text())
+    want = f"{committed['held']} of {committed['of']} held; missed {committed['missed']}"
+    assert rescore(tmp_path, want) == {k: v for k, v in committed.items() if k not in PROSE}
+    (tmp_path / "ltr_sim_outcome.json").write_text((RESULTS / "ltr_sim_outcome.json").read_text())
+    assert rescore(tmp_path, want) == committed
+    assert all(committed[k] for k in PROSE)
+    written = (tmp_path / "ltr_sim_outcome.json").read_text()
+    assert written == (RESULTS / "ltr_sim_outcome.json").read_text()
