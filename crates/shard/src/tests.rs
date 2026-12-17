@@ -919,3 +919,16 @@ fn floats_match_python_repr_from_a_file() {
     assert!(n > 0);
     eprintln!("{n} floats match");
 }
+
+#[test]
+fn a_score_that_is_not_finite_is_written_null_as_pydantic_writes_it() {
+    // serve's SearchResponse answers 200 with "score":null for NaN and both
+    // infinities (checked against FastAPI's TestClient); finite scores are
+    // Python's repr of the f32 widened to f64
+    for x in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        assert_eq!(crate::score_json(x), "null");
+    }
+    assert_eq!(crate::score_json(1.5), "1.5");
+    assert_eq!(crate::score_json(0.0), "0.0");
+    assert_eq!(crate::score_json(0.1), "0.10000000149011612");
+}

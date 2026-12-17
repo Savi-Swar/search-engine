@@ -229,6 +229,14 @@ STRANGE = [
             '{"num_docs":10,"total_len":100,"df":{"search":true}}',
             '{"num_docs":10,"total_len":100,"df":{"search":-1}}',
             '{"num_docs":0,"total_len":0,"df":{}}',
+            # extreme statistics that are accepted; with a df far above
+            # num_docs and no length every score is -inf, which both servers
+            # write as null
+            '{"num_docs":0,"total_len":0,"df":{"search":5}}',
+            '{"num_docs":0,"total_len":18446744073709551615,"df":{"search":0}}',
+            '{"num_docs":1,"total_len":0,"df":{"search":18446744073709551615}}',
+            '{"num_docs":1,"total_len":18446744073709551615,"df":{"search":1}}',
+            '{"num_docs":18446744073709551615,"total_len":0,"df":{"search":1}}',
             '{"num_docs":18446744073709551616,"total_len":1,"df":{}}',
             '{"num_docs":18446744073709551615,"total_len":1,"df":{"search":3}}',
         ]
@@ -253,6 +261,7 @@ def test_refusals_match_status_headers_and_body(pairs) -> None:
     out, _ = pairs
     py, rs = out[0]
     ga, gb = gen_of(py), gen_of(rs)
+    nulls: list[str] = []
     for path in STRANGE:
         a, b = (httpx.get(u + path, timeout=30) for u in (py, rs))
         assert (b.status_code, b.headers.get("content-type")) == (
@@ -260,6 +269,15 @@ def test_refusals_match_status_headers_and_body(pairs) -> None:
             a.headers.get("content-type"),
         ), path
         same_text(a, b, ga, gb)
+        if a.status_code == 200 and path.startswith("/search"):
+            scores = [h["score"] for h in a.json()["hits"]]
+            if None in scores:
+                nulls.append(path)
+    # the null branch is reached, and only by the statistics that give -inf
+    assert nulls == [
+        f"/search?q=search&stats={enc(s)}"
+        for s in ['{"num_docs":1,"total_len":0,"df":{"search":18446744073709551615}}']
+    ]
     for path in NOT_JSON:
         a, b = (httpx.get(u + path, timeout=30) for u in (py, rs))
         assert a.status_code == b.status_code == 400, path

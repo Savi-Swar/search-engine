@@ -8,7 +8,8 @@
 //! pydantic's error objects, 405s with `allow: GET`, a 307 from `/search/` to
 //! `/search` as Starlette redirects a trailing slash, and a plain-text 500
 //! where serve raises past its handler (global statistics that pyo3 cannot
-//! convert, a score that is not finite).
+//! convert). A score that is not finite is written `null` with a 200, as
+//! serve's response model writes it (`score_json`).
 //!
 //! Searches run on a pool of `threads` blocking threads (tokio's
 //! `spawn_blocking`, capped by the runtime's `max_blocking_threads`); the
@@ -767,13 +768,7 @@ async fn search(shard: &Arc<Shard>, params: &HashMap<String, String>) -> Reply {
     let took = t0.elapsed().as_secs_f64() * 1e3;
     let mut hits = Vec::with_capacity(ranked.len());
     for (doc_id, score) in &ranked {
-        // pydantic writes a float that is not finite as null
-        let score = f64::from(*score);
-        let score = if score.is_finite() {
-            py_float(score)
-        } else {
-            "null".into()
-        };
+        let score = score_json(*score);
         hits.push(format!(
             r#"{{"doc_id":{},"score":{score},"title":"","snippet":"","team":null}}"#,
             js(doc_id)
@@ -788,6 +783,22 @@ async fn search(shard: &Arc<Shard>, params: &HashMap<String, String>) -> Reply {
             py_float(took)
         ),
     )
+}
+
+/// A hit's score as serve's response model writes it: the `f32` widened to
+/// `f64` in Python's `repr`, and `null` for a score that is not finite
+/// (pydantic's JSON for NaN and infinities; FastAPI still answers 200).
+/// Statistics a coordinator sums never give one, but `parse_stats` accepts
+/// some that do: `num_docs` 1, `total_len` 0 and a document frequency of
+/// 2^64 - 1 score every hit `-inf`, and serve and this server both write
+/// `null` (`tests/test_shard_bin.py` compares them on it).
+pub fn score_json(score: f32) -> String {
+    let score = f64::from(score);
+    if score.is_finite() {
+        py_float(score)
+    } else {
+        "null".into()
+    }
 }
 
 fn respond(r: Reply) -> Response<Full<Bytes>> {
