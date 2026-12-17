@@ -7883,3 +7883,144 @@ fmt = ".0f"
 near = "server vCPUs at 4 shards and 8 clients, so"
 kind = "definition"
 reason = "the row the sentence reads (--shards 4, --concurrency 8)"
+
+# -- Coordinator: compiled against Python (results/coord_rs_nq_outcome.json) --
+
+[[n]]
+near = "6975P-C`, 4 vCPUs on"
+text = "4"
+expr = "int(J('coord_rs_nq')['machine']['lscpu']['CPU(s)'])"
+
+[[n]]
+near = "vCPUs on 2 cores, with the same pinning"
+text = "2"
+expr = "int(J('coord_rs_nq')['machine']['lscpu']['Core(s) per socket']) * int(J('coord_rs_nq')['machine']['lscpu']['Socket(s)'])"
+
+[[n]]
+near = "its own check of 200 queries against a single process"
+kind = "definition"
+reason = "the checked queries per coordinator (--check 200)"
+
+[[n]]
+near = "and all 15 of"
+text = "15"
+expr = "J('coord_rs_nq_outcome')['held']"
+
+[[n]]
+near = "of 15 held (`results/coord_rs_nq_outcome.json`)"
+text = "15"
+expr = "J('coord_rs_nq_outcome')['of']"
+
+[[n]]
+near = "At 8 clients one compiled coordinator serves"
+kind = "definition"
+reason = "the client count of the row compared (--concurrency 1 8 32)"
+
+[[n]]
+near = "serves 1.27, 1.36 and 1.58 times"
+text = "1.27"
+expr = "[r for r in J('coord_rs_nq_outcome')['summary'] if r['shards'] == 1 and r['clients'] == 8][0]['rs1_over_py2']['qps']"
+fmt = ".2f"
+
+[[n]]
+near = "serves 1.27, 1.36 and 1.58 times"
+text = "1.36"
+expr = "[r for r in J('coord_rs_nq_outcome')['summary'] if r['shards'] == 2 and r['clients'] == 8][0]['rs1_over_py2']['qps']"
+fmt = ".2f"
+
+[[n]]
+near = "serves 1.27, 1.36 and 1.58 times"
+text = "1.58"
+expr = "[r for r in J('coord_rs_nq_outcome')['summary'] if r['shards'] == 4 and r['clients'] == 8][0]['rs1_over_py2']['qps']"
+fmt = ".2f"
+
+[[n]]
+near = "two Python coordinators over 1, 2 and 4 shards, and at 4 shards"
+kind = "definition"
+reason = "the shard counts the A/B runs (--shards 1 2 4)"
+
+[[n]]
+near = "4 shards 1.91 times one Python"
+text = "1.91"
+expr = "[r for r in J('coord_rs_nq_outcome')['summary'] if r['shards'] == 4 and r['clients'] == 8][0]['rs1_over_py1']['qps']"
+fmt = ".2f"
+
+[[n]]
+near = "In every 8- and 32-client cell the slower compiled block"
+kind = "definition"
+reason = "the loaded client counts (--concurrency 8 32); tests/test_coord_rs.py checks the block order"
+
+[[n]]
+near = "At 4 shards and 8 clients the compiled coordinator keeps"
+kind = "definition"
+reason = "the row the sentence reads (--shards 4, --concurrency 8)"
+
+[[n]]
+near = "keeps 0.09 of a vCPU busy"
+text = "0.09"
+expr = "[r for r in J('coord_rs_nq_outcome')['summary'] if r['shards'] == 4 and r['clients'] == 8][0]['rs1']['coordinator_vcpus']"
+fmt = ".2f"
+
+[[n]]
+near = "against 1.01 for two Python coordinators together"
+text = "1.01"
+expr = "[r for r in J('coord_rs_nq_outcome')['summary'] if r['shards'] == 4 and r['clients'] == 8][0]['py2']['coordinator_vcpus']"
+fmt = ".2f"
+
+[[n]]
+near = "gives back: 2.82 vCPUs"
+text = "2.82"
+expr = "[r for r in J('coord_rs_nq_outcome')['summary'] if r['shards'] == 4 and r['clients'] == 8][0]['rs1']['shard_vcpus']"
+fmt = ".2f"
+
+[[n]]
+near = "vCPUs against 1.87."
+text = "1.87"
+expr = "[r for r in J('coord_rs_nq_outcome')['summary'] if r['shards'] == 4 and r['clients'] == 8][0]['py2']['shard_vcpus']"
+fmt = ".2f"
+
+[[n]]
+near = "The shards now hold 97% of"
+text = "97"
+expr = "100 * [r for r in J('coord_rs_nq_outcome')['summary'] if r['shards'] == 4 and r['clients'] == 8][0]['rs1']['shard_vcpus'] / [r for r in J('coord_rs_nq_outcome')['summary'] if r['shards'] == 4 and r['clients'] == 8][0]['rs1']['server_vcpus']"
+fmt = ".0f"
+
+[[n]]
+near = "the p50 falls to 0.77, 0.75 and 0.60 of"
+text = "0.77"
+expr = "[r for r in J('coord_rs_nq_outcome')['summary'] if r['shards'] == 1 and r['clients'] == 1][0]['rs1_over_py1']['p50']"
+fmt = ".2f"
+
+[[n]]
+near = "the p50 falls to 0.77, 0.75 and 0.60 of"
+text = "0.75"
+expr = "[r for r in J('coord_rs_nq_outcome')['summary'] if r['shards'] == 2 and r['clients'] == 1][0]['rs1_over_py1']['p50']"
+fmt = ".2f"
+
+[[n]]
+near = "the p50 falls to 0.77, 0.75 and 0.60 of"
+text = "0.60"
+expr = "[r for r in J('coord_rs_nq_outcome')['summary'] if r['shards'] == 4 and r['clients'] == 1][0]['rs1_over_py1']['p50']"
+fmt = ".2f"
+
+[[n]]
+near = "less than the prediction's model at 2 and 4 shards"
+kind = "definition"
+reason = "the layouts whose one-client p50 ratio is above the prediction's modelled range; tests/test_coord_rs.py pins the comparison"
+
+[[n]]
+near = "At 4 shards and 32 clients two Python coordinators again"
+kind = "definition"
+reason = "the row the sentence reads (--shards 4, --concurrency 32)"
+
+[[n]]
+near = "above one's, to 1.24 times"
+text = "1.24"
+expr = "[r for r in J('coord_rs_nq_outcome')['summary'] if r['shards'] == 4 and r['clients'] == 32][0]['py2']['p99'] / [r for r in J('coord_rs_nq_outcome')['summary'] if r['shards'] == 4 and r['clients'] == 32][0]['py1']['p99']"
+fmt = ".2f"
+
+[[n]]
+near = "p99 there was 0.54 of theirs"
+text = "0.54"
+expr = "[r for r in J('coord_rs_nq_outcome')['summary'] if r['shards'] == 4 and r['clients'] == 32][0]['rs1_over_py2']['p99']"
+fmt = ".2f"

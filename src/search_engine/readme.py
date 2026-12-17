@@ -752,6 +752,33 @@ def coord_workers() -> str:
     return "\n".join(rows)
 
 
+def coord_rs() -> str:
+    """The compiled coordinator against one and two Python coordinator
+    processes over the same shards, on one runner
+    (results/coord_rs_nq_outcome.json): each cell is the median of an arm's
+    two blocks."""
+    d = J("coord_rs_nq_outcome")
+    rows = [
+        "| Shards (single machine) | Clients | QPS one Python / two Python / compiled "
+        "| Compiled over two Python | p50 ms one / two / compiled | p99 ms one / two / compiled "
+        "| Coordinator CPU ms per query one / two / compiled "
+        "| Server vCPUs busy one / two / compiled (of 3) |",
+        "|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for r in d["summary"]:
+        a, b, c = r["py1"], r["py2"], r["rs1"]
+
+        def cell(key: str, spec: str, arms: tuple = (a, b, c)) -> str:
+            return " / ".join(format(x[key], spec) for x in arms)
+
+        rows.append(
+            f"| {r['shards']} | {r['clients']} | {cell('qps', ',.0f')} "
+            f"| {r['rs1_over_py2']['qps']:.2f} | {cell('p50', '.1f')} | {cell('p99', '.1f')} "
+            f"| {cell('coordinator_cpu_ms_per_query', '.2f')} | {cell('server_vcpus', '.2f')} |"
+        )
+    return "\n".join(rows)
+
+
 def xproc_faults() -> str:
     """A serve process of shard 0 killed under open-loop load, with and
     without a second replica (results/xproc_scale_nq.json, ``faults``)."""
@@ -1723,6 +1750,7 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "xproc_node": xproc_node,
     "coord_ab": coord_ab,
     "coord_workers": coord_workers,
+    "coord_rs": coord_rs,
     "evaluator_ab": evaluator_ab,
     "evaluator_ab_runs": evaluator_ab_runs,
     "served_ab": served_ab,
