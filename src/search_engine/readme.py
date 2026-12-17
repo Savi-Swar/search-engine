@@ -839,6 +839,27 @@ def shard_rs() -> str:
     return "\n".join(rows)
 
 
+def shard_prof() -> str:
+    """Where a loaded se-shard shard's CPU per shard request goes, on one
+    runner (results/shard_prof_nq_outcome.json): each cell is the median of
+    the layout's two blocks."""
+    d = J("shard_prof_nq_outcome")
+    rows = [
+        "| Shards (single machine) | Clients | Shard CPU ms per shard request | Search ms "
+        "| Outside the search ms | Search share | Search over in-process | Kernel ms "
+        "| Context switches per request |",
+        "|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for r in d["summary"]:
+        rows.append(
+            f"| {r['shards']} | {r['clients']} | {r['shard_ms_per_request']:.3f} "
+            f"| {r['search_ms']:.3f} | {r['outside_search_ms']:.3f} | {r['search_share']:.3f} "
+            f"| {r['search_slowdown']:.2f} | {r['kernel_ms']:.3f} "
+            f"| {r['per_request']['context-switches']:.2f} |"
+        )
+    return "\n".join(rows)
+
+
 def xproc_faults() -> str:
     """A serve process of shard 0 killed under open-loop load, with and
     without a second replica (results/xproc_scale_nq.json, ``faults``)."""
@@ -1812,6 +1833,7 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "coord_workers": coord_workers,
     "coord_rs": coord_rs,
     "shard_rs": shard_rs,
+    "shard_prof": shard_prof,
     "ltr_sim": ltr_sim,
     "evaluator_ab": evaluator_ab,
     "evaluator_ab_runs": evaluator_ab_runs,

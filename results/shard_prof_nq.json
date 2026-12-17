@@ -1,0 +1,4278 @@
+{
+  "generated_at": "2026-12-17T16:12:46+00:00",
+  "machine": {
+    "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.43",
+    "python": "3.12.16",
+    "machine": "x86_64",
+    "cpu_busy_at_start": 0.1,
+    "loadavg_at_start": [
+      9.41943359375,
+      4.95458984375,
+      2.33154296875
+    ],
+    "rayon_threads": "all",
+    "extension_build": "release",
+    "cpu": "AMD EPYC 9V45 96-Core Processor",
+    "cores": 4,
+    "cpu_simd_flags": [
+      "sse4_2",
+      "avx",
+      "avx2",
+      "fma",
+      "avx512f",
+      "avx512bw",
+      "avx512vl"
+    ],
+    "memory_gb": 15.60843276977539,
+    "lscpu": {
+      "CPU(s)": "4",
+      "Model name": "AMD EPYC 9V45 96-Core Processor",
+      "Thread(s) per core": "2",
+      "Core(s) per socket": "2",
+      "Socket(s)": "1",
+      "Hypervisor vendor": "Microsoft",
+      "L1d cache": "96 KiB (2 instances)",
+      "L1i cache": "64 KiB (2 instances)",
+      "L2 cache": "2 MiB (2 instances)",
+      "L3 cache": "32 MiB (1 instance)"
+    },
+    "cpu_topology": [
+      "CPU NODE SOCKET CORE L1d:L1i:L2:L3 ONLINE",
+      "  0    0      0    0 0:0:0:0          yes",
+      "  1    0      0    0 0:0:0:0          yes",
+      "  2    0      0    1 1:1:1:0          yes",
+      "  3    0      0    1 1:1:1:0          yes"
+    ],
+    "heavy_processes": []
+  },
+  "cpus": 4,
+  "where": "GitHub Actions ubuntu-latest",
+  "scope": "single machine, multi-process: every shard, the coordinator and the load generator share this machine's vCPUs",
+  "dataset": "nq",
+  "documents": 2681468,
+  "queries": 3452,
+  "k": 10,
+  "split": "round-robin by document number (i mod S)",
+  "shards": "se-shard, SE_LEXICAL_INDEX, SE_SHARD_THREADS=3",
+  "coordinator": "one se-coordinator, SE_COORD_ONE_TRIP=1, SE_COORD_THREADS=1",
+  "shard_binary": "target/release/se-shard",
+  "coordinator_binary": "target/release/se-coordinator",
+  "build": "release, CARGO_PROFILE_RELEASE_DEBUG=line-tables-only",
+  "shard_threads": 3,
+  "clients": [
+    1,
+    8
+  ],
+  "blocks_per_layout": 2,
+  "closed_loop": {
+    "seconds": 20.0,
+    "warmup_s": 3.0
+  },
+  "perf": {
+    "record": "perf record -F 999 -p <shard pids> (on-CPU samples)",
+    "stat": "perf stat -x, -e task-clock,context-switches,cpu-migrations,page-faults,cycles,instructions -p <shard pids>",
+    "seconds": 20.0,
+    "srcfile": "loaded windows only (8 clients)"
+  },
+  "generator": "rust",
+  "generator_threads": 1,
+  "server_cpus": "0-2",
+  "client_cpus": "3",
+  "builds": {
+    "whole": {
+      "docs": 2681468,
+      "build_save_s": 76.69839519300001,
+      "bytes": 1071801256
+    },
+    "s4_0": {
+      "docs": 670367,
+      "build_save_s": 21.300580201999992,
+      "bytes": 277036760
+    },
+    "s4_1": {
+      "docs": 670367,
+      "build_save_s": 21.154774405000012,
+      "bytes": 276632280
+    },
+    "s4_2": {
+      "docs": 670367,
+      "build_save_s": 22.213388070999997,
+      "bytes": 276937416
+    },
+    "s4_3": {
+      "docs": 670367,
+      "build_save_s": 22.347703322999962,
+      "bytes": 277025576
+    }
+  },
+  "layouts": [
+    {
+      "shards": 1,
+      "blocks": [
+        {
+          "order": 0,
+          "shards_ready_s": 1.0087554540000383,
+          "programs": [
+            "se-shard"
+          ],
+          "coordinator_program": "se-coordinator",
+          "warm": [
+            {
+              "queries": 3452,
+              "not_200": 0,
+              "seconds": 14.944269706
+            }
+          ],
+          "check": [
+            {
+              "queries": 200,
+              "identical_top_k": 198,
+              "same_up_to_ties": 200,
+              "not_answered_200": 0
+            }
+          ],
+          "windows": [
+            {
+              "clients": 1,
+              "timed": {
+                "mode": "bm25",
+                "interleave": null,
+                "k": 10,
+                "concurrency": 1,
+                "seconds": 20.0,
+                "requests": 5142,
+                "errors": 0,
+                "qps": 257.0355557241744,
+                "external_latency_ms": {
+                  "p50": 3.986890999999382,
+                  "p90": 6.343921999999225,
+                  "p99": 10.13867200000007,
+                  "max": 18.364060999999765,
+                  "n": 5142
+                },
+                "server_took_ms": {
+                  "p50": 3.9135489999999997,
+                  "p90": 6.260156,
+                  "p99": 10.042988,
+                  "max": 18.248046,
+                  "n": 5142
+                },
+                "client_cpu_pct": 1.0483453543846235,
+                "generator": "rust",
+                "generator_cpus": "3",
+                "generator_threads": 1,
+                "generator_core_share": 0.010483453543846236,
+                "generator_retries": 0,
+                "server_cpu_s": 22.75,
+                "server_cpu_cores": 0.9861423766040499,
+                "coordinator_cpu_s_each": [
+                  0.8200000000000001
+                ],
+                "coordinator_cpu_s": 0.8200000000000001,
+                "paths_each": [
+                  {
+                    "one_trip": 5898,
+                    "stale": 0,
+                    "stats_fetches": 0,
+                    "two_phase": 0
+                  }
+                ],
+                "paths": {
+                  "one_trip": 5898,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                }
+              },
+              "sampled": {
+                "row": {
+                  "mode": "bm25",
+                  "interleave": null,
+                  "k": 10,
+                  "concurrency": 1,
+                  "seconds": 20.0,
+                  "requests": 5343,
+                  "errors": 0,
+                  "qps": 267.1105441799878,
+                  "external_latency_ms": {
+                    "p50": 3.790342999999474,
+                    "p90": 6.191111000000138,
+                    "p99": 10.189224999999524,
+                    "max": 19.13711500000126,
+                    "n": 5343
+                  },
+                  "server_took_ms": {
+                    "p50": 3.7112220000000002,
+                    "p90": 6.079879,
+                    "p99": 10.11289,
+                    "max": 19.044135,
+                    "n": 5343
+                  },
+                  "client_cpu_pct": 0.9954829537784811,
+                  "generator": "rust",
+                  "generator_cpus": "3",
+                  "generator_threads": 1,
+                  "generator_core_share": 0.00995482953778481,
+                  "generator_retries": 0,
+                  "server_cpu_s": 19.75,
+                  "server_cpu_cores": 0.9816220597690256,
+                  "coordinator_cpu_s_each": [
+                    0.69
+                  ],
+                  "coordinator_cpu_s": 0.69,
+                  "paths_each": [
+                    {
+                      "one_trip": 5343,
+                      "stale": 0,
+                      "stats_fetches": 0,
+                      "two_phase": 0
+                    }
+                  ],
+                  "paths": {
+                    "one_trip": 5343,
+                    "two_phase": 0,
+                    "stale": 0,
+                    "stats_fetches": 0
+                  }
+                },
+                "record_rc": 0,
+                "stat_rc": 0,
+                "stat": {
+                  "task-clock": 19037.65,
+                  "context-switches": 16145.0,
+                  "cpu-migrations": 69.0,
+                  "page-faults": 0.0,
+                  "cycles": null,
+                  "instructions": null
+                },
+                "event": "task-clock:ppp",
+                "samples": 18000,
+                "groups": {
+                  "search": 0.9733999999999999,
+                  "libc_other": 0.0032,
+                  "rust_std": 0.0019,
+                  "kernel_sched": 0.0039000000000000003,
+                  "analysis": 0.0009,
+                  "alloc": 0.0014,
+                  "http": 0.0007,
+                  "kernel_syscall": 0.0003,
+                  "kernel_other": 0.0007999999999999999,
+                  "kernel_net": 0.0005,
+                  "shard": 0.0003,
+                  "kernel_poll": 0.0002
+                },
+                "top_symbols": [
+                  [
+                    0.9678,
+                    "se-shard",
+                    "<searchcore::inverted_index::InvertedIndex>::evaluate::<searchcore::inverted_index::RawList, false>",
+                    "search"
+                  ],
+                  [
+                    0.0036,
+                    "se-shard",
+                    "<searchcore::inverted_index::InvertedIndex>::list_bounds::<searchcore::inverted_index::RawList>",
+                    "search"
+                  ],
+                  [
+                    0.0025,
+                    "libc.so.6",
+                    "0x00000000001b2b65",
+                    "libc_other"
+                  ],
+                  [
+                    0.0019,
+                    "se-shard",
+                    "<core::iter::adapters::filter_map::FilterMap<core::iter::adapters::filter::Filter<core::slice::iter::Iter<(&str, f32)>, <searchcore::inverted_index::InvertedIndex>::search_weighted_stats::{closure#0}>, <searchcore::inverted_index::InvertedIndex>::search_weighted_stats::{closure#1}> as core::iter::traits::iterator::Iterator>::next",
+                    "rust_std"
+                  ],
+                  [
+                    0.0013,
+                    "[kernel.kallsyms]",
+                    "_raw_spin_unlock_irqrestore",
+                    "kernel_sched"
+                  ],
+                  [
+                    0.0013,
+                    "[kernel.kallsyms]",
+                    "finish_task_switch.isra.0",
+                    "kernel_sched"
+                  ],
+                  [
+                    0.0013,
+                    "se-shard",
+                    "<searchcore::inverted_index::InvertedIndex>::offer",
+                    "search"
+                  ],
+                  [
+                    0.0011,
+                    "[kernel.kallsyms]",
+                    "_raw_spin_unlock_irq",
+                    "kernel_sched"
+                  ],
+                  [
+                    0.0006,
+                    "se-shard",
+                    "searchcore::porter::porter_stem",
+                    "analysis"
+                  ],
+                  [
+                    0.0005,
+                    "libc.so.6",
+                    "malloc",
+                    "alloc"
+                  ],
+                  [
+                    0.0005,
+                    "libc.so.6",
+                    "realloc",
+                    "alloc"
+                  ],
+                  [
+                    0.0005,
+                    "se-shard",
+                    "<hyper::proto::h1::dispatch::Dispatcher<hyper::proto::h1::dispatch::Server<hyper::service::util::ServiceFn<shard::serve::{closure#0}::{closure#0}::{closure#0}, hyper::body::incoming::Incoming>, hyper::body::incoming::Incoming>, http_body_util::full::Full<bytes::bytes::Bytes>, hyper_util::rt::tokio::TokioIo<tokio::net::tcp::stream::TcpStream>, hyper::proto::h1::role::Server>>::poll_write",
+                    "http"
+                  ],
+                  [
+                    0.0004,
+                    "libc.so.6",
+                    "cfree",
+                    "alloc"
+                  ],
+                  [
+                    0.0004,
+                    "se-shard",
+                    "<searchcore::inverted_index::InvertedIndex>::search_with_stats",
+                    "search"
+                  ],
+                  [
+                    0.0003,
+                    "se-shard",
+                    "<searchcore::analyzer::Analyzer>::analyze",
+                    "analysis"
+                  ],
+                  [
+                    0.0003,
+                    "[kernel.kallsyms]",
+                    "do_syscall_64",
+                    "kernel_syscall"
+                  ],
+                  [
+                    0.0003,
+                    "[kernel.kallsyms]",
+                    "handle_softirqs",
+                    "kernel_other"
+                  ],
+                  [
+                    0.0003,
+                    "[kernel.kallsyms]",
+                    "tcp_v4_rcv",
+                    "kernel_net"
+                  ],
+                  [
+                    0.0003,
+                    "[vdso]",
+                    "0x0000000000000a09",
+                    "kernel_other"
+                  ],
+                  [
+                    0.0003,
+                    "libm.so.6",
+                    "log",
+                    "libc_other"
+                  ],
+                  [
+                    0.0003,
+                    "se-shard",
+                    "<searchcore::inverted_index::InvertedIndex>::postings_of",
+                    "search"
+                  ],
+                  [
+                    0.0003,
+                    "se-shard",
+                    "shard::decode",
+                    "shard"
+                  ],
+                  [
+                    0.0002,
+                    "[kernel.kallsyms]",
+                    "__nf_conntrack_find_get",
+                    "kernel_net"
+                  ],
+                  [
+                    0.0002,
+                    "[kernel.kallsyms]",
+                    "__x64_sys_epoll_wait",
+                    "kernel_poll"
+                  ],
+                  [
+                    0.0002,
+                    "[kernel.kallsyms]",
+                    "sched_balance_update_blocked_averages",
+                    "kernel_sched"
+                  ],
+                  [
+                    0.0002,
+                    "[kernel.kallsyms]",
+                    "vfs_write",
+                    "kernel_other"
+                  ],
+                  [
+                    0.0002,
+                    "libc.so.6",
+                    "syscall",
+                    "libc_other"
+                  ],
+                  [
+                    0.0002,
+                    "libc.so.6",
+                    "0x00000000001b2b5e",
+                    "libc_other"
+                  ],
+                  [
+                    0.0002,
+                    "se-shard",
+                    "<http::uri::path::PathAndQuery>::from_shared",
+                    "http"
+                  ]
+                ]
+              },
+              "values": {
+                "qps": 257.0355557241744,
+                "p99": 10.13867200000007,
+                "shard_ms_per_request": 3.718209562563581,
+                "shard_ms_per_request_sampled": 3.5672842972113044,
+                "stats_fetches": 0,
+                "errors": 0,
+                "sampled_share": 0.9874999999999999,
+                "ms": {
+                  "analysis": 0.00338874795575415,
+                  "search": 3.6651191779234327,
+                  "shard": 0.00112958265191805,
+                  "http": 0.00263569285447545,
+                  "runtime": 0.0,
+                  "json": 0.0,
+                  "alloc": 0.0052713857089509,
+                  "memory": 0.0,
+                  "rust_std": 0.00715402346214765,
+                  "kernel_net": 0.00188263775319675,
+                  "kernel_sched": 0.014684574474934651,
+                  "kernel_poll": 0.0007530551012786999,
+                  "kernel_syscall": 0.00112958265191805,
+                  "kernel_other": 0.0030122204051147993,
+                  "libc_other": 0.012048881620459199,
+                  "other": 0.0
+                },
+                "search_ms": 3.6685079258791866,
+                "outside_search_ms": 0.04970163668439431,
+                "kernel_ms": 0.02146207038644295,
+                "per_request": {
+                  "task-clock": 3.5631012539771665,
+                  "context-switches": 3.0217106494478756,
+                  "cpu-migrations": 0.01291409320606401,
+                  "page-faults": 0.0,
+                  "cycles": null,
+                  "instructions": null
+                },
+                "ipc": null
+              }
+            },
+            {
+              "clients": 8,
+              "timed": {
+                "mode": "bm25",
+                "interleave": null,
+                "k": 10,
+                "concurrency": 8,
+                "seconds": 20.0,
+                "requests": 15932,
+                "errors": 0,
+                "qps": 796.1072343012918,
+                "external_latency_ms": {
+                  "p50": 9.68091600000065,
+                  "p90": 15.009784000000082,
+                  "p99": 21.813379999999327,
+                  "max": 36.029001999999366,
+                  "n": 15932
+                },
+                "server_took_ms": {
+                  "p50": 9.025165,
+                  "p90": 14.611093,
+                  "p99": 21.078888,
+                  "max": 35.921821,
+                  "n": 15932
+                },
+                "client_cpu_pct": 2.448317015361147,
+                "generator": "rust",
+                "generator_cpus": "3",
+                "generator_threads": 1,
+                "generator_core_share": 0.02448317015361147,
+                "generator_retries": 0,
+                "server_cpu_s": 68.28,
+                "server_cpu_cores": 2.958169615879057,
+                "coordinator_cpu_s_each": [
+                  1.8800000000000003
+                ],
+                "coordinator_cpu_s": 1.8800000000000003,
+                "paths_each": [
+                  {
+                    "one_trip": 18280,
+                    "stale": 0,
+                    "stats_fetches": 0,
+                    "two_phase": 0
+                  }
+                ],
+                "paths": {
+                  "one_trip": 18280,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                }
+              },
+              "sampled": {
+                "row": {
+                  "mode": "bm25",
+                  "interleave": null,
+                  "k": 10,
+                  "concurrency": 8,
+                  "seconds": 20.0,
+                  "requests": 16859,
+                  "errors": 0,
+                  "qps": 842.4952055440108,
+                  "external_latency_ms": {
+                    "p50": 8.988697999999573,
+                    "p90": 14.186074999999576,
+                    "p99": 20.983422000000473,
+                    "max": 37.6640290000001,
+                    "n": 16859
+                  },
+                  "server_took_ms": {
+                    "p50": 8.68502,
+                    "p90": 13.913092,
+                    "p99": 20.413655,
+                    "max": 37.588345000000004,
+                    "n": 16859
+                  },
+                  "client_cpu_pct": 2.50364848435583,
+                  "generator": "rust",
+                  "generator_cpus": "3",
+                  "generator_threads": 1,
+                  "generator_core_share": 0.0250364848435583,
+                  "generator_retries": 0,
+                  "server_cpu_s": 59.650000000000006,
+                  "server_cpu_cores": 2.9682931180777596,
+                  "coordinator_cpu_s_each": [
+                    1.6099999999999994
+                  ],
+                  "coordinator_cpu_s": 1.6099999999999994,
+                  "paths_each": [
+                    {
+                      "one_trip": 16859,
+                      "stale": 0,
+                      "stats_fetches": 0,
+                      "two_phase": 0
+                    }
+                  ],
+                  "paths": {
+                    "one_trip": 16859,
+                    "two_phase": 0,
+                    "stale": 0,
+                    "stats_fetches": 0
+                  }
+                },
+                "record_rc": 0,
+                "stat_rc": 0,
+                "stat": {
+                  "task-clock": 57933.36,
+                  "context-switches": 61025.0,
+                  "cpu-migrations": 516.0,
+                  "page-faults": 4.0,
+                  "cycles": null,
+                  "instructions": null
+                },
+                "event": "task-clock:ppp",
+                "samples": 57000,
+                "groups": {
+                  "search": 0.9762,
+                  "libc_other": 0.0033,
+                  "kernel_sched": 0.0031,
+                  "rust_std": 0.0021000000000000003,
+                  "alloc": 0.0017,
+                  "kernel_syscall": 0.0006,
+                  "analysis": 0.0002,
+                  "shard": 0.0004,
+                  "http": 0.0002
+                },
+                "top_symbols": [
+                  [
+                    0.9695,
+                    "se-shard",
+                    "<searchcore::inverted_index::InvertedIndex>::evaluate::<searchcore::inverted_index::RawList, false>",
+                    "search"
+                  ],
+                  [
+                    0.0049,
+                    "se-shard",
+                    "<searchcore::inverted_index::InvertedIndex>::list_bounds::<searchcore::inverted_index::RawList>",
+                    "search"
+                  ],
+                  [
+                    0.0026,
+                    "libc.so.6",
+                    "0x00000000001b2b65",
+                    "libc_other"
+                  ],
+                  [
+                    0.0018,
+                    "[kernel.kallsyms]",
+                    "finish_task_switch.isra.0",
+                    "kernel_sched"
+                  ],
+                  [
+                    0.0017000000000000001,
+                    "se-shard",
+                    "<core::iter::adapters::filter_map::FilterMap<core::iter::adapters::filter::Filter<core::slice::iter::Iter<(&str, f32)>, <searchcore::inverted_index::InvertedIndex>::search_weighted_stats::{closure#0}>, <searchcore::inverted_index::InvertedIndex>::search_weighted_stats::{closure#1}> as core::iter::traits::iterator::Iterator>::next",
+                    "rust_std"
+                  ],
+                  [
+                    0.0013,
+                    "se-shard",
+                    "<searchcore::inverted_index::InvertedIndex>::offer",
+                    "search"
+                  ],
+                  [
+                    0.0008,
+                    "libc.so.6",
+                    "malloc",
+                    "alloc"
+                  ],
+                  [
+                    0.0008,
+                    "[kernel.kallsyms]",
+                    "_raw_spin_unlock_irqrestore",
+                    "kernel_sched"
+                  ],
+                  [
+                    0.0006,
+                    "[kernel.kallsyms]",
+                    "irqentry_exit",
+                    "kernel_syscall"
+                  ],
+                  [
+                    0.0005,
+                    "libc.so.6",
+                    "0x00000000001bc237",
+                    "libc_other"
+                  ],
+                  [
+                    0.0005,
+                    "libc.so.6",
+                    "cfree",
+                    "alloc"
+                  ],
+                  [
+                    0.0005,
+                    "[kernel.kallsyms]",
+                    "_raw_spin_unlock_irq",
+                    "kernel_sched"
+                  ],
+                  [
+                    0.0004,
+                    "libc.so.6",
+                    "realloc",
+                    "alloc"
+                  ],
+                  [
+                    0.0003,
+                    "se-shard",
+                    "<searchcore::inverted_index::InvertedIndex>::postings_of",
+                    "search"
+                  ],
+                  [
+                    0.0002,
+                    "se-shard",
+                    "core::num::imp::flt2dec::strategy::dragon::format_exact",
+                    "rust_std"
+                  ],
+                  [
+                    0.0002,
+                    "se-shard",
+                    "searchcore::porter::porter_stem",
+                    "analysis"
+                  ],
+                  [
+                    0.0002,
+                    "se-shard",
+                    "shard::decode",
+                    "shard"
+                  ],
+                  [
+                    0.0002,
+                    "se-shard",
+                    "shard::py_float",
+                    "shard"
+                  ],
+                  [
+                    0.0002,
+                    "libc.so.6",
+                    "0x00000000000ba595",
+                    "libc_other"
+                  ],
+                  [
+                    0.0002,
+                    "se-shard",
+                    "<hyper::proto::h1::dispatch::Dispatcher<hyper::proto::h1::dispatch::Server<hyper::service::util::ServiceFn<shard::serve::{closure#0}::{closure#0}::{closure#0}, hyper::body::incoming::Incoming>, hyper::body::incoming::Incoming>, http_body_util::full::Full<bytes::bytes::Bytes>, hyper_util::rt::tokio::TokioIo<tokio::net::tcp::stream::TcpStream>, hyper::proto::h1::role::Server>>::poll_write",
+                    "http"
+                  ],
+                  [
+                    0.0002,
+                    "se-shard",
+                    "<searchcore::storage::StrTable>::get",
+                    "search"
+                  ],
+                  [
+                    0.0002,
+                    "se-shard",
+                    "alloc::fmt::format::format_inner",
+                    "rust_std"
+                  ]
+                ],
+                "file_groups": {
+                  "search": 0.6709,
+                  "rust_std": 0.30729999999999996,
+                  "shard": 0.0003,
+                  "analysis": 0.0003
+                },
+                "top_files": [
+                  [
+                    0.6576000000000001,
+                    "se-shard",
+                    "crates/searchcore/src/inverted_index.rs",
+                    "search"
+                  ],
+                  [
+                    0.1184,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/alloc/src/vec/mod.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0434,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/hint.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0265,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/cmp.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0258,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/slice/index.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0215,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/option.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.020099999999999996,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/slice/iter/macros.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0166,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/ptr/non_null.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.013300000000000001,
+                    "se-shard",
+                    "crates/searchcore/src/storage.rs",
+                    "search"
+                  ],
+                  [
+                    0.0131,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/slice/mod.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0075,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/ptr/mod.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0045000000000000005,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/iter/range.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0034999999999999996,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/ptr/const_ptr.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0027,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/alloc/src/raw_vec/mod.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.002,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/num/f32.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.001,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/num/uint_macros.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0003,
+                    "se-shard",
+                    "library/core/src/num/imp/flt2dec/strategy/grisu.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0003,
+                    "se-shard",
+                    "crates/shard/src/lib.rs",
+                    "shard"
+                  ],
+                  [
+                    0.0003,
+                    "se-shard",
+                    "crates/searchcore/src/porter.rs",
+                    "analysis"
+                  ],
+                  [
+                    0.0002,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/alloc/src/collections/binary_heap/mod.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0002,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/slice/sort/shared/smallsort.rs",
+                    "rust_std"
+                  ]
+                ]
+              },
+              "values": {
+                "qps": 796.1072343012918,
+                "p99": 21.813379999999327,
+                "shard_ms_per_request": 3.6323851203501096,
+                "shard_ms_per_request_sampled": 3.4426715700812625,
+                "stats_fetches": 0,
+                "errors": 0,
+                "sampled_share": 0.9878,
+                "ms": {
+                  "analysis": 0.0007354495080684571,
+                  "search": 3.5897290488821385,
+                  "shard": 0.0014708990161369142,
+                  "http": 0.0007354495080684571,
+                  "runtime": 0.0,
+                  "json": 0.0,
+                  "alloc": 0.006251320818581885,
+                  "memory": 0.0,
+                  "rust_std": 0.007722219834718801,
+                  "kernel_net": 0.0,
+                  "kernel_sched": 0.011399467375061085,
+                  "kernel_poll": 0.0,
+                  "kernel_syscall": 0.002206348524205371,
+                  "kernel_other": 0.0,
+                  "libc_other": 0.012134916883129543,
+                  "other": 0.0
+                },
+                "search_ms": 3.5904644983902068,
+                "outside_search_ms": 0.04192062195990287,
+                "kernel_ms": 0.013605815899266455,
+                "file_ms": {
+                  "search": 2.489749874584071,
+                  "rust_std": 1.140408610015926,
+                  "shard": 0.0011133178750562247,
+                  "analysis": 0.0011133178750562247
+                },
+                "per_request": {
+                  "task-clock": 3.4363461652529805,
+                  "context-switches": 3.619728335013939,
+                  "cpu-migrations": 0.030606797556201437,
+                  "page-faults": 0.00023726199655970106,
+                  "cycles": null,
+                  "instructions": null
+                },
+                "ipc": null
+              }
+            }
+          ]
+        },
+        {
+          "order": 1,
+          "shards_ready_s": 1.0081463259999737,
+          "programs": [
+            "se-shard"
+          ],
+          "coordinator_program": "se-coordinator",
+          "warm": [
+            {
+              "queries": 3452,
+              "not_200": 0,
+              "seconds": 12.837843802999998
+            }
+          ],
+          "check": [
+            {
+              "queries": 200,
+              "identical_top_k": 198,
+              "same_up_to_ties": 200,
+              "not_answered_200": 0
+            }
+          ],
+          "windows": [
+            {
+              "clients": 1,
+              "timed": {
+                "mode": "bm25",
+                "interleave": null,
+                "k": 10,
+                "concurrency": 1,
+                "seconds": 20.0,
+                "requests": 5841,
+                "errors": 0,
+                "qps": 291.94229793199304,
+                "external_latency_ms": {
+                  "p50": 3.3015220000010004,
+                  "p90": 5.9992320000001875,
+                  "p99": 9.892579000000623,
+                  "max": 17.97144499999881,
+                  "n": 5841
+                },
+                "server_took_ms": {
+                  "p50": 3.244439,
+                  "p90": 5.896247000000001,
+                  "p99": 9.813677,
+                  "max": 17.892406,
+                  "n": 5841
+                },
+                "client_cpu_pct": 0.8396002246776981,
+                "generator": "rust",
+                "generator_cpus": "3",
+                "generator_threads": 1,
+                "generator_core_share": 0.00839600224677698,
+                "generator_retries": 0,
+                "server_cpu_s": 22.779999999999998,
+                "server_cpu_cores": 0.9874635949400417,
+                "coordinator_cpu_s_each": [
+                  0.7200000000000001
+                ],
+                "coordinator_cpu_s": 0.7200000000000001,
+                "paths_each": [
+                  {
+                    "one_trip": 6808,
+                    "stale": 0,
+                    "stats_fetches": 0,
+                    "two_phase": 0
+                  }
+                ],
+                "paths": {
+                  "one_trip": 6808,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                }
+              },
+              "sampled": {
+                "row": {
+                  "mode": "bm25",
+                  "interleave": null,
+                  "k": 10,
+                  "concurrency": 1,
+                  "seconds": 20.0,
+                  "requests": 5728,
+                  "errors": 0,
+                  "qps": 286.3684256617155,
+                  "external_latency_ms": {
+                    "p50": 3.365050000001091,
+                    "p90": 6.036355000000881,
+                    "p99": 10.115405000000521,
+                    "max": 18.52340899999927,
+                    "n": 5728
+                  },
+                  "server_took_ms": {
+                    "p50": 3.29861,
+                    "p90": 5.940741,
+                    "p99": 10.002109,
+                    "max": 18.396117999999998,
+                    "n": 5728
+                  },
+                  "client_cpu_pct": 0.7729747735406627,
+                  "generator": "rust",
+                  "generator_cpus": "3",
+                  "generator_threads": 1,
+                  "generator_core_share": 0.007729747735406627,
+                  "generator_retries": 0,
+                  "server_cpu_s": 19.78,
+                  "server_cpu_cores": 0.9857044462716863,
+                  "coordinator_cpu_s_each": [
+                    0.6299999999999999
+                  ],
+                  "coordinator_cpu_s": 0.6299999999999999,
+                  "paths_each": [
+                    {
+                      "one_trip": 5728,
+                      "stale": 0,
+                      "stats_fetches": 0,
+                      "two_phase": 0
+                    }
+                  ],
+                  "paths": {
+                    "one_trip": 5728,
+                    "two_phase": 0,
+                    "stale": 0,
+                    "stats_fetches": 0
+                  }
+                },
+                "record_rc": 0,
+                "stat_rc": 0,
+                "stat": {
+                  "task-clock": 19122.9,
+                  "context-switches": 17300.0,
+                  "cpu-migrations": 59.0,
+                  "page-faults": 0.0,
+                  "cycles": null,
+                  "instructions": null
+                },
+                "event": "task-clock:ppp",
+                "samples": 19000,
+                "groups": {
+                  "search": 0.9699999999999999,
+                  "libc_other": 0.0029999999999999996,
+                  "rust_std": 0.0034999999999999996,
+                  "kernel_sched": 0.0057,
+                  "alloc": 0.0009,
+                  "analysis": 0.0005,
+                  "shard": 0.0011,
+                  "http": 0.0003,
+                  "kernel_other": 0.0003,
+                  "json": 0.0003,
+                  "runtime": 0.0002
+                },
+                "top_symbols": [
+                  [
+                    0.9648,
+                    "se-shard",
+                    "<searchcore::inverted_index::InvertedIndex>::evaluate::<searchcore::inverted_index::RawList, false>",
+                    "search"
+                  ],
+                  [
+                    0.0034999999999999996,
+                    "se-shard",
+                    "<searchcore::inverted_index::InvertedIndex>::list_bounds::<searchcore::inverted_index::RawList>",
+                    "search"
+                  ],
+                  [
+                    0.0024,
+                    "libc.so.6",
+                    "0x00000000001b2b65",
+                    "libc_other"
+                  ],
+                  [
+                    0.0021,
+                    "se-shard",
+                    "<core::iter::adapters::filter_map::FilterMap<core::iter::adapters::filter::Filter<core::slice::iter::Iter<(&str, f32)>, <searchcore::inverted_index::InvertedIndex>::search_weighted_stats::{closure#0}>, <searchcore::inverted_index::InvertedIndex>::search_weighted_stats::{closure#1}> as core::iter::traits::iterator::Iterator>::next",
+                    "rust_std"
+                  ],
+                  [
+                    0.002,
+                    "[kernel.kallsyms]",
+                    "_raw_spin_unlock_irqrestore",
+                    "kernel_sched"
+                  ],
+                  [
+                    0.0018,
+                    "[kernel.kallsyms]",
+                    "finish_task_switch.isra.0",
+                    "kernel_sched"
+                  ],
+                  [
+                    0.0015,
+                    "[kernel.kallsyms]",
+                    "_raw_spin_unlock_irq",
+                    "kernel_sched"
+                  ],
+                  [
+                    0.0011,
+                    "se-shard",
+                    "<searchcore::inverted_index::InvertedIndex>::offer",
+                    "search"
+                  ],
+                  [
+                    0.0006,
+                    "libc.so.6",
+                    "malloc",
+                    "alloc"
+                  ],
+                  [
+                    0.0005,
+                    "se-shard",
+                    "searchcore::porter::porter_stem",
+                    "analysis"
+                  ],
+                  [
+                    0.0004,
+                    "[kernel.kallsyms]",
+                    "sched_balance_update_blocked_averages",
+                    "kernel_sched"
+                  ],
+                  [
+                    0.0004,
+                    "se-shard",
+                    "shard::py_float",
+                    "shard"
+                  ],
+                  [
+                    0.0004,
+                    "se-shard",
+                    "shard::serve::{closure#0}::{closure#0}",
+                    "shard"
+                  ],
+                  [
+                    0.0003,
+                    "libc.so.6",
+                    "0x00000000001bc237",
+                    "libc_other"
+                  ],
+                  [
+                    0.0003,
+                    "libm.so.6",
+                    "log",
+                    "libc_other"
+                  ],
+                  [
+                    0.0003,
+                    "se-shard",
+                    "<alloc::string::String as core::fmt::Write>::write_str",
+                    "rust_std"
+                  ],
+                  [
+                    0.0003,
+                    "se-shard",
+                    "<hyper::proto::h1::dispatch::Dispatcher<hyper::proto::h1::dispatch::Server<hyper::service::util::ServiceFn<shard::serve::{closure#0}::{closure#0}::{closure#0}, hyper::body::incoming::Incoming>, hyper::body::incoming::Incoming>, http_body_util::full::Full<bytes::bytes::Bytes>, hyper_util::rt::tokio::TokioIo<tokio::net::tcp::stream::TcpStream>, hyper::proto::h1::role::Server>>::poll_write",
+                    "http"
+                  ],
+                  [
+                    0.0003,
+                    "se-shard",
+                    "shard::decode",
+                    "shard"
+                  ],
+                  [
+                    0.0003,
+                    "[kernel.kallsyms]",
+                    "handle_softirqs",
+                    "kernel_other"
+                  ],
+                  [
+                    0.0003,
+                    "libc.so.6",
+                    "cfree",
+                    "alloc"
+                  ],
+                  [
+                    0.0003,
+                    "se-shard",
+                    "<searchcore::inverted_index::InvertedIndex>::postings_of",
+                    "search"
+                  ],
+                  [
+                    0.0003,
+                    "se-shard",
+                    "<searchcore::inverted_index::InvertedIndex>::search_with_stats",
+                    "search"
+                  ],
+                  [
+                    0.0003,
+                    "se-shard",
+                    "<serde_json::value::Value as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>",
+                    "json"
+                  ],
+                  [
+                    0.0003,
+                    "se-shard",
+                    "core::fmt::float::float_to_exponential_common_shortest::<f64>",
+                    "rust_std"
+                  ],
+                  [
+                    0.0003,
+                    "se-shard",
+                    "core::num::imp::dec2flt::parse::parse_number",
+                    "rust_std"
+                  ],
+                  [
+                    0.0003,
+                    "se-shard",
+                    "core::slice::sort::shared::smallsort::insertion_sort_shift_left::<searchcore::inverted_index::Hit, <[searchcore::inverted_index::Hit]>::sort_by<<searchcore::inverted_index::InvertedIndex>::evaluate<searchcore::inverted_index::RawList, false>::{closure#6}>::{closure#0}>",
+                    "rust_std"
+                  ],
+                  [
+                    0.0002,
+                    "se-shard",
+                    "core::num::imp::flt2dec::strategy::grisu::format_shortest_opt",
+                    "rust_std"
+                  ],
+                  [
+                    0.0002,
+                    "se-shard",
+                    "tokio::runtime::task::harness::wake_join",
+                    "runtime"
+                  ]
+                ]
+              },
+              "values": {
+                "qps": 291.94229793199304,
+                "p99": 9.892579000000623,
+                "shard_ms_per_request": 3.2403055229142184,
+                "shard_ms_per_request_sampled": 3.343226256983241,
+                "stats_fetches": 0,
+                "errors": 0,
+                "sampled_share": 0.9857999999999999,
+                "ms": {
+                  "analysis": 0.0016434903240587437,
+                  "search": 3.1883712286739616,
+                  "shard": 0.003615678712929236,
+                  "http": 0.000986094194435246,
+                  "runtime": 0.0006573961296234975,
+                  "json": 0.000986094194435246,
+                  "alloc": 0.0029582825833057384,
+                  "memory": 0.0,
+                  "rust_std": 0.011504432268411205,
+                  "kernel_net": 0.0,
+                  "kernel_sched": 0.018735789694269676,
+                  "kernel_poll": 0.0,
+                  "kernel_syscall": 0.0,
+                  "kernel_other": 0.000986094194435246,
+                  "libc_other": 0.009860941944352459,
+                  "other": 0.0
+                },
+                "search_ms": 3.1900147189980204,
+                "outside_search_ms": 0.050290803916198,
+                "kernel_ms": 0.01972188388870492,
+                "per_request": {
+                  "task-clock": 3.3384951117318438,
+                  "context-switches": 3.0202513966480447,
+                  "cpu-migrations": 0.010300279329608938,
+                  "page-faults": 0.0,
+                  "cycles": null,
+                  "instructions": null
+                },
+                "ipc": null
+              }
+            },
+            {
+              "clients": 8,
+              "timed": {
+                "mode": "bm25",
+                "interleave": null,
+                "k": 10,
+                "concurrency": 8,
+                "seconds": 20.0,
+                "requests": 14780,
+                "errors": 0,
+                "qps": 738.5687791956503,
+                "external_latency_ms": {
+                  "p50": 10.25320499999971,
+                  "p90": 15.99910399999871,
+                  "p99": 22.976549999999207,
+                  "max": 36.39729000000003,
+                  "n": 14780
+                },
+                "server_took_ms": {
+                  "p50": 9.928008,
+                  "p90": 15.205250999999999,
+                  "p99": 22.349093,
+                  "max": 36.285000999999994,
+                  "n": 14780
+                },
+                "client_cpu_pct": 2.5410881392625697,
+                "generator": "rust",
+                "generator_cpus": "3",
+                "generator_threads": 1,
+                "generator_core_share": 0.025410881392625696,
+                "generator_retries": 0,
+                "server_cpu_s": 67.45,
+                "server_cpu_cores": 2.9223776728848097,
+                "coordinator_cpu_s_each": [
+                  1.87
+                ],
+                "coordinator_cpu_s": 1.87,
+                "paths_each": [
+                  {
+                    "one_trip": 16933,
+                    "stale": 0,
+                    "stats_fetches": 0,
+                    "two_phase": 0
+                  }
+                ],
+                "paths": {
+                  "one_trip": 16933,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                }
+              },
+              "sampled": {
+                "row": {
+                  "mode": "bm25",
+                  "interleave": null,
+                  "k": 10,
+                  "concurrency": 8,
+                  "seconds": 20.0,
+                  "requests": 14864,
+                  "errors": 0,
+                  "qps": 742.8175071835522,
+                  "external_latency_ms": {
+                    "p50": 10.175677999999522,
+                    "p90": 16.010952000000245,
+                    "p99": 22.676585999999332,
+                    "max": 39.89663300000012,
+                    "n": 14864
+                  },
+                  "server_took_ms": {
+                    "p50": 9.869049,
+                    "p90": 15.566098,
+                    "p99": 22.076575000000002,
+                    "max": 38.550486,
+                    "n": 14864
+                  },
+                  "client_cpu_pct": 2.5177235696252844,
+                  "generator": "rust",
+                  "generator_cpus": "3",
+                  "generator_threads": 1,
+                  "generator_core_share": 0.025177235696252843,
+                  "generator_retries": 0,
+                  "server_cpu_s": 59.44999999999999,
+                  "server_cpu_cores": 2.9598856652358094,
+                  "coordinator_cpu_s_each": [
+                    1.5899999999999999
+                  ],
+                  "coordinator_cpu_s": 1.5899999999999999,
+                  "paths_each": [
+                    {
+                      "one_trip": 14864,
+                      "stale": 0,
+                      "stats_fetches": 0,
+                      "two_phase": 0
+                    }
+                  ],
+                  "paths": {
+                    "one_trip": 14864,
+                    "two_phase": 0,
+                    "stale": 0,
+                    "stats_fetches": 0
+                  }
+                },
+                "record_rc": 0,
+                "stat_rc": 0,
+                "stat": {
+                  "task-clock": 57757.51,
+                  "context-switches": 57005.0,
+                  "cpu-migrations": 372.0,
+                  "page-faults": 2.0,
+                  "cycles": null,
+                  "instructions": null
+                },
+                "event": "task-clock:ppp",
+                "samples": 57000,
+                "groups": {
+                  "search": 0.9748,
+                  "libc_other": 0.0028,
+                  "rust_std": 0.0027,
+                  "kernel_sched": 0.0036999999999999997,
+                  "alloc": 0.0013,
+                  "kernel_syscall": 0.0005,
+                  "shard": 0.0007,
+                  "http": 0.0003,
+                  "kernel_other": 0.0003
+                },
+                "top_symbols": [
+                  [
+                    0.9692000000000001,
+                    "se-shard",
+                    "<searchcore::inverted_index::InvertedIndex>::evaluate::<searchcore::inverted_index::RawList, false>",
+                    "search"
+                  ],
+                  [
+                    0.0040999999999999995,
+                    "se-shard",
+                    "<searchcore::inverted_index::InvertedIndex>::list_bounds::<searchcore::inverted_index::RawList>",
+                    "search"
+                  ],
+                  [
+                    0.0021,
+                    "libc.so.6",
+                    "0x00000000001b2b65",
+                    "libc_other"
+                  ],
+                  [
+                    0.0019,
+                    "se-shard",
+                    "<core::iter::adapters::filter_map::FilterMap<core::iter::adapters::filter::Filter<core::slice::iter::Iter<(&str, f32)>, <searchcore::inverted_index::InvertedIndex>::search_weighted_stats::{closure#0}>, <searchcore::inverted_index::InvertedIndex>::search_weighted_stats::{closure#1}> as core::iter::traits::iterator::Iterator>::next",
+                    "rust_std"
+                  ],
+                  [
+                    0.0019,
+                    "[kernel.kallsyms]",
+                    "finish_task_switch.isra.0",
+                    "kernel_sched"
+                  ],
+                  [
+                    0.0013,
+                    "se-shard",
+                    "<searchcore::inverted_index::InvertedIndex>::offer",
+                    "search"
+                  ],
+                  [
+                    0.001,
+                    "[kernel.kallsyms]",
+                    "_raw_spin_unlock_irqrestore",
+                    "kernel_sched"
+                  ],
+                  [
+                    0.0008,
+                    "[kernel.kallsyms]",
+                    "_raw_spin_unlock_irq",
+                    "kernel_sched"
+                  ],
+                  [
+                    0.0006,
+                    "libc.so.6",
+                    "malloc",
+                    "alloc"
+                  ],
+                  [
+                    0.0005,
+                    "libc.so.6",
+                    "cfree",
+                    "alloc"
+                  ],
+                  [
+                    0.0005,
+                    "[kernel.kallsyms]",
+                    "irqentry_exit",
+                    "kernel_syscall"
+                  ],
+                  [
+                    0.0004,
+                    "libc.so.6",
+                    "0x00000000001bc237",
+                    "libc_other"
+                  ],
+                  [
+                    0.0004,
+                    "se-shard",
+                    "shard::decode",
+                    "shard"
+                  ],
+                  [
+                    0.0003,
+                    "se-shard",
+                    "shard::py_float",
+                    "shard"
+                  ],
+                  [
+                    0.0003,
+                    "se-shard",
+                    "<hyper::proto::h1::dispatch::Dispatcher<hyper::proto::h1::dispatch::Server<hyper::service::util::ServiceFn<shard::serve::{closure#0}::{closure#0}::{closure#0}, hyper::body::incoming::Incoming>, hyper::body::incoming::Incoming>, http_body_util::full::Full<bytes::bytes::Bytes>, hyper_util::rt::tokio::TokioIo<tokio::net::tcp::stream::TcpStream>, hyper::proto::h1::role::Server>>::poll_write",
+                    "http"
+                  ],
+                  [
+                    0.0003,
+                    "se-shard",
+                    "alloc::fmt::format::format_inner",
+                    "rust_std"
+                  ],
+                  [
+                    0.0003,
+                    "se-shard",
+                    "core::num::imp::flt2dec::strategy::dragon::format_exact",
+                    "rust_std"
+                  ],
+                  [
+                    0.0003,
+                    "[kernel.kallsyms]",
+                    "handle_softirqs",
+                    "kernel_other"
+                  ],
+                  [
+                    0.0003,
+                    "libc.so.6",
+                    "0x00000000000ba595",
+                    "libc_other"
+                  ],
+                  [
+                    0.0002,
+                    "libc.so.6",
+                    "realloc",
+                    "alloc"
+                  ],
+                  [
+                    0.0002,
+                    "se-shard",
+                    "core::num::imp::flt2dec::strategy::grisu::format_exact_opt",
+                    "rust_std"
+                  ],
+                  [
+                    0.0002,
+                    "se-shard",
+                    "<searchcore::inverted_index::InvertedIndex>::postings_of",
+                    "search"
+                  ]
+                ],
+                "file_groups": {
+                  "search": 0.6996000000000001,
+                  "rust_std": 0.2788999999999999,
+                  "shard": 0.0005,
+                  "analysis": 0.0003
+                },
+                "top_files": [
+                  [
+                    0.6865000000000001,
+                    "se-shard",
+                    "crates/searchcore/src/inverted_index.rs",
+                    "search"
+                  ],
+                  [
+                    0.10529999999999999,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/alloc/src/vec/mod.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0426,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/hint.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.027200000000000002,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/cmp.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0236,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/slice/index.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0174,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/slice/iter/macros.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0172,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/option.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.014499999999999999,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/ptr/non_null.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0131,
+                    "se-shard",
+                    "crates/searchcore/src/storage.rs",
+                    "search"
+                  ],
+                  [
+                    0.0105,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/slice/mod.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0066,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/ptr/mod.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0040999999999999995,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/iter/range.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0036,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/ptr/const_ptr.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0022,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/alloc/src/raw_vec/mod.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0016,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/num/f32.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0011,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/num/uint_macros.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0005,
+                    "se-shard",
+                    "crates/shard/src/lib.rs",
+                    "shard"
+                  ],
+                  [
+                    0.0004,
+                    "se-shard",
+                    "library/core/src/num/imp/flt2dec/strategy/grisu.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0003,
+                    "se-shard",
+                    "crates/searchcore/src/porter.rs",
+                    "analysis"
+                  ],
+                  [
+                    0.0003,
+                    "se-shard",
+                    "library/core/src/fmt/mod.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0003,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/hash/sip.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0002,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/slice/sort/shared/smallsort.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0002,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/slice/cmp.rs",
+                    "rust_std"
+                  ]
+                ]
+              },
+              "values": {
+                "qps": 738.5687791956503,
+                "p99": 22.976549999999207,
+                "shard_ms_per_request": 3.872910884072521,
+                "shard_ms_per_request_sampled": 3.892626480086113,
+                "stats_fetches": 0,
+                "errors": 0,
+                "sampled_share": 0.9871,
+                "ms": {
+                  "analysis": 0.0,
+                  "search": 3.8246515345901058,
+                  "shard": 0.0027464670437146845,
+                  "http": 0.0011770573044491502,
+                  "runtime": 0.0,
+                  "json": 0.0,
+                  "alloc": 0.005100581652612984,
+                  "memory": 0.0,
+                  "rust_std": 0.010593515740042353,
+                  "kernel_net": 0.0,
+                  "kernel_sched": 0.014517040088206186,
+                  "kernel_poll": 0.0,
+                  "kernel_syscall": 0.0019617621740819174,
+                  "kernel_other": 0.0011770573044491502,
+                  "libc_other": 0.010985868174858738,
+                  "other": 0.0
+                },
+                "search_ms": 3.8246515345901058,
+                "outside_search_ms": 0.04825934948241528,
+                "kernel_ms": 0.017655859566737254,
+                "file_ms": {
+                  "search": 2.7667603946667376,
+                  "rust_std": 1.102986669629149,
+                  "shard": 0.001977387360396467,
+                  "analysis": 0.0011864324162378802
+                },
+                "per_request": {
+                  "task-clock": 3.885731297093649,
+                  "context-switches": 3.835104951560818,
+                  "cpu-migrations": 0.02502691065662002,
+                  "page-faults": 0.00013455328310010763,
+                  "cycles": null,
+                  "instructions": null
+                },
+                "ipc": null
+              }
+            }
+          ]
+        }
+      ],
+      "in_process": {
+        "stats_docs": 2681468,
+        "stats_terms": 5037,
+        "own": {
+          "cpu_ms_per_query": 3.564075353707995,
+          "steps_per_query": 81151.57126303592,
+          "each": [
+            {
+              "index": "whole.idx",
+              "cpu_ms_per_query": 3.564075353707995,
+              "steps_per_query": 81151.57126303592
+            }
+          ]
+        },
+        "summed": {
+          "cpu_ms_per_query": 3.682696720162225,
+          "steps_per_query": 81151.57126303592,
+          "each": [
+            {
+              "index": "whole.idx",
+              "cpu_ms_per_query": 3.682696720162225,
+              "steps_per_query": 81151.57126303592
+            }
+          ]
+        }
+      }
+    },
+    {
+      "shards": 4,
+      "blocks": [
+        {
+          "order": 0,
+          "shards_ready_s": 1.0111346859999912,
+          "programs": [
+            "se-shard",
+            "se-shard",
+            "se-shard",
+            "se-shard"
+          ],
+          "coordinator_program": "se-coordinator",
+          "warm": [
+            {
+              "queries": 3452,
+              "not_200": 0,
+              "seconds": 13.328085100999942
+            }
+          ],
+          "check": [
+            {
+              "queries": 200,
+              "identical_top_k": 197,
+              "same_up_to_ties": 200,
+              "not_answered_200": 0
+            }
+          ],
+          "windows": [
+            {
+              "clients": 1,
+              "timed": {
+                "mode": "bm25",
+                "interleave": null,
+                "k": 10,
+                "concurrency": 1,
+                "seconds": 20.0,
+                "requests": 6564,
+                "errors": 0,
+                "qps": 328.13157964367065,
+                "external_latency_ms": {
+                  "p50": 2.9902090000000214,
+                  "p90": 4.696226000000081,
+                  "p99": 7.044869000001341,
+                  "max": 12.759296000000475,
+                  "n": 6564
+                },
+                "server_took_ms": {
+                  "p50": 2.873949,
+                  "p90": 4.521929,
+                  "p99": 6.872871,
+                  "max": 12.599922,
+                  "n": 6564
+                },
+                "client_cpu_pct": 1.8403706566195959,
+                "generator": "rust",
+                "generator_cpus": "3",
+                "generator_threads": 1,
+                "generator_core_share": 0.018403706566195957,
+                "generator_retries": 0,
+                "server_cpu_s": 48.209999999999994,
+                "server_cpu_cores": 2.089467494971888,
+                "coordinator_cpu_s_each": [
+                  2.2
+                ],
+                "coordinator_cpu_s": 2.2,
+                "paths_each": [
+                  {
+                    "one_trip": 7556,
+                    "stale": 0,
+                    "stats_fetches": 0,
+                    "two_phase": 0
+                  }
+                ],
+                "paths": {
+                  "one_trip": 7556,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                }
+              },
+              "sampled": {
+                "row": {
+                  "mode": "bm25",
+                  "interleave": null,
+                  "k": 10,
+                  "concurrency": 1,
+                  "seconds": 20.0,
+                  "requests": 6825,
+                  "errors": 0,
+                  "qps": 341.2279471031732,
+                  "external_latency_ms": {
+                    "p50": 2.8207540000018128,
+                    "p90": 4.641574000000759,
+                    "p99": 7.033884000000157,
+                    "max": 13.086932000000218,
+                    "n": 6825
+                  },
+                  "server_took_ms": {
+                    "p50": 2.723483,
+                    "p90": 4.482491,
+                    "p99": 6.886577,
+                    "max": 12.951858999999999,
+                    "n": 6825
+                  },
+                  "client_cpu_pct": 1.6800914189677705,
+                  "generator": "rust",
+                  "generator_cpus": "3",
+                  "generator_threads": 1,
+                  "generator_core_share": 0.016800914189677704,
+                  "generator_retries": 0,
+                  "server_cpu_s": 41.879999999999995,
+                  "server_cpu_cores": 2.0869420667989207,
+                  "coordinator_cpu_s_each": [
+                    1.8699999999999997
+                  ],
+                  "coordinator_cpu_s": 1.8699999999999997,
+                  "paths_each": [
+                    {
+                      "one_trip": 6825,
+                      "stale": 0,
+                      "stats_fetches": 0,
+                      "two_phase": 0
+                    }
+                  ],
+                  "paths": {
+                    "one_trip": 6825,
+                    "two_phase": 0,
+                    "stale": 0,
+                    "stats_fetches": 0
+                  }
+                },
+                "record_rc": 0,
+                "stat_rc": 0,
+                "stat": {
+                  "task-clock": 39848.32,
+                  "context-switches": 98779.0,
+                  "cpu-migrations": 28529.0,
+                  "page-faults": 19.0,
+                  "cycles": null,
+                  "instructions": null
+                },
+                "event": "task-clock:ppp",
+                "samples": 39000,
+                "groups": {
+                  "search": 0.9208999999999999,
+                  "libc_other": 0.012499999999999999,
+                  "kernel_sched": 0.013600000000000001,
+                  "rust_std": 0.013399999999999999,
+                  "alloc": 0.004900000000000001,
+                  "analysis": 0.0028,
+                  "shard": 0.0041,
+                  "http": 0.0016,
+                  "kernel_other": 0.0007,
+                  "kernel_net": 0.0007999999999999999,
+                  "json": 0.0003,
+                  "kernel_syscall": 0.0003,
+                  "runtime": 0.0002
+                },
+                "top_symbols": [
+                  [
+                    0.9117000000000001,
+                    "se-shard",
+                    "<searchcore::inverted_index::InvertedIndex>::evaluate::<searchcore::inverted_index::RawList, false>",
+                    "search"
+                  ],
+                  [
+                    0.006999999999999999,
+                    "libc.so.6",
+                    "0x00000000001b2b65",
+                    "libc_other"
+                  ],
+                  [
+                    0.0055000000000000005,
+                    "[kernel.kallsyms]",
+                    "finish_task_switch.isra.0",
+                    "kernel_sched"
+                  ],
+                  [
+                    0.005,
+                    "se-shard",
+                    "<core::iter::adapters::filter_map::FilterMap<core::iter::adapters::filter::Filter<core::slice::iter::Iter<(&str, f32)>, <searchcore::inverted_index::InvertedIndex>::search_weighted_stats::{closure#0}>, <searchcore::inverted_index::InvertedIndex>::search_weighted_stats::{closure#1}> as core::iter::traits::iterator::Iterator>::next",
+                    "rust_std"
+                  ],
+                  [
+                    0.0048,
+                    "[kernel.kallsyms]",
+                    "_raw_spin_unlock_irqrestore",
+                    "kernel_sched"
+                  ],
+                  [
+                    0.0046,
+                    "se-shard",
+                    "<searchcore::inverted_index::InvertedIndex>::list_bounds::<searchcore::inverted_index::RawList>",
+                    "search"
+                  ],
+                  [
+                    0.003,
+                    "libc.so.6",
+                    "malloc",
+                    "alloc"
+                  ],
+                  [
+                    0.0027,
+                    "[kernel.kallsyms]",
+                    "_raw_spin_unlock_irq",
+                    "kernel_sched"
+                  ],
+                  [
+                    0.0025,
+                    "se-shard",
+                    "<searchcore::inverted_index::InvertedIndex>::offer",
+                    "search"
+                  ],
+                  [
+                    0.0013,
+                    "se-shard",
+                    "<searchcore::inverted_index::InvertedIndex>::postings_of",
+                    "search"
+                  ],
+                  [
+                    0.0012,
+                    "se-shard",
+                    "searchcore::porter::porter_stem",
+                    "analysis"
+                  ],
+                  [
+                    0.0012,
+                    "libc.so.6",
+                    "0x00000000000b4712",
+                    "libc_other"
+                  ],
+                  [
+                    0.0011,
+                    "libc.so.6",
+                    "cfree",
+                    "alloc"
+                  ],
+                  [
+                    0.0011,
+                    "se-shard",
+                    "shard::py_float",
+                    "shard"
+                  ],
+                  [
+                    0.0011,
+                    "libc.so.6",
+                    "0x00000000001bc237",
+                    "libc_other"
+                  ],
+                  [
+                    0.0011,
+                    "se-shard",
+                    "core::num::imp::flt2dec::strategy::grisu::format_shortest_opt",
+                    "rust_std"
+                  ],
+                  [
+                    0.001,
+                    "se-shard",
+                    "<hyper::proto::h1::dispatch::Dispatcher<hyper::proto::h1::dispatch::Server<hyper::service::util::ServiceFn<shard::serve::{closure#0}::{closure#0}::{closure#0}, hyper::body::incoming::Incoming>, hyper::body::incoming::Incoming>, http_body_util::full::Full<bytes::bytes::Bytes>, hyper_util::rt::tokio::TokioIo<tokio::net::tcp::stream::TcpStream>, hyper::proto::h1::role::Server>>::poll_write",
+                    "http"
+                  ],
+                  [
+                    0.001,
+                    "se-shard",
+                    "shard::decode",
+                    "shard"
+                  ],
+                  [
+                    0.0009,
+                    "se-shard",
+                    "<searchcore::analyzer::Analyzer>::analyze",
+                    "analysis"
+                  ],
+                  [
+                    0.0009,
+                    "se-shard",
+                    "alloc::fmt::format::format_inner",
+                    "rust_std"
+                  ],
+                  [
+                    0.0008,
+                    "libc.so.6",
+                    "realloc",
+                    "alloc"
+                  ],
+                  [
+                    0.0008,
+                    "se-shard",
+                    "shard::parse_query",
+                    "shard"
+                  ],
+                  [
+                    0.0007000000000000001,
+                    "se-shard",
+                    "shard::serve::{closure#0}::{closure#0}",
+                    "shard"
+                  ],
+                  [
+                    0.0007000000000000001,
+                    "se-shard",
+                    "core::num::imp::flt2dec::strategy::grisu::format_exact_opt",
+                    "rust_std"
+                  ],
+                  [
+                    0.0006,
+                    "libc.so.6",
+                    "0x00000000000bc6b8",
+                    "libc_other"
+                  ],
+                  [
+                    0.0006,
+                    "libc.so.6",
+                    "syscall",
+                    "libc_other"
+                  ],
+                  [
+                    0.0006,
+                    "se-shard",
+                    "core::fmt::write",
+                    "rust_std"
+                  ],
+                  [
+                    0.0005,
+                    "se-shard",
+                    "<searchcore::inverted_index::InvertedIndex>::search_with_stats",
+                    "search"
+                  ],
+                  [
+                    0.0005,
+                    "[kernel.kallsyms]",
+                    "handle_softirqs",
+                    "kernel_other"
+                  ],
+                  [
+                    0.0005,
+                    "se-shard",
+                    "<hashbrown::raw::RawTable<(&str, f32)>>::reserve_rehash::<hashbrown::map::make_hasher<&str, f32, std::hash::random::RandomState>::{closure#0}>",
+                    "rust_std"
+                  ],
+                  [
+                    0.0005,
+                    "se-shard",
+                    "core::num::imp::flt2dec::strategy::dragon::format_shortest",
+                    "rust_std"
+                  ],
+                  [
+                    0.0004,
+                    "se-shard",
+                    "<searchcore::porter::St>::ends",
+                    "analysis"
+                  ],
+                  [
+                    0.0004,
+                    "libc.so.6",
+                    "0x00000000000ba595",
+                    "libc_other"
+                  ],
+                  [
+                    0.0004,
+                    "se-shard",
+                    "<core::hash::sip::Hasher<core::hash::sip::Sip13Rounds> as core::hash::Hasher>::write",
+                    "rust_std"
+                  ],
+                  [
+                    0.0004,
+                    "libc.so.6",
+                    "0x00000000000ba7cc",
+                    "libc_other"
+                  ],
+                  [
+                    0.0004,
+                    "se-shard",
+                    "<core::str::lossy::Utf8Chunks as core::iter::traits::iterator::Iterator>::next",
+                    "rust_std"
+                  ],
+                  [
+                    0.0004,
+                    "se-shard",
+                    "<http::uri::path::PathAndQuery>::from_shared",
+                    "http"
+                  ],
+                  [
+                    0.0004,
+                    "se-shard",
+                    "<alloc::string::String as core::fmt::Write>::write_str",
+                    "rust_std"
+                  ],
+                  [
+                    0.0003,
+                    "[kernel.kallsyms]",
+                    "__tcp_transmit_skb",
+                    "kernel_net"
+                  ],
+                  [
+                    0.0003,
+                    "[kernel.kallsyms]",
+                    "sched_balance_update_blocked_averages",
+                    "kernel_sched"
+                  ]
+                ]
+              },
+              "values": {
+                "qps": 328.13157964367065,
+                "p99": 7.044869000001341,
+                "shard_ms_per_request": 1.5223001588141871,
+                "shard_ms_per_request_sampled": 1.4655677655677655,
+                "stats_fetches": 0,
+                "errors": 0,
+                "sampled_share": 0.9761,
+                "ms": {
+                  "analysis": 0.004366807135211273,
+                  "search": 1.4362116752914504,
+                  "shard": 0.006394253305130794,
+                  "http": 0.0024953183629778707,
+                  "runtime": 0.00031191479537223384,
+                  "json": 0.0004678721930583507,
+                  "alloc": 0.00764191248661973,
+                  "memory": 0.0,
+                  "rust_std": 0.020898291289939665,
+                  "kernel_net": 0.0012476591814889353,
+                  "kernel_sched": 0.0212102060853119,
+                  "kernel_poll": 0.0,
+                  "kernel_syscall": 0.0004678721930583507,
+                  "kernel_other": 0.0010917017838028183,
+                  "libc_other": 0.019494674710764614,
+                  "other": 0.0
+                },
+                "search_ms": 1.4405784824266616,
+                "outside_search_ms": 0.08172167638752548,
+                "kernel_ms": 0.024017439243662002,
+                "per_request": {
+                  "task-clock": 1.4596454212454213,
+                  "context-switches": 3.618278388278388,
+                  "cpu-migrations": 1.045018315018315,
+                  "page-faults": 0.000695970695970696,
+                  "cycles": null,
+                  "instructions": null
+                },
+                "ipc": null
+              }
+            },
+            {
+              "clients": 8,
+              "timed": {
+                "mode": "bm25",
+                "interleave": null,
+                "k": 10,
+                "concurrency": 8,
+                "seconds": 20.0,
+                "requests": 9820,
+                "errors": 0,
+                "qps": 490.71190622948,
+                "external_latency_ms": {
+                  "p50": 15.417035999998774,
+                  "p90": 24.60663899999993,
+                  "p99": 32.7610009999999,
+                  "max": 54.9797329999997,
+                  "n": 9820
+                },
+                "server_took_ms": {
+                  "p50": 14.779047,
+                  "p90": 23.847731,
+                  "p99": 31.943399999999997,
+                  "max": 53.627725,
+                  "n": 9820
+                },
+                "client_cpu_pct": 2.2428854057017977,
+                "generator": "rust",
+                "generator_cpus": "3",
+                "generator_threads": 1,
+                "generator_core_share": 0.02242885405701798,
+                "generator_retries": 0,
+                "server_cpu_s": 68.35000000000001,
+                "server_cpu_cores": 2.9616285499575814,
+                "coordinator_cpu_s_each": [
+                  3.2399999999999993
+                ],
+                "coordinator_cpu_s": 3.2399999999999993,
+                "paths_each": [
+                  {
+                    "one_trip": 11274,
+                    "stale": 0,
+                    "stats_fetches": 0,
+                    "two_phase": 0
+                  }
+                ],
+                "paths": {
+                  "one_trip": 11274,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                }
+              },
+              "sampled": {
+                "row": {
+                  "mode": "bm25",
+                  "interleave": null,
+                  "k": 10,
+                  "concurrency": 8,
+                  "seconds": 20.0,
+                  "requests": 9727,
+                  "errors": 0,
+                  "qps": 486.16902297348685,
+                  "external_latency_ms": {
+                    "p50": 15.802829000000074,
+                    "p90": 24.488159000000564,
+                    "p99": 32.569127000000364,
+                    "max": 53.0104730000005,
+                    "n": 9727
+                  },
+                  "server_took_ms": {
+                    "p50": 15.030577999999998,
+                    "p90": 23.802687,
+                    "p99": 31.693921,
+                    "max": 48.112887,
+                    "n": 9727
+                  },
+                  "client_cpu_pct": 2.2576096020036425,
+                  "generator": "rust",
+                  "generator_cpus": "3",
+                  "generator_threads": 1,
+                  "generator_core_share": 0.022576096020036424,
+                  "generator_retries": 0,
+                  "server_cpu_s": 59.639999999999986,
+                  "server_cpu_cores": 2.9710184461554503,
+                  "coordinator_cpu_s_each": [
+                    2.8200000000000003
+                  ],
+                  "coordinator_cpu_s": 2.8200000000000003,
+                  "paths_each": [
+                    {
+                      "one_trip": 9727,
+                      "stale": 0,
+                      "stats_fetches": 0,
+                      "two_phase": 0
+                    }
+                  ],
+                  "paths": {
+                    "one_trip": 9727,
+                    "two_phase": 0,
+                    "stale": 0,
+                    "stats_fetches": 0
+                  }
+                },
+                "record_rc": 0,
+                "stat_rc": 0,
+                "stat": {
+                  "task-clock": 56543.54,
+                  "context-switches": 103645.0,
+                  "cpu-migrations": 4913.0,
+                  "page-faults": 7.0,
+                  "cycles": null,
+                  "instructions": null
+                },
+                "event": "task-clock:ppp",
+                "samples": 56000,
+                "groups": {
+                  "search": 0.9273999999999999,
+                  "libc_other": 0.013000000000000001,
+                  "kernel_sched": 0.0096,
+                  "rust_std": 0.0085,
+                  "alloc": 0.0059,
+                  "kernel_syscall": 0.0017,
+                  "analysis": 0.0023000000000000004,
+                  "http": 0.0018,
+                  "shard": 0.0032,
+                  "kernel_net": 0.002,
+                  "kernel_other": 0.001,
+                  "runtime": 0.0003
+                },
+                "top_symbols": [
+                  [
+                    0.9186,
+                    "se-shard",
+                    "<searchcore::inverted_index::InvertedIndex>::evaluate::<searchcore::inverted_index::RawList, false>",
+                    "search"
+                  ],
+                  [
+                    0.0064,
+                    "libc.so.6",
+                    "0x00000000001b2b65",
+                    "libc_other"
+                  ],
+                  [
+                    0.0052,
+                    "[kernel.kallsyms]",
+                    "finish_task_switch.isra.0",
+                    "kernel_sched"
+                  ],
+                  [
+                    0.004699999999999999,
+                    "se-shard",
+                    "<searchcore::inverted_index::InvertedIndex>::list_bounds::<searchcore::inverted_index::RawList>",
+                    "search"
+                  ],
+                  [
+                    0.004699999999999999,
+                    "se-shard",
+                    "<core::iter::adapters::filter_map::FilterMap<core::iter::adapters::filter::Filter<core::slice::iter::Iter<(&str, f32)>, <searchcore::inverted_index::InvertedIndex>::search_weighted_stats::{closure#0}>, <searchcore::inverted_index::InvertedIndex>::search_weighted_stats::{closure#1}> as core::iter::traits::iterator::Iterator>::next",
+                    "rust_std"
+                  ],
+                  [
+                    0.0034000000000000002,
+                    "libc.so.6",
+                    "malloc",
+                    "alloc"
+                  ],
+                  [
+                    0.0028000000000000004,
+                    "se-shard",
+                    "<searchcore::inverted_index::InvertedIndex>::offer",
+                    "search"
+                  ],
+                  [
+                    0.002,
+                    "[kernel.kallsyms]",
+                    "_raw_spin_unlock_irqrestore",
+                    "kernel_sched"
+                  ],
+                  [
+                    0.002,
+                    "[kernel.kallsyms]",
+                    "_raw_spin_unlock_irq",
+                    "kernel_sched"
+                  ],
+                  [
+                    0.0015,
+                    "libc.so.6",
+                    "cfree",
+                    "alloc"
+                  ],
+                  [
+                    0.0013,
+                    "[kernel.kallsyms]",
+                    "irqentry_exit",
+                    "kernel_syscall"
+                  ],
+                  [
+                    0.0011,
+                    "se-shard",
+                    "searchcore::porter::porter_stem",
+                    "analysis"
+                  ],
+                  [
+                    0.001,
+                    "libc.so.6",
+                    "realloc",
+                    "alloc"
+                  ],
+                  [
+                    0.0009,
+                    "libc.so.6",
+                    "0x00000000001bc237",
+                    "libc_other"
+                  ],
+                  [
+                    0.0009,
+                    "se-shard",
+                    "<hyper::proto::h1::dispatch::Dispatcher<hyper::proto::h1::dispatch::Server<hyper::service::util::ServiceFn<shard::serve::{closure#0}::{closure#0}::{closure#0}, hyper::body::incoming::Incoming>, hyper::body::incoming::Incoming>, http_body_util::full::Full<bytes::bytes::Bytes>, hyper_util::rt::tokio::TokioIo<tokio::net::tcp::stream::TcpStream>, hyper::proto::h1::role::Server>>::poll_write",
+                    "http"
+                  ],
+                  [
+                    0.0009,
+                    "se-shard",
+                    "shard::py_float",
+                    "shard"
+                  ],
+                  [
+                    0.0009,
+                    "libc.so.6",
+                    "0x00000000000ba595",
+                    "libc_other"
+                  ],
+                  [
+                    0.0008,
+                    "libc.so.6",
+                    "0x00000000000bc6b8",
+                    "libc_other"
+                  ],
+                  [
+                    0.0008,
+                    "libc.so.6",
+                    "0x00000000000b4712",
+                    "libc_other"
+                  ],
+                  [
+                    0.0007000000000000001,
+                    "se-shard",
+                    "core::num::imp::flt2dec::strategy::grisu::format_shortest_opt",
+                    "rust_std"
+                  ],
+                  [
+                    0.0007000000000000001,
+                    "se-shard",
+                    "<searchcore::analyzer::Analyzer>::analyze",
+                    "analysis"
+                  ],
+                  [
+                    0.0007000000000000001,
+                    "se-shard",
+                    "shard::decode",
+                    "shard"
+                  ],
+                  [
+                    0.0006,
+                    "se-shard",
+                    "shard::serve::{closure#0}::{closure#0}",
+                    "shard"
+                  ],
+                  [
+                    0.0005,
+                    "se-shard",
+                    "<searchcore::inverted_index::InvertedIndex>::search_with_stats",
+                    "search"
+                  ],
+                  [
+                    0.0005,
+                    "se-shard",
+                    "alloc::fmt::format::format_inner",
+                    "rust_std"
+                  ],
+                  [
+                    0.0005,
+                    "se-shard",
+                    "shard::parse_query",
+                    "shard"
+                  ],
+                  [
+                    0.0005,
+                    "se-shard",
+                    "<searchcore::inverted_index::InvertedIndex>::postings_of",
+                    "search"
+                  ],
+                  [
+                    0.0004,
+                    "se-shard",
+                    "core::num::imp::flt2dec::strategy::grisu::format_exact_opt",
+                    "rust_std"
+                  ],
+                  [
+                    0.0004,
+                    "[kernel.kallsyms]",
+                    "__nf_conntrack_find_get",
+                    "kernel_net"
+                  ],
+                  [
+                    0.0004,
+                    "libc.so.6",
+                    "0x00000000000b9283",
+                    "libc_other"
+                  ],
+                  [
+                    0.0004,
+                    "se-shard",
+                    "<alloc::string::String as core::fmt::Write>::write_str",
+                    "rust_std"
+                  ],
+                  [
+                    0.0004,
+                    "se-shard",
+                    "<std::collections::hash::map::HashMap<alloc::string::String, alloc::string::String>>::get::<str>",
+                    "rust_std"
+                  ],
+                  [
+                    0.0004,
+                    "libc.so.6",
+                    "0x00000000000bab20",
+                    "libc_other"
+                  ],
+                  [
+                    0.0004,
+                    "[kernel.kallsyms]",
+                    "__schedule",
+                    "kernel_sched"
+                  ],
+                  [
+                    0.0004,
+                    "[kernel.kallsyms]",
+                    "do_syscall_64",
+                    "kernel_syscall"
+                  ],
+                  [
+                    0.0004,
+                    "[kernel.kallsyms]",
+                    "__tcp_transmit_skb",
+                    "kernel_net"
+                  ],
+                  [
+                    0.0004,
+                    "[kernel.kallsyms]",
+                    "aa_inet_msg_perm",
+                    "kernel_net"
+                  ],
+                  [
+                    0.0004,
+                    "[kernel.kallsyms]",
+                    "tcp_clean_rtx_queue",
+                    "kernel_net"
+                  ],
+                  [
+                    0.0004,
+                    "se-shard",
+                    "<http::uri::path::PathAndQuery>::from_shared",
+                    "http"
+                  ],
+                  [
+                    0.0003,
+                    "[kernel.kallsyms]",
+                    "__fget_files",
+                    "kernel_other"
+                  ]
+                ],
+                "file_groups": {
+                  "search": 0.6641999999999999,
+                  "rust_std": 0.27540000000000014,
+                  "analysis": 0.0012,
+                  "shard": 0.001,
+                  "http": 0.0007,
+                  "other": 0.0008,
+                  "json": 0.0005
+                },
+                "top_files": [
+                  [
+                    0.6498999999999999,
+                    "se-shard",
+                    "crates/searchcore/src/inverted_index.rs",
+                    "search"
+                  ],
+                  [
+                    0.0968,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/alloc/src/vec/mod.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0384,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/hint.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.031400000000000004,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/cmp.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0231,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/slice/index.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0171,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/option.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.016,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/slice/iter/macros.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0143,
+                    "se-shard",
+                    "crates/searchcore/src/storage.rs",
+                    "search"
+                  ],
+                  [
+                    0.013500000000000002,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/ptr/non_null.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.011899999999999999,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/slice/mod.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0072,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/ptr/mod.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0045000000000000005,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/iter/range.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0032,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/ptr/const_ptr.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0028000000000000004,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/alloc/src/raw_vec/mod.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0016,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/num/f32.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0012,
+                    "se-shard",
+                    "crates/searchcore/src/porter.rs",
+                    "analysis"
+                  ],
+                  [
+                    0.0012,
+                    "se-shard",
+                    "library/core/src/num/imp/flt2dec/strategy/grisu.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.001,
+                    "se-shard",
+                    "crates/shard/src/lib.rs",
+                    "shard"
+                  ],
+                  [
+                    0.001,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/num/uint_macros.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0008,
+                    "se-shard",
+                    "library/core/src/fmt/mod.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0006,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/slice/cmp.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0006,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/hash/sip.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0006,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/../../stdarch/crates/core_arch/src/x86/sse2.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0004,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/sync/atomic.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0004,
+                    "se-shard",
+                    "/home/runner/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hyper-1.13.1/src/proto/h1/conn.rs",
+                    "http"
+                  ],
+                  [
+                    0.0004,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/alloc/src/collections/binary_heap/mod.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0004,
+                    "se-shard",
+                    "src/uri/path.rs",
+                    "other"
+                  ],
+                  [
+                    0.0003,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/ptr/mut_ptr.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0003,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/result.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0003,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/slice/sort/shared/smallsort.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0003,
+                    "se-shard",
+                    "library/alloc/src/string.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0003,
+                    "se-shard",
+                    "/home/runner/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/http-1.6.0/src/header/map.rs",
+                    "http"
+                  ],
+                  [
+                    0.0003,
+                    "se-shard",
+                    "/home/runner/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde_json-1.0.157/src/ser.rs",
+                    "json"
+                  ],
+                  [
+                    0.0003,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/slice/memchr.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0003,
+                    "se-shard",
+                    "library/alloc/src/raw_vec/mod.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0003,
+                    "se-shard",
+                    "/cargo/registry/25cdd57fae9f0462/hashbrown-0.17.1/src/raw.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0002,
+                    "se-shard",
+                    "/home/runner/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/memmap2-0.9.12/src/unix.rs",
+                    "other"
+                  ],
+                  [
+                    0.0002,
+                    "se-shard",
+                    "library/core/src/num/uint_macros.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0002,
+                    "se-shard",
+                    "src/proto/h1/role.rs",
+                    "other"
+                  ],
+                  [
+                    0.0002,
+                    "se-shard",
+                    "/home/runner/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde_json-1.0.157/src/de.rs",
+                    "json"
+                  ]
+                ]
+              },
+              "values": {
+                "qps": 490.71190622948,
+                "p99": 32.7610009999999,
+                "shard_ms_per_request": 1.443808763526699,
+                "shard_ms_per_request_sampled": 1.4603680477022716,
+                "stats_fetches": 0,
+                "errors": 0,
+                "sampled_share": 0.9766999999999999,
+                "ms": {
+                  "analysis": 0.0033999796827187557,
+                  "search": 1.3709309381536403,
+                  "shard": 0.004730406515086964,
+                  "http": 0.002660853664736417,
+                  "runtime": 0.00044347561078940276,
+                  "json": 0.0,
+                  "alloc": 0.008721687012191587,
+                  "memory": 0.0,
+                  "rust_std": 0.012565142305699746,
+                  "kernel_net": 0.002956504071929352,
+                  "kernel_sched": 0.014191219545260888,
+                  "kernel_poll": 0.0,
+                  "kernel_syscall": 0.002513028461139949,
+                  "kernel_other": 0.001478252035964676,
+                  "libc_other": 0.01921727646754079,
+                  "other": 0.0
+                },
+                "search_ms": 1.374330917836359,
+                "outside_search_ms": 0.06947784569033999,
+                "kernel_ms": 0.021139004114294865,
+                "file_ms": {
+                  "search": 1.016081564668821,
+                  "rust_std": 0.42130211217975533,
+                  "analysis": 0.0018357390508921788,
+                  "shard": 0.001529782542410149,
+                  "http": 0.0010708477796871046,
+                  "other": 0.0012238260339281193,
+                  "json": 0.0007648912712050745
+                },
+                "per_request": {
+                  "task-clock": 1.4532625681093863,
+                  "context-switches": 2.663848051814537,
+                  "cpu-migrations": 0.1262722319317364,
+                  "page-faults": 0.00017991158630615813,
+                  "cycles": null,
+                  "instructions": null
+                },
+                "ipc": null
+              }
+            }
+          ]
+        },
+        {
+          "order": 1,
+          "shards_ready_s": 1.010814807000088,
+          "programs": [
+            "se-shard",
+            "se-shard",
+            "se-shard",
+            "se-shard"
+          ],
+          "coordinator_program": "se-coordinator",
+          "warm": [
+            {
+              "queries": 3452,
+              "not_200": 0,
+              "seconds": 12.147860716000082
+            }
+          ],
+          "check": [
+            {
+              "queries": 200,
+              "identical_top_k": 197,
+              "same_up_to_ties": 200,
+              "not_answered_200": 0
+            }
+          ],
+          "windows": [
+            {
+              "clients": 1,
+              "timed": {
+                "mode": "bm25",
+                "interleave": null,
+                "k": 10,
+                "concurrency": 1,
+                "seconds": 20.0,
+                "requests": 7320,
+                "errors": 0,
+                "qps": 365.9741676584797,
+                "external_latency_ms": {
+                  "p50": 2.621031000000329,
+                  "p90": 4.300528999998221,
+                  "p99": 6.646645000000007,
+                  "max": 12.143148999999909,
+                  "n": 7320
+                },
+                "server_took_ms": {
+                  "p50": 2.528822,
+                  "p90": 4.200716,
+                  "p99": 6.490305,
+                  "max": 12.009397,
+                  "n": 7320
+                },
+                "client_cpu_pct": 1.6421992044546294,
+                "generator": "rust",
+                "generator_cpus": "3",
+                "generator_threads": 1,
+                "generator_core_share": 0.016421992044546294,
+                "generator_retries": 0,
+                "server_cpu_s": 47.89,
+                "server_cpu_cores": 2.0764319812349092,
+                "coordinator_cpu_s_each": [
+                  2.08
+                ],
+                "coordinator_cpu_s": 2.08,
+                "paths_each": [
+                  {
+                    "one_trip": 8398,
+                    "stale": 0,
+                    "stats_fetches": 0,
+                    "two_phase": 0
+                  }
+                ],
+                "paths": {
+                  "one_trip": 8398,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                }
+              },
+              "sampled": {
+                "row": {
+                  "mode": "bm25",
+                  "interleave": null,
+                  "k": 10,
+                  "concurrency": 1,
+                  "seconds": 20.0,
+                  "requests": 7158,
+                  "errors": 0,
+                  "qps": 357.89139940441345,
+                  "external_latency_ms": {
+                    "p50": 2.7041159999994235,
+                    "p90": 4.368469000000985,
+                    "p99": 6.639213999999782,
+                    "max": 12.93009399999967,
+                    "n": 7158
+                  },
+                  "server_took_ms": {
+                    "p50": 2.605193,
+                    "p90": 4.245032999999999,
+                    "p99": 6.4941759999999995,
+                    "max": 12.781957,
+                    "n": 7158
+                  },
+                  "client_cpu_pct": 1.722993594224039,
+                  "generator": "rust",
+                  "generator_cpus": "3",
+                  "generator_threads": 1,
+                  "generator_core_share": 0.01722993594224039,
+                  "generator_retries": 0,
+                  "server_cpu_s": 41.43000000000001,
+                  "server_cpu_cores": 2.065132584549567,
+                  "coordinator_cpu_s_each": [
+                    1.8400000000000003
+                  ],
+                  "coordinator_cpu_s": 1.8400000000000003,
+                  "paths_each": [
+                    {
+                      "one_trip": 7158,
+                      "stale": 0,
+                      "stats_fetches": 0,
+                      "two_phase": 0
+                    }
+                  ],
+                  "paths": {
+                    "one_trip": 7158,
+                    "two_phase": 0,
+                    "stale": 0,
+                    "stats_fetches": 0
+                  }
+                },
+                "record_rc": 0,
+                "stat_rc": 0,
+                "stat": {
+                  "task-clock": 39431.16,
+                  "context-switches": 102625.0,
+                  "cpu-migrations": 30517.0,
+                  "page-faults": 18.0,
+                  "cycles": null,
+                  "instructions": null
+                },
+                "event": "task-clock:ppp",
+                "samples": 39000,
+                "groups": {
+                  "search": 0.9228000000000001,
+                  "libc_other": 0.011500000000000002,
+                  "kernel_sched": 0.014,
+                  "rust_std": 0.0124,
+                  "alloc": 0.0050999999999999995,
+                  "analysis": 0.0026000000000000003,
+                  "shard": 0.0029000000000000002,
+                  "http": 0.0018999999999999998,
+                  "kernel_other": 0.0018000000000000002,
+                  "kernel_syscall": 0.0006000000000000001,
+                  "json": 0.0003,
+                  "kernel_net": 0.0005,
+                  "runtime": 0.0002
+                },
+                "top_symbols": [
+                  [
+                    0.9137000000000001,
+                    "se-shard",
+                    "<searchcore::inverted_index::InvertedIndex>::evaluate::<searchcore::inverted_index::RawList, false>",
+                    "search"
+                  ],
+                  [
+                    0.0064,
+                    "libc.so.6",
+                    "0x00000000001b2b65",
+                    "libc_other"
+                  ],
+                  [
+                    0.005699999999999999,
+                    "[kernel.kallsyms]",
+                    "finish_task_switch.isra.0",
+                    "kernel_sched"
+                  ],
+                  [
+                    0.005600000000000001,
+                    "se-shard",
+                    "<core::iter::adapters::filter_map::FilterMap<core::iter::adapters::filter::Filter<core::slice::iter::Iter<(&str, f32)>, <searchcore::inverted_index::InvertedIndex>::search_weighted_stats::{closure#0}>, <searchcore::inverted_index::InvertedIndex>::search_weighted_stats::{closure#1}> as core::iter::traits::iterator::Iterator>::next",
+                    "rust_std"
+                  ],
+                  [
+                    0.0048,
+                    "se-shard",
+                    "<searchcore::inverted_index::InvertedIndex>::list_bounds::<searchcore::inverted_index::RawList>",
+                    "search"
+                  ],
+                  [
+                    0.0046,
+                    "[kernel.kallsyms]",
+                    "_raw_spin_unlock_irqrestore",
+                    "kernel_sched"
+                  ],
+                  [
+                    0.003,
+                    "libc.so.6",
+                    "malloc",
+                    "alloc"
+                  ],
+                  [
+                    0.003,
+                    "[kernel.kallsyms]",
+                    "_raw_spin_unlock_irq",
+                    "kernel_sched"
+                  ],
+                  [
+                    0.0023,
+                    "se-shard",
+                    "<searchcore::inverted_index::InvertedIndex>::offer",
+                    "search"
+                  ],
+                  [
+                    0.0012,
+                    "libc.so.6",
+                    "0x00000000001bc237",
+                    "libc_other"
+                  ],
+                  [
+                    0.0012,
+                    "libc.so.6",
+                    "cfree",
+                    "alloc"
+                  ],
+                  [
+                    0.001,
+                    "se-shard",
+                    "searchcore::porter::porter_stem",
+                    "analysis"
+                  ],
+                  [
+                    0.0009,
+                    "se-shard",
+                    "shard::py_float",
+                    "shard"
+                  ],
+                  [
+                    0.0009,
+                    "libc.so.6",
+                    "realloc",
+                    "alloc"
+                  ],
+                  [
+                    0.0009,
+                    "se-shard",
+                    "<hyper::proto::h1::dispatch::Dispatcher<hyper::proto::h1::dispatch::Server<hyper::service::util::ServiceFn<shard::serve::{closure#0}::{closure#0}::{closure#0}, hyper::body::incoming::Incoming>, hyper::body::incoming::Incoming>, http_body_util::full::Full<bytes::bytes::Bytes>, hyper_util::rt::tokio::TokioIo<tokio::net::tcp::stream::TcpStream>, hyper::proto::h1::role::Server>>::poll_write",
+                    "http"
+                  ],
+                  [
+                    0.0009,
+                    "se-shard",
+                    "<searchcore::inverted_index::InvertedIndex>::postings_of",
+                    "search"
+                  ],
+                  [
+                    0.0009,
+                    "se-shard",
+                    "core::num::imp::flt2dec::strategy::grisu::format_shortest_opt",
+                    "rust_std"
+                  ],
+                  [
+                    0.0009,
+                    "se-shard",
+                    "<searchcore::analyzer::Analyzer>::analyze",
+                    "analysis"
+                  ],
+                  [
+                    0.0008,
+                    "libc.so.6",
+                    "0x00000000000b4712",
+                    "libc_other"
+                  ],
+                  [
+                    0.0008,
+                    "se-shard",
+                    "shard::decode",
+                    "shard"
+                  ],
+                  [
+                    0.0008,
+                    "libc.so.6",
+                    "0x00000000000bc6b8",
+                    "libc_other"
+                  ],
+                  [
+                    0.0007000000000000001,
+                    "[kernel.kallsyms]",
+                    "handle_softirqs",
+                    "kernel_other"
+                  ],
+                  [
+                    0.0007000000000000001,
+                    "se-shard",
+                    "shard::parse_query",
+                    "shard"
+                  ],
+                  [
+                    0.0006,
+                    "se-shard",
+                    "<alloc::string::String as core::fmt::Write>::write_str",
+                    "rust_std"
+                  ],
+                  [
+                    0.0006,
+                    "se-shard",
+                    "alloc::fmt::format::format_inner",
+                    "rust_std"
+                  ],
+                  [
+                    0.0006,
+                    "se-shard",
+                    "<searchcore::storage::StrTable>::get",
+                    "search"
+                  ],
+                  [
+                    0.0005,
+                    "se-shard",
+                    "<searchcore::inverted_index::InvertedIndex>::search_with_stats",
+                    "search"
+                  ],
+                  [
+                    0.0005,
+                    "se-shard",
+                    "shard::serve::{closure#0}::{closure#0}",
+                    "shard"
+                  ],
+                  [
+                    0.0005,
+                    "se-shard",
+                    "<core::str::lossy::Utf8Chunks as core::iter::traits::iterator::Iterator>::next",
+                    "rust_std"
+                  ],
+                  [
+                    0.0005,
+                    "se-shard",
+                    "core::num::imp::flt2dec::strategy::dragon::format_shortest",
+                    "rust_std"
+                  ],
+                  [
+                    0.0005,
+                    "libc.so.6",
+                    "0x00000000000ba595",
+                    "libc_other"
+                  ],
+                  [
+                    0.0005,
+                    "[kernel.kallsyms]",
+                    "sched_balance_update_blocked_averages",
+                    "kernel_sched"
+                  ],
+                  [
+                    0.0005,
+                    "libc.so.6",
+                    "syscall",
+                    "libc_other"
+                  ],
+                  [
+                    0.0005,
+                    "se-shard",
+                    "<searchcore::porter::St>::ends",
+                    "analysis"
+                  ],
+                  [
+                    0.0004,
+                    "[kernel.kallsyms]",
+                    "do_syscall_64",
+                    "kernel_syscall"
+                  ],
+                  [
+                    0.0004,
+                    "se-shard",
+                    "core::fmt::write",
+                    "rust_std"
+                  ],
+                  [
+                    0.0004,
+                    "[kernel.kallsyms]",
+                    "__fget_files",
+                    "kernel_other"
+                  ],
+                  [
+                    0.0004,
+                    "se-shard",
+                    "<hyper::proto::h1::role::Server as hyper::proto::h1::Http1Transaction>::encode",
+                    "http"
+                  ],
+                  [
+                    0.0004,
+                    "se-shard",
+                    "core::num::imp::flt2dec::strategy::grisu::format_exact_opt",
+                    "rust_std"
+                  ],
+                  [
+                    0.0004,
+                    "libc.so.6",
+                    "0x00000000000ba7cc",
+                    "libc_other"
+                  ]
+                ]
+              },
+              "values": {
+                "qps": 365.9741676584797,
+                "p99": 6.646645000000007,
+                "shard_ms_per_request": 1.363717551798047,
+                "shard_ms_per_request_sampled": 1.3827186364906399,
+                "stats_fetches": 0,
+                "errors": 0,
+                "sampled_share": 0.9766,
+                "ms": {
+                  "analysis": 0.0036306221940148706,
+                  "search": 1.2885916002449702,
+                  "shard": 0.004049540139478125,
+                  "http": 0.0026531469879339433,
+                  "runtime": 0.0002792786303088362,
+                  "json": 0.0004189179454632542,
+                  "alloc": 0.007121605072875322,
+                  "memory": 0.0,
+                  "rust_std": 0.017315275079147843,
+                  "kernel_net": 0.0006981965757720905,
+                  "kernel_sched": 0.019549504121618533,
+                  "kernel_poll": 0.0,
+                  "kernel_syscall": 0.0008378358909265087,
+                  "kernel_other": 0.0025135076727795256,
+                  "libc_other": 0.016058521242758084,
+                  "other": 0.0
+                },
+                "search_ms": 1.292222222438985,
+                "outside_search_ms": 0.07149532935906211,
+                "kernel_ms": 0.023599044261096658,
+                "per_request": {
+                  "task-clock": 1.3771709974853312,
+                  "context-switches": 3.584276334171556,
+                  "cpu-migrations": 1.0658354288907517,
+                  "page-faults": 0.0006286672254819782,
+                  "cycles": null,
+                  "instructions": null
+                },
+                "ipc": null
+              }
+            },
+            {
+              "clients": 8,
+              "timed": {
+                "mode": "bm25",
+                "interleave": null,
+                "k": 10,
+                "concurrency": 8,
+                "seconds": 20.0,
+                "requests": 10042,
+                "errors": 0,
+                "qps": 501.9167181839045,
+                "external_latency_ms": {
+                  "p50": 15.036413999998999,
+                  "p90": 23.97769699999941,
+                  "p99": 32.796933000000195,
+                  "max": 57.80310799999988,
+                  "n": 10042
+                },
+                "server_took_ms": {
+                  "p50": 14.360494999999998,
+                  "p90": 23.25992,
+                  "p99": 31.901857,
+                  "max": 57.543678,
+                  "n": 10042
+                },
+                "client_cpu_pct": 2.268827396840196,
+                "generator": "rust",
+                "generator_cpus": "3",
+                "generator_threads": 1,
+                "generator_core_share": 0.02268827396840196,
+                "generator_retries": 0,
+                "server_cpu_s": 68.35999999999999,
+                "server_cpu_cores": 2.962836750213985,
+                "coordinator_cpu_s_each": [
+                  3.25
+                ],
+                "coordinator_cpu_s": 3.25,
+                "paths_each": [
+                  {
+                    "one_trip": 11571,
+                    "stale": 0,
+                    "stats_fetches": 0,
+                    "two_phase": 0
+                  }
+                ],
+                "paths": {
+                  "one_trip": 11571,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                }
+              },
+              "sampled": {
+                "row": {
+                  "mode": "bm25",
+                  "interleave": null,
+                  "k": 10,
+                  "concurrency": 8,
+                  "seconds": 20.0,
+                  "requests": 10353,
+                  "errors": 0,
+                  "qps": 517.4054333430431,
+                  "external_latency_ms": {
+                    "p50": 14.69021199999787,
+                    "p90": 23.403315000001257,
+                    "p99": 31.39254999999963,
+                    "max": 59.63748699999982,
+                    "n": 10353
+                  },
+                  "server_took_ms": {
+                    "p50": 13.977629,
+                    "p90": 22.728931,
+                    "p99": 30.62688,
+                    "max": 59.509595,
+                    "n": 10353
+                  },
+                  "client_cpu_pct": 2.215862608388923,
+                  "generator": "rust",
+                  "generator_cpus": "3",
+                  "generator_threads": 1,
+                  "generator_core_share": 0.02215862608388923,
+                  "generator_retries": 0,
+                  "server_cpu_s": 59.610000000000014,
+                  "server_cpu_cores": 2.969374365941936,
+                  "coordinator_cpu_s_each": [
+                    2.8599999999999994
+                  ],
+                  "coordinator_cpu_s": 2.8599999999999994,
+                  "paths_each": [
+                    {
+                      "one_trip": 10353,
+                      "stale": 0,
+                      "stats_fetches": 0,
+                      "two_phase": 0
+                    }
+                  ],
+                  "paths": {
+                    "one_trip": 10353,
+                    "two_phase": 0,
+                    "stale": 0,
+                    "stats_fetches": 0
+                  }
+                },
+                "record_rc": 0,
+                "stat_rc": 0,
+                "stat": {
+                  "task-clock": 56491.87,
+                  "context-switches": 109144.0,
+                  "cpu-migrations": 3584.0,
+                  "page-faults": 13.0,
+                  "cycles": null,
+                  "instructions": null
+                },
+                "event": "task-clock:ppp",
+                "samples": 56000,
+                "groups": {
+                  "search": 0.9300999999999999,
+                  "kernel_sched": 0.0102,
+                  "libc_other": 0.011099999999999999,
+                  "rust_std": 0.0099,
+                  "alloc": 0.005200000000000001,
+                  "kernel_syscall": 0.0017000000000000001,
+                  "shard": 0.0032999999999999995,
+                  "http": 0.0015,
+                  "analysis": 0.0017,
+                  "kernel_other": 0.0011,
+                  "kernel_net": 0.0015000000000000002,
+                  "json": 0.0004
+                },
+                "top_symbols": [
+                  [
+                    0.9211,
+                    "se-shard",
+                    "<searchcore::inverted_index::InvertedIndex>::evaluate::<searchcore::inverted_index::RawList, false>",
+                    "search"
+                  ],
+                  [
+                    0.0054,
+                    "[kernel.kallsyms]",
+                    "finish_task_switch.isra.0",
+                    "kernel_sched"
+                  ],
+                  [
+                    0.0053,
+                    "libc.so.6",
+                    "0x00000000001b2b65",
+                    "libc_other"
+                  ],
+                  [
+                    0.0051,
+                    "se-shard",
+                    "<core::iter::adapters::filter_map::FilterMap<core::iter::adapters::filter::Filter<core::slice::iter::Iter<(&str, f32)>, <searchcore::inverted_index::InvertedIndex>::search_weighted_stats::{closure#0}>, <searchcore::inverted_index::InvertedIndex>::search_weighted_stats::{closure#1}> as core::iter::traits::iterator::Iterator>::next",
+                    "rust_std"
+                  ],
+                  [
+                    0.0045000000000000005,
+                    "se-shard",
+                    "<searchcore::inverted_index::InvertedIndex>::list_bounds::<searchcore::inverted_index::RawList>",
+                    "search"
+                  ],
+                  [
+                    0.0029,
+                    "se-shard",
+                    "<searchcore::inverted_index::InvertedIndex>::offer",
+                    "search"
+                  ],
+                  [
+                    0.0027,
+                    "libc.so.6",
+                    "malloc",
+                    "alloc"
+                  ],
+                  [
+                    0.0022,
+                    "[kernel.kallsyms]",
+                    "_raw_spin_unlock_irq",
+                    "kernel_sched"
+                  ],
+                  [
+                    0.0022,
+                    "[kernel.kallsyms]",
+                    "_raw_spin_unlock_irqrestore",
+                    "kernel_sched"
+                  ],
+                  [
+                    0.0015,
+                    "libc.so.6",
+                    "cfree",
+                    "alloc"
+                  ],
+                  [
+                    0.0014000000000000002,
+                    "[kernel.kallsyms]",
+                    "irqentry_exit",
+                    "kernel_syscall"
+                  ],
+                  [
+                    0.001,
+                    "libc.so.6",
+                    "0x00000000000b4712",
+                    "libc_other"
+                  ],
+                  [
+                    0.001,
+                    "libc.so.6",
+                    "realloc",
+                    "alloc"
+                  ],
+                  [
+                    0.0009,
+                    "libc.so.6",
+                    "0x00000000000ba595",
+                    "libc_other"
+                  ],
+                  [
+                    0.0009,
+                    "libc.so.6",
+                    "0x00000000001bc237",
+                    "libc_other"
+                  ],
+                  [
+                    0.0008,
+                    "se-shard",
+                    "<searchcore::inverted_index::InvertedIndex>::postings_of",
+                    "search"
+                  ],
+                  [
+                    0.0008,
+                    "se-shard",
+                    "shard::py_float",
+                    "shard"
+                  ],
+                  [
+                    0.0007000000000000001,
+                    "libc.so.6",
+                    "0x00000000000bc6b8",
+                    "libc_other"
+                  ],
+                  [
+                    0.0007000000000000001,
+                    "se-shard",
+                    "<hyper::proto::h1::dispatch::Dispatcher<hyper::proto::h1::dispatch::Server<hyper::service::util::ServiceFn<shard::serve::{closure#0}::{closure#0}::{closure#0}, hyper::body::incoming::Incoming>, hyper::body::incoming::Incoming>, http_body_util::full::Full<bytes::bytes::Bytes>, hyper_util::rt::tokio::TokioIo<tokio::net::tcp::stream::TcpStream>, hyper::proto::h1::role::Server>>::poll_write",
+                    "http"
+                  ],
+                  [
+                    0.0007000000000000001,
+                    "se-shard",
+                    "searchcore::porter::porter_stem",
+                    "analysis"
+                  ],
+                  [
+                    0.0007000000000000001,
+                    "se-shard",
+                    "core::num::imp::flt2dec::strategy::grisu::format_shortest_opt",
+                    "rust_std"
+                  ],
+                  [
+                    0.0007000000000000001,
+                    "se-shard",
+                    "shard::parse_query",
+                    "shard"
+                  ],
+                  [
+                    0.0006,
+                    "se-shard",
+                    "shard::serve::{closure#0}::{closure#0}",
+                    "shard"
+                  ],
+                  [
+                    0.0006,
+                    "se-shard",
+                    "<searchcore::analyzer::Analyzer>::analyze",
+                    "analysis"
+                  ],
+                  [
+                    0.0006,
+                    "se-shard",
+                    "shard::decode",
+                    "shard"
+                  ],
+                  [
+                    0.0006,
+                    "se-shard",
+                    "alloc::fmt::format::format_inner",
+                    "rust_std"
+                  ],
+                  [
+                    0.0005,
+                    "se-shard",
+                    "core::num::imp::flt2dec::strategy::grisu::format_exact_opt",
+                    "rust_std"
+                  ],
+                  [
+                    0.0005,
+                    "se-shard",
+                    "<http::uri::path::PathAndQuery>::from_shared",
+                    "http"
+                  ],
+                  [
+                    0.0004,
+                    "se-shard",
+                    "core::fmt::write",
+                    "rust_std"
+                  ],
+                  [
+                    0.0004,
+                    "libc.so.6",
+                    "0x00000000000bab20",
+                    "libc_other"
+                  ],
+                  [
+                    0.0004,
+                    "se-shard",
+                    "<searchcore::porter::St>::ends",
+                    "analysis"
+                  ],
+                  [
+                    0.0004,
+                    "[kernel.kallsyms]",
+                    "__fget_files",
+                    "kernel_other"
+                  ],
+                  [
+                    0.0004,
+                    "se-shard",
+                    "<searchcore::inverted_index::InvertedIndex>::search_with_stats",
+                    "search"
+                  ],
+                  [
+                    0.0004,
+                    "se-shard",
+                    "<searchcore::storage::StrTable>::get",
+                    "search"
+                  ],
+                  [
+                    0.0004,
+                    "[kernel.kallsyms]",
+                    "__schedule",
+                    "kernel_sched"
+                  ],
+                  [
+                    0.0004,
+                    "[kernel.kallsyms]",
+                    "tcp_rcv_established",
+                    "kernel_net"
+                  ],
+                  [
+                    0.0004,
+                    "se-shard",
+                    "<serde_json::value::Value as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>",
+                    "json"
+                  ],
+                  [
+                    0.0003,
+                    "[kernel.kallsyms]",
+                    "do_syscall_64",
+                    "kernel_syscall"
+                  ],
+                  [
+                    0.0003,
+                    "libc.so.6",
+                    "0x00000000000bd554",
+                    "libc_other"
+                  ],
+                  [
+                    0.0003,
+                    "[kernel.kallsyms]",
+                    "handle_softirqs",
+                    "kernel_other"
+                  ]
+                ],
+                "file_groups": {
+                  "search": 0.658,
+                  "rust_std": 0.28450000000000003,
+                  "shard": 0.0009,
+                  "analysis": 0.0009,
+                  "other": 0.0007,
+                  "json": 0.0005,
+                  "http": 0.0004
+                },
+                "top_files": [
+                  [
+                    0.6428,
+                    "se-shard",
+                    "crates/searchcore/src/inverted_index.rs",
+                    "search"
+                  ],
+                  [
+                    0.1032,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/alloc/src/vec/mod.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0382,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/hint.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.030699999999999998,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/cmp.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.024300000000000002,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/slice/index.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0174,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/option.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0171,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/slice/iter/macros.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0152,
+                    "se-shard",
+                    "crates/searchcore/src/storage.rs",
+                    "search"
+                  ],
+                  [
+                    0.0146,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/ptr/non_null.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.011899999999999999,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/slice/mod.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0067,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/ptr/mod.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0045000000000000005,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/iter/range.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0033,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/ptr/const_ptr.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.003,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/alloc/src/raw_vec/mod.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0014000000000000002,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/num/f32.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0012,
+                    "se-shard",
+                    "library/core/src/num/imp/flt2dec/strategy/grisu.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.001,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/num/uint_macros.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0009,
+                    "se-shard",
+                    "crates/shard/src/lib.rs",
+                    "shard"
+                  ],
+                  [
+                    0.0009,
+                    "se-shard",
+                    "crates/searchcore/src/porter.rs",
+                    "analysis"
+                  ],
+                  [
+                    0.0009,
+                    "se-shard",
+                    "library/core/src/fmt/mod.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0006,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/hash/sip.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0006,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/slice/cmp.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0005,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/../../stdarch/crates/core_arch/src/x86/sse2.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0005,
+                    "se-shard",
+                    "src/uri/path.rs",
+                    "other"
+                  ],
+                  [
+                    0.0004,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/alloc/src/collections/binary_heap/mod.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0004,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/slice/memchr.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0004,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/slice/sort/shared/smallsort.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0003,
+                    "se-shard",
+                    "/home/runner/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde_json-1.0.157/src/de.rs",
+                    "json"
+                  ],
+                  [
+                    0.0003,
+                    "se-shard",
+                    "/cargo/registry/25cdd57fae9f0462/hashbrown-0.17.1/src/raw.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0003,
+                    "se-shard",
+                    "library/alloc/src/raw_vec/mod.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0003,
+                    "se-shard",
+                    "library/core/src/num/uint_macros.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0003,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/ptr/mut_ptr.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0002,
+                    "se-shard",
+                    "/home/runner/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/http-1.6.0/src/header/map.rs",
+                    "http"
+                  ],
+                  [
+                    0.0002,
+                    "se-shard",
+                    "/home/runner/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde_json-1.0.157/src/ser.rs",
+                    "json"
+                  ],
+                  [
+                    0.0002,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/slice/sort/unstable/mod.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0002,
+                    "se-shard",
+                    "/home/runner/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hyper-1.13.1/src/proto/h1/conn.rs",
+                    "http"
+                  ],
+                  [
+                    0.0002,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/result.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0002,
+                    "se-shard",
+                    "/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/sync/atomic.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0002,
+                    "se-shard",
+                    "library/alloc/src/string.rs",
+                    "rust_std"
+                  ],
+                  [
+                    0.0002,
+                    "se-shard",
+                    "library/core/src/ptr/non_null.rs",
+                    "rust_std"
+                  ]
+                ]
+              },
+              "values": {
+                "qps": 501.9167181839045,
+                "p99": 32.796933000000195,
+                "shard_ms_per_request": 1.4067496327024454,
+                "shard_ms_per_request_sampled": 1.3703757365014975,
+                "stats_fetches": 0,
+                "errors": 0,
+                "sampled_share": 0.9776999999999999,
+                "ms": {
+                  "analysis": 0.00244602063577187,
+                  "search": 1.3382610549008331,
+                  "shard": 0.004748157704733629,
+                  "http": 0.00215825350215165,
+                  "runtime": 0.0,
+                  "json": 0.0005755342672404401,
+                  "alloc": 0.007481945474125722,
+                  "memory": 0.0,
+                  "rust_std": 0.01424447311420089,
+                  "kernel_net": 0.0021582535021516507,
+                  "kernel_sched": 0.014676123814631221,
+                  "kernel_poll": 0.0,
+                  "kernel_syscall": 0.00244602063577187,
+                  "kernel_other": 0.00158271923491121,
+                  "libc_other": 0.015971075915922207,
+                  "other": 0.0
+                },
+                "search_ms": 1.340707075536605,
+                "outside_search_ms": 0.06604255716584029,
+                "kernel_ms": 0.020863117187465953,
+                "file_ms": {
+                  "search": 0.978582575661496,
+                  "rust_std": 0.4231105513308444,
+                  "shard": 0.0013384868056160277,
+                  "analysis": 0.0013384868056160277,
+                  "other": 0.0010410452932569105,
+                  "json": 0.0007436037808977933,
+                  "http": 0.0005948830247182347
+                },
+                "per_request": {
+                  "task-clock": 1.3641425190765961,
+                  "context-switches": 2.6355645706558484,
+                  "cpu-migrations": 0.08654496281271129,
+                  "page-faults": 0.0003139186709166425,
+                  "cycles": null,
+                  "instructions": null
+                },
+                "ipc": null
+              }
+            }
+          ]
+        }
+      ],
+      "in_process": {
+        "stats_docs": 2681468,
+        "stats_terms": 5037,
+        "own": {
+          "cpu_ms_per_query": 3.725678149478563,
+          "steps_per_query": 106316.8983198146,
+          "each": [
+            {
+              "index": "s4_0.idx",
+              "cpu_ms_per_query": 0.9205452065469293,
+              "steps_per_query": 26671.886732329083
+            },
+            {
+              "index": "s4_1.idx",
+              "cpu_ms_per_query": 0.9242472523174972,
+              "steps_per_query": 26528.488122827348
+            },
+            {
+              "index": "s4_2.idx",
+              "cpu_ms_per_query": 0.9243292737543453,
+              "steps_per_query": 26594.795770567787
+            },
+            {
+              "index": "s4_3.idx",
+              "cpu_ms_per_query": 0.9565564168597914,
+              "steps_per_query": 26521.727694090383
+            }
+          ]
+        },
+        "summed": {
+          "cpu_ms_per_query": 3.844886511008111,
+          "steps_per_query": 106304.91251448434,
+          "each": [
+            {
+              "index": "s4_0.idx",
+              "cpu_ms_per_query": 0.9661467447856316,
+              "steps_per_query": 26669.895133256083
+            },
+            {
+              "index": "s4_1.idx",
+              "cpu_ms_per_query": 0.9554340541714947,
+              "steps_per_query": 26498.415411355734
+            },
+            {
+              "index": "s4_2.idx",
+              "cpu_ms_per_query": 0.9590538357473929,
+              "steps_per_query": 26613.698435689454
+            },
+            {
+              "index": "s4_3.idx",
+              "cpu_ms_per_query": 0.9642518763035921,
+              "steps_per_query": 26522.903534183082
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "summary": [
+    {
+      "shards": 1,
+      "clients": 1,
+      "blocks": 2,
+      "qps": 274.4889268280837,
+      "p99": 10.015625500000347,
+      "shard_ms_per_request": 3.4792575427388996,
+      "shard_ms_per_request_sampled": 3.4552552770972724,
+      "search_ms": 3.4292613224386033,
+      "outside_search_ms": 0.04999622030029616,
+      "kernel_ms": 0.020591977137573936,
+      "ipc": null,
+      "ms": {
+        "analysis": 0.002516119139906447,
+        "search": 3.4267452032986974,
+        "shard": 0.002372630682423643,
+        "http": 0.001810893524455348,
+        "runtime": 0.00032869806481174873,
+        "json": 0.000493047097217623,
+        "alloc": 0.004114834146128319,
+        "memory": 0.0,
+        "rust_std": 0.009329227865279427,
+        "kernel_net": 0.000941318876598375,
+        "kernel_sched": 0.016710182084602163,
+        "kernel_poll": 0.00037652755063934996,
+        "kernel_syscall": 0.000564791325959025,
+        "kernel_other": 0.0019991572997750226,
+        "libc_other": 0.010954911782405829,
+        "other": 0.0
+      },
+      "file_ms": {},
+      "per_request": {
+        "task-clock": 3.450798182854505,
+        "context-switches": 3.02098102304796,
+        "cpu-migrations": 0.011607186267836474,
+        "page-faults": 0.0,
+        "cycles": null,
+        "instructions": null
+      },
+      "errors": 0,
+      "stats_fetches": 0,
+      "search_share": 0.9856302042357753,
+      "in_process_ms_per_request": 3.682696720162225,
+      "in_process_own_ms_per_request": 3.564075353707995,
+      "search_slowdown": 0.9311821154492305
+    },
+    {
+      "shards": 1,
+      "clients": 8,
+      "blocks": 2,
+      "qps": 767.3380067484711,
+      "p99": 22.394964999999267,
+      "shard_ms_per_request": 3.7526480022113153,
+      "shard_ms_per_request_sampled": 3.667649025083688,
+      "search_ms": 3.7075580164901565,
+      "outside_search_ms": 0.045089985721159076,
+      "kernel_ms": 0.015630837733001855,
+      "ipc": null,
+      "ms": {
+        "analysis": 0.00036772475403422855,
+        "search": 3.707190291736122,
+        "shard": 0.0021086830299257993,
+        "http": 0.0009562534062588036,
+        "runtime": 0.0,
+        "json": 0.0,
+        "alloc": 0.005675951235597434,
+        "memory": 0.0,
+        "rust_std": 0.009157867787380577,
+        "kernel_net": 0.0,
+        "kernel_sched": 0.012958253731633635,
+        "kernel_poll": 0.0,
+        "kernel_syscall": 0.002084055349143644,
+        "kernel_other": 0.0005885286522245751,
+        "libc_other": 0.01156039252899414,
+        "other": 0.0
+      },
+      "file_ms": {
+        "analysis": 0.0011498751456470524,
+        "rust_std": 1.1216976398225376,
+        "search": 2.6282551346254044,
+        "shard": 0.001545352617726346
+      },
+      "per_request": {
+        "task-clock": 3.661038731173315,
+        "context-switches": 3.7274166432873788,
+        "cpu-migrations": 0.02781685410641073,
+        "page-faults": 0.00018590763982990436,
+        "cycles": null,
+        "instructions": null
+      },
+      "errors": 0,
+      "stats_fetches": 0,
+      "search_share": 0.9879844883680567,
+      "in_process_ms_per_request": 3.682696720162225,
+      "in_process_own_ms_per_request": 3.564075353707995,
+      "search_slowdown": 1.0067508400004321
+    },
+    {
+      "shards": 4,
+      "clients": 1,
+      "blocks": 2,
+      "qps": 347.0528736510752,
+      "p99": 6.845757000000674,
+      "shard_ms_per_request": 1.443008855306117,
+      "shard_ms_per_request_sampled": 1.4241432010292026,
+      "search_ms": 1.3664003524328234,
+      "outside_search_ms": 0.0766085028732938,
+      "kernel_ms": 0.02380824175237933,
+      "ipc": null,
+      "ms": {
+        "analysis": 0.003998714664613072,
+        "search": 1.3624016377682104,
+        "shard": 0.0052218967223044595,
+        "http": 0.002574232675455907,
+        "runtime": 0.00029559671284053505,
+        "json": 0.00044339506926080246,
+        "alloc": 0.007381758779747526,
+        "memory": 0.0,
+        "rust_std": 0.019106783184543754,
+        "kernel_net": 0.0009729278786305129,
+        "kernel_sched": 0.020379855103465218,
+        "kernel_poll": 0.0,
+        "kernel_syscall": 0.0006528540419924297,
+        "kernel_other": 0.001802604728291172,
+        "libc_other": 0.01777659797676135,
+        "other": 0.0
+      },
+      "file_ms": {},
+      "per_request": {
+        "task-clock": 1.4184082093653763,
+        "context-switches": 3.601277361224972,
+        "cpu-migrations": 1.0554268719545332,
+        "page-faults": 0.0006623189607263371,
+        "cycles": null,
+        "instructions": null
+      },
+      "errors": 0,
+      "stats_fetches": 0,
+      "search_share": 0.9469105802146709,
+      "in_process_ms_per_request": 0.9612216277520278,
+      "in_process_own_ms_per_request": 0.9314195373696408,
+      "search_slowdown": 1.42152476908824
+    },
+    {
+      "shards": 4,
+      "clients": 8,
+      "blocks": 2,
+      "qps": 496.31431220669225,
+      "p99": 32.77896700000005,
+      "shard_ms_per_request": 1.425279198114572,
+      "shard_ms_per_request_sampled": 1.4153718921018845,
+      "search_ms": 1.357518996686482,
+      "outside_search_ms": 0.06776020142809014,
+      "kernel_ms": 0.021001060650880407,
+      "ipc": null,
+      "ms": {
+        "analysis": 0.002923000159245313,
+        "search": 1.3545959965272367,
+        "shard": 0.004739282109910297,
+        "http": 0.0024095535834440336,
+        "runtime": 0.00022173780539470138,
+        "json": 0.00028776713362022006,
+        "alloc": 0.008101816243158654,
+        "memory": 0.0,
+        "rust_std": 0.013404807709950319,
+        "kernel_net": 0.0025573787870405013,
+        "kernel_sched": 0.014433671679946055,
+        "kernel_poll": 0.0,
+        "kernel_syscall": 0.0024795245484559095,
+        "kernel_other": 0.001530485635437943,
+        "libc_other": 0.0175941761917315,
+        "other": 0.0
+      },
+      "file_ms": {
+        "analysis": 0.0015871129282541033,
+        "http": 0.0008328654022026696,
+        "json": 0.000754247526051434,
+        "other": 0.001132435663592515,
+        "rust_std": 0.42220633175529987,
+        "search": 0.9973320701651585,
+        "shard": 0.0014341346740130885
+      },
+      "per_request": {
+        "task-clock": 1.4087025435929912,
+        "context-switches": 2.6497063112351924,
+        "cpu-migrations": 0.10640859737222384,
+        "page-faults": 0.0002469151286114003,
+        "cycles": null,
+        "instructions": null
+      },
+      "errors": 0,
+      "stats_fetches": 0,
+      "search_share": 0.9524582962287483,
+      "in_process_ms_per_request": 0.9612216277520278,
+      "in_process_own_ms_per_request": 0.9314195373696408,
+      "search_slowdown": 1.4122851145799327
+    }
+  ],
+  "generator_errors": {
+    "1 shard(s) #0": {
+      "rows": 4,
+      "closed_errors": 0,
+      "retries": 0
+    },
+    "1 shard(s) #1": {
+      "rows": 4,
+      "closed_errors": 0,
+      "retries": 0
+    },
+    "4 shard(s) #0": {
+      "rows": 4,
+      "closed_errors": 0,
+      "retries": 0
+    },
+    "4 shard(s) #1": {
+      "rows": 4,
+      "closed_errors": 0,
+      "retries": 0
+    }
+  }
+}

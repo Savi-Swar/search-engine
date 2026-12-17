@@ -4,7 +4,10 @@ stage searches with, and one real block without perf."""
 
 import argparse
 import json
+import shutil
 import statistics
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -15,6 +18,7 @@ from search_engine._core import InvertedIndex
 from search_engine.bench.shard_prof import (
     CLAIMS,
     GROUP_NAMES,
+    PROSE,
     STAT_EVENTS,
     block,
     by_group,
@@ -577,3 +581,138 @@ def test_the_prediction_states_the_claims_and_the_basis_it_was_built_from() -> N
     assert b["slowdown_1_8"] < v["slow_1_8_lo"] and b["slowdown_4_8"] < v["slow_4_8_lo"]
     assert b["slowdown_1_1"] > v["slow_1_1_hi"] and b["slowdown_4_1"] < v["slow_4_1_lo"]
     assert b["kernel_4"] > v["kernel_4"] and b["stats_close_4"] > v["smoke_stats_2"] - 1
+
+
+def outcome_fragments(o: dict, run: dict) -> dict[str, str]:
+    """Every number the outcome's prose states, rebuilt from the outcome and
+    the run file, by name."""
+    s = {(r["shards"], r["clients"]): r for r in o["summary"]}
+    v = {c["id"]: c["value"] for c in o["claims"]}
+    ip = {lay["shards"]: lay["in_process"] for lay in run["layouts"]}
+    checks = [c for lay in run["layouts"] for b in lay["blocks"] for c in b["check"]]
+    ident = sorted({c["identical_top_k"] for c in checks})
+    per1 = [
+        w["values"]["shard_ms_per_request"]
+        for lay in run["layouts"]
+        if lay["shards"] == 1
+        for b in lay["blocks"]
+        for w in b["windows"]
+    ]
+    a, a1 = s[(4, 8)], s[(4, 1)]
+    top = sorted(
+        ((g, x) for g, x in a["ms"].items() if g not in ("search", "analysis") and x),
+        key=lambda t: -t[1],
+    )
+    names = {
+        "libc_other": "libc outside the allocator (addresses without symbols)",
+        "kernel_sched": "the kernel's scheduling and wake-ups",
+        "rust_std": "the standard library",
+        "alloc": "the allocator",
+        "shard": "se-shard's own code",
+    }
+    cs = [r["per_request"]["context-switches"] for r in o["summary"]]
+    return {
+        "held": f"{o['held']} of {o['of']} claims held",
+        "where": f"{o['cpu']}, 4 vCPUs on 2 cores), {o['extension_build']} build",
+        "load": f"load average of {run['machine']['loadavg_at_start'][0]:.1f}",
+        "exact": f"all {checks[0]['queries']} checked queries like one process up to tie order "
+        f"({ident[0]} or {ident[-1]} in the identical order)",
+        "warm": f"every warm pass answered all {run['queries']:,} queries",
+        "share": f"{v['search_share_1']:.3f} of the shard CPU at 1 shard and "
+        f"{v['search_share_4']:.3f} at 4",
+        "outside8": f"{v['outside_1']:.3f} and {v['outside_4']:.3f} ms",
+        "outside1": f"{s[(1, 1)]['outside_search_ms']:.3f} and {a1['outside_search_ms']:.3f} ms "
+        "with one client",
+        "top": "; ".join(f"{names[g]} {x:.3f}" for g, x in top[:5] if g in names),
+        "kernel": f"the kernel's {a['kernel_ms']:.3f} ms ({v['kernel_4']:.1%})",
+        "small": f"HTTP {a['ms']['http']:.4f}, JSON {a['ms']['json']:.4f} and the runtime "
+        f"{a['ms']['runtime']:.4f} ms",
+        "cs": f"{min(cs):.2f} to {max(cs):.2f} context switches a shard request",
+        "slow4": f"{v['slowdown_4_1']:.2f} times its in-process cost with one client and "
+        f"{v['slowdown_4_8']:.2f} with 8",
+        "slow1": f"{v['slowdown_1_1']:.2f} and {v['slowdown_1_8']:.2f}",
+        "spread1": f"{min(per1):.2f} to {max(per1):.2f} ms a request",
+        "loaded4": f"{4 * a['search_ms']:.2f} ms a query at 4 shards against "
+        f"{s[(1, 8)]['search_ms']:.2f} at 1",
+        "split_ip": f"{ip[4]['own']['cpu_ms_per_query'] / ip[1]['own']['cpu_ms_per_query']:.3f} "
+        "times one shard's",
+        "stats": f"{ip[1]['own']['cpu_ms_per_query']:.3f} against "
+        f"{ip[1]['summed']['cpu_ms_per_query']:.3f} ms at 1 shard",
+        "steps1": f"{ip[1]['own']['steps_per_query']:,.0f} steps",
+        "stats_close": f"{v['stats_close_4']:.3f}",
+        "mig": f"{a1['per_request']['cpu-migrations']:.2f} CPU migrations a shard request with "
+        f"one client against {a['per_request']['cpu-migrations']:.2f} with 8",
+        "perf": f"{v['perf_light_4']:.3f}",
+        "missed": f"{v['slowdown_1_8']:.3f} against 1.15",
+    }
+
+
+def test_the_outcomes_prose_numbers_follow_from_its_values() -> None:
+    o = json.loads((RESULTS / "shard_prof_nq_outcome.json").read_text())
+    run = json.loads((RESULTS / "shard_prof_nq.json").read_text())
+    prose = " ".join(" ".join(o[k]) for k in PROSE)
+    for name, f in outcome_fragments(o, run).items():
+        assert f in prose, (name, f)
+    assert o["extension_build"] == "release" and o["missed"] == ["slowdown_1_8"]
+    v = {c["id"]: c["value"] for c in o["claims"]}
+    s = {(r["shards"], r["clients"]): r for r in o["summary"]}
+    # the loose numbers: about 1.4 times, about 3%, about 5%
+    assert "cost about 1.4 times what each search costs alone" in prose
+    assert 1.35 < v["slowdown_4_1"] < 1.45 and 1.35 < v["slowdown_4_8"] < 1.45
+    assert "about 3% is this stage's own spread" in prose
+    ip = {lay["shards"]: lay["in_process"] for lay in run["layouts"]}
+    for n in (1, 4):
+        assert (
+            0.025
+            < ip[n]["summed"]["cpu_ms_per_query"] / ip[n]["own"]["cpu_ms_per_query"] - 1
+            < 0.035
+        )
+    assert ip[1]["own"]["steps_per_query"] == ip[1]["summed"]["steps_per_query"]
+    assert "about 5% of a 4-shard request" in prose
+    assert 0.045 < s[(4, 8)]["outside_search_ms"] / s[(4, 8)]["shard_ms_per_request"] < 0.055
+    # the 1-shard slowdowns lie inside the 1-shard windows' spread
+    per1 = [
+        w["values"]["shard_ms_per_request"]
+        for lay in run["layouts"]
+        if lay["shards"] == 1
+        for b in lay["blocks"]
+        for w in b["windows"]
+    ]
+    assert max(per1) / min(per1) > max(v["slowdown_1_8"], 1 / v["slowdown_1_1"])
+    # the order of events names every offload of the branch
+    events = " ".join(o["order_of_events"])
+    for run_id in ("50095163827", "50083282783", "50084471016", "50092615710"):
+        assert run_id in events, run_id
+    assert o["cpu"] in events
+
+
+def rescore(tmp_path: Path) -> dict:
+    """Run ``shard_prof outcome`` as a script over the files in ``tmp_path``
+    and read what it wrote."""
+    done = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "search_engine.bench.shard_prof",
+            "outcome",
+            "shard_prof_nq",
+            str(tmp_path),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert done.returncode == 0, done.stderr
+    assert "14 of 15 held" in done.stdout
+    return json.loads((tmp_path / "shard_prof_nq_outcome.json").read_text())
+
+
+def test_the_outcome_command_rescores_the_committed_run(tmp_path: Path) -> None:
+    committed = json.loads((RESULTS / "shard_prof_nq_outcome.json").read_text())
+    shutil.copy(RESULTS / "shard_prof_nq.json", tmp_path)
+    assert rescore(tmp_path) == {k: v for k, v in committed.items() if k not in PROSE}
+    shutil.copy(RESULTS / "shard_prof_nq_outcome.json", tmp_path)
+    assert rescore(tmp_path) == committed
+    assert all(committed[k] for k in PROSE)
+    written = (tmp_path / "shard_prof_nq_outcome.json").read_text()
+    assert written == (RESULTS / "shard_prof_nq_outcome.json").read_text()
