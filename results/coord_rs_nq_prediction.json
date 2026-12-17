@@ -1,0 +1,150 @@
+{
+  "written_at": "2026-12-17",
+  "written_before": "the run: this file is committed and pushed before the offload job that runs the command below, and is frozen once pushed (corrections go in a dated addendum)",
+  "question": "With the coordinator compiled, do the same shards on one machine serve more queries a second than behind two Python coordinator processes, with the same results?",
+  "change": "crates/coordinator (binary se-coordinator): the Python coordinator's one-trip path, two phases and failover rules in one tokio process, hyper on both sides, the shards' own analyzer linked in. bench/coord_rs.py runs three arms over the same shard processes, all on the one-trip path: py1 (one Python coordinator), py2 (two, the README's recommendation since PR 116) and rs1 (one se-coordinator with SE_COORD_THREADS=1). The shards are unchanged.",
+  "command": "cargo build --release -p coordinator -p loadgen && uv run python -m search_engine.bench.coord_rs nq --shards 1 2 4 --server-cpus 0-2 --client-cpus 3 --concurrency 1 8 32 --seconds 20 --warmup 3 --check 200 --out coord_rs_nq",
+  "where": "one GitHub Actions ubuntu-latest runner (4 vCPUs on 2 cores) through ~/Projects/bin/offload -L, as the coord_ab and coord_workers runs; the CPU model is recorded, not chosen. Shards and coordinators are pinned to vCPUs 0-2, the compiled generator and the driver to vCPU 3.",
+  "arms": {
+    "py1": "1 Python coordinator process",
+    "py2": "2 Python coordinator processes",
+    "rs1": "1 se-coordinator process, one runtime thread"
+  },
+  "order": "per layout the shard processes start once; coordinator blocks run py1, py2, rs1, rs1, py2, py1, each with fresh coordinator processes",
+  "definitions": [
+    "A block: fresh coordinators, each sent every NQ query once untimed (fills its own term cache), each checked on the first 200 queries against one serve process over the whole corpus (same documents up to the order of equal scores), then closed-loop rows at 1, 8 and 32 clients, 20 s each after 3 s of warm-up. Client i keeps one connection to coordinator i mod N.",
+    "q/s, p50 and p99 of a row are the generator's (external latency); an arm's value at a layout and client count is the median of its two blocks, and a ratio is rs1 over the Python arm named.",
+    "vCPUs busy: a process's user + system CPU from /proc over the row's wall time, warm-up included.",
+    "Coordinator CPU per query: the coordinators' CPU over the row divided by the queries they handled over the same window (their own path counts, warm-up included), as in coord_workers.",
+    "Shard CPU per query: the server side's CPU minus the coordinators', divided the same way."
+  ],
+  "basis": [
+    "results/coord_workers_nq.json (Intel Xeon Platinum 8573C, same pinning), at 8 clients, per query the coordinators handled, per block and then the median. Two Python coordinators: 1 shard 432 q/s, coordinators 1.50 ms and shards 5.06 ms a query, server side 2.83 vCPUs busy; 2 shards 312 q/s, 2.62 ms and 6.66 ms, 2.88 vCPUs; 4 shards 197 q/s, 5.26 ms and 9.40 ms, 2.87 vCPUs. One Python coordinator: 400, 265 and 159 q/s.",
+    "A model, not a measurement: the server side keeps 2.85 to 2.95 of its 3 vCPUs busy, the shards' CPU per query stays between its two-coordinator value and 1.12 times it, and the compiled coordinator costs 0.1 to 0.6 ms a query (assumed; no number from this laptop is used). Then q/s = busy vCPUs / (shard ms + coordinator ms) gives 256 to 310 q/s at 4 shards (1.30 to 1.58 times two Python coordinators, 1.61 to 1.95 times one), 354 to 437 at 2 shards (1.13 to 1.40, 1.33 to 1.65) and 455 to 572 at 1 shard (1.05 to 1.32, 1.14 to 1.43).",
+    "At 1 shard one serve process answers every query, and whatever of its work holds Python's interpreter lock caps it; that cap is not in the model, so the 1-shard range is the least sure.",
+    "With 1 client a query's wall time in the same file is 5.42, 5.18 and 6.64 ms over 1, 2 and 4 shards, of which the Python coordinator's own CPU is 1.36, 2.17 and 3.75 ms. Replacing that with 0.1 to 0.6 ms gives a p50 of 0.77 to 0.86, 0.60 to 0.70 and 0.45 to 0.52 of the Python coordinator's.",
+    "In PR 116 two Python coordinators raised p99 at 4 shards and 32 clients; one compiled coordinator hands the shards every client's fan-out at once, so the 32-client rows may show the same."
+  ],
+  "claims": [
+    {
+      "id": "exact",
+      "op": "eq",
+      "bound": 0,
+      "claim": "Every coordinator of every block, compiled or Python, answers all 200 checked queries like one process up to tie order, and its warm pass answers every query with 200.",
+      "p": 0.95
+    },
+    {
+      "id": "paths_pure",
+      "op": "eq",
+      "bound": 0,
+      "claim": "No timed row takes a two-phase or stale query or fetches statistics.",
+      "p": 0.9
+    },
+    {
+      "id": "split_even",
+      "op": "le",
+      "bound": 0.05,
+      "claim": "In every py2 row with more than one client, each coordinator handles between 45% and 55% of the queries.",
+      "p": 0.9
+    },
+    {
+      "id": "rs_over_py2_4",
+      "op": "ge",
+      "bound": 1.25,
+      "claim": "4 shards, 8 clients: rs1 q/s at least 1.25 times py2's.",
+      "p": 0.7
+    },
+    {
+      "id": "rs_much_over_py2_4",
+      "op": "ge",
+      "bound": 1.5,
+      "claim": "4 shards, 8 clients: rs1 q/s at least 1.50 times py2's.",
+      "p": 0.25
+    },
+    {
+      "id": "rs_over_py2_2",
+      "op": "ge",
+      "bound": 1.15,
+      "claim": "2 shards, 8 clients: rs1 q/s at least 1.15 times py2's.",
+      "p": 0.65
+    },
+    {
+      "id": "rs_over_py2_1",
+      "op": "ge",
+      "bound": 1.05,
+      "claim": "1 shard, 8 clients: rs1 q/s at least 1.05 times py2's.",
+      "p": 0.6
+    },
+    {
+      "id": "rs_over_py1_4",
+      "op": "ge",
+      "bound": 1.5,
+      "claim": "4 shards, 8 clients: rs1 q/s at least 1.50 times py1's.",
+      "p": 0.75
+    },
+    {
+      "id": "p50_one_client_4",
+      "op": "le",
+      "bound": 0.6,
+      "claim": "4 shards, 1 client: rs1 p50 at most 0.60 of py1's.",
+      "p": 0.8
+    },
+    {
+      "id": "p50_one_client_all",
+      "op": "le",
+      "bound": 0.9,
+      "claim": "1 client, every layout: rs1 p50 at most 0.90 of py1's.",
+      "p": 0.75
+    },
+    {
+      "id": "coord_cpu_4",
+      "op": "le",
+      "bound": 0.1,
+      "claim": "4 shards, 8 clients: rs1's coordinator CPU per query at most 0.10 of py1's.",
+      "p": 0.8
+    },
+    {
+      "id": "coord_vcpus_4",
+      "op": "le",
+      "bound": 0.25,
+      "claim": "4 shards, 8 clients: the compiled coordinator keeps at most 0.25 vCPUs busy.",
+      "p": 0.8
+    },
+    {
+      "id": "p99_8_4",
+      "op": "le",
+      "bound": 1.0,
+      "claim": "4 shards, 8 clients: rs1 p99 at most py2's.",
+      "p": 0.75
+    },
+    {
+      "id": "rs_32_not_worse",
+      "op": "ge",
+      "bound": 1.0,
+      "claim": "32 clients, every layout: rs1 q/s at least py2's.",
+      "p": 0.75
+    },
+    {
+      "id": "py2_repeats_4",
+      "op": "ge",
+      "bound": 1.1,
+      "claim": "4 shards, 8 clients: py2 q/s at least 1.10 times py1's, PR 116's result (1.23) again on whatever CPU this runner draws.",
+      "p": 0.8
+    }
+  ],
+  "scored_by": "python -m search_engine.bench.coord_rs outcome coord_rs_nq (coord_rs.CLAIMS and score, committed with this file)",
+  "decisions": [
+    "If exact, paths_pure or split_even fails, the port or the harness is wrong: no ratio is reported until it is fixed.",
+    "If rs_over_py2_4 and rs_over_py2_2 hold, the README recommends se-coordinator in place of two Python coordinator processes; coordinator.py stays as the reference the compiled one is tested against.",
+    "If they miss while coord_cpu_4 holds, the coordinator's CPU is gone and the shards' CPU per query is what is left: the next step is on the shard side (what a serve process spends per query outside the index), and the README says the compiled coordinator saves CPU without raising q/s on this machine.",
+    "If py2_repeats_4 misses, PR 116's recommendation did not repeat on this runner and the README says so next to it.",
+    "No cluster-scale claim: every process shares one machine of 4 vCPUs on 2 cores."
+  ],
+  "limits": [
+    "One runner, one CPU model, two blocks an arm per layout; a ratio inside the spread of an arm's two blocks is not a difference.",
+    "One compiled coordinator on one thread; SE_COORD_THREADS above 1 and several se-coordinator processes are not run.",
+    "The query set repeats, so every coordinator's cache is warm after its pass: no statistics fetch, no stale generation and no failover happens in a timed row. Those paths are covered by tests, not by this run.",
+    "The shards are Python serve processes; their per-query cost outside the index is part of the shard CPU here.",
+    "The compiled coordinator's per-query cost in the model is assumed, not measured."
+  ]
+}

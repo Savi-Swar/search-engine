@@ -80,7 +80,7 @@ FastAPI process holding the Rust indexes in memory (`search_engine.serve`, confi
 - `POST /index`, `POST /refresh`, `DELETE /index/{id}`: live-index updates (`SE_LIVE_INDEX`).
 - `POST /click`, `GET /interleaving`: click logging and the win-rate report.
 
-`search_engine.coordinator` serves the same `/search` over shard groups. Latency is measured in-process at the handler and externally with a load generator (`bench/load.py`); both are reported. CORS is open (`SE_CORS_ORIGINS` narrows it) because the demo frontend is a static page on another origin and the API exposes only public read-only search plus anonymous click logging.
+`search_engine.coordinator` serves the same `/search` over shard groups; `se-coordinator` (`crates/coordinator`) is the same coordinator compiled, tested against it, and the one the README recommends on a shared host. Latency is measured in-process at the handler and externally with a load generator (`bench/load.py`); both are reported. CORS is open (`SE_CORS_ORIGINS` narrows it) because the demo frontend is a static page on another origin and the API exposes only public read-only search plus anonymous click logging.
 
 The public demo is a static page on GitHub Pages and this API on the Mac behind a free Cloudflare quick tunnel (`scripts/demo-tunnel.sh`). Nothing is hosted or paid for; the trade-off is that the demo is up only while the laptop runs it. The page therefore has an offline state: when no API answers its health check it shows recorded searches (`results/demo_examples.json`) labelled as recorded, and in every state it renders the measured-results tables from the committed `results/*.json` at load time, so the site never carries a number the results files do not (`tests/test_site.py`). Exposed through the tunnel, the API runs with `SE_PUBLIC=1`: a route allowlist (read-only search endpoints and click logging), capped inputs, a per-client sliding-window rate limit keyed on `CF-Connecting-IP`, a click-log size cap, and `/answer` off so strangers cannot drive the laptop's GPU.
 
@@ -261,7 +261,7 @@ Later roadmap rows built early (README "Targets" has the same list):
 | Interleaving        | click-trained ranker wins 55% or more of pairs      | harness and click-trained ranker built; simulated users only |
 | Learned sparse      | +4 nDCG@10 over BM25 on BEIR                        | trainer and evaluation built                   |
 | Answer layer v2     | 95% citation precision, under 2% unsupported claims | built; evaluation with model judges            |
-| Distributed index   | 50M documents, 10k QPS, p99 under 50 ms             | coordinator built and tested in-process only   |
+| Distributed index   | 50M documents, 10k QPS, p99 under 50 ms             | coordinators built; measured across processes on one machine only |
 
 ## 6. Risks
 
