@@ -883,6 +883,36 @@ def shard_place() -> str:
     return "\n".join(rows)
 
 
+def shard_floor() -> str:
+    """Each shard's MaxScore threshold started from a floor, in process
+    (results/shard_floor_nq_outcome.json): exact steps, CPU interleaved per
+    query (median of the blocks)."""
+    d = J("shard_floor_nq_outcome")
+    run = {lay["shards"]: lay for lay in J("shard_floor_nq")["layouts"]}
+    rows = [
+        "| Shards (in process, summed statistics) | Floor | Steps per query (exact) "
+        "| Over no floor | Over 1 shard, no floor | Share of the split's excess removed "
+        "| CPU over no floor |",
+        "|---:|---|---:|---:|---:|---:|---:|",
+    ]
+    for s in sorted(run):
+        r = d["ratios"][str(s)]
+        st = run[s]["steps_per_query"]
+        for a in ("indep", "term", "seq", "oracle"):
+            if s == 1 and a == "seq":
+                continue
+            over = 1.0 if a == "indep" else r["steps_over_indep"][a]
+            ex = r.get("excess_removed", {}).get(a)
+            cpu = r.get("cpu_over_indep", {}).get(a)
+            rows.append(
+                f"| {s} | {a} | {st[a]:,.0f} | {over:.3f} "
+                f"| {r['steps_over_one_shard'][a]:.3f} "
+                f"| {'' if ex is None else f'{ex:.2f}'} "
+                f"| {'not timed' if cpu is None else f'{cpu:.3f}'} |"
+            )
+    return "\n".join(rows)
+
+
 def xproc_faults() -> str:
     """A serve process of shard 0 killed under open-loop load, with and
     without a second replica (results/xproc_scale_nq.json, ``faults``)."""
@@ -1858,6 +1888,7 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "shard_rs": shard_rs,
     "shard_prof": shard_prof,
     "shard_place": shard_place,
+    "shard_floor": shard_floor,
     "ltr_sim": ltr_sim,
     "evaluator_ab": evaluator_ab,
     "evaluator_ab_runs": evaluator_ab_runs,

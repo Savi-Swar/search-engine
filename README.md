@@ -1122,6 +1122,26 @@ The server is not where a shard's CPU goes: at 8 clients the search takes 0.988 
 
 The split is real work: with the four shard searches never running at once (`one`), the 4-shard layout still cost 1.39 times the 1-shard layout's CPU per query with one client, close to the 1.31 times the MaxScore steps it takes, an exact count (each quarter's k-th score rises more slowly); with `free` placement it cost 1.83 times. Placement moved the cost by about the size of this runner's drift: the same arm's two blocks differed by more than a quarter in one cell, so `core`'s 0.845 of `free`'s CPU per query, on two vCPUs and at 0.80 of its q/s, is not resolved, and no placement change is recommended from this run. One search thread per shard serves 4 shards as well as three (0.99 of the q/s) and caps 1 shard at 0.38. The next lever is in the search across shards: each shard's top-k bound starting from what the other shards have already reached.
 
+**Cross-shard pruning: each shard's threshold from a floor.** `bench/shard_floor.py` searches the same NQ layouts in process (one thread, the summed statistics) with each shard's MaxScore threshold starting at a floor, a lower bound on the collection's k-th score (`Bm25Params::floor`), under four arms: none (`indep`), the term floor (`term`: each query term's k-th best one-term score pooled over the shards, the highest over the terms, which a coordinator could cache per term), sequential shards (`seq`: each from the k-th score the shards before it returned) and the layout's own k-th score (`oracle`, the ceiling). Steps are exact counts; CPU is timed with every arm run twice per query in a rotated order, plus an A/A arm. One runner (`AMD EPYC 7763`, `results/shard_floor_nq.json`); 12 of 14 claims written before the run held (`results/shard_floor_nq_prediction.json`, `results/shard_floor_nq_outcome.json`).
+
+<!-- BEGIN GENERATED: shard_floor -->
+| Shards (in process, summed statistics) | Floor | Steps per query (exact) | Over no floor | Over 1 shard, no floor | Share of the split's excess removed | CPU over no floor |
+|---:|---|---:|---:|---:|---:|---:|
+| 1 | indep | 81,152 | 1.000 | 1.000 |  | 1.000 |
+| 1 | term | 80,513 | 0.992 | 0.992 |  | 0.990 |
+| 1 | oracle | 71,440 | 0.880 | 0.880 |  | 0.866 |
+| 4 | indep | 106,305 | 1.000 | 1.310 |  | 1.000 |
+| 4 | term | 103,761 | 0.976 | 1.279 | 0.10 | 0.974 |
+| 4 | seq | 87,381 | 0.822 | 1.077 | 0.75 | 0.811 |
+| 4 | oracle | 70,513 | 0.663 | 0.869 | 1.42 | 0.648 |
+| 8 | indep | 121,959 | 1.000 | 1.503 |  | not timed |
+| 8 | term | 116,873 | 0.958 | 1.440 | 0.12 | not timed |
+| 8 | seq | 86,936 | 0.713 | 1.071 | 0.86 | not timed |
+| 8 | oracle | 69,849 | 0.573 | 0.861 | 1.28 | not timed |
+<!-- END GENERATED: shard_floor -->
+
+Every floored top k was the same as without a floor. With the oracle floor, 4 shards took 0.869 of one unfloored index's steps and 0.648 of the unfloored 4-shard CPU per query, so the split's excess is the threshold's warm-up, paid once per shard. The deployable term floor removed 0.10 of the excess at 0.974 of the CPU, under the quarter predicted: it halved the documents scored in full, but MaxScore's steps fall only when a list leaves the essential set, and a one-term floor rarely gets there. Sequential shards removed 0.75 of the excess at 0.811 of the CPU, at the price of a second round. The term floor is not served; the next step is a two-round protocol (one shard first, its k-th score the others' floor), measured served before it is recommended.
+
 ### Click logging and interleaving
 
 Online evaluation infrastructure for the learning-to-rank row: `/search?interleave=bm25,hybrid` merges two rankers' lists by team draft and tags each result with its team, `POST /click` records clicks against the returned `query_id`, and `/interleaving` reports wins per ranker with a 95% confidence interval (`SE_CLICK_LOG` turns it on; the log is JSONL with no user identifiers). Before any real traffic exists, the harness is checked with simulated users on SciFact: ranker A is our BM25, ranker B is the same index with length normalisation off (`b = 0`), a known worse ranker (nDCG@10 0.6777 against 0.6655, a gap of 1.22 points). Users follow a cascade click model over the qrels: click a relevant result with probability 0.7, stop after a click with probability 0.5, never click a non-relevant one. Impressions and clicks go through the same `ClickLog` the server writes.

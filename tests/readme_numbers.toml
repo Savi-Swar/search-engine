@@ -8518,3 +8518,61 @@ near = "and caps 1 shard at 0.38."
 text = "0.38"
 expr = "[c for c in J('shard_place_nq_outcome')['claims'] if c['id'] == 't1_1_8_qps'][0]['value']"
 fmt = ".2f"
+
+# -- Shards: cross-shard pruning, each shard's threshold from a floor (results/shard_floor_nq_outcome.json) --
+
+[[n]]
+near = "`); 12 of 14 claims written before the run held (`results/shard_floor"
+text = "12"
+expr = "J('shard_floor_nq_outcome')['held']"
+
+[[n]]
+near = "12 of 14 claims written before the run held (`results/shard_floor"
+text = "14"
+expr = "J('shard_floor_nq_outcome')['of']"
+
+[[n]]
+near = "With the oracle floor, 4 shards took"
+kind = "definition"
+reason = "the 4-shard layout"
+
+[[n]]
+near = "4 shards took 0.869 of one"
+text = "0.869"
+expr = "J('shard_floor_nq_outcome')['ratios']['4']['steps_over_one_shard']['oracle']"
+fmt = ".3f"
+
+[[n]]
+near = "steps and 0.648 of the unfloored"
+text = "0.648"
+expr = "J('shard_floor_nq_outcome')['ratios']['4']['cpu_over_indep']['oracle']"
+fmt = ".3f"
+
+[[n]]
+near = "of the unfloored 4-shard CPU per query, so"
+kind = "definition"
+reason = "the 4-shard layout"
+
+[[n]]
+near = "term floor removed 0.10 of the excess"
+text = "0.10"
+expr = "J('shard_floor_nq_outcome')['ratios']['4']['excess_removed']['term']"
+fmt = ".2f"
+
+[[n]]
+near = "excess at 0.974 of the CPU, under"
+text = "0.974"
+expr = "J('shard_floor_nq_outcome')['ratios']['4']['cpu_over_indep']['term']"
+fmt = ".3f"
+
+[[n]]
+near = "shards removed 0.75 of the excess"
+text = "0.75"
+expr = "J('shard_floor_nq_outcome')['ratios']['4']['excess_removed']['seq']"
+fmt = ".2f"
+
+[[n]]
+near = "excess at 0.811 of the CPU, at the price"
+text = "0.811"
+expr = "J('shard_floor_nq_outcome')['ratios']['4']['cpu_over_indep']['seq']"
+fmt = ".3f"

@@ -225,3 +225,90 @@ def test_the_prediction_holds_the_module_s_claims_and_its_basis() -> None:
     r4 = smoke["layouts"][1]["steps_per_query"]
     assert f"SciFact {r8:.2f} against {r4['term'] / r4['indep']:.2f}" in text
     assert f"{s['aa_noise_4']:.1%}" in text
+
+
+def outcome_fragments(o: dict, run: dict) -> dict[str, str]:
+    """The outcome prose's numbers, each rebuilt from the run and the outcome."""
+    r = o["ratios"]
+    lays = {lay["shards"]: lay for lay in run["layouts"]}
+    st = {s: lay["steps_per_query"] for s, lay in lays.items()}
+    sc = {s: lay["scored_per_query"] for s, lay in lays.items()}
+    n = run["queries"]
+    return {
+        "mism": f"no top-10 mismatch over {n:,} queries, 3 floored arms and 3 layouts, "
+        "and 4 and 8 shards gave the whole index's scores",
+        "repeat": f"the unfloored arm repeated shard_place's {st[1]['indep']:,.0f} and "
+        f"{st[4]['indep']:,.0f} steps a query to the last digit",
+        "oracle4": f"took 4 shards to {st[4]['oracle']:,.0f} steps a query, "
+        f"{r['4']['steps_over_one_shard']['oracle']:.3f} of one unfloored index "
+        f"({r['4']['excess_removed']['oracle']:.2f} of the excess removed), at "
+        f"{r['4']['cpu_over_indep']['oracle']:.3f} of the unfloored 4-shard CPU per query",
+        "oracle1": f"and saved {1 - r['1']['steps_over_indep']['oracle']:.1%} of one "
+        "index's own steps",
+        "seq": f"removed {r['4']['excess_removed']['seq']:.2f} of the excess at 4 shards "
+        f"and {r['8']['excess_removed']['seq']:.2f} at 8, at "
+        f"{r['4']['cpu_over_indep']['seq']:.3f} of the CPU",
+        "term": f"removed {r['4']['excess_removed']['term']:.2f} of it at 4 shards and "
+        f"{r['8']['excess_removed']['term']:.2f} at 8, at "
+        f"{r['4']['cpu_over_indep']['term']:.3f} of the CPU",
+        "scored": f"it halved the documents scored in full ({sc[4]['indep']:,.0f} to "
+        f"{sc[4]['term']:,.0f} a query at 4 shards)",
+        "aa": f"within {r['4']['aa_noise']:.2%} in every block",
+        "term_excess": f"{r['4']['excess_removed']['term']:.2f}",
+        "term_cpu_saved": f"{1 - r['4']['cpu_over_indep']['term']:.1%}",
+        "term_steps_saved": f"{1 - r['4']['steps_over_indep']['term']:.1%}",
+        "oracle1_saved": f"{1 - r['1']['steps_over_indep']['oracle']:.1%}",
+        "cache": f"{lays[4]['term_cache']['cpu_s']:.0f} s of CPU at 4 shards for "
+        f"{lays[4]['term_cache']['distinct_terms']:,} distinct terms, computed per query here",
+        "offload": "50144935829",
+    }
+
+
+def test_the_outcome_s_prose_numbers_follow_from_its_values() -> None:
+    import json
+
+    from search_engine.bench import loadgen
+
+    res = loadgen.REPO / "results"
+    o = json.loads((res / "shard_floor_nq_outcome.json").read_text())
+    run = json.loads((res / "shard_floor_nq.json").read_text())
+    prose = " ".join(o[k] for k in sf.PROSE)
+    for key, frag in outcome_fragments(o, run).items():
+        assert frag in prose, key
+    assert (o["held"], o["of"]) == (12, 14)
+    assert o["missed"] == ["term_excess_4", "term_cpu_4"]
+    assert run["machine"]["extension_build"] == "release" and run["where"].startswith("GitHub")
+    # the claims the prose leans on
+    v = sf.claim_values(run)
+    assert v["exact"] == 0 and v["steps_repeat"] == 0 and v["oracle_split"] < 1
+    assert "1,723 s" in o["runs"] and run["machine"]["cpu"] in o["runs"]
+
+
+def test_the_outcome_command_rescores_the_committed_run(tmp_path) -> None:
+    import json
+    import shutil
+    import subprocess
+    import sys
+
+    from search_engine.bench import loadgen
+
+    res = loadgen.REPO / "results"
+    for name in ("shard_floor_nq.json", "shard_floor_nq_outcome.json"):
+        shutil.copy(res / name, tmp_path / name)
+    out = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "search_engine.bench.shard_floor",
+            "outcome",
+            "shard_floor_nq",
+            str(tmp_path),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "12 of 14 held" in out.stdout
+    assert json.loads((tmp_path / "shard_floor_nq_outcome.json").read_text()) == json.loads(
+        (res / "shard_floor_nq_outcome.json").read_text()
+    )
