@@ -1,0 +1,2718 @@
+{
+  "generated_at": "2026-12-17T00:57:28+00:00",
+  "machine": {
+    "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.43",
+    "python": "3.12.16",
+    "machine": "x86_64",
+    "cpu_busy_at_start": 0.0,
+    "loadavg_at_start": [
+      4.53759765625,
+      5.0302734375,
+      3.76171875
+    ],
+    "rayon_threads": "all",
+    "extension_build": "release",
+    "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+    "cores": 4,
+    "cpu_simd_flags": [
+      "sse4_2",
+      "avx",
+      "avx2",
+      "fma",
+      "avx512f",
+      "avx512bw",
+      "avx512vl"
+    ],
+    "memory_gb": 15.607460021972656,
+    "lscpu": {
+      "CPU(s)": "4",
+      "Model name": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "Thread(s) per core": "2",
+      "Core(s) per socket": "2",
+      "Socket(s)": "1",
+      "Hypervisor vendor": "Microsoft",
+      "L1d cache": "96 KiB (2 instances)",
+      "L1i cache": "64 KiB (2 instances)",
+      "L2 cache": "4 MiB (2 instances)",
+      "L3 cache": "260 MiB (1 instance)"
+    },
+    "cpu_topology": [
+      "CPU NODE SOCKET CORE L1d:L1i:L2:L3 ONLINE    MAXMHZ   MINMHZ       MHZ",
+      "  0    0      0    0 0:0:0:0          yes 2300.0000 800.0000 2809.6470",
+      "  1    0      0    0 0:0:0:0          yes 2300.0000 800.0000 2733.0620",
+      "  2    0      0    1 1:1:1:0          yes 2300.0000 800.0000 3085.2900",
+      "  3    0      0    1 1:1:1:0          yes 2300.0000 800.0000 3098.2180"
+    ],
+    "heavy_processes": []
+  },
+  "cpus": 4,
+  "where": "GitHub Actions ubuntu-latest",
+  "scope": "single machine, multi-process: every shard, every coordinator and the load generator share this machine's vCPUs",
+  "dataset": "nq",
+  "documents": 2681468,
+  "queries": 3452,
+  "k": 10,
+  "split": "round-robin by document number (i mod S)",
+  "arms": {
+    "c1": "1 coordinator process(es), SE_COORD_ONE_TRIP=1",
+    "c2": "2 coordinator process(es), SE_COORD_ONE_TRIP=1"
+  },
+  "order": [
+    "c1",
+    "c2",
+    "c2",
+    "c1"
+  ],
+  "client_split": "client i keeps one connection to coordinator i mod N",
+  "closed_loop": {
+    "clients": [
+      1,
+      8,
+      32
+    ],
+    "seconds": 20.0,
+    "warmup_s": 3.0
+  },
+  "generator": "rust",
+  "generator_threads": 1,
+  "server_cpus": "0-2",
+  "client_cpus": "3",
+  "builds": {
+    "whole": {
+      "docs": 2681468,
+      "build_save_s": 96.09585009800003,
+      "bytes": 1071801256
+    },
+    "s2_0": {
+      "docs": 1340734,
+      "build_save_s": 50.07018866299995,
+      "bytes": 543805288
+    },
+    "s2_1": {
+      "docs": 1340734,
+      "build_save_s": 49.865513557999975,
+      "bytes": 543474184
+    },
+    "s4_0": {
+      "docs": 670367,
+      "build_save_s": 26.064949049999996,
+      "bytes": 277036760
+    },
+    "s4_1": {
+      "docs": 670367,
+      "build_save_s": 26.097772996999993,
+      "bytes": 276632280
+    },
+    "s4_2": {
+      "docs": 670367,
+      "build_save_s": 26.15836030200012,
+      "bytes": 276937416
+    },
+    "s4_3": {
+      "docs": 670367,
+      "build_save_s": 26.556158996000022,
+      "bytes": 277025576
+    }
+  },
+  "layouts": [
+    {
+      "shards": 1,
+      "ready_s": 1.135380615000031,
+      "blocks": [
+        {
+          "arm": "c1",
+          "order": 0,
+          "coordinators": 1,
+          "warm": [
+            {
+              "queries": 3452,
+              "not_200": 0,
+              "seconds": 25.08751390900011
+            }
+          ],
+          "check": [
+            {
+              "queries": 200,
+              "identical_top_k": 198,
+              "same_up_to_ties": 200,
+              "not_answered_200": 0
+            }
+          ],
+          "rows": [
+            {
+              "mode": "bm25",
+              "interleave": null,
+              "k": 10,
+              "concurrency": 1,
+              "seconds": 20.0,
+              "requests": 3702,
+              "errors": 0,
+              "qps": 185.0220151818342,
+              "external_latency_ms": {
+                "p50": 4.572980000002502,
+                "p90": 9.257744999999318,
+                "p99": 16.005885000001996,
+                "max": 30.55971299999971,
+                "n": 3702
+              },
+              "server_took_ms": {
+                "p50": 4.235379000192552,
+                "p90": 8.923730999867985,
+                "p99": 15.626397000005454,
+                "max": 30.137284999909753,
+                "n": 3702
+              },
+              "client_cpu_pct": 1.0613414398550611,
+              "generator": "rust",
+              "generator_cpus": "3",
+              "generator_threads": 1,
+              "generator_core_share": 0.01061341439855061,
+              "generator_retries": 0,
+              "server_cpu_s": 23.459999999999997,
+              "server_cpu_cores": 1.0157917307614077,
+              "coordinator_cpu_s_each": [
+                5.700000000000001
+              ],
+              "coordinator_cpu_s": 5.700000000000001,
+              "paths_each": [
+                {
+                  "one_trip": 4247,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                }
+              ],
+              "paths": {
+                "one_trip": 4247,
+                "two_phase": 0,
+                "stale": 0,
+                "stats_fetches": 0
+              }
+            },
+            {
+              "mode": "bm25",
+              "interleave": null,
+              "k": 10,
+              "concurrency": 8,
+              "seconds": 20.0,
+              "requests": 7991,
+              "errors": 0,
+              "qps": 399.2803009500434,
+              "external_latency_ms": {
+                "p50": 18.893100999999746,
+                "p90": 29.940016999999486,
+                "p99": 44.90100299999966,
+                "max": 83.18776599999822,
+                "n": 7991
+              },
+              "server_took_ms": {
+                "p50": 17.780458000061117,
+                "p90": 28.641437000032965,
+                "p99": 43.790117000071405,
+                "max": 81.33581099991716,
+                "n": 7991
+              },
+              "client_cpu_pct": 1.971285625735607,
+              "generator": "rust",
+              "generator_cpus": "3",
+              "generator_threads": 1,
+              "generator_core_share": 0.01971285625735607,
+              "generator_retries": 0,
+              "server_cpu_s": 60.02,
+              "server_cpu_cores": 2.5979289334175917,
+              "coordinator_cpu_s_each": [
+                13.569999999999999
+              ],
+              "coordinator_cpu_s": 13.569999999999999,
+              "paths_each": [
+                {
+                  "one_trip": 9219,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                }
+              ],
+              "paths": {
+                "one_trip": 9219,
+                "two_phase": 0,
+                "stale": 0,
+                "stats_fetches": 0
+              }
+            },
+            {
+              "mode": "bm25",
+              "interleave": null,
+              "k": 10,
+              "concurrency": 32,
+              "seconds": 20.0,
+              "requests": 7192,
+              "errors": 0,
+              "qps": 358.48500110770493,
+              "external_latency_ms": {
+                "p50": 75.37884499999947,
+                "p90": 153.30387499999887,
+                "p99": 262.3059740000002,
+                "max": 514.6589870000007,
+                "n": 7192
+              },
+              "server_took_ms": {
+                "p50": 72.43665700002566,
+                "p90": 149.80041100011476,
+                "p99": 256.9908469999973,
+                "max": 509.1210640000554,
+                "n": 7192
+              },
+              "client_cpu_pct": 1.9653757178208473,
+              "generator": "rust",
+              "generator_cpus": "3",
+              "generator_threads": 1,
+              "generator_core_share": 0.019653757178208473,
+              "generator_retries": 0,
+              "server_cpu_s": 62.56999999999999,
+              "server_cpu_cores": 2.7028146900302374,
+              "coordinator_cpu_s_each": [
+                20.380000000000003
+              ],
+              "coordinator_cpu_s": 20.380000000000003,
+              "paths_each": [
+                {
+                  "one_trip": 8346,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                }
+              ],
+              "paths": {
+                "one_trip": 8346,
+                "two_phase": 0,
+                "stale": 0,
+                "stats_fetches": 0
+              }
+            }
+          ]
+        },
+        {
+          "arm": "c2",
+          "order": 1,
+          "coordinators": 2,
+          "warm": [
+            {
+              "queries": 3452,
+              "not_200": 0,
+              "seconds": 24.86694552699987
+            },
+            {
+              "queries": 3452,
+              "not_200": 0,
+              "seconds": 24.868926658999953
+            }
+          ],
+          "check": [
+            {
+              "queries": 200,
+              "identical_top_k": 198,
+              "same_up_to_ties": 200,
+              "not_answered_200": 0
+            },
+            {
+              "queries": 200,
+              "identical_top_k": 198,
+              "same_up_to_ties": 200,
+              "not_answered_200": 0
+            }
+          ],
+          "rows": [
+            {
+              "mode": "bm25",
+              "interleave": null,
+              "k": 10,
+              "concurrency": 1,
+              "seconds": 20.0,
+              "requests": 3749,
+              "errors": 0,
+              "qps": 187.4314712557344,
+              "external_latency_ms": {
+                "p50": 4.484217999998208,
+                "p90": 9.153282999999846,
+                "p99": 15.955233999999763,
+                "max": 27.539775999997573,
+                "n": 3749
+              },
+              "server_took_ms": {
+                "p50": 4.155061000119531,
+                "p90": 8.813967999913075,
+                "p99": 15.625571000100535,
+                "max": 27.198245999898063,
+                "n": 3749
+              },
+              "client_cpu_pct": 0.9446101039383513,
+              "generator": "rust",
+              "generator_cpus": "3",
+              "generator_threads": 1,
+              "generator_core_share": 0.009446101039383514,
+              "generator_retries": 0,
+              "server_cpu_s": 23.5,
+              "server_cpu_cores": 1.0178961548913568,
+              "coordinator_cpu_s_each": [
+                5.7700000000000005,
+                0.020000000000000462
+              ],
+              "coordinator_cpu_s": 5.790000000000001,
+              "paths_each": [
+                {
+                  "one_trip": 4290,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                },
+                {
+                  "one_trip": 0,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                }
+              ],
+              "paths": {
+                "one_trip": 4290,
+                "two_phase": 0,
+                "stale": 0,
+                "stats_fetches": 0
+              }
+            },
+            {
+              "mode": "bm25",
+              "interleave": null,
+              "k": 10,
+              "concurrency": 8,
+              "seconds": 20.0,
+              "requests": 8664,
+              "errors": 0,
+              "qps": 432.9248414993624,
+              "external_latency_ms": {
+                "p50": 16.82879699999873,
+                "p90": 29.37079400000009,
+                "p99": 46.088421000000324,
+                "max": 85.8108849999999,
+                "n": 8664
+              },
+              "server_took_ms": {
+                "p50": 15.93092100006288,
+                "p90": 28.288562999932765,
+                "p99": 45.20738599990182,
+                "max": 85.03257600000325,
+                "n": 8664
+              },
+              "client_cpu_pct": 2.321625583056898,
+              "generator": "rust",
+              "generator_cpus": "3",
+              "generator_threads": 1,
+              "generator_core_share": 0.02321625583056898,
+              "generator_retries": 0,
+              "server_cpu_s": 65.36000000000001,
+              "server_cpu_cores": 2.8293220190771513,
+              "coordinator_cpu_s_each": [
+                7.489999999999998,
+                7.419999999999999
+              ],
+              "coordinator_cpu_s": 14.909999999999997,
+              "paths_each": [
+                {
+                  "one_trip": 5052,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                },
+                {
+                  "one_trip": 4930,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                }
+              ],
+              "paths": {
+                "one_trip": 9982,
+                "two_phase": 0,
+                "stale": 0,
+                "stats_fetches": 0
+              }
+            },
+            {
+              "mode": "bm25",
+              "interleave": null,
+              "k": 10,
+              "concurrency": 32,
+              "seconds": 20.0,
+              "requests": 8253,
+              "errors": 0,
+              "qps": 411.61826092360064,
+              "external_latency_ms": {
+                "p50": 74.49119800000048,
+                "p90": 117.136820999999,
+                "p99": 167.39828000000045,
+                "max": 278.4199069999982,
+                "n": 8253
+              },
+              "server_took_ms": {
+                "p50": 71.154794999984,
+                "p90": 112.51066599993464,
+                "p99": 162.3554719999447,
+                "max": 261.0196890000225,
+                "n": 8253
+              },
+              "client_cpu_pct": 1.9915374996740745,
+              "generator": "rust",
+              "generator_cpus": "3",
+              "generator_threads": 1,
+              "generator_core_share": 0.019915374996740745,
+              "generator_retries": 0,
+              "server_cpu_s": 67.57999999999998,
+              "server_cpu_cores": 2.920535088813856,
+              "coordinator_cpu_s_each": [
+                9.440000000000001,
+                9.399999999999999
+              ],
+              "coordinator_cpu_s": 18.84,
+              "paths_each": [
+                {
+                  "one_trip": 4770,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                },
+                {
+                  "one_trip": 4767,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                }
+              ],
+              "paths": {
+                "one_trip": 9537,
+                "two_phase": 0,
+                "stale": 0,
+                "stats_fetches": 0
+              }
+            }
+          ]
+        },
+        {
+          "arm": "c2",
+          "order": 2,
+          "coordinators": 2,
+          "warm": [
+            {
+              "queries": 3452,
+              "not_200": 0,
+              "seconds": 24.984382837999874
+            },
+            {
+              "queries": 3452,
+              "not_200": 0,
+              "seconds": 24.801909757999965
+            }
+          ],
+          "check": [
+            {
+              "queries": 200,
+              "identical_top_k": 198,
+              "same_up_to_ties": 200,
+              "not_answered_200": 0
+            },
+            {
+              "queries": 200,
+              "identical_top_k": 198,
+              "same_up_to_ties": 200,
+              "not_answered_200": 0
+            }
+          ],
+          "rows": [
+            {
+              "mode": "bm25",
+              "interleave": null,
+              "k": 10,
+              "concurrency": 1,
+              "seconds": 20.0,
+              "requests": 3727,
+              "errors": 0,
+              "qps": 186.31829985104292,
+              "external_latency_ms": {
+                "p50": 4.525025999999599,
+                "p90": 9.17132600000059,
+                "p99": 16.014214000000138,
+                "max": 37.72829600000005,
+                "n": 3727
+              },
+              "server_took_ms": {
+                "p50": 4.199635999839302,
+                "p90": 8.830503000126555,
+                "p99": 15.652519000013854,
+                "max": 37.33385200007433,
+                "n": 3727
+              },
+              "client_cpu_pct": 0.9555890576666312,
+              "generator": "rust",
+              "generator_cpus": "3",
+              "generator_threads": 1,
+              "generator_core_share": 0.009555890576666311,
+              "generator_retries": 0,
+              "server_cpu_s": 23.510000000000048,
+              "server_cpu_cores": 1.0182655777244392,
+              "coordinator_cpu_s_each": [
+                5.749999999999999,
+                0.020000000000000462
+              ],
+              "coordinator_cpu_s": 5.77,
+              "paths_each": [
+                {
+                  "one_trip": 4261,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                },
+                {
+                  "one_trip": 0,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                }
+              ],
+              "paths": {
+                "one_trip": 4261,
+                "two_phase": 0,
+                "stale": 0,
+                "stats_fetches": 0
+              }
+            },
+            {
+              "mode": "bm25",
+              "interleave": null,
+              "k": 10,
+              "concurrency": 8,
+              "seconds": 20.0,
+              "requests": 8632,
+              "errors": 0,
+              "qps": 431.4315626895957,
+              "external_latency_ms": {
+                "p50": 16.859947000000375,
+                "p90": 29.56085900000005,
+                "p99": 45.396661999998145,
+                "max": 89.34066399999985,
+                "n": 8632
+              },
+              "server_took_ms": {
+                "p50": 15.959088000045083,
+                "p90": 28.606158000002324,
+                "p99": 43.93347499990341,
+                "max": 87.62876100013273,
+                "n": 8632
+              },
+              "client_cpu_pct": 2.3200036834729714,
+              "generator": "rust",
+              "generator_cpus": "3",
+              "generator_threads": 1,
+              "generator_core_share": 0.023200036834729713,
+              "generator_retries": 0,
+              "server_cpu_s": 65.30999999999995,
+              "server_cpu_cores": 2.8277810244619137,
+              "coordinator_cpu_s_each": [
+                7.449999999999999,
+                7.47
+              ],
+              "coordinator_cpu_s": 14.919999999999998,
+              "paths_each": [
+                {
+                  "one_trip": 4987,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                },
+                {
+                  "one_trip": 4970,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                }
+              ],
+              "paths": {
+                "one_trip": 9957,
+                "two_phase": 0,
+                "stale": 0,
+                "stats_fetches": 0
+              }
+            },
+            {
+              "mode": "bm25",
+              "interleave": null,
+              "k": 10,
+              "concurrency": 32,
+              "seconds": 20.0,
+              "requests": 8304,
+              "errors": 0,
+              "qps": 414.058597499121,
+              "external_latency_ms": {
+                "p50": 73.15312499999749,
+                "p90": 118.63213700000053,
+                "p99": 173.0713539999993,
+                "max": 291.64209700000043,
+                "n": 8304
+              },
+              "server_took_ms": {
+                "p50": 69.90950099998372,
+                "p90": 114.2679090000911,
+                "p99": 168.0819599998813,
+                "max": 288.3345759998974,
+                "n": 8304
+              },
+              "client_cpu_pct": 2.007717811756828,
+              "generator": "rust",
+              "generator_cpus": "3",
+              "generator_threads": 1,
+              "generator_core_share": 0.02007717811756828,
+              "generator_retries": 0,
+              "server_cpu_s": 67.58999999999997,
+              "server_cpu_cores": 2.920202615523182,
+              "coordinator_cpu_s_each": [
+                9.3,
+                9.68
+              ],
+              "coordinator_cpu_s": 18.98,
+              "paths_each": [
+                {
+                  "one_trip": 4717,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                },
+                {
+                  "one_trip": 4889,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                }
+              ],
+              "paths": {
+                "one_trip": 9606,
+                "two_phase": 0,
+                "stale": 0,
+                "stats_fetches": 0
+              }
+            }
+          ]
+        },
+        {
+          "arm": "c1",
+          "order": 3,
+          "coordinators": 1,
+          "warm": [
+            {
+              "queries": 3452,
+              "not_200": 0,
+              "seconds": 25.010815831999935
+            }
+          ],
+          "check": [
+            {
+              "queries": 200,
+              "identical_top_k": 198,
+              "same_up_to_ties": 200,
+              "not_answered_200": 0
+            }
+          ],
+          "rows": [
+            {
+              "mode": "bm25",
+              "interleave": null,
+              "k": 10,
+              "concurrency": 1,
+              "seconds": 20.0,
+              "requests": 3680,
+              "errors": 0,
+              "qps": 183.96276942156354,
+              "external_latency_ms": {
+                "p50": 4.631744000000992,
+                "p90": 9.274197999999956,
+                "p99": 15.913267999998482,
+                "max": 28.2872420000011,
+                "n": 3680
+              },
+              "server_took_ms": {
+                "p50": 4.29348900001969,
+                "p90": 8.913878000157638,
+                "p99": 15.581013999963034,
+                "max": 27.87736699997367,
+                "n": 3680
+              },
+              "client_cpu_pct": 1.0808402247134263,
+              "generator": "rust",
+              "generator_cpus": "3",
+              "generator_threads": 1,
+              "generator_core_share": 0.010808402247134263,
+              "generator_retries": 0,
+              "server_cpu_s": 23.46999999999997,
+              "server_cpu_cores": 1.016493140196581,
+              "coordinator_cpu_s_each": [
+                5.77
+              ],
+              "coordinator_cpu_s": 5.77,
+              "paths_each": [
+                {
+                  "one_trip": 4210,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                }
+              ],
+              "paths": {
+                "one_trip": 4210,
+                "two_phase": 0,
+                "stale": 0,
+                "stats_fetches": 0
+              }
+            },
+            {
+              "mode": "bm25",
+              "interleave": null,
+              "k": 10,
+              "concurrency": 8,
+              "seconds": 20.0,
+              "requests": 8034,
+              "errors": 0,
+              "qps": 401.44223053151677,
+              "external_latency_ms": {
+                "p50": 18.949472999999273,
+                "p90": 29.816776000000544,
+                "p99": 45.46152799999703,
+                "max": 68.96661600000087,
+                "n": 8034
+              },
+              "server_took_ms": {
+                "p50": 17.814526999927693,
+                "p90": 28.495018000057826,
+                "p99": 44.1917809998813,
+                "max": 68.06983100000252,
+                "n": 8034
+              },
+              "client_cpu_pct": 1.9779477764523339,
+              "generator": "rust",
+              "generator_cpus": "3",
+              "generator_threads": 1,
+              "generator_core_share": 0.019779477764523337,
+              "generator_retries": 0,
+              "server_cpu_s": 60.60000000000002,
+              "server_cpu_cores": 2.6228929931336116,
+              "coordinator_cpu_s_each": [
+                13.639999999999999
+              ],
+              "coordinator_cpu_s": 13.639999999999999,
+              "paths_each": [
+                {
+                  "one_trip": 9273,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                }
+              ],
+              "paths": {
+                "one_trip": 9273,
+                "two_phase": 0,
+                "stale": 0,
+                "stats_fetches": 0
+              }
+            },
+            {
+              "mode": "bm25",
+              "interleave": null,
+              "k": 10,
+              "concurrency": 32,
+              "seconds": 20.0,
+              "requests": 7226,
+              "errors": 0,
+              "qps": 360.209837587916,
+              "external_latency_ms": {
+                "p50": 75.04011599999849,
+                "p90": 153.44745400000016,
+                "p99": 262.96010400000023,
+                "max": 437.3311650000002,
+                "n": 7226
+              },
+              "server_took_ms": {
+                "p50": 71.96761299996979,
+                "p90": 150.20748999995703,
+                "p99": 257.9355709999618,
+                "max": 432.65092199999344,
+                "n": 7226
+              },
+              "client_cpu_pct": 1.9304673984994527,
+              "generator": "rust",
+              "generator_cpus": "3",
+              "generator_threads": 1,
+              "generator_core_share": 0.01930467398499453,
+              "generator_retries": 0,
+              "server_cpu_s": 62.35000000000002,
+              "server_cpu_cores": 2.6935229667367007,
+              "coordinator_cpu_s_each": [
+                20.64
+              ],
+              "coordinator_cpu_s": 20.64,
+              "paths_each": [
+                {
+                  "one_trip": 8387,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                }
+              ],
+              "paths": {
+                "one_trip": 8387,
+                "two_phase": 0,
+                "stale": 0,
+                "stats_fetches": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "shards": 2,
+      "ready_s": 1.0826048779999837,
+      "blocks": [
+        {
+          "arm": "c1",
+          "order": 0,
+          "coordinators": 1,
+          "warm": [
+            {
+              "queries": 3452,
+              "not_200": 0,
+              "seconds": 26.070888232000016
+            }
+          ],
+          "check": [
+            {
+              "queries": 200,
+              "identical_top_k": 197,
+              "same_up_to_ties": 200,
+              "not_answered_200": 0
+            }
+          ],
+          "rows": [
+            {
+              "mode": "bm25",
+              "interleave": null,
+              "k": 10,
+              "concurrency": 1,
+              "seconds": 20.0,
+              "requests": 3891,
+              "errors": 0,
+              "qps": 194.5329243959555,
+              "external_latency_ms": {
+                "p50": 4.623700999999869,
+                "p90": 7.756275999998508,
+                "p99": 12.201833999999856,
+                "max": 20.972406000002053,
+                "n": 3891
+              },
+              "server_took_ms": {
+                "p50": 4.271544000175709,
+                "p90": 7.37395999999535,
+                "p99": 11.820393000107288,
+                "max": 20.60142100003759,
+                "n": 3891
+              },
+              "client_cpu_pct": 1.239622773107839,
+              "generator": "rust",
+              "generator_cpus": "3",
+              "generator_threads": 1,
+              "generator_core_share": 0.012396227731078392,
+              "generator_retries": 0,
+              "server_cpu_s": 37.56999999999999,
+              "server_cpu_cores": 1.627226817811869,
+              "coordinator_cpu_s_each": [
+                9.58
+              ],
+              "coordinator_cpu_s": 9.58,
+              "paths_each": [
+                {
+                  "one_trip": 4453,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                }
+              ],
+              "paths": {
+                "one_trip": 4453,
+                "two_phase": 0,
+                "stale": 0,
+                "stats_fetches": 0
+              }
+            },
+            {
+              "mode": "bm25",
+              "interleave": null,
+              "k": 10,
+              "concurrency": 8,
+              "seconds": 20.0,
+              "requests": 5315,
+              "errors": 0,
+              "qps": 265.5676353554421,
+              "external_latency_ms": {
+                "p50": 28.871006999999338,
+                "p90": 42.29855300000018,
+                "p99": 57.845289999999494,
+                "max": 81.16300700000068,
+                "n": 5315
+              },
+              "server_took_ms": {
+                "p50": 26.704782000024352,
+                "p90": 40.299165999840625,
+                "p99": 55.49781099989559,
+                "max": 80.17409200010661,
+                "n": 5315
+              },
+              "client_cpu_pct": 1.4670500698359275,
+              "generator": "rust",
+              "generator_cpus": "3",
+              "generator_threads": 1,
+              "generator_core_share": 0.014670500698359274,
+              "generator_retries": 0,
+              "server_cpu_s": 58.760000000000005,
+              "server_cpu_cores": 2.543841908637197,
+              "coordinator_cpu_s_each": [
+                18.41
+              ],
+              "coordinator_cpu_s": 18.41,
+              "paths_each": [
+                {
+                  "one_trip": 6121,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                }
+              ],
+              "paths": {
+                "one_trip": 6121,
+                "two_phase": 0,
+                "stale": 0,
+                "stats_fetches": 0
+              }
+            },
+            {
+              "mode": "bm25",
+              "interleave": null,
+              "k": 10,
+              "concurrency": 32,
+              "seconds": 20.0,
+              "requests": 4916,
+              "errors": 0,
+              "qps": 244.807092580487,
+              "external_latency_ms": {
+                "p50": 116.12981999999938,
+                "p90": 205.00410800000068,
+                "p99": 344.7135610000007,
+                "max": 594.2049699999998,
+                "n": 4916
+              },
+              "server_took_ms": {
+                "p50": 110.87369200004105,
+                "p90": 199.8076630000014,
+                "p99": 339.53631300005327,
+                "max": 589.036920999888,
+                "n": 4916
+              },
+              "client_cpu_pct": 1.5451808146996482,
+              "generator": "rust",
+              "generator_cpus": "3",
+              "generator_threads": 1,
+              "generator_core_share": 0.015451808146996482,
+              "generator_retries": 0,
+              "server_cpu_s": 57.079999999999984,
+              "server_cpu_cores": 2.4638292088371863,
+              "coordinator_cpu_s_each": [
+                20.060000000000002
+              ],
+              "coordinator_cpu_s": 20.060000000000002,
+              "paths_each": [
+                {
+                  "one_trip": 5631,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                }
+              ],
+              "paths": {
+                "one_trip": 5631,
+                "two_phase": 0,
+                "stale": 0,
+                "stats_fetches": 0
+              }
+            }
+          ]
+        },
+        {
+          "arm": "c2",
+          "order": 1,
+          "coordinators": 2,
+          "warm": [
+            {
+              "queries": 3452,
+              "not_200": 0,
+              "seconds": 25.795222933000105
+            },
+            {
+              "queries": 3452,
+              "not_200": 0,
+              "seconds": 26.037801501000104
+            }
+          ],
+          "check": [
+            {
+              "queries": 200,
+              "identical_top_k": 197,
+              "same_up_to_ties": 200,
+              "not_answered_200": 0
+            },
+            {
+              "queries": 200,
+              "identical_top_k": 197,
+              "same_up_to_ties": 200,
+              "not_answered_200": 0
+            }
+          ],
+          "rows": [
+            {
+              "mode": "bm25",
+              "interleave": null,
+              "k": 10,
+              "concurrency": 1,
+              "seconds": 20.0,
+              "requests": 3870,
+              "errors": 0,
+              "qps": 193.46955873542382,
+              "external_latency_ms": {
+                "p50": 4.6667289999993145,
+                "p90": 7.772623999997563,
+                "p99": 11.90148799999946,
+                "max": 22.702001999999943,
+                "n": 3870
+              },
+              "server_took_ms": {
+                "p50": 4.317534999927375,
+                "p90": 7.401572999924611,
+                "p99": 11.574631000030422,
+                "max": 22.30054899996503,
+                "n": 3870
+              },
+              "client_cpu_pct": 1.1672142138305213,
+              "generator": "rust",
+              "generator_cpus": "3",
+              "generator_threads": 1,
+              "generator_core_share": 0.011672142138305213,
+              "generator_retries": 0,
+              "server_cpu_s": 37.81,
+              "server_cpu_cores": 1.6376027169878349,
+              "coordinator_cpu_s_each": [
+                9.62,
+                0.019999999999999574
+              ],
+              "coordinator_cpu_s": 9.639999999999999,
+              "paths_each": [
+                {
+                  "one_trip": 4434,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                },
+                {
+                  "one_trip": 0,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                }
+              ],
+              "paths": {
+                "one_trip": 4434,
+                "two_phase": 0,
+                "stale": 0,
+                "stats_fetches": 0
+              }
+            },
+            {
+              "mode": "bm25",
+              "interleave": null,
+              "k": 10,
+              "concurrency": 8,
+              "seconds": 20.0,
+              "requests": 6271,
+              "errors": 0,
+              "qps": 313.33637584436605,
+              "external_latency_ms": {
+                "p50": 24.56793900000065,
+                "p90": 36.844598999999704,
+                "p99": 52.914349000000804,
+                "max": 84.28852199999959,
+                "n": 6271
+              },
+              "server_took_ms": {
+                "p50": 23.15030799991291,
+                "p90": 35.321312999940346,
+                "p99": 51.543476000006194,
+                "max": 83.64607199996499,
+                "n": 6271
+              },
+              "client_cpu_pct": 1.7890176493789018,
+              "generator": "rust",
+              "generator_cpus": "3",
+              "generator_threads": 1,
+              "generator_core_share": 0.017890176493789017,
+              "generator_retries": 0,
+              "server_cpu_s": 66.59,
+              "server_cpu_cores": 2.8824840152843314,
+              "coordinator_cpu_s_each": [
+                9.450000000000003,
+                9.360000000000001
+              ],
+              "coordinator_cpu_s": 18.810000000000002,
+              "paths_each": [
+                {
+                  "one_trip": 3605,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                },
+                {
+                  "one_trip": 3596,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                }
+              ],
+              "paths": {
+                "one_trip": 7201,
+                "two_phase": 0,
+                "stale": 0,
+                "stats_fetches": 0
+              }
+            },
+            {
+              "mode": "bm25",
+              "interleave": null,
+              "k": 10,
+              "concurrency": 32,
+              "seconds": 20.0,
+              "requests": 5570,
+              "errors": 0,
+              "qps": 277.6032820474052,
+              "external_latency_ms": {
+                "p50": 107.05997999999894,
+                "p90": 175.12562799999998,
+                "p99": 262.567636,
+                "max": 388.5015489999999,
+                "n": 5570
+              },
+              "server_took_ms": {
+                "p50": 101.70504699999584,
+                "p90": 168.94097899989902,
+                "p99": 256.60059000006186,
+                "max": 385.86553999994067,
+                "n": 5570
+              },
+              "client_cpu_pct": 1.6793611343379804,
+              "generator": "rust",
+              "generator_cpus": "3",
+              "generator_threads": 1,
+              "generator_core_share": 0.016793611343379804,
+              "generator_retries": 0,
+              "server_cpu_s": 68.33000000000004,
+              "server_cpu_cores": 2.9514766476792786,
+              "coordinator_cpu_s_each": [
+                13.049999999999997,
+                12.52
+              ],
+              "coordinator_cpu_s": 25.569999999999997,
+              "paths_each": [
+                {
+                  "one_trip": 3294,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                },
+                {
+                  "one_trip": 3146,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                }
+              ],
+              "paths": {
+                "one_trip": 6440,
+                "two_phase": 0,
+                "stale": 0,
+                "stats_fetches": 0
+              }
+            }
+          ]
+        },
+        {
+          "arm": "c2",
+          "order": 2,
+          "coordinators": 2,
+          "warm": [
+            {
+              "queries": 3452,
+              "not_200": 0,
+              "seconds": 26.235471579999967
+            },
+            {
+              "queries": 3452,
+              "not_200": 0,
+              "seconds": 25.874162068000032
+            }
+          ],
+          "check": [
+            {
+              "queries": 200,
+              "identical_top_k": 197,
+              "same_up_to_ties": 200,
+              "not_answered_200": 0
+            },
+            {
+              "queries": 200,
+              "identical_top_k": 197,
+              "same_up_to_ties": 200,
+              "not_answered_200": 0
+            }
+          ],
+          "rows": [
+            {
+              "mode": "bm25",
+              "interleave": null,
+              "k": 10,
+              "concurrency": 1,
+              "seconds": 20.0,
+              "requests": 3898,
+              "errors": 0,
+              "qps": 194.87102924510495,
+              "external_latency_ms": {
+                "p50": 4.632340000000568,
+                "p90": 7.733049999998798,
+                "p99": 11.909235999999268,
+                "max": 23.403587999999864,
+                "n": 3898
+              },
+              "server_took_ms": {
+                "p50": 4.278946000340511,
+                "p90": 7.349340000018856,
+                "p99": 11.430154999743536,
+                "max": 19.507979000081832,
+                "n": 3898
+              },
+              "client_cpu_pct": 1.2304105038460105,
+              "generator": "rust",
+              "generator_cpus": "3",
+              "generator_threads": 1,
+              "generator_core_share": 0.012304105038460104,
+              "generator_retries": 0,
+              "server_cpu_s": 37.789999999999964,
+              "server_cpu_cores": 1.6367523701032718,
+              "coordinator_cpu_s_each": [
+                9.690000000000001,
+                0.02000000000000135
+              ],
+              "coordinator_cpu_s": 9.710000000000003,
+              "paths_each": [
+                {
+                  "one_trip": 4475,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                },
+                {
+                  "one_trip": 0,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                }
+              ],
+              "paths": {
+                "one_trip": 4475,
+                "two_phase": 0,
+                "stale": 0,
+                "stats_fetches": 0
+              }
+            },
+            {
+              "mode": "bm25",
+              "interleave": null,
+              "k": 10,
+              "concurrency": 8,
+              "seconds": 20.0,
+              "requests": 6215,
+              "errors": 0,
+              "qps": 310.51056089724216,
+              "external_latency_ms": {
+                "p50": 24.74113800000044,
+                "p90": 37.25131999999931,
+                "p99": 53.302491000000174,
+                "max": 83.79300100000009,
+                "n": 6215
+              },
+              "server_took_ms": {
+                "p50": 23.426597000252514,
+                "p90": 35.423139999693376,
+                "p99": 51.91664599988144,
+                "max": 83.00046299973474,
+                "n": 6215
+              },
+              "client_cpu_pct": 1.8158780440476232,
+              "generator": "rust",
+              "generator_cpus": "3",
+              "generator_threads": 1,
+              "generator_core_share": 0.01815878044047623,
+              "generator_retries": 0,
+              "server_cpu_s": 66.54999999999995,
+              "server_cpu_cores": 2.8804755042666947,
+              "coordinator_cpu_s_each": [
+                9.41,
+                9.34
+              ],
+              "coordinator_cpu_s": 18.75,
+              "paths_each": [
+                {
+                  "one_trip": 3591,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                },
+                {
+                  "one_trip": 3568,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                }
+              ],
+              "paths": {
+                "one_trip": 7159,
+                "two_phase": 0,
+                "stale": 0,
+                "stats_fetches": 0
+              }
+            },
+            {
+              "mode": "bm25",
+              "interleave": null,
+              "k": 10,
+              "concurrency": 32,
+              "seconds": 20.0,
+              "requests": 5523,
+              "errors": 0,
+              "qps": 275.0470868299527,
+              "external_latency_ms": {
+                "p50": 106.67385300000021,
+                "p90": 180.42520799999994,
+                "p99": 266.46384100000023,
+                "max": 465.8470870000002,
+                "n": 5523
+              },
+              "server_took_ms": {
+                "p50": 101.34725300031278,
+                "p90": 173.79194500017547,
+                "p99": 260.59708499997214,
+                "max": 459.05871400009346,
+                "n": 5523
+              },
+              "client_cpu_pct": 1.7073423620329766,
+              "generator": "rust",
+              "generator_cpus": "3",
+              "generator_threads": 1,
+              "generator_core_share": 0.017073423620329767,
+              "generator_retries": 0,
+              "server_cpu_s": 68.39999999999998,
+              "server_cpu_cores": 2.952390383299101,
+              "coordinator_cpu_s_each": [
+                13.200000000000003,
+                12.440000000000001
+              ],
+              "coordinator_cpu_s": 25.640000000000004,
+              "paths_each": [
+                {
+                  "one_trip": 3236,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                },
+                {
+                  "one_trip": 3130,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                }
+              ],
+              "paths": {
+                "one_trip": 6366,
+                "two_phase": 0,
+                "stale": 0,
+                "stats_fetches": 0
+              }
+            }
+          ]
+        },
+        {
+          "arm": "c1",
+          "order": 3,
+          "coordinators": 1,
+          "warm": [
+            {
+              "queries": 3452,
+              "not_200": 0,
+              "seconds": 26.269013341999653
+            }
+          ],
+          "check": [
+            {
+              "queries": 200,
+              "identical_top_k": 197,
+              "same_up_to_ties": 200,
+              "not_answered_200": 0
+            }
+          ],
+          "rows": [
+            {
+              "mode": "bm25",
+              "interleave": null,
+              "k": 10,
+              "concurrency": 1,
+              "seconds": 20.0,
+              "requests": 3836,
+              "errors": 0,
+              "qps": 191.75040193691018,
+              "external_latency_ms": {
+                "p50": 4.753564000001376,
+                "p90": 7.784361999999767,
+                "p99": 11.863607999999637,
+                "max": 25.309348000000398,
+                "n": 3836
+              },
+              "server_took_ms": {
+                "p50": 4.399395000291406,
+                "p90": 7.439438999881531,
+                "p99": 11.528583000199433,
+                "max": 23.35155799983113,
+                "n": 3836
+              },
+              "client_cpu_pct": 1.2299146703359374,
+              "generator": "rust",
+              "generator_cpus": "3",
+              "generator_threads": 1,
+              "generator_core_share": 0.012299146703359375,
+              "generator_retries": 0,
+              "server_cpu_s": 37.860000000000014,
+              "server_cpu_cores": 1.6395460518466036,
+              "coordinator_cpu_s_each": [
+                9.59
+              ],
+              "coordinator_cpu_s": 9.59,
+              "paths_each": [
+                {
+                  "one_trip": 4399,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                }
+              ],
+              "paths": {
+                "one_trip": 4399,
+                "two_phase": 0,
+                "stale": 0,
+                "stats_fetches": 0
+              }
+            },
+            {
+              "mode": "bm25",
+              "interleave": null,
+              "k": 10,
+              "concurrency": 8,
+              "seconds": 20.0,
+              "requests": 5310,
+              "errors": 0,
+              "qps": 265.3056798262349,
+              "external_latency_ms": {
+                "p50": 28.848285000000473,
+                "p90": 42.55675200000031,
+                "p99": 58.10853800000038,
+                "max": 80.6617770000031,
+                "n": 5310
+              },
+              "server_took_ms": {
+                "p50": 26.70697299981839,
+                "p90": 40.58165100013866,
+                "p99": 56.35963599979732,
+                "max": 79.32345500012161,
+                "n": 5310
+              },
+              "client_cpu_pct": 1.4230675566143602,
+              "generator": "rust",
+              "generator_cpus": "3",
+              "generator_threads": 1,
+              "generator_core_share": 0.014230675566143602,
+              "generator_retries": 0,
+              "server_cpu_s": 58.680000000000064,
+              "server_cpu_cores": 2.540111737075637,
+              "coordinator_cpu_s_each": [
+                18.53
+              ],
+              "coordinator_cpu_s": 18.53,
+              "paths_each": [
+                {
+                  "one_trip": 6084,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                }
+              ],
+              "paths": {
+                "one_trip": 6084,
+                "two_phase": 0,
+                "stale": 0,
+                "stats_fetches": 0
+              }
+            },
+            {
+              "mode": "bm25",
+              "interleave": null,
+              "k": 10,
+              "concurrency": 32,
+              "seconds": 20.0,
+              "requests": 4787,
+              "errors": 0,
+              "qps": 238.48710463440835,
+              "external_latency_ms": {
+                "p50": 119.84375100000122,
+                "p90": 212.5117780000032,
+                "p99": 321.06665799999945,
+                "max": 525.3798399999994,
+                "n": 4787
+              },
+              "server_took_ms": {
+                "p50": 114.59575900016716,
+                "p90": 207.12839099996927,
+                "p99": 317.16032799977256,
+                "max": 517.0540620001702,
+                "n": 4787
+              },
+              "client_cpu_pct": 1.48501470569567,
+              "generator": "rust",
+              "generator_cpus": "3",
+              "generator_threads": 1,
+              "generator_core_share": 0.014850147056956699,
+              "generator_retries": 0,
+              "server_cpu_s": 56.58999999999992,
+              "server_cpu_cores": 2.443629871665848,
+              "coordinator_cpu_s_each": [
+                20.189999999999998
+              ],
+              "coordinator_cpu_s": 20.189999999999998,
+              "paths_each": [
+                {
+                  "one_trip": 5511,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                }
+              ],
+              "paths": {
+                "one_trip": 5511,
+                "two_phase": 0,
+                "stale": 0,
+                "stats_fetches": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "shards": 4,
+      "ready_s": 1.0603716559999157,
+      "blocks": [
+        {
+          "arm": "c1",
+          "order": 0,
+          "coordinators": 1,
+          "warm": [
+            {
+              "queries": 3452,
+              "not_200": 0,
+              "seconds": 34.33115507000002
+            }
+          ],
+          "check": [
+            {
+              "queries": 200,
+              "identical_top_k": 197,
+              "same_up_to_ties": 200,
+              "not_answered_200": 0
+            }
+          ],
+          "rows": [
+            {
+              "mode": "bm25",
+              "interleave": null,
+              "k": 10,
+              "concurrency": 1,
+              "seconds": 20.0,
+              "requests": 3035,
+              "errors": 0,
+              "qps": 151.73283627743933,
+              "external_latency_ms": {
+                "p50": 6.136782999998758,
+                "p90": 9.007913999999673,
+                "p99": 12.539910000000098,
+                "max": 23.59378400000267,
+                "n": 3035
+              },
+              "server_took_ms": {
+                "p50": 5.783479000001535,
+                "p90": 8.62464000010732,
+                "p99": 12.14123899990227,
+                "max": 23.20574100031081,
+                "n": 3035
+              },
+              "client_cpu_pct": 0.9750736535388741,
+              "generator": "rust",
+              "generator_cpus": "3",
+              "generator_threads": 1,
+              "generator_core_share": 0.009750736535388741,
+              "generator_retries": 0,
+              "server_cpu_s": 45.58,
+              "server_cpu_cores": 1.9742999403617718,
+              "coordinator_cpu_s_each": [
+                13.010000000000002
+              ],
+              "coordinator_cpu_s": 13.010000000000002,
+              "paths_each": [
+                {
+                  "one_trip": 3481,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                }
+              ],
+              "paths": {
+                "one_trip": 3481,
+                "two_phase": 0,
+                "stale": 0,
+                "stats_fetches": 0
+              }
+            },
+            {
+              "mode": "bm25",
+              "interleave": null,
+              "k": 10,
+              "concurrency": 8,
+              "seconds": 20.0,
+              "requests": 3205,
+              "errors": 0,
+              "qps": 160.05004316709716,
+              "external_latency_ms": {
+                "p50": 47.009197999999586,
+                "p90": 69.45203299999747,
+                "p99": 94.35874700000113,
+                "max": 153.7659740000006,
+                "n": 3205
+              },
+              "server_took_ms": {
+                "p50": 43.79906700023639,
+                "p90": 66.50350400013849,
+                "p99": 91.5814599998157,
+                "max": 150.1342910000858,
+                "n": 3205
+              },
+              "client_cpu_pct": 1.007349112186281,
+              "generator": "rust",
+              "generator_cpus": "3",
+              "generator_threads": 1,
+              "generator_core_share": 0.01007349112186281,
+              "generator_retries": 0,
+              "server_cpu_s": 55.86999999999999,
+              "server_cpu_cores": 2.4176527173295073,
+              "coordinator_cpu_s_each": [
+                21.269999999999996
+              ],
+              "coordinator_cpu_s": 21.269999999999996,
+              "paths_each": [
+                {
+                  "one_trip": 3681,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                }
+              ],
+              "paths": {
+                "one_trip": 3681,
+                "two_phase": 0,
+                "stale": 0,
+                "stats_fetches": 0
+              }
+            },
+            {
+              "mode": "bm25",
+              "interleave": null,
+              "k": 10,
+              "concurrency": 32,
+              "seconds": 20.0,
+              "requests": 2914,
+              "errors": 0,
+              "qps": 145.3604118041311,
+              "external_latency_ms": {
+                "p50": 215.9042609999986,
+                "p90": 243.19610799999936,
+                "p99": 267.3200639999998,
+                "max": 282.21242799999936,
+                "n": 2914
+              },
+              "server_took_ms": {
+                "p50": 206.7914419999397,
+                "p90": 235.74643999972977,
+                "p99": 254.6128310000313,
+                "max": 274.46170600023834,
+                "n": 2914
+              },
+              "client_cpu_pct": 0.6363637732200051,
+              "generator": "rust",
+              "generator_cpus": "3",
+              "generator_threads": 1,
+              "generator_core_share": 0.006363637732200052,
+              "generator_retries": 0,
+              "server_cpu_s": 49.25,
+              "server_cpu_cores": 2.1291927882810975,
+              "coordinator_cpu_s_each": [
+                16.759999999999998
+              ],
+              "coordinator_cpu_s": 16.759999999999998,
+              "paths_each": [
+                {
+                  "one_trip": 3349,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                }
+              ],
+              "paths": {
+                "one_trip": 3349,
+                "two_phase": 0,
+                "stale": 0,
+                "stats_fetches": 0
+              }
+            }
+          ]
+        },
+        {
+          "arm": "c2",
+          "order": 1,
+          "coordinators": 2,
+          "warm": [
+            {
+              "queries": 3452,
+              "not_200": 0,
+              "seconds": 34.442863334999856
+            },
+            {
+              "queries": 3452,
+              "not_200": 0,
+              "seconds": 34.743382018000375
+            }
+          ],
+          "check": [
+            {
+              "queries": 200,
+              "identical_top_k": 197,
+              "same_up_to_ties": 200,
+              "not_answered_200": 0
+            },
+            {
+              "queries": 200,
+              "identical_top_k": 197,
+              "same_up_to_ties": 200,
+              "not_answered_200": 0
+            }
+          ],
+          "rows": [
+            {
+              "mode": "bm25",
+              "interleave": null,
+              "k": 10,
+              "concurrency": 1,
+              "seconds": 20.0,
+              "requests": 3043,
+              "errors": 0,
+              "qps": 152.08219166070015,
+              "external_latency_ms": {
+                "p50": 6.119351999998912,
+                "p90": 8.970421000000783,
+                "p99": 12.387896999999981,
+                "max": 26.785276000000025,
+                "n": 3043
+              },
+              "server_took_ms": {
+                "p50": 5.768085999989125,
+                "p90": 8.55456299996149,
+                "p99": 12.051390999658906,
+                "max": 26.40688900009991,
+                "n": 3043
+              },
+              "client_cpu_pct": 1.042513198602771,
+              "generator": "rust",
+              "generator_cpus": "3",
+              "generator_threads": 1,
+              "generator_core_share": 0.01042513198602771,
+              "generator_retries": 0,
+              "server_cpu_s": 45.68000000000001,
+              "server_cpu_cores": 1.9779716266036347,
+              "coordinator_cpu_s_each": [
+                12.919999999999998,
+                0.019999999999999574
+              ],
+              "coordinator_cpu_s": 12.939999999999998,
+              "paths_each": [
+                {
+                  "one_trip": 3484,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                },
+                {
+                  "one_trip": 0,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                }
+              ],
+              "paths": {
+                "one_trip": 3484,
+                "two_phase": 0,
+                "stale": 0,
+                "stats_fetches": 0
+              }
+            },
+            {
+              "mode": "bm25",
+              "interleave": null,
+              "k": 10,
+              "concurrency": 8,
+              "seconds": 20.0,
+              "requests": 3938,
+              "errors": 0,
+              "qps": 196.5909206097878,
+              "external_latency_ms": {
+                "p50": 39.86283300000082,
+                "p90": 55.004908000000796,
+                "p99": 72.1509789999999,
+                "max": 95.80105800000015,
+                "n": 3938
+              },
+              "server_took_ms": {
+                "p50": 36.67166000013822,
+                "p90": 52.05648099990867,
+                "p99": 68.81577600006494,
+                "max": 91.30522099985684,
+                "n": 3938
+              },
+              "client_cpu_pct": 1.2687784626263001,
+              "generator": "rust",
+              "generator_cpus": "3",
+              "generator_threads": 1,
+              "generator_core_share": 0.012687784626263,
+              "generator_retries": 0,
+              "server_cpu_s": 66.30000000000001,
+              "server_cpu_cores": 2.868037439903713,
+              "coordinator_cpu_s_each": [
+                11.910000000000004,
+                11.84
+              ],
+              "coordinator_cpu_s": 23.750000000000004,
+              "paths_each": [
+                {
+                  "one_trip": 2280,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                },
+                {
+                  "one_trip": 2256,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                }
+              ],
+              "paths": {
+                "one_trip": 4536,
+                "two_phase": 0,
+                "stale": 0,
+                "stats_fetches": 0
+              }
+            },
+            {
+              "mode": "bm25",
+              "interleave": null,
+              "k": 10,
+              "concurrency": 32,
+              "seconds": 20.0,
+              "requests": 3668,
+              "errors": 0,
+              "qps": 182.40306946644083,
+              "external_latency_ms": {
+                "p50": 170.04562700000037,
+                "p90": 236.0264480000005,
+                "p99": 313.72862200000105,
+                "max": 425.91606999999954,
+                "n": 3668
+              },
+              "server_took_ms": {
+                "p50": 161.69795399991926,
+                "p90": 228.86693100008415,
+                "p99": 309.4862769999054,
+                "max": 421.2502820000736,
+                "n": 3668
+              },
+              "client_cpu_pct": 1.077531056758301,
+              "generator": "rust",
+              "generator_cpus": "3",
+              "generator_threads": 1,
+              "generator_core_share": 0.01077531056758301,
+              "generator_retries": 0,
+              "server_cpu_s": 65.94999999999999,
+              "server_cpu_cores": 2.8430508461639645,
+              "coordinator_cpu_s_each": [
+                12.629999999999995,
+                12.870000000000005
+              ],
+              "coordinator_cpu_s": 25.5,
+              "paths_each": [
+                {
+                  "one_trip": 2121,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                },
+                {
+                  "one_trip": 2110,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                }
+              ],
+              "paths": {
+                "one_trip": 4231,
+                "two_phase": 0,
+                "stale": 0,
+                "stats_fetches": 0
+              }
+            }
+          ]
+        },
+        {
+          "arm": "c2",
+          "order": 2,
+          "coordinators": 2,
+          "warm": [
+            {
+              "queries": 3452,
+              "not_200": 0,
+              "seconds": 34.28746957799967
+            },
+            {
+              "queries": 3452,
+              "not_200": 0,
+              "seconds": 34.50261781900008
+            }
+          ],
+          "check": [
+            {
+              "queries": 200,
+              "identical_top_k": 197,
+              "same_up_to_ties": 200,
+              "not_answered_200": 0
+            },
+            {
+              "queries": 200,
+              "identical_top_k": 197,
+              "same_up_to_ties": 200,
+              "not_answered_200": 0
+            }
+          ],
+          "rows": [
+            {
+              "mode": "bm25",
+              "interleave": null,
+              "k": 10,
+              "concurrency": 1,
+              "seconds": 20.0,
+              "requests": 3020,
+              "errors": 0,
+              "qps": 150.95426223977285,
+              "external_latency_ms": {
+                "p50": 6.1744650000008505,
+                "p90": 9.063978000000361,
+                "p99": 12.606326000000223,
+                "max": 24.90098700000054,
+                "n": 3020
+              },
+              "server_took_ms": {
+                "p50": 5.819778999921255,
+                "p90": 8.672418000060134,
+                "p99": 12.22950800001854,
+                "max": 24.51317899976857,
+                "n": 3020
+              },
+              "client_cpu_pct": 1.045381094863907,
+              "generator": "rust",
+              "generator_cpus": "3",
+              "generator_threads": 1,
+              "generator_core_share": 0.010453810948639071,
+              "generator_retries": 0,
+              "server_cpu_s": 45.63000000000005,
+              "server_cpu_cores": 1.976054397568608,
+              "coordinator_cpu_s_each": [
+                13.04,
+                0.019999999999999574
+              ],
+              "coordinator_cpu_s": 13.059999999999999,
+              "paths_each": [
+                {
+                  "one_trip": 3459,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                },
+                {
+                  "one_trip": 0,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                }
+              ],
+              "paths": {
+                "one_trip": 3459,
+                "two_phase": 0,
+                "stale": 0,
+                "stats_fetches": 0
+              }
+            },
+            {
+              "mode": "bm25",
+              "interleave": null,
+              "k": 10,
+              "concurrency": 8,
+              "seconds": 20.0,
+              "requests": 3932,
+              "errors": 0,
+              "qps": 196.41849571779684,
+              "external_latency_ms": {
+                "p50": 39.92302300000006,
+                "p90": 55.30302199999948,
+                "p99": 73.03674400000304,
+                "max": 93.95936900000024,
+                "n": 3932
+              },
+              "server_took_ms": {
+                "p50": 36.95062800034066,
+                "p90": 52.2234209997805,
+                "p99": 68.95471000007092,
+                "max": 90.60530700025993,
+                "n": 3932
+              },
+              "client_cpu_pct": 1.2760485589816872,
+              "generator": "rust",
+              "generator_cpus": "3",
+              "generator_threads": 1,
+              "generator_core_share": 0.012760485589816873,
+              "generator_retries": 0,
+              "server_cpu_s": 66.38,
+              "server_cpu_cores": 2.8728653945730587,
+              "coordinator_cpu_s_each": [
+                11.920000000000002,
+                11.93
+              ],
+              "coordinator_cpu_s": 23.85,
+              "paths_each": [
+                {
+                  "one_trip": 2252,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                },
+                {
+                  "one_trip": 2261,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                }
+              ],
+              "paths": {
+                "one_trip": 4513,
+                "two_phase": 0,
+                "stale": 0,
+                "stats_fetches": 0
+              }
+            },
+            {
+              "mode": "bm25",
+              "interleave": null,
+              "k": 10,
+              "concurrency": 32,
+              "seconds": 20.0,
+              "requests": 3650,
+              "errors": 0,
+              "qps": 181.765209885731,
+              "external_latency_ms": {
+                "p50": 169.06948300000036,
+                "p90": 239.11446199999986,
+                "p99": 331.2403829999999,
+                "max": 498.6519129999998,
+                "n": 3650
+              },
+              "server_took_ms": {
+                "p50": 161.24896100018304,
+                "p90": 229.31001599999945,
+                "p99": 322.7775240002302,
+                "max": 494.9886039999001,
+                "n": 3650
+              },
+              "client_cpu_pct": 1.1081394091374777,
+              "generator": "rust",
+              "generator_cpus": "3",
+              "generator_threads": 1,
+              "generator_core_share": 0.011081394091374777,
+              "generator_retries": 0,
+              "server_cpu_s": 65.98000000000002,
+              "server_cpu_cores": 2.8480419479163017,
+              "coordinator_cpu_s_each": [
+                12.780000000000001,
+                12.490000000000002
+              ],
+              "coordinator_cpu_s": 25.270000000000003,
+              "paths_each": [
+                {
+                  "one_trip": 2089,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                },
+                {
+                  "one_trip": 2114,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                }
+              ],
+              "paths": {
+                "one_trip": 4203,
+                "two_phase": 0,
+                "stale": 0,
+                "stats_fetches": 0
+              }
+            }
+          ]
+        },
+        {
+          "arm": "c1",
+          "order": 3,
+          "coordinators": 1,
+          "warm": [
+            {
+              "queries": 3452,
+              "not_200": 0,
+              "seconds": 34.41309657099964
+            }
+          ],
+          "check": [
+            {
+              "queries": 200,
+              "identical_top_k": 197,
+              "same_up_to_ties": 200,
+              "not_answered_200": 0
+            }
+          ],
+          "rows": [
+            {
+              "mode": "bm25",
+              "interleave": null,
+              "k": 10,
+              "concurrency": 1,
+              "seconds": 20.0,
+              "requests": 2991,
+              "errors": 0,
+              "qps": 149.51163889426348,
+              "external_latency_ms": {
+                "p50": 6.223288000001048,
+                "p90": 9.072683999999498,
+                "p99": 12.82605499999967,
+                "max": 23.123127999999937,
+                "n": 2991
+              },
+              "server_took_ms": {
+                "p50": 5.867706999652,
+                "p90": 8.713304000139033,
+                "p99": 12.396776000059615,
+                "max": 22.75367299989739,
+                "n": 2991
+              },
+              "client_cpu_pct": 1.0348082547699857,
+              "generator": "rust",
+              "generator_cpus": "3",
+              "generator_threads": 1,
+              "generator_core_share": 0.010348082547699857,
+              "generator_retries": 0,
+              "server_cpu_s": 45.58000000000004,
+              "server_cpu_cores": 1.9739878201079932,
+              "coordinator_cpu_s_each": [
+                12.96
+              ],
+              "coordinator_cpu_s": 12.96,
+              "paths_each": [
+                {
+                  "one_trip": 3436,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                }
+              ],
+              "paths": {
+                "one_trip": 3436,
+                "two_phase": 0,
+                "stale": 0,
+                "stats_fetches": 0
+              }
+            },
+            {
+              "mode": "bm25",
+              "interleave": null,
+              "k": 10,
+              "concurrency": 8,
+              "seconds": 20.0,
+              "requests": 3172,
+              "errors": 0,
+              "qps": 158.4148117701977,
+              "external_latency_ms": {
+                "p50": 47.48763799999978,
+                "p90": 70.43603099999984,
+                "p99": 101.13502500000138,
+                "max": 150.96126799999965,
+                "n": 3172
+              },
+              "server_took_ms": {
+                "p50": 44.34890400034419,
+                "p90": 66.55120799996439,
+                "p99": 98.25665700009267,
+                "max": 146.93972600025518,
+                "n": 3172
+              },
+              "client_cpu_pct": 1.0043355855343696,
+              "generator": "rust",
+              "generator_cpus": "3",
+              "generator_threads": 1,
+              "generator_core_share": 0.010043355855343696,
+              "generator_retries": 0,
+              "server_cpu_s": 55.809999999999945,
+              "server_cpu_cores": 2.4151339889158407,
+              "coordinator_cpu_s_each": [
+                21.409999999999997
+              ],
+              "coordinator_cpu_s": 21.409999999999997,
+              "paths_each": [
+                {
+                  "one_trip": 3647,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                }
+              ],
+              "paths": {
+                "one_trip": 3647,
+                "two_phase": 0,
+                "stale": 0,
+                "stats_fetches": 0
+              }
+            },
+            {
+              "mode": "bm25",
+              "interleave": null,
+              "k": 10,
+              "concurrency": 32,
+              "seconds": 20.0,
+              "requests": 2878,
+              "errors": 0,
+              "qps": 143.00255150146052,
+              "external_latency_ms": {
+                "p50": 222.90260599999988,
+                "p90": 245.6454189999988,
+                "p99": 267.4659030000002,
+                "max": 275.9623659999999,
+                "n": 2878
+              },
+              "server_took_ms": {
+                "p50": 211.91927099971508,
+                "p90": 235.91234100013023,
+                "p99": 260.83732999995846,
+                "max": 267.6168529997085,
+                "n": 2878
+              },
+              "client_cpu_pct": 0.6498968770448312,
+              "generator": "rust",
+              "generator_cpus": "3",
+              "generator_threads": 1,
+              "generator_core_share": 0.006498968770448313,
+              "generator_retries": 0,
+              "server_cpu_s": 49.84000000000003,
+              "server_cpu_cores": 2.147178467567264,
+              "coordinator_cpu_s_each": [
+                17.07
+              ],
+              "coordinator_cpu_s": 17.07,
+              "paths_each": [
+                {
+                  "one_trip": 3304,
+                  "two_phase": 0,
+                  "stale": 0,
+                  "stats_fetches": 0
+                }
+              ],
+              "paths": {
+                "one_trip": 3304,
+                "two_phase": 0,
+                "stale": 0,
+                "stats_fetches": 0
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "summary": [
+    {
+      "shards": 1,
+      "clients": 1,
+      "c1": {
+        "qps": 184.49239230169889,
+        "p50": 4.602362000001747,
+        "p99": 15.959576500000239,
+        "coordinator_vcpus": 0.24835207329460568,
+        "busiest_coordinator_vcpus": 0.24835207329460568,
+        "shard_vcpus": 0.7677903621843887,
+        "server_vcpus": 1.0161424354789945,
+        "coordinator_cpu_ms_per_query": 1.3563350852103513
+      },
+      "c2": {
+        "qps": 186.87488555338865,
+        "p50": 4.5046219999989034,
+        "p99": 15.98472399999995,
+        "coordinator_vcpus": 0.2503513195056931,
+        "busiest_coordinator_vcpus": 0.24948505201104582,
+        "shard_vcpus": 0.7677295468022048,
+        "server_vcpus": 1.018080866307898,
+        "coordinator_cpu_ms_per_query": 1.3518962848932339
+      },
+      "c2_over_c1": {
+        "qps": 1.0129137750449553,
+        "p50": 0.978763078609895,
+        "p99": 1.0015756997060488
+      }
+    },
+    {
+      "shards": 1,
+      "clients": 8,
+      "c1": {
+        "qps": 400.3612657407801,
+        "p50": 18.92128699999951,
+        "p99": 45.18126549999835,
+        "coordinator_vcpus": 0.5888682355817536,
+        "busiest_coordinator_vcpus": 0.5888682355817536,
+        "shard_vcpus": 2.021542727693848,
+        "server_vcpus": 2.6104109632756014,
+        "coordinator_cpu_ms_per_query": 1.4714486058692802
+      },
+      "c2": {
+        "qps": 432.17820209447905,
+        "p50": 16.844371999999552,
+        "p99": 45.742541499999234,
+        "coordinator_vcpus": 0.6457159146856186,
+        "busiest_coordinator_vcpus": 0.32383199138370117,
+        "shard_vcpus": 2.1828356070839137,
+        "server_vcpus": 2.8285515217695325,
+        "coordinator_cpu_ms_per_query": 1.4960659728839616
+      },
+      "c2_over_c1": {
+        "qps": 1.0794705659020953,
+        "p50": 0.8902339465597657,
+        "p99": 1.01242275960599
+      }
+    },
+    {
+      "shards": 1,
+      "clients": 32,
+      "c1": {
+        "qps": 359.3474193478105,
+        "p50": 75.20948049999899,
+        "p99": 262.6330390000002,
+        "coordinator_vcpus": 0.88599840332685,
+        "busiest_coordinator_vcpus": 0.88599840332685,
+        "shard_vcpus": 1.812170425056619,
+        "server_vcpus": 2.6981688283834693,
+        "coordinator_cpu_ms_per_query": 2.451419901127894
+      },
+      "c2": {
+        "qps": 412.8384292113608,
+        "p50": 73.82216149999898,
+        "p99": 170.23481699999988,
+        "coordinator_vcpus": 0.817106588283581,
+        "busiest_coordinator_vcpus": 0.41308989602016893,
+        "shard_vcpus": 2.103262263884938,
+        "server_vcpus": 2.9203688521685187,
+        "coordinator_cpu_ms_per_query": 1.975656205225095
+      },
+      "c2_over_c1": {
+        "qps": 1.148855973310265,
+        "p50": 0.9815539345468551,
+        "p99": 0.6481850784965395
+      }
+    },
+    {
+      "shards": 2,
+      "clients": 1,
+      "c1": {
+        "qps": 193.14166316643283,
+        "p50": 4.688632500000622,
+        "p99": 12.032720999999746,
+        "coordinator_vcpus": 0.41511368963113293,
+        "busiest_coordinator_vcpus": 0.41511368963113293,
+        "shard_vcpus": 1.2182727451981035,
+        "server_vcpus": 1.6333864348292364,
+        "coordinator_cpu_ms_per_query": 2.1656997765094417
+      },
+      "c2": {
+        "qps": 194.17029399026438,
+        "p50": 4.649534499999941,
+        "p99": 11.905361999999364,
+        "coordinator_vcpus": 0.4190394982040381,
+        "busiest_coordinator_vcpus": 0.4181732666984049,
+        "shard_vcpus": 1.2181380453415154,
+        "server_vcpus": 1.6371775435455533,
+        "coordinator_cpu_ms_per_query": 2.1719707793762266
+      },
+      "c2_over_c1": {
+        "qps": 1.0053257842299161,
+        "p50": 0.991661108009494,
+        "p99": 0.9894156109827208
+      }
+    },
+    {
+      "shards": 2,
+      "clients": 8,
+      "c1": {
+        "qps": 265.43665759083854,
+        "p50": 28.859645999999906,
+        "p99": 57.97691399999994,
+        "coordinator_vcpus": 0.7995623676588993,
+        "busiest_coordinator_vcpus": 0.7995623676588993,
+        "shard_vcpus": 1.7424144551975176,
+        "server_vcpus": 2.541976822856417,
+        "coordinator_cpu_ms_per_query": 3.026686053262279
+      },
+      "c2": {
+        "qps": 311.92346837080413,
+        "p50": 24.654538500000545,
+        "p99": 53.10842000000049,
+        "coordinator_vcpus": 0.8128915917607651,
+        "busiest_coordinator_vcpus": 0.40817720464570595,
+        "shard_vcpus": 2.068588168014748,
+        "server_vcpus": 2.8814797597755133,
+        "coordinator_cpu_ms_per_query": 2.615609040191858
+      },
+      "c2_over_c1": {
+        "qps": 1.175133348957488,
+        "p50": 0.854291092136079,
+        "p99": 0.9160270241358578
+      }
+    },
+    {
+      "shards": 2,
+      "clients": 32,
+      "c1": {
+        "qps": 241.64709860744767,
+        "p50": 117.98678550000031,
+        "p99": 332.8901095000001,
+        "coordinator_vcpus": 0.8688550978936165,
+        "busiest_coordinator_vcpus": 0.8688550978936165,
+        "shard_vcpus": 1.5848744423579006,
+        "server_vcpus": 2.4537295402515173,
+        "coordinator_cpu_ms_per_query": 3.613002116075883
+      },
+      "c2": {
+        "qps": 276.32518443867895,
+        "p50": 106.86691649999958,
+        "p99": 264.5157385000001,
+        "coordinator_vcpus": 1.105598399501741,
+        "busiest_coordinator_vcpus": 0.5667235485396378,
+        "shard_vcpus": 1.8463351159874488,
+        "server_vcpus": 2.95193351548919,
+        "coordinator_cpu_ms_per_query": 3.9990718842140796
+      },
+      "c2_over_c1": {
+        "qps": 1.143507147534866,
+        "p50": 0.905753267597915,
+        "p99": 0.7946037774967298
+      }
+    },
+    {
+      "shards": 4,
+      "clients": 1,
+      "c1": {
+        "qps": 150.6222375858514,
+        "p50": 6.180035499999903,
+        "p99": 12.682982499999884,
+        "coordinator_vcpus": 0.562401539849783,
+        "busiest_coordinator_vcpus": 0.562401539849783,
+        "shard_vcpus": 1.4117423403850995,
+        "server_vcpus": 1.9741438802348825,
+        "coordinator_cpu_ms_per_query": 3.754629739557398
+      },
+      "c2": {
+        "qps": 151.5182269502365,
+        "p50": 6.146908499999881,
+        "p99": 12.497111500000102,
+        "coordinator_vcpus": 0.5629433244488359,
+        "busiest_coordinator_vcpus": 0.5620772580464838,
+        "shard_vcpus": 1.4140696876372854,
+        "server_vcpus": 1.9770130120861213,
+        "coordinator_cpu_ms_per_query": 3.7448897018676046
+      },
+      "c2_over_c1": {
+        "qps": 1.0059485862031123,
+        "p50": 0.9946396748044535,
+        "p99": 0.9853448508661284
+      }
+    },
+    {
+      "shards": 4,
+      "clients": 8,
+      "c1": {
+        "qps": 159.23242746864742,
+        "p50": 47.24841799999968,
+        "p99": 97.74688600000125,
+        "coordinator_vcpus": 0.9234569720603301,
+        "busiest_coordinator_vcpus": 0.9234569720603301,
+        "shard_vcpus": 1.492936381062344,
+        "server_vcpus": 2.416393353122674,
+        "coordinator_cpu_ms_per_query": 5.824449833056565
+      },
+      "c2": {
+        "qps": 196.50470816379232,
+        "p50": 39.89292800000044,
+        "p99": 72.59386150000147,
+        "coordinator_vcpus": 1.0297975291990655,
+        "busiest_coordinator_vcpus": 0.5157639857589378,
+        "shard_vcpus": 1.8406538880393204,
+        "server_vcpus": 2.870451417238386,
+        "coordinator_cpu_ms_per_query": 5.260311823065719
+      },
+      "c2_over_c1": {
+        "qps": 1.2340746874720838,
+        "p50": 0.8443230416730716,
+        "p99": 0.7426718586206473
+      }
+    },
+    {
+      "shards": 4,
+      "clients": 32,
+      "c1": {
+        "qps": 144.1814816527958,
+        "p50": 219.40343349999924,
+        "p99": 267.3929835,
+        "coordinator_vcpus": 0.7299870209922785,
+        "busiest_coordinator_vcpus": 0.7299870209922785,
+        "shard_vcpus": 1.4081986069319021,
+        "server_vcpus": 2.1381856279241807,
+        "coordinator_cpu_ms_per_query": 5.085471919990571
+      },
+      "c2": {
+        "qps": 182.0841396760859,
+        "p50": 169.55755500000038,
+        "p99": 322.4845025000005,
+        "coordinator_vcpus": 1.0950348221329025,
+        "busiest_coordinator_vcpus": 0.5532334415079393,
+        "shard_vcpus": 1.7505115749072306,
+        "server_vcpus": 2.845546397040133,
+        "coordinator_cpu_ms_per_query": 6.019658050014698
+      },
+      "c2_over_c1": {
+        "qps": 1.2628815960884885,
+        "p50": 0.7728117664120373,
+        "p99": 1.2060320292585405
+      }
+    }
+  ],
+  "generator_errors": {
+    "1 shard(s) c1 #0": {
+      "rows": 3,
+      "closed_errors": 0,
+      "retries": 0
+    },
+    "1 shard(s) c2 #1": {
+      "rows": 3,
+      "closed_errors": 0,
+      "retries": 0
+    },
+    "1 shard(s) c2 #2": {
+      "rows": 3,
+      "closed_errors": 0,
+      "retries": 0
+    },
+    "1 shard(s) c1 #3": {
+      "rows": 3,
+      "closed_errors": 0,
+      "retries": 0
+    },
+    "2 shard(s) c1 #0": {
+      "rows": 3,
+      "closed_errors": 0,
+      "retries": 0
+    },
+    "2 shard(s) c2 #1": {
+      "rows": 3,
+      "closed_errors": 0,
+      "retries": 0
+    },
+    "2 shard(s) c2 #2": {
+      "rows": 3,
+      "closed_errors": 0,
+      "retries": 0
+    },
+    "2 shard(s) c1 #3": {
+      "rows": 3,
+      "closed_errors": 0,
+      "retries": 0
+    },
+    "4 shard(s) c1 #0": {
+      "rows": 3,
+      "closed_errors": 0,
+      "retries": 0
+    },
+    "4 shard(s) c2 #1": {
+      "rows": 3,
+      "closed_errors": 0,
+      "retries": 0
+    },
+    "4 shard(s) c2 #2": {
+      "rows": 3,
+      "closed_errors": 0,
+      "retries": 0
+    },
+    "4 shard(s) c1 #3": {
+      "rows": 3,
+      "closed_errors": 0,
+      "retries": 0
+    }
+  }
+}

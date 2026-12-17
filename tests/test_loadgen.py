@@ -118,6 +118,27 @@ def test_other_paths_are_sent_as_given(monkeypatch) -> None:
     assert set(captured["spec"]["sequence"]) == {0}
 
 
+def test_several_urls_go_to_the_generator_as_addresses(monkeypatch) -> None:
+    captured: dict = {}
+    out = {"external_ms": [], "took_ms": [], "errors": 0, "wall_s": 1.0}
+    monkeypatch.setattr(loadgen, "execute", fake_execute(captured, out))
+    loadgen.run_closed(["http://h:1", "http://h:2"], QUERIES, "bm25", 10, 4, 1.0, 0.0)
+    assert captured["spec"]["addrs"] == ["h:1", "h:2"]
+    assert captured["spec"]["addr"] == "h:1"
+    loadgen.run_closed("http://h:3", QUERIES, "bm25", 10, 4, 1.0, 0.0)
+    assert captured["spec"]["addrs"] == ["h:3"]
+
+
+def test_several_urls_need_the_compiled_generator() -> None:
+    import argparse
+
+    from search_engine.bench.xproc_scale import closed_row
+
+    args = argparse.Namespace(generator="python")
+    with pytest.raises(ValueError, match="--generator rust"):
+        closed_row(["http://h:1", "http://h:2"], QUERIES, args, None, 1)
+
+
 def test_a_missing_binary_says_how_to_build_it(monkeypatch, tmp_path) -> None:
     monkeypatch.setenv("SE_LOADGEN", str(tmp_path / "nope"))
     with pytest.raises(FileNotFoundError, match="cargo build --release -p loadgen"):

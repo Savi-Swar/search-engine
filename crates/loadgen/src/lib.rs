@@ -54,6 +54,10 @@ pub enum Spec {
     Closed {
         /// `host:port`
         addr: String,
+        /// Several `host:port`s: client `i` connects to `addrs[i % len]`.
+        /// Empty (the default) means `addr` alone.
+        #[serde(default)]
+        addrs: Vec<String>,
         /// Request paths with their query strings, already encoded.
         paths: Vec<String>,
         /// Indices into `paths`, taken in turn (wrapping around).
@@ -155,16 +159,32 @@ pub async fn closed(
     warmup: f64,
     seconds: f64,
 ) -> ClosedOut {
+    let addrs = [addr.to_string()];
+    closed_many(&addrs, paths, sequence, concurrency, warmup, seconds).await
+}
+
+/// [`closed`] over several servers: client `i` keeps its connection to
+/// `addrs[i % addrs.len()]`, so the clients split evenly and the same way in
+/// every run.
+pub async fn closed_many(
+    addrs: &[String],
+    paths: &[String],
+    sequence: &[usize],
+    concurrency: usize,
+    warmup: f64,
+    seconds: f64,
+) -> ClosedOut {
     assert!(!sequence.is_empty(), "empty sequence");
+    assert!(!addrs.is_empty(), "no address");
     let t0 = Instant::now();
     let stop = warmup + seconds;
     let next = Arc::new(AtomicUsize::new(0));
     let paths: Arc<Vec<String>> = Arc::new(paths.to_vec());
     let sequence: Arc<Vec<usize>> = Arc::new(sequence.to_vec());
     let mut tasks = Vec::with_capacity(concurrency);
-    for _ in 0..concurrency {
+    for client in 0..concurrency {
         let (addr, paths, sequence, next) = (
-            addr.to_string(),
+            addrs[client % addrs.len()].clone(),
             paths.clone(),
             sequence.clone(),
             next.clone(),
@@ -348,14 +368,18 @@ pub async fn run(spec: Spec) -> serde_json::Value {
     match spec {
         Spec::Closed {
             addr,
+            addrs,
             paths,
             sequence,
             concurrency,
             warmup,
             seconds,
-        } => serde_json::to_value(
-            closed(&addr, &paths, &sequence, concurrency, warmup, seconds).await,
-        ),
+        } => {
+            let addrs = if addrs.is_empty() { vec![addr] } else { addrs };
+            serde_json::to_value(
+                closed_many(&addrs, &paths, &sequence, concurrency, warmup, seconds).await,
+            )
+        }
         Spec::Open {
             addr,
             paths,
@@ -558,6 +582,45 @@ mod tests {
         assert!(out.external_ms.iter().all(|&l| l >= 20.0));
         // Two clients, each waiting 20 ms per answer: at most ~30 in 0.3 s.
         assert!(out.external_ms.len() <= 32, "{}", out.external_ms.len());
+    }
+
+    #[tokio::test]
+    async fn closed_loop_splits_its_clients_over_several_servers() {
+        // Client 0 goes to the fast server and client 1 to the slow one, so
+        // both latencies show up; with every client on one server only one would.
+        let (fast, slow) = (server(0).await, server(30).await);
+        let out = closed_many(&[fast, slow], &paths(), &[0], 2, 0.0, 0.3).await;
+        assert_eq!(out.errors, 0);
+        assert!(out.external_ms.iter().any(|&l| l < 15.0));
+        assert!(out.external_ms.iter().any(|&l| l >= 30.0));
+    }
+
+    #[tokio::test]
+    async fn a_closed_spec_uses_its_addrs_and_falls_back_to_addr() {
+        // The seam bench/loadgen.py goes through: `addrs` names the servers
+        // (`addr` is the slow one and must not take every client), and an
+        // empty `addrs` means `addr` alone.
+        let (fast, slow) = (server(0).await, server(30).await);
+        let spec = |addr: &str, addrs: &[&str]| -> Spec {
+            serde_json::from_value(serde_json::json!({
+                "kind": "closed", "addr": addr, "addrs": addrs, "paths": paths(),
+                "sequence": [0], "concurrency": 2, "warmup": 0.0, "seconds": 0.3,
+            }))
+            .unwrap()
+        };
+        let lat = |v: &serde_json::Value| -> Vec<f64> {
+            assert_eq!(v["errors"], 0);
+            v["external_ms"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|x| x.as_f64().unwrap())
+                .collect()
+        };
+        let both = lat(&run(spec(&slow, &[&fast, &slow])).await);
+        assert!(both.iter().any(|&l| l < 15.0) && both.iter().any(|&l| l >= 30.0));
+        let alone = lat(&run(spec(&fast, &[])).await);
+        assert!(!alone.is_empty() && alone.iter().all(|&l| l < 15.0));
     }
 
     #[tokio::test]

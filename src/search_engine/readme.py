@@ -729,6 +729,29 @@ def coord_ab() -> str:
     return "\n".join(rows)
 
 
+def coord_workers() -> str:
+    """One coordinator process against two over the same shards, one-trip path
+    in both, on one runner (results/coord_workers_nq_outcome.json): each cell
+    is the median of an arm's two blocks."""
+    d = J("coord_workers_nq_outcome")
+    rows = [
+        "| Shards (single machine) | Clients | QPS one / two coordinators (ratio) "
+        "| p50 ms one / two | p99 ms one / two "
+        "| Busiest coordinator vCPUs one / two | Server vCPUs busy one / two (of 3) |",
+        "|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for r in d["summary"]:
+        one, two = r["c1"], r["c2"]
+        rows.append(
+            f"| {r['shards']} | {r['clients']} "
+            f"| {one['qps']:,.0f} / {two['qps']:,.0f} ({r['c2_over_c1']['qps']:.2f}) "
+            f"| {one['p50']:.1f} / {two['p50']:.1f} | {one['p99']:.1f} / {two['p99']:.1f} "
+            f"| {one['busiest_coordinator_vcpus']:.2f} / {two['busiest_coordinator_vcpus']:.2f} "
+            f"| {one['server_vcpus']:.2f} / {two['server_vcpus']:.2f} |"
+        )
+    return "\n".join(rows)
+
+
 def xproc_faults() -> str:
     """A serve process of shard 0 killed under open-loop load, with and
     without a second replica (results/xproc_scale_nq.json, ``faults``)."""
@@ -1699,6 +1722,7 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "xproc_scale": xproc_scale,
     "xproc_node": xproc_node,
     "coord_ab": coord_ab,
+    "coord_workers": coord_workers,
     "evaluator_ab": evaluator_ab,
     "evaluator_ab_runs": evaluator_ab_runs,
     "served_ab": served_ab,

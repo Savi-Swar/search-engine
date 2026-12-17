@@ -252,14 +252,18 @@ def python_fields(row: dict, cpus: str | None) -> dict:
 
 
 def closed_row(
-    url: str,
+    url: str | list[str],
     queries: list[str],
     args: argparse.Namespace,
     procs: Procs,
     clients: int,
     generator: str | None = None,
 ) -> dict:
+    """One closed-loop row; a list of URLs splits the clients over them
+    (compiled generator only)."""
     generator = generator or args.generator
+    if not isinstance(url, str) and generator != "rust":
+        raise ValueError("several URLs need --generator rust")
     if generator == "rust":
         fn = lambda: loadgen.run_closed(  # noqa: E731
             url,

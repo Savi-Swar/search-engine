@@ -111,7 +111,7 @@ def generator_fields(row: dict, cpus: str | None, threads: int, retries: int | N
 
 
 def run_closed(
-    url: str,
+    url: str | Sequence[str],
     queries: Sequence[str],
     mode: str,
     k: int,
@@ -124,12 +124,15 @@ def run_closed(
     paths: Sequence[str] | None = None,
 ) -> dict:
     """Closed loop, as ``load.run``. ``paths`` overrides the search requests
-    (``["/health"]`` for the generator check)."""
+    (``["/health"]`` for the generator check). Several URLs split the clients
+    over them: client ``i`` keeps one connection to ``url[i % len(url)]``."""
+    urls = [url] if isinstance(url, str) else list(url)
     rng = random.Random(seed)
     paths = list(paths) if paths is not None else search_paths(queries, mode, k)
     spec = {
         "kind": "closed",
-        "addr": addr(url),
+        "addr": addr(urls[0]),
+        "addrs": [addr(u) for u in urls],
         "paths": paths,
         "sequence": [rng.randrange(len(paths)) for _ in range(SEQUENCE_LEN)],
         "concurrency": concurrency,
