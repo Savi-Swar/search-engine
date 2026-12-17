@@ -163,6 +163,11 @@ def test_every_arm_agrees_with_one_process_and_stays_on_one_trip(shards) -> None
     blocks = [block(arm, i, urls, ref, QUERIES, args, procs) for i, arm in enumerate(ORDER)]
     for b in blocks:
         assert (b["kind"], b["coordinators"]) == ARMS[b["arm"]]
+        # the process each block talked to is the coordinator its arm names
+        assert len(b["programs"]) == b["coordinators"]
+        for name in b["programs"]:
+            assert (name == "se-coordinator") == (b["kind"] == "rust"), b["programs"]
+            assert b["kind"] == "rust" or name.lower().startswith("python"), b["programs"]
         assert len(b["warm"]) == len(b["check"]) == b["coordinators"]
         assert all(w["queries"] == 5 and w["not_200"] == 0 for w in b["warm"])
         assert all(c["same_up_to_ties"] == 5 for c in b["check"])

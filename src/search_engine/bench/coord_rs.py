@@ -33,6 +33,7 @@ import json
 import os
 import shutil
 import statistics
+import subprocess
 from pathlib import Path
 
 from search_engine.beir import download, iter_corpus, load_queries
@@ -69,6 +70,18 @@ def start_coordinator(cp: Procs, kind: str, env: dict[str, str]) -> str:
     return cp.start("search_engine.coordinator:app", env)
 
 
+def program(pid: int) -> str | None:
+    """The name of the program process ``pid`` runs (``ps``'s ``comm``), so a
+    block's record says which coordinator really served it."""
+    try:
+        r = subprocess.run(
+            ["ps", "-o", "comm=", "-p", str(pid)], capture_output=True, text=True, timeout=10
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return r.stdout.strip().rsplit("/", 1)[-1] or None
+
+
 def block(
     arm: str,
     order: int,
@@ -86,6 +99,7 @@ def block(
             wait_healthy(u)
         pids = [cp.procs[u].pid for u in urls]
         out: dict = {"arm": arm, "order": order, "kind": kind, "coordinators": n}
+        out["programs"] = [program(p) for p in pids]
         out["warm"] = [warm(u, queries, args.k) for u in urls]
         out["check"] = [check(ref, u, queries[: args.check], args.k) for u in urls]
         both = Procs(args.server_cpus)
