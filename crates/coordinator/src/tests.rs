@@ -390,6 +390,13 @@ fn the_cooldown_is_seconds_and_never_negative() {
 }
 
 #[test]
+fn pooled_connections_expire_before_a_shards_keep_alive() {
+    // uvicorn closes a connection idle for 5 s; a pooled one must be gone
+    // well before that (a pin on the constant, not a run against uvicorn)
+    assert!(POOL_IDLE <= Duration::from_secs(3));
+}
+
+#[test]
 fn only_http_replicas_are_accepted() {
     let ok = vec![
         strings(&["http://a:1", "http://127.0.0.1:8000"]),
