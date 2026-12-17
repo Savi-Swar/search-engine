@@ -181,3 +181,47 @@ def test_the_ratios_follow_from_the_steps_and_blocks() -> None:
     assert r["4"]["aa_noise"] == pytest.approx(0.03)
     assert r["1"]["aa_noise"] == pytest.approx(0.01)
     assert "excess_removed" not in r["1"]
+
+
+def test_the_prediction_holds_the_module_s_claims_and_its_basis() -> None:
+    import json
+
+    from search_engine.bench import loadgen
+
+    pred = json.loads((loadgen.REPO / "results/shard_floor_nq_prediction.json").read_text())
+    assert [(c["id"], c["what"], c["op"], c["bound"]) for c in pred["claims"]] == [
+        tuple(c) for c in sf.CLAIMS
+    ]
+    assert pred["pushed_before_the_run"] is True
+    smoke = json.loads((loadgen.REPO / pred["basis"]["smoke"]["file"]).read_text())
+    assert smoke["machine"]["extension_build"] == "release"
+    assert pred["basis"]["smoke"]["claims_on_smoke"] == {
+        c["id"]: c["value"] for c in sf.score(smoke)
+    }
+    assert pred["basis"]["smoke"]["excess_removed_4"] == sf.ratios(smoke)["4"]["excess_removed"]
+    known = pred["basis"]["nq_known"]
+    place = json.loads((loadgen.REPO / "results/shard_place_nq.json").read_text())
+    for lay in place["layouts"]:
+        steps = lay["in_process"]["by_query"]["steps_per_query"]
+        assert sf.SHARD_PLACE_STEPS[lay["shards"]] == steps
+    assert known["split"] == pytest.approx(1.31, abs=0.005)
+    # the prose numbers: excess, one warm-up, SciFact's readings
+    excess = sf.SHARD_PLACE_STEPS[4] - sf.SHARD_PLACE_STEPS[1]
+    text = " ".join(pred["basis"]["reasoning"])
+    assert f"{round(excess):,} steps" in text and f"{round(sf.SHARD_PLACE_STEPS[1]):,}" in text
+    assert round(excess / 3, -2) == 8400 and "8,400" in text
+    s = pred["basis"]["smoke"]["claims_on_smoke"]
+    for frag, val in [
+        ("SciFact 0.72", s["oracle_steps_1"]),
+        ("SciFact\n1.72", s["oracle_excess_4"]),
+        ("SciFact 0.98", s["oracle_split"]),
+        ("SciFact 0.41", s["term_excess_4"]),
+        ("SciFact 0.92", s["seq_excess_4"]),
+        ("largest gap 0.058", s["cpu_tracks_steps"]),
+    ]:
+        num = frag.split()[-1]
+        assert frag.split()[-1] in text and f"{val:.{len(num.split('.')[1])}f}" == num
+    r8 = pred["basis"]["smoke"]["steps_over_indep_8"]["term"]
+    r4 = smoke["layouts"][1]["steps_per_query"]
+    assert f"SciFact {r8:.2f} against {r4['term'] / r4['indep']:.2f}" in text
+    assert f"{s['aa_noise_4']:.1%}" in text

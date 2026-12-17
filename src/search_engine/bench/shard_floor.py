@@ -235,26 +235,97 @@ def ratios(run: dict) -> dict:
     return out
 
 
-# (id, what, op, bound): filled in from the smoke run before the prediction
-CLAIMS: list[tuple[str, str, str, float]] = []
+# shard_place_nq.json's in-process steps per query (by query; NQ, k = 10),
+# the same evaluator and statistics as this run's indep arm
+SHARD_PLACE_STEPS = {1: 81151.57126303592, 4: 106304.91251448436}
+
+# (id, what, op, bound), frozen in results/shard_floor_nq_prediction.json
+CLAIMS: list[tuple[str, str, str, float]] = [
+    (
+        "exact",
+        "top-k mismatches: every floored arm against indep, 4 and 8 shards against the whole index",
+        "eq",
+        0,
+    ),
+    ("steps_repeat", "timed runs whose steps differ from the exact pass", "eq", 0),
+    (
+        "indep_1",
+        "indep steps per query at 1 shard repeat shard_place's",
+        "eq",
+        SHARD_PLACE_STEPS[1],
+    ),
+    (
+        "indep_4",
+        "indep steps per query at 4 shards repeat shard_place's",
+        "eq",
+        SHARD_PLACE_STEPS[4],
+    ),
+    (
+        "term_excess_4",
+        "the term floor removes at least a quarter of the 4-shard split's excess steps",
+        "ge",
+        0.25,
+    ),
+    (
+        "term_8_vs_4",
+        "the term floor saves a larger share of steps at 8 shards than "
+        "at 4 (term/indep at 8 minus at 4)",
+        "le",
+        0.0,
+    ),
+    ("seq_excess_4", "sequential shards remove at least 60% of the excess", "ge", 0.60),
+    (
+        "oracle_excess_4",
+        "the oracle floor removes at least 1.2 times the excess (4 shards below 1 unfloored shard)",
+        "ge",
+        1.20,
+    ),
+    (
+        "oracle_split",
+        "with the oracle floor, 4 shards take no more steps than 1 shard with it",
+        "le",
+        1.0,
+    ),
+    ("oracle_steps_1", "the oracle floor saves at least 8% of one index's steps", "le", 0.92),
+    ("term_cpu_4", "the term floor's CPU per query at 4 shards, over indep's", "le", 0.97),
+    ("oracle_cpu_4", "the oracle floor's CPU per query at 4 shards, over indep's", "le", 0.85),
+    (
+        "cpu_tracks_steps",
+        "at 4 shards each floored arm's CPU ratio is within 0.10 of its steps ratio (largest gap)",
+        "le",
+        0.10,
+    ),
+    (
+        "aa_noise_4",
+        "A/A: indep2 over indep, the larger distance from 1 over the 4-shard blocks",
+        "le",
+        0.02,
+    ),
+]
 
 
 def claim_values(run: dict) -> dict[str, float]:
     r = ratios(run)
     lays = {lay["shards"]: lay for lay in run["layouts"]}
+    st = {s: lay["steps_per_query"] for s, lay in lays.items()}
+    four = r["4"]
     return {
         "exact": sum(sum(lay["mismatches"].values()) for lay in lays.values()),
-        "steps_repeat": sum(r[s].get("steps_off", 0) for s in r),
-        "term_steps_4": r["4"]["steps_over_indep"]["term"],
-        "seq_steps_4": r["4"]["steps_over_indep"]["seq"],
-        "oracle_steps_4": r["4"]["steps_over_indep"]["oracle"],
-        "oracle_excess_4": r["4"]["excess_removed"]["oracle"],
-        "term_excess_4": r["4"]["excess_removed"]["term"],
-        "term_steps_8": r["8"]["steps_over_indep"]["term"] if "8" in r else float("nan"),
+        "steps_repeat": sum(x.get("steps_off", 0) for x in r.values()),
+        "indep_1": st[1]["indep"],
+        "indep_4": st[4]["indep"],
+        "term_excess_4": four["excess_removed"]["term"],
+        "term_8_vs_4": r["8"]["steps_over_indep"]["term"] - four["steps_over_indep"]["term"],
+        "seq_excess_4": four["excess_removed"]["seq"],
+        "oracle_excess_4": four["excess_removed"]["oracle"],
+        "oracle_split": st[4]["oracle"] / st[1]["oracle"],
         "oracle_steps_1": r["1"]["steps_over_indep"]["oracle"],
-        "term_cpu_4": r["4"]["cpu_over_indep"]["term"],
-        "oracle_cpu_4": r["4"]["cpu_over_indep"]["oracle"],
-        "aa_noise_4": r["4"]["aa_noise"],
+        "term_cpu_4": four["cpu_over_indep"]["term"],
+        "oracle_cpu_4": four["cpu_over_indep"]["oracle"],
+        "cpu_tracks_steps": max(
+            abs(four["cpu_over_indep"][a] - four["steps_over_indep"][a]) for a in FLOORED
+        ),
+        "aa_noise_4": four["aa_noise"],
     }
 
 

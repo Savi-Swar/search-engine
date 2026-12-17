@@ -1,0 +1,184 @@
+{
+  "what": "Cross-shard pruning on NQ, in process: does starting each shard's MaxScore threshold at a floor (a lower bound on the collection's k-th score) remove the 4-shard split's excess steps, and does the CPU per query follow?",
+  "run": "python -m search_engine.bench.shard_floor nq --shards 1 4 8 --timed 1 4 --blocks 2 --out shard_floor_nq, one offload run (GitHub Actions ubuntu-latest), release build",
+  "pushed_before_the_run": true,
+  "measures": {
+    "exact": "steps per query (EvalStats.steps), exact counts that do not depend on the machine or on runner drift; the primary measure",
+    "secondary": "thread CPU per query summed over the shards, every arm run twice per query in a rotated palindrome inside each block, divided by indep's in the same block, with an A/A arm (indep2) as each block's noise",
+    "not_measured": "served q/s: se-shard does not take a floor yet; serving the winning floor through the coordinator is the next PR"
+  },
+  "arms": {
+    "indep": "no floor (today's shards)",
+    "term": "highest over the query's terms of the k-th largest one-term score pooled over the shards (term_top_scores, summed statistics); cacheable per term and generation, so its cost is recorded apart",
+    "seq": "shards one after another, each from the k-th largest score the earlier shards returned (two rounds on a cluster)",
+    "oracle": "the layout's own k-th score, the ceiling for any floor",
+    "indep2": "indep again, the A/A arm"
+  },
+  "basis": {
+    "nq_known": {
+      "steps_per_query_1_shard": 81151.57126303592,
+      "steps_per_query_4_shards": 106304.91251448436,
+      "split": 1.3099550736968373,
+      "source": "results/shard_place_nq.json in_process by_query (offload 50118295576); the indep arm runs the same evaluator with the same statistics, so its counts must repeat exactly"
+    },
+    "smoke": {
+      "file": "results/shard_floor_smoke.json",
+      "offload_run": 50142542057,
+      "sha": "f57e40a35981038a5623f12302aa5204e9624ff7",
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "dataset": "scifact (5,183 documents, 1,109 queries)",
+      "steps_per_query": {
+        "1": {
+          "indep": 836.0676284941388,
+          "term": 799.7772768259694,
+          "seq": 836.0676284941388,
+          "oracle": 605.1794409377818
+        },
+        "4": {
+          "indep": 1174.8512173128945,
+          "term": 1035.029756537421,
+          "seq": 863.4283137962128,
+          "oracle": 593.3336339044184
+        },
+        "8": {
+          "indep": 1385.8412984670874,
+          "term": 1126.3390441839495,
+          "seq": 848.5211902614968,
+          "oracle": 590.449053201082
+        }
+      },
+      "excess_removed_4": {
+        "term": 0.412716156833311,
+        "seq": 0.919238457218447,
+        "oracle": 1.7164868742198123
+      },
+      "steps_over_indep_8": {
+        "term": 0.8127474952794524,
+        "seq": 0.6122787589026728,
+        "oracle": 0.4260582029516598
+      },
+      "cpu_over_indep_4": {
+        "indep": 1.0,
+        "term": 0.8942790588803413,
+        "seq": 0.7596097311176848,
+        "oracle": 0.5631140380964353,
+        "indep2": 1.002271043401514
+      },
+      "aa_noise_4": 0.003759314125081792,
+      "claims_on_smoke": {
+        "exact": 0,
+        "steps_repeat": 0,
+        "indep_1": 836.0676284941388,
+        "indep_4": 1174.8512173128945,
+        "term_excess_4": 0.412716156833311,
+        "term_8_vs_4": -0.06824044709569232,
+        "seq_excess_4": 0.919238457218447,
+        "oracle_excess_4": 1.7164868742198123,
+        "oracle_split": 0.9804259592576258,
+        "oracle_steps_1": 0.7238402974981639,
+        "term_cpu_4": 0.8942790588803413,
+        "oracle_cpu_4": 0.5631140380964353,
+        "cpu_tracks_steps": 0.058085294745014227,
+        "aa_noise_4": 0.003759314125081792
+      }
+    },
+    "reasoning": [
+      "A shard scanning its first m documents sees m documents, as the whole index does over its first m, so each shard's threshold warms up at about the whole index's rate per document; four shards pay that warm-up about four times. On NQ the excess is 25,153 steps a query, so one warm-up is about 8,400 steps, about a tenth of one index's 81,152: the oracle should save at least that at 1 shard (claim oracle_steps_1 at 0.92, SciFact 0.72) and remove more than the whole excess at 4 (oracle_excess_4 at 1.2, SciFact 1.72).",
+      "With a constant threshold, each shard's list bounds are at most the whole index's, so its essential lists are no longer; summed over the shards the oracle's steps should not exceed one index's with the oracle (oracle_split, SciFact 0.98). Not a theorem: a shard can order its lists differently.",
+      "The term floor is a single term's k-th score, well under the k-th full score for NQ's many-term questions, but at 2.68M documents a mid-frequency term has many near-maximal one-term scores, so it should still cut the warm-up: at least a quarter of the excess (SciFact 0.41), and more at 8 shards, where there are more warm-ups to cut (SciFact 0.81 against 0.88).",
+      "Sequential shards start every shard after the first near the final threshold: at least 60% of the excess (SciFact 0.92).",
+      "CPU follows steps within 0.10 (SciFact largest gap 0.058, the oracle's, whose saved steps are the cheap early ones); A/A within 2% (SciFact 0.4% on a quiet runner; NQ queries are about a hundred times longer, so per-query timer noise is smaller, and drift between blocks cancels within a block)."
+    ]
+  },
+  "claims": [
+    {
+      "id": "exact",
+      "what": "top-k mismatches: every floored arm against indep, 4 and 8 shards against the whole index",
+      "op": "eq",
+      "bound": 0
+    },
+    {
+      "id": "steps_repeat",
+      "what": "timed runs whose steps differ from the exact pass",
+      "op": "eq",
+      "bound": 0
+    },
+    {
+      "id": "indep_1",
+      "what": "indep steps per query at 1 shard repeat shard_place's",
+      "op": "eq",
+      "bound": 81151.57126303592
+    },
+    {
+      "id": "indep_4",
+      "what": "indep steps per query at 4 shards repeat shard_place's",
+      "op": "eq",
+      "bound": 106304.91251448436
+    },
+    {
+      "id": "term_excess_4",
+      "what": "the term floor removes at least a quarter of the 4-shard split's excess steps",
+      "op": "ge",
+      "bound": 0.25
+    },
+    {
+      "id": "term_8_vs_4",
+      "what": "the term floor saves a larger share of steps at 8 shards than at 4 (term/indep at 8 minus at 4)",
+      "op": "le",
+      "bound": 0.0
+    },
+    {
+      "id": "seq_excess_4",
+      "what": "sequential shards remove at least 60% of the excess",
+      "op": "ge",
+      "bound": 0.6
+    },
+    {
+      "id": "oracle_excess_4",
+      "what": "the oracle floor removes at least 1.2 times the excess (4 shards below 1 unfloored shard)",
+      "op": "ge",
+      "bound": 1.2
+    },
+    {
+      "id": "oracle_split",
+      "what": "with the oracle floor, 4 shards take no more steps than 1 shard with it",
+      "op": "le",
+      "bound": 1.0
+    },
+    {
+      "id": "oracle_steps_1",
+      "what": "the oracle floor saves at least 8% of one index's steps",
+      "op": "le",
+      "bound": 0.92
+    },
+    {
+      "id": "term_cpu_4",
+      "what": "the term floor's CPU per query at 4 shards, over indep's",
+      "op": "le",
+      "bound": 0.97
+    },
+    {
+      "id": "oracle_cpu_4",
+      "what": "the oracle floor's CPU per query at 4 shards, over indep's",
+      "op": "le",
+      "bound": 0.85
+    },
+    {
+      "id": "cpu_tracks_steps",
+      "what": "at 4 shards each floored arm's CPU ratio is within 0.10 of its steps ratio (largest gap)",
+      "op": "le",
+      "bound": 0.1
+    },
+    {
+      "id": "aa_noise_4",
+      "what": "A/A: indep2 over indep, the larger distance from 1 over the 4-shard blocks",
+      "op": "le",
+      "bound": 0.02
+    }
+  ],
+  "decision": "If the term floor holds (term_excess_4 and term_cpu_4), serve it: se-shard takes floor= on /search and se-coordinator computes it from per-term top-k scores cached per generation, then a loaded A/B with interleaved arms and A/A blocks. If only seq and oracle hold, the lever is a two-round protocol, measured served before it is recommended. If the oracle saves little, cross-shard pruning is not the lever and the split's cost is accepted.",
+  "smoke_runs_disclosed": [
+    "local SciFact debug runs on the Mac (not kept): with a fixed arm order the A/A read 0.80 (no untimed run) and 0.85 to 0.92 (an untimed run per query), which is why the order now rotates by query; the rotated local run read 1.03 to 1.05 on the laptop",
+    "offload 50142542057 at f57e40a, SciFact, the basis above"
+  ]
+}
