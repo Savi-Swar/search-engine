@@ -169,6 +169,7 @@
     "Three datasets, dense features on two: FiQA's corpus takes about 71 minutes to encode on the runner, so it runs lexical only.",
     "One linear model, seven features, fixed training settings; nothing is tuned, and the opponent is only our BM25.",
     "The test queries are the same in every seed (300, 323 and 648 of them): the spread over seeds covers users and the training log, and the by-query interval covers the query sample.",
-    "One run on one runner."
+    "One run on one runner.",
+    "Smoke runs of the harness came before this file: SciFact's lexical arm on 40 queries with 300 users and 2 seeds was on screen before the bounds were written, and a dense smoke on 30 queries with 1 seed after. No bound was changed after either; each comes from the basis above. The command's sizes had not run."
   ]
 }
