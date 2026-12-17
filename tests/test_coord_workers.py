@@ -265,6 +265,22 @@ def test_the_predictions_basis_follows_from_the_coord_ab_run() -> None:
     assert f"up to {spread:.0%} in q/s at 1 client" in basis
 
 
+def server_ms_per_handled(run: dict, arm: str) -> float:
+    """Server CPU per query the coordinators handled at 4 shards and 8
+    clients: per block, then the median (the prediction's unit)."""
+    import statistics
+
+    lay = next(x for x in run["layouts"] if x["shards"] == 4)
+    vals = []
+    for blk in lay["blocks"]:
+        if blk["arm"] == arm:
+            r = next(x for x in blk["rows"] if x["concurrency"] == 8)
+            handled = r["paths"]["one_trip"] + r["paths"]["two_phase"]
+            vals.append(1e3 * r["server_cpu_s"] / handled)
+    assert len(vals) == 2
+    return statistics.median(vals)
+
+
 def outcome_fragments(o: dict, run: dict) -> list[str]:
     """Every number in the outcome's prose, rebuilt from its computed keys
     and the run file."""
@@ -309,8 +325,8 @@ def outcome_fragments(o: dict, run: dict) -> list[str]:
         f"kept {f2(min(srv))} to {f2(max(srv))} vCPUs busy in every layout",
         f"the p50 was {ratios(8, 'p50')} of one coordinator's and the p99 {ratios(8, 'p99')}",
         f"at 32 clients the p99 was {ratios(32, 'p99')}",
-        f"fell from {1e3 * a['server_vcpus'] / a['qps']:.1f} to "
-        f"{1e3 * b['server_vcpus'] / b['qps']:.1f} ms",
+        f"fell from {server_ms_per_handled(run, 'c1'):.1f} to "
+        f"{server_ms_per_handled(run, 'c2'):.1f} ms",
         f"raised p99 to {f2(q32['c2_over_c1']['p99'])} of one coordinator's "
         f"({q32['c2']['p99']:.1f} against {q32['c1']['p99']:.1f} ms)",
         f"q/s rose {f2(q32['c2_over_c1']['qps'])} times and p50 fell to "
@@ -395,3 +411,53 @@ def test_the_outcome_command_rescores_the_committed_run(tmp_path: Path) -> None:
     assert all(committed[k] for k in PROSE)
     written = (tmp_path / "coord_workers_nq_outcome.json").read_text()
     assert written == (RESULTS / "coord_workers_nq_outcome.json").read_text()
+
+
+def test_the_committed_summary_is_the_median_of_the_blocks() -> None:
+    # the scorer reads run["summary"] as the runner wrote it: recompute it
+    run = json.loads((RESULTS / "coord_workers_nq.json").read_text())
+    assert summary(run) == run["summary"]
+
+
+def test_a_value_on_its_bound_holds_and_one_past_it_misses(monkeypatch) -> None:
+    import search_engine.bench.coord_workers as cw
+
+    on = {cid: bound for cid, _, _, bound in CLAIMS}
+    monkeypatch.setattr(cw, "claim_values", lambda run: on)
+    assert all(c["held"] for c in score({}))
+    step = {"ge": -1e-9, "le": 1e-9, "eq": 1}
+    past = {cid: bound + step[op] for cid, _, op, bound in CLAIMS}
+    monkeypatch.setattr(cw, "claim_values", lambda run: past)
+    claims = score({})
+    assert not any(c["held"] for c in claims)
+    assert [c["op"] for c in claims] == [op for _, _, op, _ in CLAIMS]
+
+
+def test_a_row_takes_each_coordinators_cpu_and_counts_over_the_row(monkeypatch) -> None:
+    import search_engine.bench.coord_workers as cw
+
+    stage = {"after": False}
+    cpu = {11: (5.0, 7.5), 22: (1.0, 4.0)}  # pid: (before, after)
+    seen = {"u1": (100, 160), "u2": (50, 90)}  # url: one_trip before, after
+
+    def fake_cpu(pids: list[int]) -> float:
+        (pid,) = pids
+        return cpu[pid][stage["after"]]
+
+    def fake_counts(url: str) -> dict:
+        n = seen[url][stage["after"]]
+        return {"one_trip": n, "two_phase": 0, "stale": 0, "stats_fetches": 0}
+
+    def fake_row(urls, queries, args, procs, clients) -> dict:
+        assert urls == ["u1", "u2"]
+        stage["after"] = True
+        return {"concurrency": clients}
+
+    monkeypatch.setattr(cw, "proc_cpu_s", fake_cpu)
+    monkeypatch.setattr(cw, "counts", fake_counts)
+    monkeypatch.setattr(cw, "closed_row", fake_row)
+    r = cw.coordinators_row(["u1", "u2"], [11, 22], [], None, None, 8)
+    assert r["coordinator_cpu_s_each"] == [2.5, 3.0]
+    assert r["coordinator_cpu_s"] == 5.5
+    assert [p["one_trip"] for p in r["paths_each"]] == [60, 40]
+    assert r["paths"] == {"one_trip": 100, "two_phase": 0, "stale": 0, "stats_fetches": 0}

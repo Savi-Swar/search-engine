@@ -596,6 +596,34 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_closed_spec_uses_its_addrs_and_falls_back_to_addr() {
+        // The seam bench/loadgen.py goes through: `addrs` names the servers
+        // (`addr` is the slow one and must not take every client), and an
+        // empty `addrs` means `addr` alone.
+        let (fast, slow) = (server(0).await, server(30).await);
+        let spec = |addr: &str, addrs: &[&str]| -> Spec {
+            serde_json::from_value(serde_json::json!({
+                "kind": "closed", "addr": addr, "addrs": addrs, "paths": paths(),
+                "sequence": [0], "concurrency": 2, "warmup": 0.0, "seconds": 0.3,
+            }))
+            .unwrap()
+        };
+        let lat = |v: &serde_json::Value| -> Vec<f64> {
+            assert_eq!(v["errors"], 0);
+            v["external_ms"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|x| x.as_f64().unwrap())
+                .collect()
+        };
+        let both = lat(&run(spec(&slow, &[&fast, &slow])).await);
+        assert!(both.iter().any(|&l| l < 15.0) && both.iter().any(|&l| l >= 30.0));
+        let alone = lat(&run(spec(&fast, &[])).await);
+        assert!(!alone.is_empty() && alone.iter().all(|&l| l < 15.0));
+    }
+
+    #[tokio::test]
     async fn closed_loop_against_nothing_counts_errors() {
         let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = l.local_addr().unwrap().to_string();
