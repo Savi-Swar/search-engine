@@ -436,7 +436,7 @@ def outcome_fragments(o: dict, run: dict) -> dict[str, str]:
     ident = sorted({c["identical_top_k"] for c in checks})
     passes = {lay["shards"]: lay["in_process"]["passes"] for lay in run["layouts"]}
     p1 = [p["cpu_ms_per_query"] for p in passes[1]]
-    p4 = ", ".join(f"{p['cpu_ms_per_query']:.2f}" for p in passes[4])
+    p4 = {o: [p["cpu_ms_per_query"] for p in passes[4] if p["order"] == o] for o in ORDERS}
     spread = block_spreads(run)
     worst = max(spread, key=spread.get)
     ip4 = q["in_process"]["4"]  # JSON keys are strings
@@ -458,7 +458,8 @@ def outcome_fragments(o: dict, run: dict) -> dict[str, str]:
         "split_one": f"{sp['one_1']:.2f} and {sp['one_8']:.2f}",
         "steps": f"{v['ip_steps_split']:.2f} times the MaxScore steps",
         "ip_bq": f"{v['ip_by_query_split']:.2f} by query and {v['ip_by_shard_split']:.2f} by shard",
-        "ip4": f"{p4} ms",
+        "ip4": f"by shard {p4['by_shard'][0]:.2f} and {p4['by_shard'][1]:.2f} ms, by query "
+        f"{p4['by_query'][0]:.2f} and {p4['by_query'][1]:.2f}",
         "ip4_ratio": f"{ip4['by_query_over_by_shard']:.2f} times",
         "core": f"{of['core_4_1']['shard_cpu_ms_per_query']:.3f} and "
         f"{of['core_4_8']['shard_cpu_ms_per_query']:.3f} of free's shard CPU per query",
@@ -497,6 +498,14 @@ def test_the_outcomes_prose_numbers_follow_from_its_values() -> None:
     sp = o["ratios"]["split"]
     assert 1.35 <= sp["one_1"] < 1.45 and 1.35 <= sp["one_8"] < 1.45
     assert "of a fifth or less" in prose
+    # the 4-shard passes of the same order agree within 3%
+    assert "same-order 4-shard passes agreed within 3%" in prose
+    p4 = {}
+    for p in next(lay for lay in run["layouts"] if lay["shards"] == 4)["in_process"]["passes"]:
+        p4.setdefault(p["order"], []).append(p["cpu_ms_per_query"])
+    for xs in p4.values():
+        assert max(xs) / min(xs) < 1.03
+    assert max(p4["by_shard"]) < min(p4["by_query"])
     assert max(spread.values()) > 1.2
     assert o["extension_build"] == "release" and o["held"] == 12
     assert o["missed"] == ["core_4_8", "ip_by_shard_split", "ip_noise_1", "ip_locality"]
@@ -542,3 +551,23 @@ def test_the_outcome_command_rescores_the_committed_run(tmp_path: Path) -> None:
     assert all(committed[k] for k in PROSE)
     written = (tmp_path / "shard_place_nq_outcome.json").read_text()
     assert written == (RESULTS / "shard_place_nq_outcome.json").read_text()
+
+
+def test_the_noise_claim_counts_a_drop_as_noise_too() -> None:
+    # by query 7% below by shard at 1 shard is as far from 1 as 7% above
+    run = fake_run(ip={1: (3.5, 3.5 * 0.93, 80_000), 4: (3.7, 4.6, 106_000)})
+    v = claim_values(run)
+    assert v["ip_noise_1"] == pytest.approx(0.07)
+    held = {c["id"]: c["held"] for c in score(run)}
+    assert not held["ip_noise_1"]
+
+
+def test_a_value_exactly_at_its_bound_holds(monkeypatch) -> None:
+    """The prediction says "at least" and "at most": a value on the bound
+    holds for every comparison."""
+    import search_engine.bench.shard_place as sp
+
+    monkeypatch.setattr(sp, "claim_values", lambda run: {c[0]: c[3] for c in CLAIMS})
+    claims = sp.score({})
+    assert {c["op"] for c in claims} == {"eq", "ge", "le"}
+    assert all(c["held"] for c in claims)
