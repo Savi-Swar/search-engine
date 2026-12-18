@@ -282,3 +282,20 @@ def test_the_addendum_fixes_the_training_settings_and_the_datasets() -> None:
     assert add["datasets"]["small"] == list(s.SMALL) and add["datasets"]["big"] == list(s.BIG)
     assert len(set(s.ALL)) == 13
     assert add["written_at"] > PRED["written_at"]
+
+
+def test_bm25_by_query_covers_the_13_and_repeats_the_committed_bm25() -> None:
+    by_query = {
+        r["dataset"]: r
+        for r in json.loads((RESULTS_DIR / "bm25_by_query.json").read_text())["results"]
+    }
+    bm25 = {
+        r["dataset"]: r["ndcg@10"]
+        for r in json.loads((RESULTS_DIR / "beir_bm25.json").read_text())["results"]
+    }
+    assert set(by_query) == set(s.ALL)
+    for name, r in by_query.items():
+        assert r["ndcg@10"] == bm25[name]
+        assert len(r["ndcg@10_by_query"]) == r["num_queries"]
+        mean = sum(r["ndcg@10_by_query"].values()) / r["num_queries"]
+        assert abs(mean - r["ndcg@10"]) < 1e-12
