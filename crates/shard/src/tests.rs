@@ -939,8 +939,16 @@ fn a_floor_is_rounded_down_to_an_f32() {
     for f in [0.0f32, -0.0, 1.5, 0.1, 3.4e-39, f32::MAX, -2.75, 1.0e-45] {
         assert_eq!(f32_at_most(f64::from(f)).to_bits(), f.to_bits(), "{f}");
         let x = f64::from(f);
-        assert_eq!(parse_floor(&py_float(x)).unwrap().to_bits(), f.to_bits(), "{f}");
-        assert_eq!(parse_floor(&format!("{x}")).unwrap().to_bits(), f.to_bits(), "{f}");
+        assert_eq!(
+            parse_floor(&py_float(x)).unwrap().to_bits(),
+            f.to_bits(),
+            "{f}"
+        );
+        assert_eq!(
+            parse_floor(&format!("{x}")).unwrap().to_bits(),
+            f.to_bits(),
+            "{f}"
+        );
     }
     // between two f32s, the lower one, never the nearer one above
     for x in [0.1f64, 1.0 / 3.0, -0.1, 2.0f64.powi(-140) * 1.3, 1e30] {
@@ -974,7 +982,12 @@ fn a_floor_keeps_every_hit_at_or_above_it_in_place() {
             .as_array()
             .unwrap()
             .iter()
-            .map(|h| (h["doc_id"].as_str().unwrap().to_string(), h["score"].as_f64().unwrap()))
+            .map(|h| {
+                (
+                    h["doc_id"].as_str().unwrap().to_string(),
+                    h["score"].as_f64().unwrap(),
+                )
+            })
             .collect()
     };
     let queries = ["search engine", "index", "shard index engine", "engine"];
@@ -985,7 +998,11 @@ fn a_floor_keeps_every_hit_at_or_above_it_in_place() {
             let all = hits(&format!("/search?q={enc}&k={k}"));
             // no floor, an empty one and -inf are the same search
             for extra in ["&floor=", "&floor=-inf"] {
-                assert_eq!(hits(&format!("/search?q={enc}&k={k}{extra}")), all, "{q} {extra}");
+                assert_eq!(
+                    hits(&format!("/search?q={enc}&k={k}{extra}")),
+                    all,
+                    "{q} {extra}"
+                );
             }
             let mut floors: Vec<f64> = all.iter().map(|h| h.1).collect();
             floors.extend(all.iter().map(|h| h.1 * 1.0001));
