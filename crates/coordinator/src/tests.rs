@@ -177,9 +177,14 @@ impl Shard {
                             .push(format!("{generation}: {sent}"));
                     }
                 }
+                // a floored shard keeps the hits that reach the floor
+                let floor = params
+                    .get("floor")
+                    .map_or(f64::NEG_INFINITY, |f| f.parse::<f64>().unwrap());
                 let hits: Vec<Value> = self
                     .hits
                     .iter()
+                    .filter(|(_, score)| *score >= floor)
                     .map(|(id, score)| {
                         // "a1" comes without a title or a snippet
                         if *id == "a1" {
@@ -256,6 +261,7 @@ fn coordinator(groups: Vec<Vec<String>>, one_trip: bool, cache_terms: usize) -> 
         timeout: Duration::from_secs(5),
         cache_terms,
         one_trip,
+        lead: false,
     };
     Coordinator::new(groups, config)
 }
@@ -505,7 +511,7 @@ async fn one_trip_caches_each_replicas_statistics_and_merges_by_score() {
     }
     assert_eq!(
         c.counts(),
-        json!({"one_trip": 3, "two_phase": 0, "stale": 0, "stats_fetches": 4})
+        json!({"one_trip": 3, "two_phase": 0, "stale": 0, "stats_fetches": 4, "lead": 0, "floored": 0})
     );
 }
 
@@ -520,7 +526,7 @@ async fn a_409_drops_that_replicas_cache_and_runs_the_two_phases() {
     assert_eq!(ids(&out), ["b1", "c2", "b3", "a1"]);
     assert_eq!(
         c.counts(),
-        json!({"one_trip": 1, "two_phase": 1, "stale": 1, "stats_fetches": 2})
+        json!({"one_trip": 1, "two_phase": 1, "stale": 1, "stats_fetches": 2, "lead": 0, "floored": 0})
     );
     // the two phases ask by query and send no generation
     let two_phase = a.seen("/search").pop().unwrap();
@@ -556,7 +562,7 @@ async fn a_new_generation_on_stats_fetches_every_term_again() {
     assert_eq!(a.seen("/search").pop().unwrap()["gen"], "g2");
     assert_eq!(
         c.counts(),
-        json!({"one_trip": 2, "two_phase": 0, "stale": 0, "stats_fetches": 5})
+        json!({"one_trip": 2, "two_phase": 0, "stale": 0, "stats_fetches": 5, "lead": 0, "floored": 0})
     );
     // and the cache is of g2 now: nothing more to fetch
     let out = c.search("index search", 10).await.unwrap();
@@ -584,7 +590,7 @@ async fn a_dead_replica_falls_back_fails_over_and_cools_down() {
     assert_eq!(ids(&out), ["a1"]);
     assert_eq!(
         c.counts(),
-        json!({"one_trip": 0, "two_phase": 1, "stale": 0, "stats_fetches": 0})
+        json!({"one_trip": 0, "two_phase": 1, "stale": 0, "stats_fetches": 0, "lead": 0, "floored": 0})
     );
     let now = Instant::now();
     assert!(c.groups[0].cooling(&gone, now) && !c.groups[0].cooling(&live, now));
@@ -811,7 +817,7 @@ async fn a_one_trip_answer_clears_a_replicas_down_mark() {
     assert!(!c.groups[0].cooling(&replica, Instant::now()));
     assert_eq!(
         c.counts(),
-        json!({"one_trip": 1, "two_phase": 0, "stale": 0, "stats_fetches": 1})
+        json!({"one_trip": 1, "two_phase": 0, "stale": 0, "stats_fetches": 1, "lead": 0, "floored": 0})
     );
 }
 
@@ -906,7 +912,7 @@ async fn the_two_phases_pass_on_a_4xx_and_fail_over_on_a_5xx() {
     assert!(e.detail.contains("no replica answered for") && e.detail.contains(" from http://"));
     assert_eq!(
         c.counts(),
-        json!({"one_trip": 0, "two_phase": 3, "stale": 0, "stats_fetches": 0})
+        json!({"one_trip": 0, "two_phase": 3, "stale": 0, "stats_fetches": 0, "lead": 0, "floored": 0})
     );
 }
 
@@ -930,7 +936,7 @@ async fn one_trip_can_be_turned_off() {
     }
     assert_eq!(
         c.counts(),
-        json!({"one_trip": 0, "two_phase": 2, "stale": 0, "stats_fetches": 0})
+        json!({"one_trip": 0, "two_phase": 2, "stale": 0, "stats_fetches": 0, "lead": 0, "floored": 0})
     );
 }
 
@@ -1000,7 +1006,7 @@ async fn a_late_answer_of_an_old_generation_is_not_merged_into_a_newer_entry() {
     assert_eq!(*s.wrong.lock().unwrap(), Vec::<String>::new());
     assert_eq!(
         c.counts(),
-        json!({"one_trip": 3, "two_phase": 1, "stale": 1, "stats_fetches": 4})
+        json!({"one_trip": 3, "two_phase": 1, "stale": 1, "stats_fetches": 4, "lead": 0, "floored": 0})
     );
 }
 
@@ -1113,7 +1119,7 @@ async fn the_http_layer_answers_as_the_python_app_does() {
     assert_eq!(health["one_trip"], true);
     assert_eq!(
         health["queries"],
-        json!({"one_trip": 8, "two_phase": 0, "stale": 0, "stats_fetches": 2})
+        json!({"one_trip": 8, "two_phase": 0, "stale": 0, "stats_fetches": 2, "lead": 0, "floored": 0})
     );
     let first = &health["replicas"][0];
     assert_eq!(
@@ -1209,4 +1215,156 @@ async fn get_from(
 ) -> (u16, Value) {
     let (status, body) = probe.get(url, path, params).await.unwrap();
     (status, serde_json::from_slice(&body).unwrap())
+}
+
+fn lead_coordinator(groups: Vec<Vec<String>>) -> Coordinator {
+    let config = Config {
+        cooldown: Duration::from_secs(60),
+        timeout: Duration::from_secs(5),
+        lead: true,
+        ..Config::default()
+    };
+    Coordinator::new(groups, config)
+}
+
+fn hits_of(out: &Value) -> Vec<(String, f64)> {
+    let hits = out["hits"].as_array().unwrap();
+    hits.iter()
+        .map(|h| {
+            (
+                h["doc_id"].as_str().unwrap().to_string(),
+                h["score"].as_f64().unwrap(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn the_kth_floor_is_the_smallest_of_the_first_k_finite_scores() {
+    let answer = |scores: &[Value]| {
+        let hits: Vec<Value> = scores
+            .iter()
+            .map(|s| json!({"doc_id": "x", "score": s}))
+            .collect();
+        json!({"hits": hits})
+    };
+    let a = answer(&[json!(3.0), json!(1.5), json!(2.0), json!(0.25)]);
+    assert_eq!(kth_floor(&a, 1), Some(3.0));
+    assert_eq!(kth_floor(&a, 2), Some(1.5));
+    assert_eq!(kth_floor(&a, 3), Some(1.5));
+    assert_eq!(kth_floor(&a, 4), Some(0.25));
+    // fewer than k hits, k of 0, a score that is not a finite number
+    assert_eq!(kth_floor(&a, 5), None);
+    assert_eq!(kth_floor(&a, 0), None);
+    assert_eq!(kth_floor(&answer(&[json!(2.0), Value::Null]), 2), None);
+    assert_eq!(kth_floor(&answer(&[json!(2.0), json!("1")]), 2), None);
+    assert_eq!(kth_floor(&answer(&[json!(2.0), Value::Null]), 1), Some(2.0));
+    assert_eq!(kth_floor(&json!({"took_ms": 1}), 1), None);
+}
+
+#[tokio::test]
+async fn lead_asks_shard_0_first_and_floors_the_others_at_its_kth_score() {
+    let a = Shard::new(
+        10,
+        100,
+        &[("search", 3), ("engin", 2), ("index", 1)],
+        &[("a3", 4.0), ("c2", 3.0), ("a2", 2.5), ("a1", 1.0)],
+    );
+    let b = Shard::new(
+        20,
+        300,
+        &[("search", 5), ("engin", 1), ("index", 4)],
+        &[("b1", 3.0), ("b2", 2.5), ("b3", 2.0), ("b4", 0.5)],
+    );
+    let c = Shard::new(5, 50, &[("search", 1)], &[("e1", 2.5), ("e2", 1.0)]);
+    let groups = vec![
+        vec![start(&a).await],
+        vec![start(&b).await],
+        vec![start(&c).await],
+    ];
+    let plain = coordinator(groups.clone(), true, 1_000_000);
+    let lead = lead_coordinator(groups);
+    let mut asked = 0;
+    for k in 1..=6 {
+        let want = plain.search("search index", k).await.unwrap();
+        let got = lead.search("search index", k).await.unwrap();
+        assert_eq!(hits_of(&got), hits_of(&want), "k={k}");
+        assert_eq!(
+            got["round_trips"],
+            json!(if k == 1 { 3 } else { 2 }),
+            "k={k}"
+        );
+        asked += 1;
+        let last = |s: &Shard| s.seen("/search").last().unwrap().clone();
+        assert!(!last(&a).contains_key("floor"), "k={k}");
+        // shard 0's k-th score, when it returned k hits
+        let want_floor = [4.0, 3.0, 2.5, 1.0].get(k - 1).map(|f: &f64| f.to_string());
+        for s in [&b, &c] {
+            assert_eq!(last(s).get("floor").cloned(), want_floor, "k={k}");
+        }
+    }
+    assert_eq!(count(&lead, "lead"), asked);
+    assert_eq!(count(&lead, "floored"), 4);
+    assert_eq!(count(&lead, "one_trip"), asked);
+    assert_eq!((count(&plain, "lead"), count(&plain, "floored")), (0, 0));
+    // /health names the switch
+    let h = lead.health().await;
+    assert_eq!(
+        (h["lead"].clone(), plain.health().await["lead"].clone()),
+        (json!(true), json!(false))
+    );
+}
+
+#[tokio::test]
+async fn lead_waits_for_shard_0_before_the_others() {
+    let (a, b, groups) = two_shards().await;
+    let lead = lead_coordinator(groups);
+    // shard 0 holds its answer; nothing reaches b until it is sent
+    a.fail("/search", Forced::Hold, 1);
+    let t0 = Instant::now();
+    let out = lead.search("search index", 2).await.unwrap();
+    assert!(t0.elapsed() >= HOLD);
+    assert_eq!(ids(&out), ["b1", "c2"]);
+    assert_eq!(b.seen("/search").last().unwrap()["floor"], "1");
+    // b's floor is a's k-th score, which exists only once a has answered
+    assert_eq!(b.seen("/search").len(), 1);
+}
+
+#[tokio::test]
+async fn a_failure_in_either_round_falls_back_on_the_two_phases_without_a_floor() {
+    for first in [true, false] {
+        let (a, b, groups) = two_shards().await;
+        let lead = lead_coordinator(groups);
+        let failing = if first { &a } else { &b };
+        failing.fail("/search", Forced::Status(500), 1);
+        let out = lead.search("search index", 2).await.unwrap();
+        assert_eq!(ids(&out), ["b1", "c2"], "first={first}");
+        assert_eq!(
+            (count(&lead, "two_phase"), count(&lead, "lead")),
+            (1, 0),
+            "first={first}"
+        );
+        // after shard 0 failed, b was never asked on the one-trip path
+        let floored = b
+            .seen("/search")
+            .iter()
+            .filter(|p| p.contains_key("floor"))
+            .count();
+        assert_eq!(floored, usize::from(!first), "first={first}");
+        assert!(a.seen("/search").iter().all(|p| !p.contains_key("floor")));
+        // the two phases send no floor
+        let last_b = b.seen("/search").last().unwrap().clone();
+        assert!(!last_b.contains_key("floor") && !last_b.contains_key("gen"));
+    }
+}
+
+#[tokio::test]
+async fn lead_with_one_group_is_one_round() {
+    let (a, _b, groups) = two_shards().await;
+    let lead = lead_coordinator(vec![groups[0].clone()]);
+    let out = lead.search("search index", 1).await.unwrap();
+    assert_eq!(ids(&out), ["c2"]);
+    assert_eq!(out["round_trips"], json!(2));
+    assert_eq!((count(&lead, "lead"), count(&lead, "one_trip")), (0, 1));
+    assert!(!a.seen("/search")[0].contains_key("floor"));
 }

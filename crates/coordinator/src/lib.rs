@@ -38,6 +38,18 @@
 //!   request like any other.
 //! - replicas are `http://` only (no TLS, no proxy from the environment);
 //!   `check_replicas` refuses anything else at start.
+//! - `SE_COORD_LEAD=1` (off by default; Python has no such switch) searches
+//!   in two rounds on the one-trip path: shard 0's group first, then every
+//!   other group at once with `floor=` set to the k-th score shard 0 returned
+//!   (`kth_floor`; none when it returned fewer than k hits). The k-th score of
+//!   one shard over the summed statistics is a lower bound on the whole
+//!   collection's, so a floored shard still returns every document that can
+//!   reach the top k (`Bm25Params::floor` in searchcore) and the merge is the
+//!   same; a shard that ignores `floor=` (serve) returns its whole top k,
+//!   which merges to the same result too. A failure in either round falls back
+//!   on the two phases, which never use a floor. `/health` counts the queries
+//!   served in two rounds (`lead`) and those whose second round carried a
+//!   floor (`floored`).
 //! - only `/search` and `/health` exist (no `/docs`), a refused request's
 //!   `detail` is one string where FastAPI lists error objects, and JSON keys
 //!   come out in alphabetical order.
@@ -230,6 +242,9 @@ pub struct Config {
     /// A replica's cached terms are cut back to the query's when they pass this.
     pub cache_terms: usize,
     pub one_trip: bool,
+    /// Two rounds on the one-trip path: shard 0's group first, its k-th
+    /// score the other groups' `floor` (`SE_COORD_LEAD=1`).
+    pub lead: bool,
 }
 
 impl Default for Config {
@@ -239,6 +254,7 @@ impl Default for Config {
             timeout: Duration::from_secs(10),
             cache_terms: 1_000_000,
             one_trip: true,
+            lead: false,
         }
     }
 }
@@ -249,6 +265,8 @@ struct Counts {
     two_phase: AtomicU64,
     stale: AtomicU64,
     stats_fetches: AtomicU64,
+    lead: AtomicU64,
+    floored: AtomicU64,
 }
 
 pub struct Coordinator {
@@ -260,6 +278,27 @@ pub struct Coordinator {
     cache: Mutex<HashMap<String, ReplicaStats>>,
     counts: Counts,
     analyzer: Analyzer,
+}
+
+/// The floor a lead shard's `/search` answer gives the other shards: the
+/// smallest of its first `k` scores, when it returned at least `k` hits and
+/// they are all finite numbers. Scores are an `f32` written in full, so the
+/// `f64` read here, written with `Display` (shortest round trip), names it
+/// exactly; the shard rounds what it reads down to an `f32` in any case.
+pub fn kth_floor(answer: &Value, k: usize) -> Option<f64> {
+    let hits = answer.get("hits")?.as_array()?;
+    if k == 0 || hits.len() < k {
+        return None;
+    }
+    let mut floor = f64::INFINITY;
+    for h in &hits[..k] {
+        let s = h.get("score")?.as_f64()?;
+        if !s.is_finite() {
+            return None;
+        }
+        floor = floor.min(s);
+    }
+    Some(floor)
 }
 
 /// The generation of a `/stats` body as the string sent back as `gen`.
@@ -397,6 +436,8 @@ impl Coordinator {
             "two_phase": self.counts.two_phase.load(Relaxed),
             "stale": self.counts.stale.load(Relaxed),
             "stats_fetches": self.counts.stats_fetches.load(Relaxed),
+            "lead": self.counts.lead.load(Relaxed),
+            "floored": self.counts.floored.load(Relaxed),
         })
     }
 
@@ -605,27 +646,74 @@ impl Coordinator {
         let merged = stats_json(num_docs, total_len, &df);
         let t_stats = Instant::now();
         let k_text = k.to_string();
-        let results = join_all(picks.iter().zip(&stats).map(|(r, s)| {
-            let params = [
-                ("q", q),
-                ("k", k_text.as_str()),
-                ("mode", "bm25"),
-                ("stats", merged.as_str()),
-                ("gen", s.generation.as_str()),
-            ];
-            async move { self.get_one_trip(r, "/search", &params).await }
-        }))
-        .await
-        .into_iter()
-        .collect::<Result<Vec<Value>, Fallback>>()?;
+        let lead = self.config.lead && picks.len() > 1;
+        let mut floored = false;
+        let results = if lead {
+            let first = self
+                .search_shard(&picks[0], q, &k_text, &merged, &stats[0].generation, None)
+                .await?;
+            let floor = kth_floor(&first, k);
+            floored = floor.is_some();
+            let floor = floor.map(|f| f.to_string());
+            let rest = join_all(picks[1..].iter().zip(&stats[1..]).map(|(r, s)| {
+                let f = floor.as_deref();
+                self.search_shard(r, q, &k_text, &merged, &s.generation, f)
+            }))
+            .await
+            .into_iter()
+            .collect::<Result<Vec<Value>, Fallback>>()?;
+            std::iter::once(first).chain(rest).collect()
+        } else {
+            join_all(
+                picks
+                    .iter()
+                    .zip(&stats)
+                    .map(|(r, s)| self.search_shard(r, q, &k_text, &merged, &s.generation, None)),
+            )
+            .await
+            .into_iter()
+            .collect::<Result<Vec<Value>, Fallback>>()?
+        };
         for r in &picks {
             if let Some(&g) = self.group_of.get(r) {
                 self.groups[g].mark_up(r);
             }
         }
-        let round_trips = if fetched { 2 } else { 1 };
-        self.merge(q, k, num_docs, &results, t0, t_stats, round_trips)
-            .map_err(|_| Fallback)
+        let round_trips = u32::from(fetched) + 1 + u32::from(lead);
+        let out = self
+            .merge(q, k, num_docs, &results, t0, t_stats, round_trips)
+            .map_err(|_| Fallback)?;
+        if lead {
+            self.counts.lead.fetch_add(1, Relaxed);
+            if floored {
+                self.counts.floored.fetch_add(1, Relaxed);
+            }
+        }
+        Ok(out)
+    }
+
+    /// One shard's `/search` on the one-trip path, with the summed statistics,
+    /// the replica's generation and, in the second round, the lead's floor.
+    async fn search_shard(
+        &self,
+        replica: &str,
+        q: &str,
+        k: &str,
+        stats: &str,
+        generation: &str,
+        floor: Option<&str>,
+    ) -> Result<Value, Fallback> {
+        let mut params = vec![
+            ("q", q),
+            ("k", k),
+            ("mode", "bm25"),
+            ("stats", stats),
+            ("gen", generation),
+        ];
+        if let Some(f) = floor {
+            params.push(("floor", f));
+        }
+        self.get_one_trip(replica, "/search", &params).await
     }
 
     /// GET `path` on the first replica of `group` that answers.
@@ -776,6 +864,7 @@ impl Coordinator {
         json!({
             "status": if groups_up == self.groups.len() { "ok" } else { "degraded" },
             "one_trip": self.config.one_trip,
+            "lead": self.config.lead,
             "queries": self.counts(),
             "groups": self.groups.len(),
             "groups_up": groups_up,

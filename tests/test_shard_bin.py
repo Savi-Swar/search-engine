@@ -344,6 +344,66 @@ def test_the_coordinators_merge_the_same_answers_over_either_server(pairs) -> No
 
 
 @built
+def test_two_rounds_merge_the_same_answers_as_one(tmp_path) -> None:
+    """se-coordinator with SE_COORD_LEAD=1 over se-shard shards (which take
+    floor=) and over serve shards (which ignore it): the same hits and scores
+    as one round, one more round trip, and the second round floored whenever
+    shard 0 returned k hits. The test corpus is full of ties."""
+    build_indexes(DOCS, [2, 4], tmp_path)
+    keys = ("query", "k", "hits", "shards", "corpus_docs")
+    queries = [*QUERIES, "replica", "shard replica number", "alpha beta gamma", "number 7"]
+    with Procs() as procs:
+        layouts = {}
+        for s in (2, 4):
+            files = [tmp_path / f"s{s}_{j}.idx" for j in range(s)]
+            layouts[s] = [start_shard(procs, f) for f in files]
+        serve = [
+            procs.start("search_engine.serve:app", {"SE_LEXICAL_INDEX": str(tmp_path / f)})
+            for f in ("s2_0.idx", "s2_1.idx")
+        ]
+        for u in [*serve, *(u for us in layouts.values() for u in us)]:
+            wait_healthy(u, timeout=120)
+        cases = []
+        with Procs() as cp:
+            for name, shards in (("rs2", layouts[2]), ("rs4", layouts[4]), ("py2", serve)):
+                env = {"SE_SHARDS": ";".join(shards)}
+                one = start_coordinator(cp, "rust", env)
+                two = start_coordinator(cp, "rust", {**env, "SE_COORD_LEAD": "1"})
+                cases.append((name, one, two))
+            for _, one, two in cases:
+                wait_healthy(one, timeout=120)
+                wait_healthy(two, timeout=120)
+            for name, one, two in cases:
+                for q in queries:
+                    for k in (1, 2, 3, 5, 10, 30):
+                        # twice: the first call fetches statistics, the second is cached
+                        for _ in range(2):
+                            a, b = (
+                                httpx.get(f"{u}/search", params={"q": q, "k": k}, timeout=30)
+                                for u in (one, two)
+                            )
+                            assert a.status_code == b.status_code == 200, (name, q, k)
+                            ja, jb = a.json(), b.json()
+                            assert {x: jb[x] for x in keys} == {x: ja[x] for x in keys}, (
+                                name,
+                                q,
+                                k,
+                            )
+                            sa = [h["score"] for h in json.loads(a.text)["hits"]]
+                            assert [h["score"] for h in json.loads(b.text)["hits"]] == sa
+                            assert jb["round_trips"] == ja["round_trips"] + 1, (name, q, k)
+                h1 = httpx.get(f"{one}/health", timeout=30).json()
+                h2 = httpx.get(f"{two}/health", timeout=30).json()
+                assert (h1["lead"], h2["lead"]) == (False, True)
+                n = len(queries) * 6 * 2
+                assert h1["queries"]["lead"] == h1["queries"]["floored"] == 0
+                assert h2["queries"]["two_phase"] == h2["queries"]["stale"] == 0
+                assert h2["queries"]["one_trip"] == h2["queries"]["lead"] == n
+                # most searches here fill k hits on shard 0, so most are floored
+                assert n // 2 < h2["queries"]["floored"] < n, name
+
+
+@built
 def test_se_shard_refuses_what_it_cannot_serve(tmp_path) -> None:
     def run(env: dict[str, str]) -> subprocess.CompletedProcess:
         return subprocess.run(

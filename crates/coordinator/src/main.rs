@@ -2,7 +2,9 @@
 //! shard groups in `SE_SHARDS` (`;` between groups, `,` between replicas), with
 //! the rules of `search_engine/coordinator.py`.
 //!
-//! `SE_COORD_ONE_TRIP=0` always takes the two phases, `SE_SHARD_COOLDOWN_S`
+//! `SE_COORD_ONE_TRIP=0` always takes the two phases, `SE_COORD_LEAD=1`
+//! searches the one-trip path in two rounds (shard 0 first, its k-th score
+//! the other shards' `floor`), `SE_SHARD_COOLDOWN_S`
 //! (default 5) is how long a failed replica is skipped, and `SE_COORD_THREADS`
 //! (default 1) is the runtime's worker threads: with 1 the process serves on
 //! one core, as one Python coordinator does.
@@ -43,6 +45,7 @@ fn main() {
     let config = Config {
         cooldown,
         one_trip: env("SE_COORD_ONE_TRIP").as_deref() != Some("0"),
+        lead: env("SE_COORD_LEAD").as_deref() == Some("1"),
         ..Config::default()
     };
     let threads = env("SE_COORD_THREADS")
