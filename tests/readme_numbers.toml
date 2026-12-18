@@ -8648,3 +8648,61 @@ reason = "the 4-shard layout"
 near = "`Intel Xeon 6975P-C`"
 kind = "definition"
 reason = "the runner CPU's model name"
+
+# -- Shards: two rounds served (results/lead_served_nq_outcome.json) --
+
+[[n]]
+near = "`SE_COORD_LEAD=1` asks shard 0 first"
+kind = "definition"
+reason = "the shard that leads, the first of the split"
+
+[[n]]
+near = "Run on an Intel Xeon 6975P-C runner as above"
+kind = "definition"
+reason = "the runner CPU's model name"
+
+[[n]]
+near = "lead_served_nq.json`); 14 of"
+text = "14"
+expr = "J('lead_served_nq_outcome')['held']"
+
+[[n]]
+near = "of 14 claims written before the run held (`results/lead_served"
+text = "14"
+expr = "J('lead_served_nq_outcome')['of']"
+
+[[n]]
+near = "two rounds served 1.13 times"
+text = "1.13"
+expr = "[r for r in J('lead_served_nq_outcome')['summary'] if (r['shards'], r['clients']) == (4, 8)][0]['two_over_one']['qps']"
+fmt = ".2f"
+
+[[n]]
+near = "and 1.16 times at eight"
+text = "1.16"
+expr = "[r for r in J('lead_served_nq_outcome')['summary'] if (r['shards'], r['clients']) == (8, 8)][0]['two_over_one']['qps']"
+fmt = ".2f"
+
+[[n]]
+near = "at 0.864 and 0.842 of the shard CPU"
+text = "0.864"
+expr = "[r for r in J('lead_served_nq_outcome')['summary'] if (r['shards'], r['clients']) == (4, 8)][0]['two_over_one']['shard_cpu_ms_per_query']"
+fmt = ".3f"
+
+[[n]]
+near = "and 0.842 of the shard CPU"
+text = "0.842"
+expr = "[r for r in J('lead_served_nq_outcome')['summary'] if (r['shards'], r['clients']) == (8, 8)][0]['two_over_one']['shard_cpu_ms_per_query']"
+fmt = ".3f"
+
+[[n]]
+near = "p50 rose 1.10 times at four shards"
+text = "1.10"
+expr = "[r for r in J('lead_served_nq_outcome')['summary'] if (r['shards'], r['clients']) == (4, 1)][0]['two_over_one']['p50']"
+fmt = ".2f"
+
+[[n]]
+near = "not at eight (0.98)"
+text = "0.98"
+expr = "[r for r in J('lead_served_nq_outcome')['summary'] if (r['shards'], r['clients']) == (8, 1)][0]['two_over_one']['p50']"
+fmt = ".2f"

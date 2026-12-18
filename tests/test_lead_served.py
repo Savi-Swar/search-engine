@@ -257,3 +257,90 @@ def test_the_prediction_basis_rebuilds_from_the_committed_runs() -> None:
         assert str(pred["model"][key]) in pred["basis"], key
     smoke = json.loads((RESULTS / "lead_served_smoke.json").read_text())
     assert all(c["held"] for c in ls.score(smoke) if c["op"] == "eq")
+
+
+def outcome_fragments(o: dict, run: dict) -> dict[str, str]:
+    """The outcome prose's numbers, each rebuilt from the run and the outcome."""
+    s = {(r["shards"], r["clients"]): r for r in o["summary"]}
+
+    def a(n: int, c: int, arm: str, k: str) -> float:
+        return s[(n, c)][arm][k]
+
+    def t(n: int, c: int, k: str) -> float:
+        return s[(n, c)]["two_over_one"][k]
+
+    blocks = sum(len(lay["blocks"]) for lay in run["layouts"])
+    spread = max(s[k][arm]["qps_spread"] for k in s for arm in ls.ARMS)
+    cpu = "shard_cpu_ms_per_query"
+    coord = "coordinator_cpu_ms_per_query"
+    return {
+        "exact": f"in all {blocks} blocks the coordinator answered its {run['check']} check "
+        "queries",
+        "cpu": f"two rounds took {t(4, 8, cpu):.3f} of the shard CPU per query at 4 shards "
+        f"and {t(8, 8, cpu):.3f} at 8",
+        "qps": f"served {t(4, 8, 'qps'):.2f} and {t(8, 8, 'qps'):.2f} times the q/s "
+        f"({a(4, 8, 'one', 'qps'):.0f} to {a(4, 8, 'two', 'qps'):.0f} and "
+        f"{a(8, 8, 'one', 'qps'):.0f} to {a(8, 8, 'two', 'qps'):.0f})",
+        "spread": f"within {spread:.1%} of each other in q/s",
+        "p50": f"p50 {t(4, 1, 'p50'):.2f} times at 4 shards ({a(4, 1, 'one', 'p50'):.2f} to "
+        f"{a(4, 1, 'two', 'p50'):.2f} ms) and {t(8, 1, 'p50'):.2f} at 8, p99 "
+        f"{t(4, 1, 'p99'):.2f} and {t(8, 1, 'p99'):.2f}",
+        "coord": f"rose {t(4, 8, coord) - 1:.1%} at 4 shards and 8 clients, from "
+        f"{a(4, 8, 'one', coord):.3f} to {a(4, 8, 'two', coord):.3f} ms",
+        "measured": f"measured {t(4, 8, cpu):.3f}, {t(8, 8, cpu):.3f}, {t(4, 8, 'qps'):.2f} "
+        f"and {t(8, 8, 'qps'):.2f}",
+        "p50_measured": f"and measured {t(4, 1, 'p50'):.2f} and {t(8, 1, 'p50'):.2f}",
+        "offload": "Offload 50355733142 at the same SHA",
+        "failed": "Offload 50353771751 and 50354740486",
+    }
+
+
+def test_the_outcome_s_prose_numbers_follow_from_its_values() -> None:
+    o = json.loads((RESULTS / "lead_served_nq_outcome.json").read_text())
+    run = json.loads((RESULTS / "lead_served_nq.json").read_text())
+    pred = json.loads((RESULTS / "lead_served_nq_prediction.json").read_text())
+    prose = " ".join(o[k] for k in ls.PROSE)
+    for key, frag in outcome_fragments(o, run).items():
+        assert frag in prose, key
+    assert (o["held"], o["of"], o["missed"]) == (14, 14, [])
+    assert run["machine"]["extension_build"] == "release" and run["where"].startswith("GitHub")
+    assert "1,500 s" in o["runs"] and run["machine"]["cpu"] in o["runs"]
+    assert run["machine"]["cpu"] in o["limits"]
+    busy = [r[a]["server_vcpus"] for r in o["summary"] if r["clients"] == 8 for a in ls.ARMS]
+    assert f"({min(busy):.2f} to {max(busy):.2f} of 3 server vCPUs busy" in prose
+    # what I expected, as the prediction wrote it
+    m = pred["model"]
+    for x in ("cpu_4", "cpu_8", "qps_4", "qps_8"):
+        assert str(m[x]) in pred["basis"], x
+    assert (
+        f"({m['cpu_4']:.3f} and {m['cpu_8']:.3f} of the shard CPU, {m['qps_4']:.2f} and "
+        f"{m['qps_8']:.2f} times the q/s;" in o["against_my_expectations"]
+    )
+    assert "p50 near 1.45 times at 4 shards and 1.25 at 8" in pred["basis"]
+    assert "p50 near 1.45 times at 4 shards and 1.25 at 8" in o["against_my_expectations"]
+
+
+def test_the_outcome_command_rescores_the_committed_run(tmp_path) -> None:
+    import shutil
+    import subprocess
+    import sys
+
+    for name in ("lead_served_nq.json", "lead_served_nq_outcome.json"):
+        shutil.copy(RESULTS / name, tmp_path / name)
+    out = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "search_engine.bench.lead_served",
+            "outcome",
+            "lead_served_nq",
+            str(tmp_path),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "14 of 14 held" in out.stdout
+    assert json.loads((tmp_path / "lead_served_nq_outcome.json").read_text()) == json.loads(
+        (RESULTS / "lead_served_nq_outcome.json").read_text()
+    )
