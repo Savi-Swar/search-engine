@@ -255,3 +255,27 @@ def test_main_sums_the_check_over_datasets(tmp_path, monkeypatch) -> None:
     sl.main()
     assert saved["shard_check"] == {"datasets": ["a", "b"], "queries": 20, "mismatched_queries": 5}
     assert [r["dataset"] for r in saved["results"]] == ["a", "b", "c"]
+
+
+def test_candidates_are_read_from_the_file_once(tmp_path, monkeypatch) -> None:
+    counts = np.array([2, 0, 3])
+    np.savez(
+        tmp_path / "s.npz",
+        pos=np.arange(5),
+        score=np.arange(5, dtype=np.float32)[::-1],
+        counts=counts,
+        meta=np.array(json.dumps({"slice": 0})),
+    )
+    reads: list[str] = []
+    real = np.lib.npyio.NpzFile.__getitem__
+
+    def counted(self, key):
+        reads.append(key)
+        return real(self, key)
+
+    monkeypatch.setattr(np.lib.npyio.NpzFile, "__getitem__", counted)
+    meta, c = sl.load_candidates(tmp_path / "s.npz")
+    assert sorted(reads) == ["counts", "meta", "pos", "score"]
+    assert meta == {"slice": 0}
+    assert [p.tolist() for p, _ in c] == [[0, 1], [], [2, 3, 4]]
+    assert [s.tolist() for _, s in c] == [[4.0, 3.0], [], [2.0, 1.0, 0.0]]

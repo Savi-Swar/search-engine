@@ -261,11 +261,15 @@ def _unflat(path: Path) -> SparseBatch:
 
 
 def load_candidates(path: Path):
-    z = np.load(path)
-    meta = json.loads(str(z["meta"]))
-    ends = np.cumsum(z["counts"])
-    starts = ends - z["counts"]
-    c = [(z["pos"][s:e], z["score"][s:e]) for s, e in zip(starts, ends, strict=True)]
+    # Each array is read once: ``z[key]`` reads the whole array from the file
+    # every time, and a slice of it keeps that copy alive, so reading per
+    # query held one copy per query (22 GiB on Quora, probe v3).
+    with np.load(path) as z:
+        meta = json.loads(str(z["meta"]))
+        counts, pos, score = z["counts"], z["pos"], z["score"]
+    ends = np.cumsum(counts)
+    starts = ends - counts
+    c = [(pos[s:e], score[s:e]) for s, e in zip(starts, ends, strict=True)]
     return meta, c
 
 
