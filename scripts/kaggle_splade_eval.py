@@ -31,6 +31,7 @@ import json
 import os
 import shutil
 import subprocess
+import time
 
 SHA = "__SHA__"
 REPO_URL = "https://github.com/Savi-Swar/search-engine.git"
@@ -71,7 +72,15 @@ def main() -> int:
     model = os.path.dirname(weights[0])
     digest = sha256(weights[0])
     print(f"model {model} sha256 {digest}", flush=True)
-    subprocess.run(f"git clone -q {REPO_URL} {REPO}", shell=True, check=True)
+    # GitHub answers a clone with a 503 now and then (probe v1, 2026-12-18)
+    for attempt in range(5):
+        if subprocess.run(f"git clone -q {REPO_URL} {REPO}", shell=True).returncode == 0:
+            break
+        print(f"clone failed (attempt {attempt + 1} of 5); retrying in 60 s", flush=True)
+        shutil.rmtree(REPO, ignore_errors=True)
+        time.sleep(60)
+    else:
+        raise SystemExit("git clone failed 5 times")
     sh(f"git checkout -q {SHA}")
     sh(f"curl -sSf -o /tmp/rustup.sh {RUSTUP} && sh /tmp/rustup.sh -y -q --profile minimal")
     sh("pip install -q uv")
