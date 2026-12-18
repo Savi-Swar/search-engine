@@ -273,3 +273,54 @@ def test_a_value_exactly_at_its_bound_holds(monkeypatch) -> None:
     scored = sl.score({})
     assert {c["op"] for c in scored} == {"eq", "ge", "le"}
     assert all(c["held"] for c in scored)
+
+
+def _nq_run() -> dict:
+    import json
+
+    from search_engine.bench import loadgen
+
+    return json.loads((loadgen.REPO / "results/shard_lead_nq.json").read_text())
+
+
+def _held(scored: list[dict], cid: str) -> bool:
+    return next(c["held"] for c in scored if c["id"] == cid)
+
+
+def test_a_mismatch_in_any_floored_arm_of_any_layout_breaks_exact() -> None:
+    import copy
+
+    run = _nq_run()
+    assert _held(sl.score(run), "exact")
+    arms = set()
+    for i, lay in enumerate(run["layouts"]):
+        for arm in lay["mismatches"]:
+            arms.add(arm)
+            bad = copy.deepcopy(run)
+            bad["layouts"][i]["mismatches"][arm] = 1
+            assert sl.claim_values(bad)["exact"] == 1, (lay["shards"], arm)
+            assert not _held(sl.score(bad), "exact"), (lay["shards"], arm)
+    assert arms == {"lead", "seq", "oracle", "whole"}
+    assert sorted(lay["shards"] for lay in run["layouts"]) == [1, 4, 8]
+
+
+def test_a_steps_drift_at_any_layout_breaks_the_repeat_claim(monkeypatch) -> None:
+    import copy
+
+    run = _nq_run()
+    floor = {
+        "layouts": [
+            {"shards": lay["shards"], "steps_per_query": dict(lay["steps_per_query"])}
+            for lay in run["layouts"]
+        ]
+    }
+    orig = sl.claim_values
+    assert orig(run, floor)["repeat_floor"] == 0
+    for i, lay in enumerate(floor["layouts"]):
+        for arm in ("indep", "seq", "oracle"):
+            moved = copy.deepcopy(floor)
+            moved["layouts"][i]["steps_per_query"][arm] += 0.5
+            assert orig(run, moved)["repeat_floor"] == 0.5, (lay["shards"], arm)
+            monkeypatch.setattr(sl, "claim_values", lambda r, m=moved: orig(r, m))
+            assert not _held(sl.score(run), "repeat_floor"), (lay["shards"], arm)
+            monkeypatch.setattr(sl, "claim_values", orig)
