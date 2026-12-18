@@ -350,7 +350,13 @@ def test_cpu_per_query_is_the_mean_over_both_runs_of_an_arm(monkeypatch) -> None
 
     def fake(ixs, q, k, stats, arm, floors):
         calls.append(arm)
-        return {"steps": 7, "scored": 1, "cpu_ns": 1_000_000, "top": []}
+        return {
+            "steps": 7,
+            "scored": 1,
+            "cpu_ns": 1_000_000,
+            "cpu_by_shard": [1_000_000],
+            "top": [],
+        }
 
     monkeypatch.setattr(sf, "search", fake)
     queries = ["a", "b", "c"]

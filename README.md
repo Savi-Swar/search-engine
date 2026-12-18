@@ -1142,6 +1142,23 @@ The split is real work: with the four shard searches never running at once (`one
 
 Every floored top k was the same as without a floor. With the oracle floor, 4 shards took 0.869 of one unfloored index's steps and 0.648 of the unfloored 4-shard CPU per query, so the split's excess is the threshold's warm-up, paid once per shard. The deployable term floor removed 0.10 of the excess at 0.974 of the CPU, under the quarter predicted: it halved the documents scored in full, but MaxScore's steps fall only when a list leaves the essential set, and a one-term floor rarely gets there. Sequential shards removed 0.75 of the excess at 0.811 of the CPU, at the price of a second round. The term floor is not served; the next step is a two-round protocol (one shard first, its k-th score the others' floor), measured served before it is recommended.
 
+**Two rounds: one shard first.** `bench/shard_lead.py` runs that protocol in the same harness: shard 0 searches with no floor, then every other shard from shard 0's k-th score (`lead`), beside no floor, sequential shards and the oracle. Rounds cost latency, which one thread cannot time, so each run also records the CPU on its critical path: the slowest shard's per round, summed over rounds. Same runner type, a different CPU (`Intel Xeon 6975P-C`, `results/shard_lead_nq.json`); 11 of 11 claims written before the run held (`results/shard_lead_nq_prediction.json`, `results/shard_lead_nq_outcome.json`).
+
+<!-- BEGIN GENERATED: shard_lead -->
+| Shards (in process, summed statistics) | Arm | Rounds | Steps per query (exact) | Share of the split's excess removed | CPU over no floor | Critical-path CPU over no floor |
+|---:|---|---:|---:|---:|---:|---:|
+| 4 | indep | 1 | 106,305 |  | 1.000 | 1.00 |
+| 4 | lead | 2 | 93,762 | 0.50 | 0.855 | 1.72 |
+| 4 | seq | S | 87,381 | 0.75 | 0.793 | 2.99 |
+| 4 | oracle | 1 (not deployable) | 70,513 | 1.42 | 0.623 | 0.61 |
+| 8 | indep | 1 | 121,959 |  | 1.000 | 1.00 |
+| 8 | lead | 2 | 104,334 | 0.43 | 0.824 | 1.70 |
+| 8 | seq | S | 86,936 | 0.86 | 0.681 | 5.02 |
+| 8 | oracle | 1 (not deployable) | 69,849 | 1.28 | 0.535 | 0.53 |
+<!-- END GENERATED: shard_lead -->
+
+Two rounds removed half of the 4-shard excess (0.50) at 0.855 of the CPU per query, and 0.43 at 8 shards at 0.824, with every top k unchanged; the price is a critical path 1.72 times the unfloored one at 4 shards, before the second round's network trip. A loaded server could spend the saved CPU on other queries, and a lone query waits longer, so the next step is the two rounds in `se-shard` and `se-coordinator` behind a flag, measured served: loaded q/s against one-client p50 and p99.
+
 ### Click logging and interleaving
 
 Online evaluation infrastructure for the learning-to-rank row: `/search?interleave=bm25,hybrid` merges two rankers' lists by team draft and tags each result with its team, `POST /click` records clicks against the returned `query_id`, and `/interleaving` reports wins per ranker with a 95% confidence interval (`SE_CLICK_LOG` turns it on; the log is JSONL with no user identifiers). Before any real traffic exists, the harness is checked with simulated users on SciFact: ranker A is our BM25, ranker B is the same index with length normalisation off (`b = 0`), a known worse ranker (nDCG@10 0.6777 against 0.6655, a gap of 1.22 points). Users follow a cascade click model over the qrels: click a relevant result with probability 0.7, stop after a click with probability 0.5, never click a non-relevant one. Impressions and clicks go through the same `ClickLog` the server writes.

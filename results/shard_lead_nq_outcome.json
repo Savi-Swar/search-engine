@@ -1,0 +1,277 @@
+{
+  "run": "results/shard_lead_nq.json",
+  "prediction": "results/shard_lead_nq_prediction.json",
+  "cpu": "Intel(R) Xeon(R) 6975P-C",
+  "extension_build": "release",
+  "held": 11,
+  "of": 11,
+  "missed": [],
+  "claims": [
+    {
+      "id": "exact",
+      "what": "top-k mismatches: every floored arm against indep, 4 and 8 shards against the whole index",
+      "value": 0,
+      "op": "eq",
+      "bound": 0,
+      "held": true
+    },
+    {
+      "id": "steps_repeat",
+      "what": "timed runs whose steps differ from the exact pass",
+      "value": 0,
+      "op": "eq",
+      "bound": 0,
+      "held": true
+    },
+    {
+      "id": "repeat_floor",
+      "what": "indep, seq and oracle steps per query at 1, 4 and 8 shards: summed distance from shard_floor_nq's",
+      "value": 0.0,
+      "op": "eq",
+      "bound": 0,
+      "held": true
+    },
+    {
+      "id": "lead_excess_4",
+      "what": "two rounds remove at least 40% of the 4-shard split's excess steps",
+      "value": 0.4986451583286358,
+      "op": "ge",
+      "bound": 0.4,
+      "held": true
+    },
+    {
+      "id": "lead_excess_8",
+      "what": "two rounds remove at least 30% of the 8-shard split's excess steps",
+      "value": 0.43191604984093473,
+      "op": "ge",
+      "bound": 0.3,
+      "held": true
+    },
+    {
+      "id": "lead_cpu_4",
+      "what": "the lead arm's CPU per query at 4 shards, over indep's",
+      "value": 0.8550177022510216,
+      "op": "le",
+      "bound": 0.93,
+      "held": true
+    },
+    {
+      "id": "lead_critical_4_low",
+      "what": "the second round costs latency: lead's critical-path CPU at 4 shards at least 1.3 times indep's",
+      "value": 1.7220582375923466,
+      "op": "ge",
+      "bound": 1.3,
+      "held": true
+    },
+    {
+      "id": "lead_critical_4_high",
+      "what": "but less than twice indep's",
+      "value": 1.7220582375923466,
+      "op": "le",
+      "bound": 2.0,
+      "held": true
+    },
+    {
+      "id": "lead_critical_8_high",
+      "what": "and less than twice indep's at 8 shards",
+      "value": 1.6975169983420466,
+      "op": "le",
+      "bound": 2.0,
+      "held": true
+    },
+    {
+      "id": "cpu_aa",
+      "what": "A/A on total CPU: the largest distance from 1 over the 4- and 8-shard blocks",
+      "value": 0.003440088343757308,
+      "op": "le",
+      "bound": 0.02,
+      "held": true
+    },
+    {
+      "id": "critical_aa",
+      "what": "A/A on critical-path CPU, the same",
+      "value": 0.0042162856493428436,
+      "op": "le",
+      "bound": 0.03,
+      "held": true
+    }
+  ],
+  "ratios": {
+    "1": {
+      "steps_over_indep": {
+        "lead": 1.0,
+        "seq": 1.0,
+        "oracle": 0.8803314109474502
+      },
+      "steps_over_one_shard": {
+        "indep": 1.0,
+        "lead": 1.0,
+        "seq": 1.0,
+        "oracle": 0.8803314109474502
+      }
+    },
+    "4": {
+      "steps_over_indep": {
+        "lead": 0.8820130553316269,
+        "seq": 0.8219867134961846,
+        "oracle": 0.6633119839327917
+      },
+      "steps_over_one_shard": {
+        "indep": 1.3099550736968373,
+        "lead": 1.1553974768985138,
+        "seq": 1.0767656658557154,
+        "oracle": 0.8689088987966754
+      },
+      "excess_removed": {
+        "lead": 0.4986451583286358,
+        "seq": 0.7523329270267121,
+        "oracle": 1.4229358133738537
+      },
+      "cpu_over_indep": {
+        "indep": 1.0,
+        "lead": 0.8550177022510216,
+        "seq": 0.7927947341944953,
+        "oracle": 0.6233415662178876,
+        "indep2": 1.0032440090974553
+      },
+      "cpu_over_indep_blocks": {
+        "indep": [
+          1.0,
+          1.0
+        ],
+        "lead": [
+          0.8550815108706045,
+          0.8549538936314387
+        ],
+        "seq": [
+          0.7929642697917503,
+          0.7926251985972403
+        ],
+        "oracle": [
+          0.6237395318834181,
+          0.622943600552357
+        ],
+        "indep2": [
+          1.0034400883437573,
+          1.003047929851153
+        ]
+      },
+      "cpu_aa_noise": 0.003440088343757308,
+      "critical_over_indep": {
+        "indep": 1.0,
+        "lead": 1.7220582375923466,
+        "seq": 2.9877840872627024,
+        "oracle": 0.6075584434650285,
+        "indep2": 1.0037095433813699
+      },
+      "critical_over_indep_blocks": {
+        "indep": [
+          1.0,
+          1.0
+        ],
+        "lead": [
+          1.7219314156643521,
+          1.722185059520341
+        ],
+        "seq": [
+          2.988774080407354,
+          2.9867940941180513
+        ],
+        "oracle": [
+          0.6078390296845374,
+          0.6072778572455197
+        ],
+        "indep2": [
+          1.0042162856493428,
+          1.0032028011133969
+        ]
+      },
+      "critical_aa_noise": 0.0042162856493428436,
+      "steps_off": 0
+    },
+    "8": {
+      "steps_over_indep": {
+        "lead": 0.8554808448106143,
+        "seq": 0.7128261736269136,
+        "oracle": 0.5727248488393095
+      },
+      "steps_over_one_shard": {
+        "indep": 1.5028556601650351,
+        "lead": 1.2856642297863978,
+        "seq": 1.0712748497489912,
+        "oracle": 0.8607227807953205
+      },
+      "excess_removed": {
+        "lead": 0.43191604984093473,
+        "seq": 0.8582598240505055,
+        "oracle": 1.2769725593999863
+      },
+      "cpu_over_indep": {
+        "indep": 1.0,
+        "lead": 0.8238805271261505,
+        "seq": 0.6808408921591145,
+        "oracle": 0.5348422706731473,
+        "indep2": 1.0020653248269593
+      },
+      "cpu_over_indep_blocks": {
+        "indep": [
+          1.0,
+          1.0
+        ],
+        "lead": [
+          0.8254191660220563,
+          0.8223418882302445
+        ],
+        "seq": [
+          0.6828568325954868,
+          0.6788249517227422
+        ],
+        "oracle": [
+          0.5383117107393858,
+          0.5313728306069087
+        ],
+        "indep2": [
+          1.001757267861989,
+          1.0023733817919296
+        ]
+      },
+      "cpu_aa_noise": 0.002373381791929585,
+      "critical_over_indep": {
+        "indep": 1.0,
+        "lead": 1.6975169983420466,
+        "seq": 5.020598550527975,
+        "oracle": 0.5275722288299511,
+        "indep2": 1.0026692022871804
+      },
+      "critical_over_indep_blocks": {
+        "indep": [
+          1.0,
+          1.0
+        ],
+        "lead": [
+          1.6982805737977378,
+          1.6967534228863554
+        ],
+        "seq": [
+          5.037035439929608,
+          5.004161661126341
+        ],
+        "oracle": [
+          0.5318428558423763,
+          0.5233016018175258
+        ],
+        "indep2": [
+          1.002514353464471,
+          1.0028240511098898
+        ]
+      },
+      "critical_aa_noise": 0.0028240511098898136,
+      "steps_off": 0
+    }
+  },
+  "reading": "Exact: no top-10 mismatch over 3,452 queries, 3 floored arms and 3 layouts, and indep, seq and oracle repeated shard_floor's NQ step counts exactly. Two rounds (shard 0 first, its k-th score the others' floor) removed 0.50 of the 4-shard split's excess steps and 0.43 of the 8-shard one's, at 0.855 and 0.824 of the unfloored CPU per query; sequential shards 0.75 and 0.86, in S rounds. The second round is paid on the critical path: the CPU of shard 0 plus the slowest other shard came to 1.72 times the unfloored layout's at 4 shards (0.98 to 1.68 ms of CPU) and 1.70 at 8 (2.99 and 5.02 for sequential shards). A/A within 0.34% on total CPU and 0.42% on the critical path.",
+  "against_my_expectations": "Close to the basis: I expected about half of the 4-shard excess from SciFact's share of seq's, and the lead removed half. At 8 shards it removed less than at 4, as on SciFact, but its CPU saving was larger (0.824 of the unfloored CPU against 0.855), with seven shards floored instead of three.",
+  "limits": "In process, one thread, one query at a time. The critical path is CPU, not time: it leaves out the second round's network trip and any queueing, and a loaded server spends the saved CPU on other queries, which is what served q/s would show. Shard 0 always leads; a round-robin split makes the shards alike, so which one leads should matter little, which this run does not test. One run on one runner (Intel(R) Xeon(R) 6975P-C).",
+  "next": "As the prediction's decision says: build the two rounds into se-shard (floor= on /search) and se-coordinator behind a flag, and A/B them served: loaded q/s, where the CPU saving should show, and one-client p50 and p99, where the second round costs.",
+  "runs": "Prediction pushed at 46a5248 before either run. The first NQ attempt, offload 50312062446 at that SHA, failed after 168 s in the BEIR download (a connection timeout), before any index was built, and left no results. The rerun, offload 50313036076 at the same SHA (Intel(R) Xeon(R) 6975P-C, release, 1,519 s, rc 0), is this run. Basis: SciFact smoke offload 50309987733 at 82c6634."
+}
