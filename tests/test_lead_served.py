@@ -1,10 +1,13 @@
 """bench/lead_served.py: the summary and the claims, on a made-up run."""
 
 import copy
+import json
+import statistics as st
 
 import pytest
 
 from search_engine.bench import lead_served as ls
+from search_engine.bench import loadgen
 
 
 def fake_row(arm: str, clients: int, shards: int, rank: int) -> dict:
@@ -111,6 +114,7 @@ def test_the_claims_hold_on_the_made_up_run_and_count_every_fault() -> None:
     assert v["cpu_4"] == pytest.approx(0.85) and v["qps_8"] == pytest.approx(1.15)
     assert v["p50_4_low"] == v["p50_4_high"] == pytest.approx(1.4)
     assert v["p99_4_high"] == pytest.approx(1.3)
+    assert v["qps_4_resolved"] == pytest.approx(0.15 - 0.03)
     assert all(c["held"] for c in ls.score(run))
     assert {c[0] for c in ls.CLAIMS} == set(v)
     assert {c[2] for c in ls.CLAIMS} == {"eq", "ge", "le"}
@@ -169,3 +173,87 @@ def test_the_claims_hold_on_the_made_up_run_and_count_every_fault() -> None:
 def test_a_value_exactly_at_its_bound_holds(monkeypatch) -> None:
     monkeypatch.setattr(ls, "claim_values", lambda run: {c[0]: c[3] for c in ls.CLAIMS})
     assert all(c["held"] for c in ls.score({}))
+
+
+# The prediction's basis (results/lead_served_nq_prediction.json), rebuilt
+# from the committed files it names.
+RESULTS = loadgen.REPO / "results"
+
+
+def basis_numbers() -> dict:
+    lead = json.loads((RESULTS / "shard_lead_nq.json").read_text())
+    ip = {}
+    for lay in lead["layouts"]:
+        if lay.get("blocks"):
+            ip[lay["shards"]] = {
+                a: st.median(b["cpu_ms_per_query"][a] for b in lay["blocks"])
+                for a in ("indep", "lead")
+            }
+    prof = {
+        c["id"]: c["value"]
+        for c in json.loads((RESULTS / "shard_prof_nq_outcome.json").read_text())["claims"]
+    }
+    rs = {
+        (r["shards"], r["clients"]): r["rs"]
+        for r in json.loads((RESULTS / "shard_rs_nq.json").read_text())["summary"]
+    }
+    sm = {
+        (r["shards"], r["clients"]): r
+        for r in json.loads((RESULTS / "lead_served_smoke.json").read_text())["summary"]
+    }
+    return {
+        "inproc_cpu_ratio_4": ip[4]["lead"] / ip[4]["indep"],
+        "inproc_cpu_ratio_8": ip[8]["lead"] / ip[8]["indep"],
+        "inproc_indep_ms_8": ip[8]["indep"],
+        "search_share_4": prof["search_share_4"],
+        "outside_ms_per_request_4": prof["outside_4"],
+        "served_slowdown_4_8": prof["slowdown_4_8"],
+        "rs_shard_cpu_ms_4_8": rs[(4, 8)]["shard_cpu_ms_per_query"],
+        "rs_coord_cpu_ms_4_8": rs[(4, 8)]["coordinator_cpu_ms_per_query"],
+        "rs_server_vcpus_4_8": rs[(4, 8)]["server_vcpus"],
+        "rs_p50_4_1": rs[(4, 1)]["p50"],
+        "smoke_cpu_4_8": sm[(4, 8)]["two_over_one"]["shard_cpu_ms_per_query"],
+        "smoke_qps_4_8": sm[(4, 8)]["two_over_one"]["qps"],
+        "smoke_server_vcpus_4_8": sm[(4, 8)]["one"]["server_vcpus"],
+        "smoke_coord_ratio_4_8": sm[(4, 8)]["two_over_one"]["coordinator_cpu_ms_per_query"],
+        "smoke_p50_4_1": sm[(4, 1)]["two_over_one"]["p50"],
+        "smoke_p50_8_1": sm[(8, 1)]["two_over_one"]["p50"],
+        "smoke_p99_4_1": sm[(4, 1)]["two_over_one"]["p99"],
+        "smoke_qps_spread_max": max(r[a]["qps_spread"] for r in sm.values() for a in ls.ARMS),
+    }
+
+
+def model(b: dict) -> dict:
+    cpu4 = b["search_share_4"] * b["inproc_cpu_ratio_4"] + (1 - b["search_share_4"])
+    shard8 = b["served_slowdown_4_8"] * b["inproc_indep_ms_8"] + 8 * b["outside_ms_per_request_4"]
+    share8 = b["served_slowdown_4_8"] * b["inproc_indep_ms_8"] / shard8
+    cpu8 = share8 * b["inproc_cpu_ratio_8"] + (1 - share8)
+    one4 = b["rs_shard_cpu_ms_4_8"] + b["rs_coord_cpu_ms_4_8"]
+    qps4 = one4 / (cpu4 * b["rs_shard_cpu_ms_4_8"] + b["rs_coord_cpu_ms_4_8"])
+    coord8 = 2 * b["rs_coord_cpu_ms_4_8"]
+    qps8 = (shard8 + coord8) / (cpu8 * shard8 + coord8)
+    return {
+        "cpu_4": cpu4,
+        "cpu_8": cpu8,
+        "share_8": share8,
+        "shard_ms_8": shard8,
+        "qps_4": qps4,
+        "qps_8": qps8,
+    }
+
+
+def test_the_prediction_basis_rebuilds_from_the_committed_runs() -> None:
+    pred = json.loads((RESULTS / "lead_served_nq_prediction.json").read_text())
+    b = basis_numbers()
+    assert pred["basis_numbers"] == {k: round(v, 3) for k, v in b.items()}
+    assert pred["model"] == {k: round(v, 3) for k, v in model(b).items()}
+    assert [(c["id"], c["what"], c["op"], c["bound"]) for c in pred["claims"]] == [
+        tuple(c) for c in ls.CLAIMS
+    ]
+    # every number the basis prose quotes is one of them, as written
+    for key in ("inproc_cpu_ratio_4", "search_share_4", "rs_server_vcpus_4_8", "smoke_p50_4_1"):
+        assert str(pred["basis_numbers"][key]) in pred["basis"], key
+    for key in ("cpu_4", "cpu_8", "qps_4", "qps_8"):
+        assert str(pred["model"][key]) in pred["basis"], key
+    smoke = json.loads((RESULTS / "lead_served_smoke.json").read_text())
+    assert all(c["held"] for c in ls.score(smoke) if c["op"] == "eq")
