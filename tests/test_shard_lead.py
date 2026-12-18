@@ -101,3 +101,47 @@ def test_the_ratios_follow_from_the_steps_and_blocks() -> None:
     assert r["4"]["critical_aa_noise"] == pytest.approx(0.04)
     assert r["4"]["steps_off"] == 2
     assert "excess_removed" not in r["1"] and "cpu_over_indep" not in r["1"]
+
+
+def test_the_prediction_holds_the_module_s_claims_and_its_basis() -> None:
+    import json
+
+    from search_engine.bench import loadgen
+
+    res = loadgen.REPO / "results"
+    pred = json.loads((res / "shard_lead_nq_prediction.json").read_text())
+    assert [(c["id"], c["what"], c["op"], c["bound"]) for c in pred["claims"]] == [
+        tuple(c) for c in sl.CLAIMS
+    ]
+    assert pred["pushed_before_the_run"] is True
+    smoke = json.loads((res / "shard_lead_smoke.json").read_text())
+    fsm = json.loads((res / "shard_floor_smoke.json").read_text())
+    assert smoke["machine"]["extension_build"] == "release"
+    b = pred["basis"]
+    assert b["smoke"]["claims_on_smoke"] == sl.claim_values(smoke, fsm)
+    assert b["smoke"]["claims_on_smoke"]["repeat_floor"] == 0
+    r = sl.ratios(smoke)
+    assert b["smoke"]["excess_removed_4"] == r["4"]["excess_removed"]
+    nqf = json.loads((res / "shard_floor_nq_outcome.json").read_text())
+    assert b["nq_shard_floor"]["excess_removed_4"] == nqf["ratios"]["4"]["excess_removed"]
+    text = " ".join(b["reasoning"])
+    lead4, seq4 = r["4"]["excess_removed"]["lead"], r["4"]["excess_removed"]["seq"]
+    nq_seq4 = nqf["ratios"]["4"]["excess_removed"]["seq"]
+    for frag in (
+        f"removed {lead4:.2f} of the 4-shard",
+        f"removed {seq4:.2f}, about {lead4 / seq4:.2f}",
+        f"NQ seq removed {nq_seq4:.2f}",
+        f"about {nq_seq4 * lead4 / seq4:.2f}",
+        f"SciFact {r['8']['excess_removed']['lead']:.2f} at 8 against {lead4:.2f} at 4",
+        f"(SciFact {r['4']['cpu_over_indep']['lead']:.2f})",
+        f"SciFact {r['4']['critical_over_indep']['lead']:.2f} at 4, "
+        f"{r['8']['critical_over_indep']['lead']:.2f} at 8",
+        f"(SciFact {r['8']['critical_aa_noise']:.1%} at 8)",
+        f"within {nqf['ratios']['4']['aa_noise']:.2%}",
+    ):
+        assert frag in text, frag
+    gaps = [
+        abs(nqf["ratios"]["4"]["cpu_over_indep"][a] - nqf["ratios"]["4"]["steps_over_indep"][a])
+        for a in ("term", "seq", "oracle")
+    ]
+    assert f"largest gap {max(gaps):.3f}" in text

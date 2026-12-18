@@ -73,12 +73,81 @@ def ratios(run: dict) -> dict:
     return out
 
 
-# (id, what, op, bound): filled in from the smoke run before the prediction
-CLAIMS: list[tuple[str, str, str, float]] = []
+# shard_floor's NQ run: the same harness, evaluator and statistics, so the
+# arms both runs have must repeat its step counts exactly
+FLOOR_RUN = "shard_floor_nq.json"
+
+# (id, what, op, bound), frozen in results/shard_lead_nq_prediction.json
+CLAIMS: list[tuple[str, str, str, float]] = [
+    (
+        "exact",
+        "top-k mismatches: every floored arm against indep, 4 and 8 shards against the whole index",
+        "eq",
+        0,
+    ),
+    ("steps_repeat", "timed runs whose steps differ from the exact pass", "eq", 0),
+    (
+        "repeat_floor",
+        "indep, seq and oracle steps per query at 1, 4 and 8 shards: "
+        "summed distance from shard_floor_nq's",
+        "eq",
+        0,
+    ),
+    (
+        "lead_excess_4",
+        "two rounds remove at least 40% of the 4-shard split's excess steps",
+        "ge",
+        0.40,
+    ),
+    (
+        "lead_excess_8",
+        "two rounds remove at least 30% of the 8-shard split's excess steps",
+        "ge",
+        0.30,
+    ),
+    ("lead_cpu_4", "the lead arm's CPU per query at 4 shards, over indep's", "le", 0.93),
+    (
+        "lead_critical_4_low",
+        "the second round costs latency: lead's critical-path CPU "
+        "at 4 shards at least 1.3 times indep's",
+        "ge",
+        1.30,
+    ),
+    ("lead_critical_4_high", "but less than twice indep's", "le", 2.00),
+    ("lead_critical_8_high", "and less than twice indep's at 8 shards", "le", 2.00),
+    (
+        "cpu_aa",
+        "A/A on total CPU: the largest distance from 1 over the 4- and 8-shard blocks",
+        "le",
+        0.02,
+    ),
+    ("critical_aa", "A/A on critical-path CPU, the same", "le", 0.03),
+]
 
 
-def claim_values(run: dict) -> dict[str, float]:
-    return {}
+def claim_values(run: dict, floor_run: dict | None = None) -> dict[str, float]:
+    if floor_run is None:
+        floor_run = json.loads((loadgen.REPO / "results" / FLOOR_RUN).read_text())
+    r = ratios(run)
+    lays = {lay["shards"]: lay for lay in run["layouts"]}
+    fl = {lay["shards"]: lay["steps_per_query"] for lay in floor_run["layouts"]}
+    return {
+        "exact": sum(sum(lay["mismatches"].values()) for lay in lays.values()),
+        "steps_repeat": sum(x.get("steps_off", 0) for x in r.values()),
+        "repeat_floor": sum(
+            abs(lays[s]["steps_per_query"][a] - fl[s][a])
+            for s in (1, 4, 8)
+            for a in ("indep", "seq", "oracle")
+        ),
+        "lead_excess_4": r["4"]["excess_removed"]["lead"],
+        "lead_excess_8": r["8"]["excess_removed"]["lead"],
+        "lead_cpu_4": r["4"]["cpu_over_indep"]["lead"],
+        "lead_critical_4_low": r["4"]["critical_over_indep"]["lead"],
+        "lead_critical_4_high": r["4"]["critical_over_indep"]["lead"],
+        "lead_critical_8_high": r["8"]["critical_over_indep"]["lead"],
+        "cpu_aa": max(r[s]["cpu_aa_noise"] for s in ("4", "8")),
+        "critical_aa": max(r[s]["critical_aa_noise"] for s in ("4", "8")),
+    }
 
 
 def score(run: dict) -> list[dict]:
