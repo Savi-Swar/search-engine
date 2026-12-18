@@ -223,3 +223,53 @@ def test_the_outcome_command_rescores_the_committed_run(tmp_path) -> None:
     assert json.loads((tmp_path / "shard_lead_nq_outcome.json").read_text()) == json.loads(
         (res / "shard_lead_nq_outcome.json").read_text()
     )
+
+
+def test_a_block_s_critical_path_takes_each_arm_s_rounds(monkeypatch) -> None:
+    def fake(ixs, q, k, stats, arm, floors):
+        return {
+            "steps": 7,
+            "scored": 1,
+            "cpu_ns": 6_000_000,
+            "cpu_by_shard": [1_000_000, 2_000_000, 3_000_000],
+            "top": [],
+        }
+
+    monkeypatch.setattr(sf, "search", fake)
+    steps = {a: {"steps": [7, 7]} for a in sl.ARMS[:-1]}
+    b = sf.timed_block([], ["a", "b"], 5, None, [{}, {}], steps, sl.ARMS)
+    assert b["cpu_ms_per_query"] == {a: 6.0 for a in sl.ARMS}
+    assert b["critical_ms_per_query"] == {
+        "indep": 3.0,
+        "lead": 4.0,
+        "seq": 6.0,
+        "oracle": 3.0,
+        "indep2": 3.0,
+    }
+    assert b["critical_over_indep"]["lead"] == pytest.approx(4 / 3)
+
+
+def test_the_repeat_claim_adds_distances_both_ways() -> None:
+    import copy
+    import json
+
+    from search_engine.bench import loadgen
+
+    run = json.loads((loadgen.REPO / "results/shard_lead_nq.json").read_text())
+    floor = {
+        "layouts": [
+            {"shards": lay["shards"], "steps_per_query": dict(lay["steps_per_query"])}
+            for lay in copy.deepcopy(run)["layouts"]
+        ]
+    }
+    assert sl.claim_values(run, floor)["repeat_floor"] == 0
+    floor["layouts"][1]["steps_per_query"]["seq"] += 1
+    floor["layouts"][2]["steps_per_query"]["oracle"] -= 1
+    assert sl.claim_values(run, floor)["repeat_floor"] == 2
+
+
+def test_a_value_exactly_at_its_bound_holds(monkeypatch) -> None:
+    monkeypatch.setattr(sl, "claim_values", lambda run: {c[0]: c[3] for c in sl.CLAIMS})
+    scored = sl.score({})
+    assert {c["op"] for c in scored} == {"eq", "ge", "le"}
+    assert all(c["held"] for c in scored)
