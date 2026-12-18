@@ -1,0 +1,257 @@
+"""SPLADE scored slice by slice: the merged top k is one index's."""
+
+from __future__ import annotations
+
+import json
+
+import numpy as np
+import pytest
+
+from search_engine.bench import splade_slices as sl
+from search_engine.splade import SparseBatch, SparseIndex
+
+
+def batch(rng, n: int, vocab: int = 40, ties: bool = True) -> SparseBatch:
+    idx, val = [], []
+    for _ in range(n):
+        t = np.sort(rng.choice(vocab, size=rng.integers(1, 8), replace=False)).astype(np.int32)
+        # a coarse grid of weights makes equal scores common
+        v = (rng.integers(1, 4, size=len(t)) / 2 if ties else rng.random(len(t)) + 0.01).astype(
+            np.float32
+        )
+        idx.append(t)
+        val.append(v)
+    return SparseBatch(idx, val)
+
+
+def sliced(ids, docs, queries, k, size):
+    cands = []
+    for a, b in sl.slices(len(ids), size):
+        part = SparseBatch(docs.indices[a:b], docs.values[a:b])
+        index = SparseIndex([str(j) for j in range(b - a)], part, 40)
+        cands.append(sl.top_candidates(index, queries, k, a))
+    return [
+        [(ids[p], float(s)) for p, s in zip(pp, ss, strict=True)] for pp, ss in sl.merge(cands, k)
+    ]
+
+
+@pytest.mark.parametrize("size", [1, 7, 50, 199, 200, 1000])
+@pytest.mark.parametrize("ties", [True, False])
+def test_merged_slices_give_one_index_top_k(size: int, ties: bool) -> None:
+    pytest.importorskip("scipy")  # SparseIndex; in the bench group, not CI's
+    rng = np.random.default_rng(size)
+    ids = [f"d{i}" for i in range(200)]
+    docs, queries = batch(rng, 200, ties=ties), batch(rng, 30, ties=ties)
+    one = SparseIndex(ids, docs, 40).search(queries, k=10)
+    got = sliced(ids, docs, queries, 10, size)
+    assert all(sl.same_up_to_ties(a, b) for a, b in zip(got, one, strict=True))
+    if not ties:  # no equal scores: the very same lists
+        assert got == one
+    # the merged lists are in score order, ties by corpus position
+    for hits in got:
+        keys = [(-s, ids.index(d)) for d, s in hits]
+        assert keys == sorted(keys)
+
+
+def test_merge_keeps_the_best_k_across_slices_and_breaks_ties_by_position() -> None:
+    a = [(np.array([0, 1]), np.array([5.0, 2.0], np.float32))]
+    b = [(np.array([7, 3]), np.array([5.0, 4.0], np.float32))]
+    pos, score = sl.merge([b, a], 3)[0]
+    assert pos.tolist() == [0, 7, 3] and score.tolist() == [5.0, 5.0, 4.0]
+
+
+def test_a_query_with_no_hits_in_a_slice_merges() -> None:
+    empty = [(np.zeros(0, np.int64), np.zeros(0, np.float32))]
+    one = [(np.array([4]), np.array([1.5], np.float32))]
+    pos, score = sl.merge([empty, one, empty], 10)[0]
+    assert pos.tolist() == [4] and score.tolist() == [1.5]
+
+
+def test_same_up_to_ties() -> None:
+    a = [("x", 3.0), ("y", 2.0), ("z", 2.0)]
+    assert sl.same_up_to_ties(a, [("x", 3.0), ("y", 2.0), ("w", 2.0)])
+    assert not sl.same_up_to_ties(a, [("w", 3.0), ("y", 2.0), ("z", 2.0)])
+    assert not sl.same_up_to_ties(a, [("x", 3.0), ("y", 2.0), ("z", 1.0)])
+    assert not sl.same_up_to_ties(a, a[:2])
+    assert sl.same_up_to_ties([], [])
+
+
+def test_slices_cover_the_corpus_once() -> None:
+    assert sl.slices(10, 4) == [(0, 4), (4, 8), (8, 10)]
+    assert sl.slices(8, 4) == [(0, 4), (4, 8)]
+    assert sl.slices(3, 10) == [(0, 3)]
+
+
+# --- with a tiny model on the CPU ---------------------------------------
+
+
+@pytest.fixture
+def tiny(tmp_path):
+    pytest.importorskip("torch")
+    from test_train_resume import tiny_base
+
+    words = tiny_base(tmp_path / "model")
+    d = tmp_path / "data" / "toy"
+    (d / "qrels").mkdir(parents=True)
+    rng = np.random.default_rng(0)
+    with (d / "corpus.jsonl").open("w") as f:
+        for i in range(90):
+            n = int(rng.integers(1, 30))  # lengths vary, so batches vary
+            text = " ".join(words[int(j)] for j in rng.integers(0, 55, n))
+            f.write(json.dumps({"_id": f"d{i}", "title": "", "text": text}) + "\n")
+    with (d / "queries.jsonl").open("w") as f:
+        for i in range(12):
+            f.write(json.dumps({"_id": f"q{i}", "text": f"{words[i]} {words[i + 3]}"}) + "\n")
+    (d / "qrels" / "test.tsv").write_text(
+        "query-id\tcorpus-id\tscore\n" + "".join(f"q{i}\td{i * 7}\t1\n" for i in range(12))
+    )
+    return tmp_path
+
+
+def settings(root, **kw) -> dict:
+    return {
+        "slice_docs": 25,
+        "gpus": 1,
+        "batch_tokens": 200,
+        "doc_top_k": 16,
+        "max_length": 24,
+        "q_len": 8,
+        "amp": False,
+        "device": "cpu",
+        "k": 100,
+        "root": str(root / "data"),
+        **kw,
+    }
+
+
+def test_pooled_is_forward_on_the_same_batch(tiny) -> None:
+    import torch
+
+    from search_engine.splade import Splade
+
+    torch.set_num_threads(1)
+    m = Splade(str(tiny / "model"), dev="cpu", max_length=24)
+    m.model.eval()
+    texts = ["w1 w2 w3", "w4", "w5 w6 w7 w8 w9 w10 w11 w1 w2", "w54 w53"]
+    with torch.inference_mode():
+        want = m.forward(texts)
+    assert torch.equal(sl.pooled(m, texts, 24), want)
+
+
+def test_encode_matches_splade_encode(tiny) -> None:
+    import torch
+
+    from search_engine.splade import Splade
+
+    torch.set_num_threads(1)
+    m = Splade(str(tiny / "model"), dev="cpu", max_length=24)
+    texts = [" ".join(f"w{(i * j) % 55}" for j in range(i % 20 + 1)) for i in range(40)]
+    for top_k in (None, 5, 59):  # 59: more terms than have weight, so zeros come up
+        got = sl.encode(m, texts, 24, top_k, batch_tokens=100)
+        want = m.encode(texts, batch_size=7, top_k=top_k)
+        for gi, gv, wi, wv in zip(got.indices, got.values, want.indices, want.values, strict=True):
+            # the same terms where weights are clearly apart; float rounding by batch
+            a, b = (
+                dict(zip(gi.tolist(), gv.tolist(), strict=True)),
+                dict(zip(wi.tolist(), wv.tolist(), strict=True)),
+            )
+            for t in set(a) | set(b):
+                assert abs(a.get(t, 0.0) - b.get(t, 0.0)) < 1e-4
+            assert (gv > 0).all() and len(gi) <= (top_k or 60)
+
+
+@pytest.mark.parametrize("gpus", [1, 2])
+def test_a_sliced_run_is_exact_against_one_index(tiny, gpus: int) -> None:
+    import torch
+
+    torch.set_num_threads(1)
+    row = sl.run_dataset("toy", str(tiny / "model"), settings(tiny, gpus=gpus), check=True)
+    assert row["slices"] == 4 and row["num_docs"] == 90 and row["gpus"] == gpus
+    assert row["slice_gpu"] == [i % gpus for i in range(4)]
+    assert row["slice_check"]["mismatched_queries"] == 0
+    assert row["slice_check"]["queries"] == 12
+    assert 0 <= row["ndcg@10"] <= 1 and len(row["ndcg@10_by_query"]) == 12
+    # the same run in one slice scores the same
+    whole = sl.run_dataset("toy", str(tiny / "model"), settings(tiny, slice_docs=1000))
+    assert whole["slices"] == 1
+    assert whole["ndcg@10_by_query"] == row["ndcg@10_by_query"]
+
+
+def test_main_writes_rows_and_the_check(tiny, monkeypatch) -> None:
+    import sys
+
+    import torch
+
+    torch.set_num_threads(1)
+    saved: dict = {}
+    monkeypatch.setattr(sl, "save", lambda name, payload: saved.update(payload) or name)
+    monkeypatch.setattr(sl, "RESULTS_DIR", tiny)
+    (tiny / "beir_bm25.json").write_text(
+        json.dumps({"results": [{"dataset": "toy", "ndcg@10": 0.25}]})
+    )
+    real = sl.run_dataset
+    monkeypatch.setattr(
+        sl,
+        "run_dataset",
+        lambda n, m, a, check=False: real(n, m, {**a, "root": str(tiny / "data")}, check),
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["x", "toy", "--model", str(tiny / "model"), "--slice-docs", "30", "--device", "cpu",
+         "--max-length", "24", "--q-len", "8", "--check", "toy", "--out", "t"],
+    )  # fmt: skip
+    sl.main()
+    (r,) = saved["results"]
+    assert r["dataset"] == "toy" and r["q_len"] == 8 and r["slices"] == 3
+    assert r["delta_ndcg10_points"] == pytest.approx((r["ndcg@10"] - 0.25) * 100)
+    assert saved["shard_check"] == {"datasets": ["toy"], "queries": 12, "mismatched_queries": 0}
+    assert saved["doc_max_length"] == 24 and saved["amp_float16"] is False
+
+
+def test_the_check_compares_the_whole_top_k() -> None:
+    pytest.importorskip("scipy")  # SparseIndex; in the bench group, not CI's
+    ids = [f"d{i}" for i in range(12)]
+    docs = SparseBatch(
+        [np.array([0], np.int32)] * 12, [np.array([12 - i], np.float32) for i in range(12)]
+    )
+    q = SparseBatch([np.array([0], np.int32)], [np.array([1.0], np.float32)])
+    right = SparseIndex(ids, docs, 40).search(q, k=10)
+    assert sl.check_one_index(ids, [docs], 40, q, ["q"], right, 10)["mismatched_queries"] == 0
+    wrong = [[*right[0][:9], ("d11", 1.0)]]  # differs at rank 10 only
+    got = sl.check_one_index(ids, [docs], 40, q, ["q"], wrong, 10)
+    assert got["mismatched_queries"] == 1 and got["examples"] == ["q"]
+
+
+def test_main_sums_the_check_over_datasets(tmp_path, monkeypatch) -> None:
+    import sys
+
+    saved: dict = {}
+
+    def save(name, payload):  # as util.save: the file main reads back next time
+        (tmp_path / f"{name}.json").write_text(json.dumps(payload))
+        saved.clear()
+        saved.update(payload)
+        return name
+
+    monkeypatch.setattr(sl, "save", save)
+    monkeypatch.setattr(sl, "RESULTS_DIR", tmp_path)
+    (tmp_path / "beir_bm25.json").write_text(json.dumps({"results": []}))
+    monkeypatch.setattr("search_engine.bench.beir_splade._weights_sha256", lambda p: "abc")
+    bad = {"a": 3, "b": 2}
+
+    def fake(name, model, args, check=False):
+        row = {"dataset": name, "q_len": 64, "ndcg@10": 0.5, "docs_per_s": 1.0, "slices": 1}
+        if check:
+            row["slice_check"] = {"queries": 10, "mismatched_queries": bad[name]}
+        return row
+
+    monkeypatch.setattr(sl, "run_dataset", fake)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["x", "a", "b", "c", "--model", "m", "--check", "a", "b", "--out", "t", "--device", "cpu"],
+    )
+    sl.main()
+    assert saved["shard_check"] == {"datasets": ["a", "b"], "queries": 20, "mismatched_queries": 5}
+    assert [r["dataset"] for r in saved["results"]] == ["a", "b", "c"]

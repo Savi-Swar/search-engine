@@ -1,0 +1,431 @@
+"""SPLADE on a large BEIR corpus: encode and score it in slices, on one or more GPUs.
+
+    uv run python -m search_engine.bench.splade_slices nq --model DIR \\
+        --slice-docs 400000 --gpus 2 --amp --out beir_splade13_big
+
+``bench/beir_splade.py`` holds every document vector of a dataset in one
+``SparseIndex``. A corpus of millions of documents does not fit that way in a
+free GPU session's memory, so here the documents (``title + " " + text``, in
+corpus order) are cut into contiguous slices of ``--slice-docs``. Each slice is
+encoded, put in its own ``SparseIndex``, searched with every query for its top
+``k + 1``, and dropped; only those candidates are kept. The top ``k + 1`` of a
+query over the whole corpus is among the union of its slices' top ``k + 1``,
+so merging the candidates by score gives the same list as one index, up to the
+order of equal scores (a score is the same sum over the query's terms in the
+same order either way). ``--check NAME...`` keeps those datasets' slice
+vectors, builds the one index over all of them and counts the queries whose
+top ``k`` differ between the two beyond ties; it is for datasets small enough
+to hold, and it tests the slicing and the merge, not the encoder.
+
+With ``--gpus P`` the slices are shared out by slice number modulo P among P
+worker processes, one per CUDA device; queries are encoded once.
+
+Encoding is ``Splade.encode``'s with two speed changes: documents go in
+batches of at most ``--batch-tokens`` padded tokens (sorted by length, so
+short passages go many to a batch; as in ``Splade.encode`` a vector does not
+depend on its batch beyond float rounding), and the pooling takes the maximum
+over positions before ``log1p(relu(.))``, which is monotonic, so no float32
+copy of the (batch, tokens, vocabulary) logits is made (``pooled``; tested
+equal to ``Splade.forward`` on the same batch). Settings
+match ``beir_splade``: documents at 256 tokens, their 256 heaviest terms,
+queries at 64 tokens, the query id removed from its own hits.
+
+Rows merge into ``results/<out>.json`` by (dataset, q_len) in ``beir_splade``'s
+row form, with the slice settings and timings beside them.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import statistics
+import tempfile
+import time
+from pathlib import Path
+
+import numpy as np
+
+from search_engine.beir import download, iter_corpus, judged_queries, split_for
+from search_engine.bench.beir_bm25 import remove_query
+from search_engine.bench.util import RESULTS_DIR, machine, save
+from search_engine.evaluation import ndcg_at_k, ndcg_by_query, recall_at_k
+from search_engine.splade import SparseBatch, SparseIndex, Splade
+
+
+def pooled(model: Splade, texts: list[str], max_length: int):
+    """``Splade.forward`` without gradients and without a float32 copy of the
+    logits: max over valid positions first, then ``log1p(relu(.))``. Equal to
+    ``forward`` bit for bit, since both functions are monotonic and the max is
+    exact in any precision."""
+    torch = model.torch
+    enc = model.tokenizer(
+        list(texts), padding=True, truncation=True, max_length=max_length, return_tensors="pt"
+    ).to(model.device)
+    with torch.inference_mode():
+        with torch.autocast("cuda", dtype=torch.float16, enabled=model.amp):
+            logits = model.model(**enc).logits  # (batch, seq, vocab)
+        valid = enc["attention_mask"].bool().unsqueeze(-1)
+        top = logits.masked_fill(~valid, float("-inf")).max(dim=1).values
+        return torch.log1p(torch.relu(top.float()))
+
+
+def encode(
+    model: Splade,
+    texts: list[str],
+    max_length: int,
+    top_k: int | None,
+    batch_tokens: int,
+    max_batch: int = 512,
+) -> SparseBatch:
+    """Sparse vectors in the order of ``texts``, each keeping its ``top_k``
+    heaviest terms (all non-zero ones for None), as ``Splade.encode``."""
+    model.model.eval()
+    lengths = [
+        len(x) for x in model.tokenizer(texts, truncation=True, max_length=max_length)["input_ids"]
+    ]
+    order = sorted(range(len(texts)), key=lambda i: lengths[i])
+    idx_out: list[np.ndarray] = [np.zeros(0, np.int32)] * len(texts)
+    val_out: list[np.ndarray] = [np.zeros(0, np.float32)] * len(texts)
+    s = 0
+    while s < len(order):
+        # the batch's padded length is its longest text's, the last in sorted order
+        e = s + 1
+        while (
+            e < len(order) and e - s < max_batch and (e + 1 - s) * lengths[order[e]] <= batch_tokens
+        ):
+            e += 1
+        part = order[s:e]
+        dense = pooled(model, [texts[i] for i in part], max_length)
+        if top_k:
+            vals, ids = dense.topk(min(top_k, dense.shape[1]), dim=1)
+        else:
+            vals, ids = dense, None
+        vals = vals.cpu().numpy()
+        ids = ids.cpu().numpy() if ids is not None else None
+        for row, i in enumerate(part):
+            if ids is None:
+                nz = np.flatnonzero(vals[row])
+                idx_out[i], val_out[i] = nz.astype(np.int32), vals[row][nz].astype(np.float32)
+            else:
+                keep = vals[row] > 0
+                idx_out[i] = ids[row][keep].astype(np.int32)
+                val_out[i] = vals[row][keep].astype(np.float32)
+        s = e
+        del dense
+    return SparseBatch(idx_out, val_out)
+
+
+def top_candidates(index: SparseIndex, qvec: SparseBatch, k: int, offset: int):
+    """Per query, the slice's top ``k`` as (global position, score) arrays."""
+    pos = {d: j for j, d in enumerate(index.ids)}
+    out = []
+    for hits in index.search(qvec, k=k):
+        out.append(
+            (
+                np.array([offset + pos[d] for d, _ in hits], dtype=np.int64),
+                np.array([s for _, s in hits], dtype=np.float32),
+            )
+        )
+    return out
+
+
+def merge(cands: list[list[tuple[np.ndarray, np.ndarray]]], k: int):
+    """Per query, the top ``k`` of the union of every slice's candidates, by
+    score, ties by corpus position."""
+    out = []
+    for q in range(len(cands[0])):
+        p = np.concatenate([c[q][0] for c in cands])
+        s = np.concatenate([c[q][1] for c in cands])
+        o = np.lexsort((p, -s))[:k]
+        out.append((p[o], s[o]))
+    return out
+
+
+def same_up_to_ties(a: list[tuple[str, float]], b: list[tuple[str, float]]) -> bool:
+    """Equal score lists, and equal documents above the lowest score."""
+    if [s for _, s in a] != [s for _, s in b]:
+        return False
+    if not a:
+        return True
+    low = a[-1][1]
+    return {d for d, s in a if s > low} == {d for d, s in b if s > low}
+
+
+def _dataset(name: str, args: dict) -> Path:
+    return download(name, Path(args["root"])) if args.get("root") else download(name)
+
+
+def slices(n: int, size: int) -> list[tuple[int, int]]:
+    return [(s, min(n, s + size)) for s in range(0, n, size)]
+
+
+def worker(
+    rank: int,
+    gpus: int,
+    name: str,
+    model_dir: str,
+    args: dict,
+    qfile: str,
+    outdir: str,
+) -> None:
+    """Encode and search this worker's slices; one candidates file each."""
+    if args["device"] == "cuda":
+        os.environ["CUDA_VISIBLE_DEVICES"] = str(rank)
+    model = Splade(model_dir, dev=args["device"], max_length=args["max_length"], amp=args["amp"])
+    d = _dataset(name, args)
+    texts = [t for _, t in iter_corpus(d)]
+    qvec = _unflat(Path(qfile))
+    for i, (a, b) in enumerate(slices(len(texts), args["slice_docs"])):
+        if i % gpus != rank:
+            continue
+        t0 = time.perf_counter()
+        dvec = encode(
+            model, texts[a:b], args["max_length"], args["doc_top_k"], args["batch_tokens"]
+        )
+        enc_s = time.perf_counter() - t0
+        index = SparseIndex([str(j) for j in range(b - a)], dvec, model.tokenizer.vocab_size)
+        t1 = time.perf_counter()
+        c = top_candidates(index, qvec, args["k"] + 1, a)
+        if args.get("keep_vectors"):
+            np.savez(Path(outdir) / f"vectors{i}.npz", **_flat(dvec))
+        np.savez(
+            Path(outdir) / f"slice{i}.npz",
+            pos=np.concatenate([x[0] for x in c]) if c else np.zeros(0, np.int64),
+            score=np.concatenate([x[1] for x in c]) if c else np.zeros(0, np.float32),
+            counts=np.array([len(x[0]) for x in c], dtype=np.int64),
+            meta=np.array(
+                json.dumps(
+                    {
+                        "slice": i,
+                        "docs": b - a,
+                        "encode_s": enc_s,
+                        "search_s": time.perf_counter() - t1,
+                        "postings": index.postings,
+                        "rank": rank,
+                    }
+                )
+            ),
+        )
+        print(f"[{name} gpu {rank}] slice {i}: {b - a} docs in {enc_s:.0f} s", flush=True)
+        del dvec, index
+
+
+def _flat(b: SparseBatch) -> dict[str, np.ndarray]:
+    indptr = np.zeros(len(b.indices) + 1, dtype=np.int64)
+    indptr[1:] = np.cumsum([len(x) for x in b.indices])
+    return {
+        "indptr": indptr,
+        "indices": np.concatenate(b.indices) if b.indices else np.zeros(0, np.int32),
+        "values": np.concatenate(b.values) if b.values else np.zeros(0, np.float32),
+    }
+
+
+def _unflat(path: Path) -> SparseBatch:
+    z = np.load(path)
+    ptr, ind, val = z["indptr"], z["indices"], z["values"]
+    return SparseBatch(
+        [ind[ptr[j] : ptr[j + 1]] for j in range(len(ptr) - 1)],
+        [val[ptr[j] : ptr[j + 1]] for j in range(len(ptr) - 1)],
+    )
+
+
+def load_candidates(path: Path):
+    z = np.load(path)
+    meta = json.loads(str(z["meta"]))
+    ends = np.cumsum(z["counts"])
+    starts = ends - z["counts"]
+    c = [(z["pos"][s:e], z["score"][s:e]) for s, e in zip(starts, ends, strict=True)]
+    return meta, c
+
+
+def run_dataset(name: str, model_dir: str, args: dict, check: bool = False) -> dict:
+    import multiprocessing as mp
+
+    info = machine()
+    d = _dataset(name, args)
+    ids = [i for i, _ in iter_corpus(d)]
+    queries, qrels = judged_queries(d, split_for(name))
+    qids = list(queries)
+    k = args["k"]
+    model = Splade(model_dir, dev=args["device"], max_length=args["max_length"], amp=args["amp"])
+    t0 = time.perf_counter()
+    qvec = model.encode(
+        [queries[q] for q in qids], batch_size=64, max_length=args["q_len"]
+    )  # as beir_splade encodes queries
+    q_s = time.perf_counter() - t0
+    with tempfile.TemporaryDirectory() as tmp:
+        qfile = Path(tmp) / "queries.npz"
+        np.savez(qfile, **_flat(qvec))
+        vocab = model.tokenizer.vocab_size
+        del model
+        if args["device"] == "cuda":
+            import torch
+
+            torch.cuda.empty_cache()  # the workers need GPU 0's memory
+        args = {**args, "keep_vectors": check}
+        t1 = time.perf_counter()
+        gpus = args["gpus"]
+        if gpus == 1:
+            worker(0, 1, name, model_dir, args, str(qfile), tmp)
+        else:
+            ctx = mp.get_context("spawn")
+            procs = [
+                ctx.Process(target=worker, args=(r, gpus, name, model_dir, args, str(qfile), tmp))
+                for r in range(gpus)
+            ]
+            for p in procs:
+                p.start()
+            for p in procs:
+                p.join()
+            bad = [p.exitcode for p in procs if p.exitcode]
+            if bad:
+                raise SystemExit(f"{name}: a worker failed with {bad}")
+        wall = time.perf_counter() - t1
+        n_slices = len(slices(len(ids), args["slice_docs"]))
+        parts = [load_candidates(Path(tmp) / f"slice{i}.npz") for i in range(n_slices)]
+        merged = merge([c for _, c in parts], k + 1)
+        hits = [[(ids[p], float(s)) for p, s in zip(pp, ss, strict=True)] for pp, ss in merged]
+        checked = (
+            check_one_index(
+                ids,
+                [_unflat(Path(tmp) / f"vectors{i}.npz") for i in range(n_slices)],
+                vocab,
+                qvec,
+                qids,
+                hits,
+                k,
+            )
+            if check
+            else None
+        )
+    metas = [m for m, _ in parts]
+    row = score_row(name, qids, hits, qrels, k)
+    row.update(
+        {
+            "q_len": args["q_len"],
+            "machine": info,
+            "num_docs": len(ids),
+            "slices": n_slices,
+            "slice_gpu": [m["rank"] for m in metas],
+            "slice_docs": args["slice_docs"],
+            "gpus": gpus,
+            "batch_tokens": args["batch_tokens"],
+            "encode_docs_s": sum(m["encode_s"] for m in metas),
+            "slice_wall_s": wall,
+            "docs_per_s": len(ids) / wall,
+            "query_encode_s": q_s,
+            "search_s": sum(m["search_s"] for m in metas),
+            "postings": sum(m["postings"] for m in metas),
+            "mean_terms_per_doc": sum(m["postings"] for m in metas) / max(1, len(ids)),
+            "mean_terms_per_query": statistics.mean(len(x) for x in qvec.indices) if qids else 0,
+        }
+    )
+    if checked is not None:
+        row["slice_check"] = checked
+    return row
+
+
+def score_row(name, qids, hits, qrels, k) -> dict:
+    run = remove_query(dict(zip(qids, hits, strict=True)))
+    run = {q: h[:k] for q, h in run.items()}
+    return {
+        "dataset": name,
+        "num_queries": len(qids),
+        "ndcg@10": ndcg_at_k(run, qrels, 10),
+        "ndcg@10_by_query": ndcg_by_query(run, qrels, 10),
+        "recall@100": recall_at_k(run, qrels, 100),
+    }
+
+
+def check_one_index(ids, slice_vectors, vocab, qvec, qids, hits, k) -> dict:
+    """The slices' own vectors in one ``SparseIndex``: queries whose top ``k``
+    differ from the merged slices beyond ties."""
+    whole = SparseBatch(
+        [x for b in slice_vectors for x in b.indices],
+        [x for b in slice_vectors for x in b.values],
+    )
+    one = SparseIndex(ids, whole, vocab).search(qvec, k=k)
+    bad = [q for q, a, b in zip(qids, hits, one, strict=True) if not same_up_to_ties(a[:k], b)]
+    return {"queries": len(qids), "k": k, "mismatched_queries": len(bad), "examples": bad[:5]}
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("datasets", nargs="+")
+    ap.add_argument("--model", required=True)
+    ap.add_argument("--slice-docs", type=int, default=400_000)
+    ap.add_argument("--gpus", type=int, default=1)
+    ap.add_argument("--batch-tokens", type=int, default=16_384)
+    ap.add_argument("--doc-top-k", type=int, default=256)
+    ap.add_argument("--max-length", type=int, default=256)
+    ap.add_argument("--q-len", type=int, default=64)
+    ap.add_argument("--amp", action="store_true")
+    ap.add_argument("--device", default=None)
+    ap.add_argument(
+        "--check", nargs="*", default=[], help="datasets also searched as one index, compared"
+    )
+    ap.add_argument("--out", default="beir_splade_slices")
+    a = ap.parse_args()
+    from search_engine.bench.beir_splade import _weights_sha256, commit, merge_rows
+    from search_engine.splade import device
+
+    dev = a.device or device()
+    args = {
+        "slice_docs": a.slice_docs,
+        "gpus": a.gpus,
+        "batch_tokens": a.batch_tokens,
+        "doc_top_k": a.doc_top_k or None,
+        "max_length": a.max_length,
+        "q_len": a.q_len,
+        "amp": a.amp and dev == "cuda",
+        "device": dev,
+        "k": 100,
+    }
+    sha = _weights_sha256(Path(a.model))
+    bm25 = {
+        r["dataset"]: r["ndcg@10"]
+        for r in json.loads((RESULTS_DIR / "beir_bm25.json").read_text())["results"]
+    }
+    path = RESULTS_DIR / f"{a.out}.json"
+    for name in a.datasets:  # saved after each, so a late failure keeps the earlier rows
+        row = run_dataset(name, a.model, args, check=name in a.check)
+        row["model_sha256"] = sha
+        if name in bm25:
+            row["bm25_ndcg@10"] = bm25[name]
+            row["delta_ndcg10_points"] = (row["ndcg@10"] - bm25[name]) * 100
+        old = json.loads(path.read_text()) if path.exists() else {}
+        rows = merge_rows(old.get("results", []), [row])
+        payload = {
+            "model": a.model,
+            "model_sha256": sha,
+            "commit": commit(),
+            "doc_top_k": args["doc_top_k"],
+            "doc_max_length": args["max_length"],
+            "amp_float16": args["amp"],
+            "settings": {k: v for k, v in args.items() if k != "device"},
+            "results": rows,
+        }
+        checks = [r for r in rows if "slice_check" in r]
+        if checks:
+            payload["shard_check"] = {
+                "datasets": [r["dataset"] for r in checks],
+                "queries": sum(r["slice_check"]["queries"] for r in checks),
+                "mismatched_queries": sum(r["slice_check"]["mismatched_queries"] for r in checks),
+            }
+        print(
+            f"{name}: nDCG@10 {row['ndcg@10']:.4f} "
+            f"(BM25 {row.get('bm25_ndcg@10', float('nan')):.4f}) "
+            f"{row['docs_per_s']:.0f} docs/s over {row['slices']} slices"
+            + (
+                f", check {row['slice_check']['mismatched_queries']} mismatched"
+                if "slice_check" in row
+                else ""
+            ),
+            flush=True,
+        )
+        save(a.out, payload)
+
+
+if __name__ == "__main__":
+    main()

@@ -18,7 +18,8 @@
 #                          pipeline (scripts/kaggle_splade_reference.py)
 #   KIND=splade-eval       a trained SPLADE checkpoint, attached as the private
 #                          Kaggle dataset DATASET (owner/slug), evaluated with no
-#                          training (scripts/kaggle_splade_eval.py)
+#                          training (scripts/kaggle_splade_eval.py); SLICES="..."
+#                          runs bench/splade_slices.py with those arguments.
 #
 #   KIND=rerank-ft         fine-tune the cross-encoder reranker on the BEIR
 #                          train split of every dataset in EVAL
@@ -110,7 +111,7 @@ case "${1:-}" in
       -e "s/__TRAIN_HOURS__/${TRAIN_HOURS:-7.0}/" -e "s/__NOCAP__/${NOCAP:-1}/" \
       -e "s/__EVAL__/${EVAL:-scifact nfcorpus}/" -e "s/__Q_LENS__/${Q_LENS:-64}/" \
       -e "s/__MAX_LENS__/${MAX_LENS:-256}/" -e "s/__RESULT__/${RESULT:-beir_splade_eval}/" \
-      -e "s/__TRAIN_JSON__/${TRAIN_JSON:-splade_train}/" -e "s|__SHARD__|${SHARD:-}|" \
+      -e "s/__TRAIN_JSON__/${TRAIN_JSON:-splade_train}/" -e "s|__SHARD__|${SHARD:-}|" -e "s|__SLICES__|${SLICES:-}|" \
       -e "s/__EPOCHS__/${EPOCHS:-2}/" -e "s/__MAX_TRAIN_S__/${MAX_TRAIN_S:-0}/" \
       -e "s/__POS_IN_POOL__/${POS_IN_POOL:-0}/" -e "s/__V2_PHASE__/${PHASE:-}/" \
       "$SCRIPT" >"$DIR/run.py"
