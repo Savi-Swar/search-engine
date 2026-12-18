@@ -104,55 +104,101 @@ def merged(hits: list[tuple[int, list[tuple[int, int]]]], shards: int, k: int) -
     return [(struct.unpack("<I", struct.pack("<f", s))[0], g) for s, g in pool[:k]]
 
 
+def critical_ns(arm: str, cpu: list[int]) -> int:
+    """The CPU on a query's critical path when each round's shards run at
+    once: ``seq`` runs every shard in turn, ``lead`` shard 0 and then the
+    rest together, every other arm all shards together."""
+    if arm == "seq":
+        return sum(cpu)
+    if arm == "lead":
+        return cpu[0] + max(cpu[1:], default=0)
+    return max(cpu)
+
+
 def search(ixs, q: str, k: int, stats, arm: str, floors: dict[str, float]) -> dict:
     """One query on every shard of a layout under ``arm``: steps, scored
-    documents and thread CPU summed over the shards, and the merged top k."""
+    documents and thread CPU summed over the shards, each shard's CPU, and the
+    merged top k. ``seq``: each shard from the k-th score of the hits before
+    it; ``lead``: shard 0 without a floor, every other shard from shard 0's
+    k-th score (two rounds)."""
     s = len(ixs)
     hits: list[tuple[int, list[tuple[int, int]]]] = []
-    steps = scored = cpu = 0
+    steps = scored = 0
+    cpu: list[int] = []
     for j, ix in enumerate(ixs):
         if arm == "seq":
             f = kth([as_f32(b) for _, top in hits for _, b in top], k)
+        elif arm == "lead":
+            f = kth([as_f32(b) for _, b in hits[0][1]], k) if j else NONE
         else:
             f = floors.get(arm, NONE)
         ((top, _, w),) = ix.profile_batch([q], k, cpu=True, stats=stats, floors=[f])
         hits.append((j, top))
-        steps, scored, cpu = steps + w["steps"], scored + w["scored"], cpu + w["cpu_ns"]
-    return {"steps": steps, "scored": scored, "cpu_ns": cpu, "top": merged(hits, s, k)}
+        steps, scored = steps + w["steps"], scored + w["scored"]
+        cpu.append(w["cpu_ns"])
+    return {
+        "steps": steps,
+        "scored": scored,
+        "cpu_ns": sum(cpu),
+        "cpu_by_shard": cpu,
+        "top": merged(hits, s, k),
+    }
 
 
-def floors_for(ixs, queries: list[str], k: int, stats) -> tuple[list[dict], dict]:
-    """Per query the ``term`` floor (and the ``oracle`` one, the layout's own
-    k-th score without a floor), and what the term floors cost to compute."""
+def floors_for(
+    ixs, queries: list[str], k: int, stats, term: bool = True
+) -> tuple[list[dict], dict | None]:
+    """Per query the ``term`` floor (unless ``term`` is false) and the
+    ``oracle`` one, the layout's own k-th score without a floor, and what the
+    term floors cost to compute."""
     out = []
     t0, terms = time.thread_time_ns(), set()
     for q in queries:
+        if not term:
+            out.append({})
+            continue
         per = [ix.term_top_scores(q, k, stats=stats) for ix in ixs]
         terms.update(t for t, _, _ in per[0])
         out.append({"term": term_floor(per, k)})
-    cache = {
-        "cpu_s": (time.thread_time_ns() - t0) / 1e9,
-        "distinct_terms": len(terms),
-        "note": "every query's terms on every shard, computed per query here; a "
-        "deployment computes each term once per index generation",
-    }
+    cache = (
+        None
+        if not term
+        else {
+            "cpu_s": (time.thread_time_ns() - t0) / 1e9,
+            "distinct_terms": len(terms),
+            "note": "every query's terms on every shard, computed per query here; a "
+            "deployment computes each term once per index generation",
+        }
+    )
     for q, f in zip(queries, out, strict=True):
         top = search(ixs, q, k, stats, "indep", {})["top"]
         f["oracle"] = as_f32(top[k - 1][0]) if len(top) >= k else NONE
     return out, cache
 
 
-def exact_pass(ixs, queries: list[str], k: int, stats, floors: list[dict], whole: list | None):
-    """Untimed: per arm the steps and scored documents of every query, and the
-    mismatches of the merged top k against ``indep`` (and of ``indep``'s
-    scores against the whole index's)."""
+def exact_pass(
+    ixs,
+    queries: list[str],
+    k: int,
+    stats,
+    floors: list[dict],
+    whole: list | None,
+    arms: tuple[str, ...] = ARMS,
+):
+    """Untimed: per arm (all but the A/A arm, last) the steps and scored
+    documents of every query, and the mismatches of the merged top k against
+    ``indep`` (and of ``indep``'s scores against the whole index's)."""
     per: dict[str, dict] = {}
     tops: dict[str, list] = {}
-    for arm in ARMS[:-1]:
+    for arm in arms[:-1]:
         rows = [search(ixs, q, k, stats, arm, f) for q, f in zip(queries, floors, strict=True)]
         per[arm] = {"steps": [r["steps"] for r in rows], "scored": [r["scored"] for r in rows]}
         tops[arm] = [r["top"] for r in rows]
-    mism = {a: sum(x != y for x, y in zip(tops[a], tops["indep"], strict=True)) for a in FLOORED}
+    mism = {
+        a: sum(x != y for x, y in zip(tops[a], tops["indep"], strict=True))
+        for a in arms[:-1]
+        if a != "indep"
+    }
     if whole is not None:
         mism["whole"] = sum(
             [b for b, _ in x] != [b for b, _ in y]
@@ -161,41 +207,63 @@ def exact_pass(ixs, queries: list[str], k: int, stats, floors: list[dict], whole
     return per, mism, tops["indep"]
 
 
-def timed_block(ixs, queries: list[str], k: int, stats, floors: list[dict], steps: dict) -> dict:
+def timed_block(
+    ixs,
+    queries: list[str],
+    k: int,
+    stats,
+    floors: list[dict],
+    steps: dict,
+    arms: tuple[str, ...] = ARMS,
+) -> dict:
     """Every query through every arm in ``query_order``: CPU ms per query per
-    arm (mean of its two runs) and the runs whose steps differ from the exact
-    pass's."""
-    cpu = {a: 0 for a in ARMS}
+    arm (mean of its two runs), the CPU on its critical path
+    (``critical_ns``), and the runs whose steps differ from the exact pass's."""
+    cpu = {a: 0 for a in arms}
+    crit = {a: 0 for a in arms}
     off = 0
     for i, (q, f) in enumerate(zip(queries, floors, strict=True)):
         # untimed: the query's first run reads its lists cold, which would
         # land on whichever arm came first
         search(ixs, q, k, stats, "indep", f)
-        for arm in query_order(i):
+        for arm in query_order(i, arms):
             r = search(ixs, q, k, stats, arm, f)
             cpu[arm] += r["cpu_ns"]
+            crit[arm] += critical_ns(arm, r["cpu_by_shard"])
             ref = steps["indep" if arm == "indep2" else arm]["steps"][i]
             off += r["steps"] != ref
     n = 2 * len(queries)
-    ms = {a: cpu[a] / n / 1e6 for a in ARMS}
+    ms = {a: cpu[a] / n / 1e6 for a in arms}
+    cms = {a: crit[a] / n / 1e6 for a in arms}
     return {
         "cpu_ms_per_query": ms,
-        "over_indep": {a: ms[a] / ms["indep"] for a in ARMS},
+        "over_indep": {a: ms[a] / ms["indep"] for a in arms},
+        "critical_ms_per_query": cms,
+        "critical_over_indep": {a: cms[a] / cms["indep"] for a in arms},
         "steps_off": off,
     }
 
 
-def layout(paths: list[Path], queries: list[str], k: int, blocks: int, whole: list | None):
+def layout(
+    paths: list[Path],
+    queries: list[str],
+    k: int,
+    blocks: int,
+    whole: list | None,
+    arms: tuple[str, ...] = ARMS,
+):
     from search_engine._core import InvertedIndex
 
     stats = summed_stats(paths, queries)
     ixs = [InvertedIndex.load(str(p)) for p in paths]
-    floors, cache = floors_for(ixs, queries, k, stats)
-    per, mism, top = exact_pass(ixs, queries, k, stats, floors, whole)
+    floors, cache = floors_for(ixs, queries, k, stats, term="term" in arms)
+    per, mism, top = exact_pass(ixs, queries, k, stats, floors, whole, arms)
     out: dict = {
         "shards": len(paths),
         "term_cache": cache,
-        "floor_known": {a: sum(f[a] > NONE for f in floors) for a in ("term", "oracle")},
+        "floor_known": {
+            a: sum(f[a] > NONE for f in floors) for a in ("term", "oracle") if a in floors[0]
+        },
         "steps_per_query": {a: statistics.fmean(per[a]["steps"]) for a in per},
         "scored_per_query": {a: statistics.fmean(per[a]["scored"]) for a in per},
         "steps_by_query": {a: per[a]["steps"] for a in per},
@@ -204,7 +272,7 @@ def layout(paths: list[Path], queries: list[str], k: int, blocks: int, whole: li
     }
     print(f"{len(paths)} shard(s): steps {out['steps_per_query']} mism {mism}", flush=True)
     for b in range(blocks):
-        out["blocks"].append(timed_block(ixs, queries, k, stats, floors, per))
+        out["blocks"].append(timed_block(ixs, queries, k, stats, floors, per, arms))
         print(f"  block {b}: {out['blocks'][-1]}", flush=True)
     ixs.clear()
     return out, top
