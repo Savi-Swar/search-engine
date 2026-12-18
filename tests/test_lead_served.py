@@ -306,8 +306,16 @@ def test_the_outcome_s_prose_numbers_follow_from_its_values() -> None:
     assert run["machine"]["extension_build"] == "release" and run["where"].startswith("GitHub")
     assert "1,500 s" in o["runs"] and run["machine"]["cpu"] in o["runs"]
     assert run["machine"]["cpu"] in o["limits"]
-    busy = [r[a]["server_vcpus"] for r in o["summary"] if r["clients"] == 8 for a in ls.ARMS]
-    assert f"({min(busy):.2f} to {max(busy):.2f} of 3 server vCPUs busy" in prose
+    # a range over every block's 8-client row, not over the arms' medians
+    busy = [
+        row["server_cpu_cores"]
+        for lay in run["layouts"]
+        for b in lay["blocks"]
+        for row in b["rows"]
+        if row["concurrency"] == 8
+    ]
+    assert len(busy) == 16
+    assert f"({min(busy):.2f} to {max(busy):.2f} of 3 server vCPUs busy in every block)" in prose
     # what I expected, as the prediction wrote it
     m = pred["model"]
     for x in ("cpu_4", "cpu_8", "qps_4", "qps_8"):
@@ -344,3 +352,35 @@ def test_the_outcome_command_rescores_the_committed_run(tmp_path) -> None:
     assert json.loads((tmp_path / "lead_served_nq_outcome.json").read_text()) == json.loads(
         (RESULTS / "lead_served_nq_outcome.json").read_text()
     )
+
+
+def test_the_stored_summaries_are_the_medians_of_the_committed_blocks() -> None:
+    """``summary`` recomputed from the blocks equals what the run and the
+    outcome store; with four blocks an arm, a mean would differ."""
+    for name in ("lead_served_nq", "lead_served_smoke"):
+        run = json.loads((RESULTS / f"{name}.json").read_text())
+        assert ls.summary(run) == run["summary"], name
+    o = json.loads((RESULTS / "lead_served_nq_outcome.json").read_text())
+    run = json.loads((RESULTS / "lead_served_nq.json").read_text())
+    assert o["summary"] == run["summary"]
+    # the 4-shard, 8-client q/s of arm one is a median that is not the mean
+    q = [
+        next(r for r in b["rows"] if r["concurrency"] == 8)["qps"]
+        for b in run["layouts"][0]["blocks"]
+        if b["arm"] == "one"
+    ]
+    assert len(q) == 4 and st.median(q) != pytest.approx(st.mean(q), rel=1e-9)
+
+
+def test_an_arm_s_median_is_not_its_mean_on_uneven_blocks() -> None:
+    run = fake_run()
+    for b in run["layouts"][0]["blocks"]:
+        if b["arm"] == "one":
+            # one block far off the others: the median ignores it, a mean would not
+            r8 = next(r for r in b["rows"] if r["concurrency"] == 8)
+            if b["order"] == 0:
+                r8["qps"] *= 2
+    s = {(r["shards"], r["clients"]): r for r in ls.summary(run)}
+    # blocks 800, 404, 408 and 412 q/s: the median is 410, the mean 506
+    one = s[(4, 8)]["one"]["qps"]
+    assert one == pytest.approx(410.0)
