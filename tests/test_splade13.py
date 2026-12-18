@@ -264,3 +264,21 @@ def test_missing_rows_and_mixed_models_are_refused() -> None:
     long = payload({d: 3.5 for d in s.SMALL}, sha="L" * 64, q_len=32)
     with pytest.raises(SystemExit, match="no rows at q_len 64"):
         s.score(short, long, big, b)
+
+
+def test_the_addendum_fixes_the_training_settings_and_the_datasets() -> None:
+    add = json.loads((RESULTS_DIR / "splade13_prediction_addendum.json").read_text())
+    plan = json.loads((RESULTS_DIR / "splade_abl_d256_plan.json").read_text())
+    t = add["training"]
+    # the kernel's own sizing formula, with the ablation's probe rate
+    assert t["steps"] == int(plan["probe_steps_per_s"] * 6.0 * 3600 * 0.95) // 100 * 100
+    assert (t["warmup"], t["reg_warmup"]) == (t["steps"] // 43, 5 * t["steps"] // 43)
+    assert f"STEPS={t['steps']} D_LEN=256 GRAD_CKPT=1" in t["push_env"]
+    assert (t["d_len"], t["batch"], t["lambda_q"], t["lambda_d"]) == (256, 32, 1e-3, 1e-3)
+    from search_engine.pins import revision_for
+
+    assert t["base_revision"] == revision_for(t["base"])
+    assert add["datasets"]["all_13"] == list(s.ALL)
+    assert add["datasets"]["small"] == list(s.SMALL) and add["datasets"]["big"] == list(s.BIG)
+    assert len(set(s.ALL)) == 13
+    assert add["written_at"] > PRED["written_at"]

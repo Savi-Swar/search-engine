@@ -4,6 +4,15 @@
         --triples data/msmarco/triplet.parquet --base distilbert/distilbert-base-uncased \\
         --steps 20000 --batch 32 --out data/models/splade-distilbert
 
+A checkpoint also holds ``train_state.pt``: the step reached, the optimiser,
+learning-rate schedule and loss scaler states, the random number generators'
+states and the loss log. ``--resume DIR`` continues from such a checkpoint with
+the same settings (refused otherwise, ``RESUME_KEYS``): the same sample of
+training rows in the same order, the schedule where it stopped, so a session
+that was stopped or killed loses at most ``--save-every`` steps. On a CPU a
+resumed run ends with the same weights as one run straight through (tested).
+``--stop-at N`` saves and stops after step N, to end a session cleanly.
+
 ``--triples`` is a parquet of ``(query, positive, negative)`` texts (the
 ``triplet`` subset of ``sentence-transformers/msmarco-bm25``: BM25 hard
 negatives). Each step encodes ``batch`` queries and ``2 * batch`` passages,
@@ -36,6 +45,33 @@ from pathlib import Path
 from search_engine.bench.util import machine, save
 from search_engine.pins import DISTILBERT, MSMARCO_MARGIN_MSE, MSMARCO_TRIPLETS, revision_for
 from search_engine.splade import Splade, contrastive_loss, flops, margin_mse_loss, ramp
+
+STATE_FILE = "train_state.pt"
+# settings a resumed run must share with the run it continues
+RESUME_KEYS = (
+    "base",
+    "steps",
+    "batch",
+    "lr",
+    "warmup",
+    "lambda_q",
+    "lambda_d",
+    "reg_warmup",
+    "q_len",
+    "d_len",
+    "seed",
+    "distil",
+    "triples",
+    "inbatch_weight",
+    "amp",
+    "grad_checkpoint",
+)
+
+
+def resume_config(args) -> dict:
+    return {
+        k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items() if k in RESUME_KEYS
+    }
 
 
 def load_triples(path: Path, limit: int | None, seed: int) -> list[tuple[str, str, str]]:
@@ -147,6 +183,9 @@ def main() -> None:
     ap.add_argument("--log-every", type=int, default=50)
     ap.add_argument("--seed", type=int, default=13)
     ap.add_argument("--max-hours", type=float, default=None, help="stop (and save) after this")
+    ap.add_argument("--resume", type=Path, default=None, help="a checkpoint with train_state.pt")
+    ap.add_argument("--stop-at", type=int, default=None, help="save and stop after this step")
+    ap.add_argument("--device", default=None, help="cuda, mps or cpu (default: the best there is)")
     ap.add_argument("--amp", action="store_true", help="float16 autocast + loss scaling (CUDA)")
     ap.add_argument("--distil", type=Path, default=None, help="MarginMSE data root (see doc)")
     ap.add_argument("--inbatch-weight", type=float, default=0.0, help="with --distil")
@@ -178,7 +217,20 @@ def main() -> None:
     if len(triples) < args.steps * args.batch:
         # the schedule decays to zero at --steps; with less data it would be cut off
         raise SystemExit(f"{len(triples)} training rows for {args.steps} x {args.batch}")
-    model = Splade(args.base, max_length=args.d_len, amp=args.amp)
+    state = None
+    if args.resume:
+        state = torch.load(args.resume / STATE_FILE, map_location="cpu", weights_only=False)
+        want = resume_config(args)
+        if state["config"] != want:
+            diff = {
+                k: (state["config"].get(k), v)
+                for k, v in want.items()
+                if state["config"].get(k) != v
+            }
+            raise SystemExit(f"--resume {args.resume}: settings differ {diff}")
+    model = Splade(
+        str(args.resume or args.base), dev=args.device, max_length=args.d_len, amp=args.amp
+    )
     scaler = torch.amp.GradScaler("cuda", enabled=model.amp)
     if args.grad_checkpoint:
         # non-reentrant checkpointing replays dropout with the saved RNG state
@@ -196,11 +248,48 @@ def main() -> None:
 
     sched = torch.optim.lr_scheduler.LambdaLR(opt, lr_at)
     log: list[dict] = []
+    start, before_s, sessions = 0, 0.0, []
+    if state:
+        opt.load_state_dict(state["opt"])
+        sched.load_state_dict(state["sched"])
+        scaler.load_state_dict(state["scaler"])
+        torch.set_rng_state(state["torch_rng"])
+        if state.get("cuda_rng") is not None and model.device == "cuda":
+            torch.cuda.set_rng_state_all(state["cuda_rng"])
+        if state.get("mps_rng") is not None and model.device == "mps":
+            torch.mps.set_rng_state(state["mps_rng"])
+        start, before_s = state["step"], state["seconds"]
+        log, sessions = state["log"], state["sessions"]
+        print(f"resumed at step {start} from {args.resume}", flush=True)
     t0 = time.perf_counter()
     args.out.mkdir(parents=True, exist_ok=True)
-    step = 0
+
+    def checkpoint(done: int) -> None:
+        model.model.save_pretrained(args.out)
+        model.tokenizer.save_pretrained(args.out)
+        now = time.perf_counter() - t0
+        tmp = args.out / (STATE_FILE + ".tmp")
+        torch.save(
+            {
+                "config": resume_config(args),
+                "step": done,
+                "opt": opt.state_dict(),
+                "sched": sched.state_dict(),
+                "scaler": scaler.state_dict(),
+                "torch_rng": torch.get_rng_state(),
+                "cuda_rng": torch.cuda.get_rng_state_all() if model.device == "cuda" else None,
+                "mps_rng": torch.mps.get_rng_state() if model.device == "mps" else None,
+                "seconds": before_s + now,
+                "log": log,
+                "sessions": [*sessions, {"from_step": start, "to_step": done, "seconds": now}],
+            },
+            tmp,
+        )
+        tmp.replace(args.out / STATE_FILE)  # a kill mid-write leaves the last good state
+
+    step = start - 1
     window: list[float] = []
-    for step in range(args.steps):
+    for step in range(start, args.steps):
         chunk = triples[step * args.batch : (step + 1) * args.batch]
         if len(chunk) < args.batch:
             break
@@ -243,15 +332,17 @@ def main() -> None:
             if not math.isfinite(row["rank_loss"]):
                 raise SystemExit("loss is not finite; stopping")
         if (step + 1) % args.save_every == 0:
-            model.model.save_pretrained(args.out)
-            model.tokenizer.save_pretrained(args.out)
+            checkpoint(step + 1)
+        if args.stop_at and step + 1 >= args.stop_at:
+            print(f"stopped at step {step + 1} (--stop-at)", flush=True)
+            break
         if args.max_hours and time.perf_counter() - t0 > args.max_hours * 3600:
             print(f"time limit reached at step {step + 1}", flush=True)
             break
-    model.model.save_pretrained(args.out)
-    model.tokenizer.save_pretrained(args.out)
-    elapsed = time.perf_counter() - t0
     steps_done = step + 1
+    checkpoint(steps_done)
+    session_s = time.perf_counter() - t0
+    elapsed = before_s + session_s
     payload = {
         "machine": info,
         "device": model.device,
@@ -280,6 +371,9 @@ def main() -> None:
         "grad_checkpoint": args.grad_checkpoint,
         "seconds": elapsed,
         "triples_per_s": steps_done * args.batch / elapsed,
+        "steps_planned": args.steps,
+        "resumed_from": str(args.resume) if args.resume else None,
+        "sessions": [*sessions, {"from_step": start, "to_step": steps_done, "seconds": session_s}],
         "checkpoint": str(args.out),
         "log": log,
     }

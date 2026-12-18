@@ -1,0 +1,67 @@
+{
+  "written_at": "2026-12-18T19:46:39+00:00",
+  "addendum_to": "results/splade13_prediction.json (pushed at 8bb75ba, 2026-12-18 19:46Z); written before any kernel of this experiment",
+  "why": "control asked for the training configuration and the 13 datasets to be fixed in the prediction, every dataset reported, and sessions that resume from a checkpoint instead of retraining. The prediction sized the steps from a probe in the kernel; a run that resumes needs the step count fixed before it starts, so it is fixed here at what that probe formula gives with the ablation's own probe rate",
+  "training": {
+    "kernel": "KIND=splade scripts/kaggle-answer-eval.sh push <SHA>, kernel saviturswarup1/search-engine-splade",
+    "base": "Luyu/co-condenser-marco",
+    "base_revision": "e0cef0ab2410aae0f0994366ddefb5649a266709",
+    "loss": "MarginMSE on the pinned MSMARCO_MARGIN_MSE data (bert-ensemble-margin-mse), in-batch weight 0",
+    "lambda_q": 0.001,
+    "lambda_d": 0.001,
+    "batch": 32,
+    "lr": 2e-05,
+    "q_len": 32,
+    "d_len": 256,
+    "grad_checkpoint": true,
+    "amp_float16": true,
+    "seed": 13,
+    "steps": 22100,
+    "steps_basis": "int(1.0813000347447452 steps/s (results/splade_abl_d256_plan.json probe) x 6.0 h x 3600 x 0.95) rounded down to 100s, the kernel's own sizing formula",
+    "warmup": 513,
+    "reg_warmup": 2569,
+    "max_hours_per_session": 6.5,
+    "save_every": 2000,
+    "resume": "a session that stops short of the steps evaluates nothing; its checkpoint (weights, optimiser, schedule, loss scaler, random states, log) goes to a private Kaggle dataset and the next session resumes it (RESUME=1 DATASET=...), refusing any changed setting; on a CPU a resumed run ends with the same weights as one straight through (tests/test_train_resume.py)",
+    "push_env": "BASE=Luyu/co-condenser-marco LAMBDA_Q=1e-3 LAMBDA_D=1e-3 STEPS=22100 D_LEN=256 GRAD_CKPT=1 TRAIN_HOURS=6.0 NOCAP=0"
+  },
+  "datasets": {
+    "small": [
+      "scifact",
+      "nfcorpus",
+      "arguana",
+      "scidocs",
+      "fiqa",
+      "trec-covid"
+    ],
+    "big": [
+      "quora",
+      "touche2020",
+      "nq",
+      "dbpedia-entity",
+      "hotpotqa",
+      "fever",
+      "climate-fever"
+    ],
+    "all_13": [
+      "scifact",
+      "nfcorpus",
+      "arguana",
+      "scidocs",
+      "fiqa",
+      "trec-covid",
+      "quora",
+      "touche2020",
+      "nq",
+      "dbpedia-entity",
+      "hotpotqa",
+      "fever",
+      "climate-fever"
+    ],
+    "split": "each dataset's test split, as results/beir_bm25.json"
+  },
+  "reporting": "every one of the 13 datasets gets its change against BM25 and its 95% interval in the outcome and the README table, including every dataset below BM25 (predicted: Touche-2020 by about 19 to 22 points; SciFact was -3.60 for the short model)",
+  "gpu_budget": "every Kaggle session goes in notes/kaggle-gpu-ledger.md; search's share is 15 h a week of the shared 30 h; before a push that would take search past it, I stop and ask control",
+  "disclosure": "the prediction commit's pre-push checks (ALL_CHECKS_OK) ran in a working tree that also held uncommitted trainer edits (the resume code committed after it); this addendum's push reruns them on a clean tree",
+  "claims": "unchanged: the 17 claims of the prediction, scored by bench/splade13.py as pushed at 8bb75ba"
+}
