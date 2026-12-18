@@ -37,10 +37,12 @@ row form, with the slice settings and timings beside them.
 from __future__ import annotations
 
 import argparse
+import faulthandler
 import json
 import os
 import statistics
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -51,6 +53,32 @@ from search_engine.bench.beir_bm25 import remove_query
 from search_engine.bench.util import RESULTS_DIR, machine, save
 from search_engine.evaluation import ndcg_at_k, ndcg_by_query, recall_at_k
 from search_engine.splade import SparseBatch, SparseIndex, Splade
+
+
+def memory() -> str:
+    """This process's resident memory and the machine's available memory
+    (Linux; empty elsewhere), for the phase log."""
+    out = []
+    for path, key, name in (
+        ("/proc/self/status", "VmRSS:", "rss"),
+        ("/proc/meminfo", "MemAvailable:", "avail"),
+    ):
+        try:
+            with open(path) as f:
+                kb = next(int(line.split()[1]) for line in f if line.startswith(key))
+            out.append(f"{name} {kb / 2**20:.2f} GiB")
+        except (OSError, StopIteration):
+            pass
+    return ", ".join(out)
+
+
+def log(msg: str) -> None:
+    print(f"[{time.strftime('%H:%M:%S')}] {msg} ({memory()})", flush=True)
+
+
+def heartbeat(stop: threading.Event, every_s: float = 30.0) -> None:
+    while not stop.wait(every_s):
+        log("heartbeat")
 
 
 def pooled(model: Splade, texts: list[str], max_length: int):
@@ -170,6 +198,7 @@ def worker(
     outdir: str,
 ) -> None:
     """Encode and search this worker's slices; one candidates file each."""
+    faulthandler.enable()
     if args["device"] == "cuda":
         os.environ["CUDA_VISIBLE_DEVICES"] = str(rank)
     model = Splade(model_dir, dev=args["device"], max_length=args["max_length"], amp=args["amp"])
@@ -185,6 +214,7 @@ def worker(
         )
         enc_s = time.perf_counter() - t0
         index = SparseIndex([str(j) for j in range(b - a)], dvec, model.tokenizer.vocab_size)
+        log(f"[{name} gpu {rank}] slice {i} encoded, searching")
         t1 = time.perf_counter()
         c = top_candidates(index, qvec, args["k"] + 1, a)
         if args.get("keep_vectors"):
@@ -207,7 +237,7 @@ def worker(
                 )
             ),
         )
-        print(f"[{name} gpu {rank}] slice {i}: {b - a} docs in {enc_s:.0f} s", flush=True)
+        log(f"[{name} gpu {rank}] slice {i}: {b - a} docs in {enc_s:.0f} s")
         del dvec, index
 
 
@@ -283,9 +313,12 @@ def run_dataset(name: str, model_dir: str, args: dict, check: bool = False) -> d
                 raise SystemExit(f"{name}: a worker failed with {bad}")
         wall = time.perf_counter() - t1
         n_slices = len(slices(len(ids), args["slice_docs"]))
+        log(f"[{name}] slices done, merging")
         parts = [load_candidates(Path(tmp) / f"slice{i}.npz") for i in range(n_slices)]
         merged = merge([c for _, c in parts], k + 1)
         hits = [[(ids[p], float(s)) for p, s in zip(pp, ss, strict=True)] for pp, ss in merged]
+        if check:
+            log(f"[{name}] checking against one index")
         checked = (
             check_one_index(
                 ids,
@@ -367,6 +400,9 @@ def main() -> None:
     )
     ap.add_argument("--out", default="beir_splade_slices")
     a = ap.parse_args()
+    faulthandler.enable()
+    stop = threading.Event()
+    threading.Thread(target=heartbeat, args=(stop,), daemon=True).start()
     from search_engine.bench.beir_splade import _weights_sha256, commit, merge_rows
     from search_engine.splade import device
 

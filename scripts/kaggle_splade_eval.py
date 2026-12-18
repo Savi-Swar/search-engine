@@ -51,9 +51,11 @@ RUSTUP = "https://sh.rustup.rs"
 
 def sh(cmd: str, check: bool = True) -> int:
     print(f"\n$ {cmd}", flush=True)
-    return subprocess.run(
+    rc = subprocess.run(
         cmd, shell=True, executable="/bin/bash", cwd=REPO, env=ENV, check=check
     ).returncode
+    print(f"--- rc={rc}", flush=True)  # 128 + N: killed by signal N (137 SIGKILL)
+    return rc
 
 
 def sha256(path: str) -> str:
@@ -89,6 +91,7 @@ def main() -> int:
     rc = 0
     if SLICES:
         sh("nvidia-smi --query-gpu=name,memory.total --format=csv,noheader", check=False)
+        sh("free -g; df -h /tmp /kaggle/working | tail -2", check=False)
         rc = sh(
             f"uv run --no-sync python -m search_engine.bench.splade_slices {' '.join(EVAL)} "
             f"--model {model} {'--amp' if gpu else ''} --q-len {Q_LENS} "
@@ -96,6 +99,7 @@ def main() -> int:
             f"2>&1 | tee -a {OUT}/eval.log; exit ${{PIPESTATUS[0]}}",
             check=False,
         )
+        sh("free -g; dmesg 2>/dev/null | tail -5", check=False)
         src = f"{REPO}/results/{RESULT}.json"
         if os.path.exists(src):
             shutil.copy(src, OUT)
