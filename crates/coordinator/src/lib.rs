@@ -282,7 +282,8 @@ pub struct Coordinator {
 
 /// The floor a lead shard's `/search` answer gives the other shards: the
 /// smallest of its first `k` scores, when it returned at least `k` hits and
-/// they are all finite numbers. Scores are an `f32` written in full, so the
+/// they are all numbers (a JSON number is finite; a shard writes a score that
+/// is not finite as `null`). Scores are an `f32` written in full, so the
 /// `f64` read here, written with `Display` (shortest round trip), names it
 /// exactly; the shard rounds what it reads down to an `f32` in any case.
 pub fn kth_floor(answer: &Value, k: usize) -> Option<f64> {
@@ -292,11 +293,7 @@ pub fn kth_floor(answer: &Value, k: usize) -> Option<f64> {
     }
     let mut floor = f64::INFINITY;
     for h in &hits[..k] {
-        let s = h.get("score")?.as_f64()?;
-        if !s.is_finite() {
-            return None;
-        }
-        floor = floor.min(s);
+        floor = floor.min(h.get("score")?.as_f64()?);
     }
     Some(floor)
 }

@@ -1289,6 +1289,15 @@ async fn lead_asks_shard_0_first_and_floors_the_others_at_its_kth_score() {
         let want = plain.search("search index", k).await.unwrap();
         let got = lead.search("search index", k).await.unwrap();
         assert_eq!(hits_of(&got), hits_of(&want), "k={k}");
+        // whole hits, each still naming the group it came from
+        assert_eq!(got["hits"], want["hits"], "k={k}");
+        assert!(
+            got["hits"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|h| h["shard"] == 0)
+        );
         assert_eq!(
             got["round_trips"],
             json!(if k == 1 { 3 } else { 2 }),
