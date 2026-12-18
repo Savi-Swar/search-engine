@@ -279,3 +279,49 @@ def test_candidates_are_read_from_the_file_once(tmp_path, monkeypatch) -> None:
     assert meta == {"slice": 0}
     assert [p.tolist() for p, _ in c] == [[0, 1], [], [2, 3, 4]]
     assert [s.tolist() for _, s in c] == [[4.0, 3.0], [], [2.0, 1.0, 0.0]]
+
+
+def test_token_lengths_in_chunks_equal_one_call(tiny) -> None:
+    from transformers import AutoTokenizer
+
+    tok = AutoTokenizer.from_pretrained(str(tiny / "model"))
+    texts = [" ".join(f"w{j % 55}" for j in range(i % 40)) for i in range(57)]
+    want = [len(x) for x in tok(texts, truncation=True, max_length=24)["input_ids"]]
+    assert sl.token_lengths(tok, texts, 24, chunk=10) == want
+    assert sl.token_lengths(tok, texts, 24) == want
+
+
+def test_a_shared_corpus_is_encoded_once_and_scores_each_query_set(tiny, monkeypatch) -> None:
+    import shutil
+
+    import torch
+
+    torch.set_num_threads(1)
+    data = tiny / "data"
+    shutil.copytree(data / "toy", data / "toy2")
+    with (data / "toy2" / "queries.jsonl").open("w") as f:
+        for i in range(12):
+            f.write(json.dumps({"_id": f"q{i}", "text": f"w{i + 20} w{i + 30}"}) + "\n")
+    model = str(tiny / "model")
+    apart = [sl.run_dataset(n, model, settings(tiny)) for n in ("toy", "toy2")]
+    encodes = []
+    real = sl.encode
+    monkeypatch.setattr(sl, "encode", lambda *a, **k: encodes.append(1) or real(*a, **k))
+    both = sl.run_group(["toy", "toy2"], model, settings(tiny), {"toy2"})
+    assert len(encodes) == 4  # four slices, once each
+    for one, shared in zip(apart, both, strict=True):
+        assert shared["dataset"] == one["dataset"]
+        assert shared["ndcg@10_by_query"] == one["ndcg@10_by_query"]
+    assert both[0]["corpus_shared_with"] == ["toy2"] and "slice_check" not in both[0]
+    assert both[1]["slice_check"]["mismatched_queries"] == 0
+
+
+def test_a_group_with_different_corpora_is_refused(tiny) -> None:
+    import shutil
+
+    data = tiny / "data"
+    shutil.copytree(data / "toy", data / "toy3")
+    with (data / "toy3" / "corpus.jsonl").open("a") as f:
+        f.write(json.dumps({"_id": "extra", "title": "", "text": "w1"}) + "\n")
+    with pytest.raises(SystemExit, match="corpus files differ"):
+        sl.run_group(["toy", "toy3"], str(tiny / "model"), settings(tiny), set())

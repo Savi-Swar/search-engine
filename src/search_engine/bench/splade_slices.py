@@ -98,6 +98,17 @@ def pooled(model: Splade, texts: list[str], max_length: int):
         return torch.log1p(torch.relu(top.float()))
 
 
+def token_lengths(tokenizer, texts: list[str], max_length: int, chunk: int = 10_000) -> list[int]:
+    """Each text's token count, tokenized ``chunk`` texts at a time: one call
+    over a 200,000-document slice of long texts held about 12 GiB of
+    encodings per worker (Touche-2020, probe v4)."""
+    out: list[int] = []
+    for s in range(0, len(texts), chunk):
+        ids = tokenizer(texts[s : s + chunk], truncation=True, max_length=max_length)["input_ids"]
+        out.extend(len(x) for x in ids)
+    return out
+
+
 def encode(
     model: Splade,
     texts: list[str],
@@ -109,9 +120,7 @@ def encode(
     """Sparse vectors in the order of ``texts``, each keeping its ``top_k``
     heaviest terms (all non-zero ones for None), as ``Splade.encode``."""
     model.model.eval()
-    lengths = [
-        len(x) for x in model.tokenizer(texts, truncation=True, max_length=max_length)["input_ids"]
-    ]
+    lengths = token_lengths(model.tokenizer, texts, max_length)
     order = sorted(range(len(texts)), key=lambda i: lengths[i])
     idx_out: list[np.ndarray] = [np.zeros(0, np.int32)] * len(texts)
     val_out: list[np.ndarray] = [np.zeros(0, np.float32)] * len(texts)
@@ -194,51 +203,64 @@ def worker(
     name: str,
     model_dir: str,
     args: dict,
-    qfile: str,
+    qfiles: list[str],
     outdir: str,
 ) -> None:
-    """Encode and search this worker's slices; one candidates file each."""
+    """Encode this worker's slices; search each with every query set on a
+    thread while the next slice encodes (one search in flight); one
+    candidates file per slice and query set."""
+    from concurrent.futures import ThreadPoolExecutor
+
     faulthandler.enable()
     if args["device"] == "cuda":
         os.environ["CUDA_VISIBLE_DEVICES"] = str(rank)
     model = Splade(model_dir, dev=args["device"], max_length=args["max_length"], amp=args["amp"])
     d = _dataset(name, args)
     texts = [t for _, t in iter_corpus(d)]
-    qvec = _unflat(Path(qfile))
-    for i, (a, b) in enumerate(slices(len(texts), args["slice_docs"])):
-        if i % gpus != rank:
-            continue
-        t0 = time.perf_counter()
-        dvec = encode(
-            model, texts[a:b], args["max_length"], args["doc_top_k"], args["batch_tokens"]
-        )
-        enc_s = time.perf_counter() - t0
-        index = SparseIndex([str(j) for j in range(b - a)], dvec, model.tokenizer.vocab_size)
-        log(f"[{name} gpu {rank}] slice {i} encoded, searching")
-        t1 = time.perf_counter()
-        c = top_candidates(index, qvec, args["k"] + 1, a)
+    qvecs = [_unflat(Path(f)) for f in qfiles]
+    vocab = model.tokenizer.vocab_size
+
+    def search(i: int, a: int, b: int, dvec: SparseBatch, enc_s: float) -> None:
+        index = SparseIndex([str(j) for j in range(b - a)], dvec, vocab)
         if args.get("keep_vectors"):
             np.savez(Path(outdir) / f"vectors{i}.npz", **_flat(dvec))
-        np.savez(
-            Path(outdir) / f"slice{i}.npz",
-            pos=np.concatenate([x[0] for x in c]) if c else np.zeros(0, np.int64),
-            score=np.concatenate([x[1] for x in c]) if c else np.zeros(0, np.float32),
-            counts=np.array([len(x[0]) for x in c], dtype=np.int64),
-            meta=np.array(
-                json.dumps(
-                    {
-                        "slice": i,
-                        "docs": b - a,
-                        "encode_s": enc_s,
-                        "search_s": time.perf_counter() - t1,
-                        "postings": index.postings,
-                        "rank": rank,
-                    }
-                )
-            ),
-        )
-        log(f"[{name} gpu {rank}] slice {i}: {b - a} docs in {enc_s:.0f} s")
-        del dvec, index
+        for j, qvec in enumerate(qvecs):
+            t1 = time.perf_counter()
+            c = top_candidates(index, qvec, args["k"] + 1, a)
+            meta = {
+                "slice": i,
+                "docs": b - a,
+                "encode_s": enc_s,
+                "search_s": time.perf_counter() - t1,
+                "postings": index.postings,
+                "rank": rank,
+            }
+            np.savez(
+                Path(outdir) / f"slice{i}_q{j}.npz",
+                pos=np.concatenate([x[0] for x in c]) if c else np.zeros(0, np.int64),
+                score=np.concatenate([x[1] for x in c]) if c else np.zeros(0, np.float32),
+                counts=np.array([len(x[0]) for x in c], dtype=np.int64),
+                meta=np.array(json.dumps(meta)),
+            )
+        log(f"[{name} gpu {rank}] slice {i} searched ({len(qvecs)} query sets)")
+
+    pending = None
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        for i, (a, b) in enumerate(slices(len(texts), args["slice_docs"])):
+            if i % gpus != rank:
+                continue
+            t0 = time.perf_counter()
+            dvec = encode(
+                model, texts[a:b], args["max_length"], args["doc_top_k"], args["batch_tokens"]
+            )
+            enc_s = time.perf_counter() - t0
+            log(f"[{name} gpu {rank}] slice {i}: {b - a} docs encoded in {enc_s:.0f} s")
+            if pending is not None:
+                pending.result()  # raises a search's error here
+            pending = pool.submit(search, i, a, b, dvec, enc_s)
+            del dvec
+        if pending is not None:
+            pending.result()
 
 
 def _flat(b: SparseBatch) -> dict[str, np.ndarray]:
@@ -273,39 +295,63 @@ def load_candidates(path: Path):
     return meta, c
 
 
+def corpus_sha256(d: Path) -> str:
+    import hashlib
+
+    h = hashlib.sha256()
+    with (d / "corpus.jsonl").open("rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
 def run_dataset(name: str, model_dir: str, args: dict, check: bool = False) -> dict:
+    return run_group([name], model_dir, args, {name} if check else set())[0]
+
+
+def run_group(names: list[str], model_dir: str, args: dict, check: set[str]) -> list[dict]:
+    """Datasets with the same corpus file (FEVER and Climate-FEVER): the
+    corpus is encoded once and searched with each dataset's queries. Refuses
+    datasets whose ``corpus.jsonl`` differ."""
     import multiprocessing as mp
 
     info = machine()
-    d = _dataset(name, args)
-    ids = [i for i, _ in iter_corpus(d)]
-    queries, qrels = judged_queries(d, split_for(name))
-    qids = list(queries)
+    dirs = [_dataset(n, args) for n in names]
+    if len(names) > 1 and len({corpus_sha256(d) for d in dirs}) != 1:
+        raise SystemExit(f"{names}: corpus files differ; run them apart")
+    ids = [i for i, _ in iter_corpus(dirs[0])]
     k = args["k"]
     model = Splade(model_dir, dev=args["device"], max_length=args["max_length"], amp=args["amp"])
-    t0 = time.perf_counter()
-    qvec = model.encode(
-        [queries[q] for q in qids], batch_size=64, max_length=args["q_len"]
-    )  # as beir_splade encodes queries
-    q_s = time.perf_counter() - t0
-    with tempfile.TemporaryDirectory() as tmp:
-        qfile = Path(tmp) / "queries.npz"
-        np.savez(qfile, **_flat(qvec))
-        vocab = model.tokenizer.vocab_size
-        del model
-        if args["device"] == "cuda":
-            import torch
+    sets = []
+    for n, d in zip(names, dirs, strict=True):
+        queries, qrels = judged_queries(d, split_for(n))
+        qids = list(queries)
+        t0 = time.perf_counter()
+        qvec = model.encode(
+            [queries[q] for q in qids], batch_size=64, max_length=args["q_len"]
+        )  # as beir_splade encodes queries
+        sets.append((n, qids, qrels, qvec, time.perf_counter() - t0))
+    vocab = model.tokenizer.vocab_size
+    del model
+    if args["device"] == "cuda":
+        import torch
 
-            torch.cuda.empty_cache()  # the workers need GPU 0's memory
-        args = {**args, "keep_vectors": check}
+        torch.cuda.empty_cache()  # the workers need GPU 0's memory
+    rows = []
+    with tempfile.TemporaryDirectory() as tmp:
+        qfiles = []
+        for j, (_, _, _, qvec, _) in enumerate(sets):
+            qfiles.append(str(Path(tmp) / f"queries{j}.npz"))
+            np.savez(qfiles[-1], **_flat(qvec))
+        wargs = {**args, "keep_vectors": bool(check & set(names))}
         t1 = time.perf_counter()
         gpus = args["gpus"]
         if gpus == 1:
-            worker(0, 1, name, model_dir, args, str(qfile), tmp)
+            worker(0, 1, names[0], model_dir, wargs, qfiles, tmp)
         else:
             ctx = mp.get_context("spawn")
             procs = [
-                ctx.Process(target=worker, args=(r, gpus, name, model_dir, args, str(qfile), tmp))
+                ctx.Process(target=worker, args=(r, gpus, names[0], model_dir, wargs, qfiles, tmp))
                 for r in range(gpus)
             ]
             for p in procs:
@@ -314,53 +360,51 @@ def run_dataset(name: str, model_dir: str, args: dict, check: bool = False) -> d
                 p.join()
             bad = [p.exitcode for p in procs if p.exitcode]
             if bad:
-                raise SystemExit(f"{name}: a worker failed with {bad}")
+                raise SystemExit(f"{names}: a worker failed with {bad}")
         wall = time.perf_counter() - t1
         n_slices = len(slices(len(ids), args["slice_docs"]))
-        log(f"[{name}] slices done, merging")
-        parts = [load_candidates(Path(tmp) / f"slice{i}.npz") for i in range(n_slices)]
-        merged = merge([c for _, c in parts], k + 1)
-        hits = [[(ids[p], float(s)) for p, s in zip(pp, ss, strict=True)] for pp, ss in merged]
-        if check:
-            log(f"[{name}] checking against one index")
-        checked = (
-            check_one_index(
-                ids,
-                [_unflat(Path(tmp) / f"vectors{i}.npz") for i in range(n_slices)],
-                vocab,
-                qvec,
-                qids,
-                hits,
-                k,
+        whole = None
+        for j, (name, qids, qrels, qvec, q_s) in enumerate(sets):
+            log(f"[{name}] slices done, merging")
+            parts = [load_candidates(Path(tmp) / f"slice{i}_q{j}.npz") for i in range(n_slices)]
+            merged = merge([c for _, c in parts], k + 1)
+            hits = [[(ids[p], float(s)) for p, s in zip(pp, ss, strict=True)] for pp, ss in merged]
+            checked = None
+            if name in check:
+                log(f"[{name}] checking against one index")
+                if whole is None:
+                    whole = [_unflat(Path(tmp) / f"vectors{i}.npz") for i in range(n_slices)]
+                checked = check_one_index(ids, whole, vocab, qvec, qids, hits, k)
+            metas = [m for m, _ in parts]
+            row = score_row(name, qids, hits, qrels, k)
+            row.update(
+                {
+                    "q_len": args["q_len"],
+                    "machine": info,
+                    "num_docs": len(ids),
+                    "slices": n_slices,
+                    "slice_gpu": [m["rank"] for m in metas],
+                    "slice_docs": args["slice_docs"],
+                    "gpus": gpus,
+                    "batch_tokens": args["batch_tokens"],
+                    "encode_docs_s": sum(m["encode_s"] for m in metas),
+                    "slice_wall_s": wall,
+                    "docs_per_s": len(ids) / wall,
+                    "query_encode_s": q_s,
+                    "search_s": sum(m["search_s"] for m in metas),
+                    "postings": sum(m["postings"] for m in metas),
+                    "mean_terms_per_doc": sum(m["postings"] for m in metas) / max(1, len(ids)),
+                    "mean_terms_per_query": (
+                        statistics.mean(len(x) for x in qvec.indices) if qids else 0
+                    ),
+                }
             )
-            if check
-            else None
-        )
-    metas = [m for m, _ in parts]
-    row = score_row(name, qids, hits, qrels, k)
-    row.update(
-        {
-            "q_len": args["q_len"],
-            "machine": info,
-            "num_docs": len(ids),
-            "slices": n_slices,
-            "slice_gpu": [m["rank"] for m in metas],
-            "slice_docs": args["slice_docs"],
-            "gpus": gpus,
-            "batch_tokens": args["batch_tokens"],
-            "encode_docs_s": sum(m["encode_s"] for m in metas),
-            "slice_wall_s": wall,
-            "docs_per_s": len(ids) / wall,
-            "query_encode_s": q_s,
-            "search_s": sum(m["search_s"] for m in metas),
-            "postings": sum(m["postings"] for m in metas),
-            "mean_terms_per_doc": sum(m["postings"] for m in metas) / max(1, len(ids)),
-            "mean_terms_per_query": statistics.mean(len(x) for x in qvec.indices) if qids else 0,
-        }
-    )
-    if checked is not None:
-        row["slice_check"] = checked
-    return row
+            if len(names) > 1:
+                row["corpus_shared_with"] = [n for n in names if n != name]
+            if checked is not None:
+                row["slice_check"] = checked
+            rows.append(row)
+    return rows
 
 
 def score_row(name, qids, hits, qrels, k) -> dict:
@@ -389,7 +433,7 @@ def check_one_index(ids, slice_vectors, vocab, qvec, qids, hits, k) -> dict:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("datasets", nargs="+")
+    ap.add_argument("datasets", nargs="+", help='names; "a+b" shares one corpus encode')
     ap.add_argument("--model", required=True)
     ap.add_argument("--slice-docs", type=int, default=400_000)
     ap.add_argument("--gpus", type=int, default=1)
@@ -428,14 +472,33 @@ def main() -> None:
         for r in json.loads((RESULTS_DIR / "beir_bm25.json").read_text())["results"]
     }
     path = RESULTS_DIR / f"{a.out}.json"
-    for name in a.datasets:  # saved after each, so a late failure keeps the earlier rows
-        row = run_dataset(name, a.model, args, check=name in a.check)
-        row["model_sha256"] = sha
-        if name in bm25:
-            row["bm25_ndcg@10"] = bm25[name]
-            row["delta_ndcg10_points"] = (row["ndcg@10"] - bm25[name]) * 100
+    # saved after each group, so a late failure keeps the earlier rows; "a+b"
+    # is one group: one corpus encoded once, searched with both query sets
+    for group in a.datasets:
+        names = group.split("+")
+        new = (
+            run_group(names, a.model, args, set(a.check) & set(names))
+            if len(names) > 1
+            else [run_dataset(names[0], a.model, args, check=names[0] in a.check)]
+        )
+        for row in new:
+            row["model_sha256"] = sha
+            if row["dataset"] in bm25:
+                row["bm25_ndcg@10"] = bm25[row["dataset"]]
+                row["delta_ndcg10_points"] = (row["ndcg@10"] - bm25[row["dataset"]]) * 100
+            print(
+                f"{row['dataset']}: nDCG@10 {row['ndcg@10']:.4f} "
+                f"(BM25 {row.get('bm25_ndcg@10', float('nan')):.4f}) "
+                f"{row['docs_per_s']:.0f} docs/s over {row['slices']} slices"
+                + (
+                    f", check {row['slice_check']['mismatched_queries']} mismatched"
+                    if "slice_check" in row
+                    else ""
+                ),
+                flush=True,
+            )
         old = json.loads(path.read_text()) if path.exists() else {}
-        rows = merge_rows(old.get("results", []), [row])
+        rows = merge_rows(old.get("results", []), new)
         payload = {
             "model": a.model,
             "model_sha256": sha,
@@ -453,17 +516,6 @@ def main() -> None:
                 "queries": sum(r["slice_check"]["queries"] for r in checks),
                 "mismatched_queries": sum(r["slice_check"]["mismatched_queries"] for r in checks),
             }
-        print(
-            f"{name}: nDCG@10 {row['ndcg@10']:.4f} "
-            f"(BM25 {row.get('bm25_ndcg@10', float('nan')):.4f}) "
-            f"{row['docs_per_s']:.0f} docs/s over {row['slices']} slices"
-            + (
-                f", check {row['slice_check']['mismatched_queries']} mismatched"
-                if "slice_check" in row
-                else ""
-            ),
-            flush=True,
-        )
         save(a.out, payload)
 
 
