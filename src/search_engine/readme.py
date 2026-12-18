@@ -913,6 +913,31 @@ def shard_floor() -> str:
     return "\n".join(rows)
 
 
+def shard_lead() -> str:
+    """Two rounds, shard 0 first (results/shard_lead_nq_outcome.json): exact
+    steps, CPU and critical-path CPU interleaved per query (median of the
+    blocks)."""
+    d = J("shard_lead_nq_outcome")
+    run = {lay["shards"]: lay for lay in J("shard_lead_nq")["layouts"]}
+    rows = [
+        "| Shards (in process, summed statistics) | Arm | Rounds | Steps per query (exact) "
+        "| Share of the split's excess removed | CPU over no floor "
+        "| Critical-path CPU over no floor |",
+        "|---:|---|---:|---:|---:|---:|---:|",
+    ]
+    rounds = {"indep": "1", "lead": "2", "seq": "S", "oracle": "1 (not deployable)"}
+    for s in (4, 8):
+        r = d["ratios"][str(s)]
+        st = run[s]["steps_per_query"]
+        for a in ("indep", "lead", "seq", "oracle"):
+            ex = "" if a == "indep" else f"{r['excess_removed'][a]:.2f}"
+            rows.append(
+                f"| {s} | {a} | {rounds[a]} | {st[a]:,.0f} | {ex} "
+                f"| {r['cpu_over_indep'][a]:.3f} | {r['critical_over_indep'][a]:.2f} |"
+            )
+    return "\n".join(rows)
+
+
 def xproc_faults() -> str:
     """A serve process of shard 0 killed under open-loop load, with and
     without a second replica (results/xproc_scale_nq.json, ``faults``)."""
@@ -1889,6 +1914,7 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "shard_prof": shard_prof,
     "shard_place": shard_place,
     "shard_floor": shard_floor,
+    "shard_lead": shard_lead,
     "ltr_sim": ltr_sim,
     "evaluator_ab": evaluator_ab,
     "evaluator_ab_runs": evaluator_ab_runs,

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import statistics
+
 import pytest
 from test_shard_floor import QUERIES, layouts  # noqa: F401  (fixture)
 
@@ -145,3 +147,79 @@ def test_the_prediction_holds_the_module_s_claims_and_its_basis() -> None:
         for a in ("term", "seq", "oracle")
     ]
     assert f"largest gap {max(gaps):.3f}" in text
+
+
+def outcome_fragments(o: dict, run: dict) -> dict[str, str]:
+    """The outcome prose's numbers, each rebuilt from the run and the outcome."""
+    r = o["ratios"]
+    lays = {lay["shards"]: lay for lay in run["layouts"]}
+
+    def ms(s: int, key: str, a: str) -> float:
+        return statistics.median(b[key][a] for b in lays[s]["blocks"])
+
+    return {
+        "exact": f"no top-10 mismatch over {run['queries']:,} queries, 3 floored arms and "
+        "3 layouts, and indep, seq and oracle repeated shard_floor's NQ step counts exactly",
+        "lead4": f"removed {r['4']['excess_removed']['lead']:.2f} of the 4-shard split's "
+        f"excess steps and {r['8']['excess_removed']['lead']:.2f} of the 8-shard one's, at "
+        f"{r['4']['cpu_over_indep']['lead']:.3f} and {r['8']['cpu_over_indep']['lead']:.3f} "
+        "of the unfloored CPU per query",
+        "seq": f"sequential shards {r['4']['excess_removed']['seq']:.2f} and "
+        f"{r['8']['excess_removed']['seq']:.2f}",
+        "crit": f"{r['4']['critical_over_indep']['lead']:.2f} times the unfloored layout's "
+        f"at 4 shards ({ms(4, 'critical_ms_per_query', 'indep'):.2f} to "
+        f"{ms(4, 'critical_ms_per_query', 'lead'):.2f} ms of CPU) and "
+        f"{r['8']['critical_over_indep']['lead']:.2f} at 8",
+        "seqcrit": f"{r['4']['critical_over_indep']['seq']:.2f} and "
+        f"{r['8']['critical_over_indep']['seq']:.2f} for sequential shards",
+        "aa": f"within {max(r[s]['cpu_aa_noise'] for s in ('4', '8')):.2%} on total CPU and "
+        f"{max(r[s]['critical_aa_noise'] for s in ('4', '8')):.2%} on the critical path",
+        "offload": "50313036076",
+        "failed": "50312062446",
+    }
+
+
+def test_the_outcome_s_prose_numbers_follow_from_its_values() -> None:
+    import json
+
+    from search_engine.bench import loadgen
+
+    res = loadgen.REPO / "results"
+    o = json.loads((res / "shard_lead_nq_outcome.json").read_text())
+    run = json.loads((res / "shard_lead_nq.json").read_text())
+    prose = " ".join(o[k] for k in sl.PROSE)
+    for key, frag in outcome_fragments(o, run).items():
+        assert frag in prose, key
+    assert (o["held"], o["of"], o["missed"]) == (11, 11, [])
+    assert run["machine"]["extension_build"] == "release" and run["where"].startswith("GitHub")
+    assert "1,519 s" in o["runs"] and run["machine"]["cpu"] in o["runs"]
+
+
+def test_the_outcome_command_rescores_the_committed_run(tmp_path) -> None:
+    import json
+    import shutil
+    import subprocess
+    import sys
+
+    from search_engine.bench import loadgen
+
+    res = loadgen.REPO / "results"
+    for name in ("shard_lead_nq.json", "shard_lead_nq_outcome.json"):
+        shutil.copy(res / name, tmp_path / name)
+    out = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "search_engine.bench.shard_lead",
+            "outcome",
+            "shard_lead_nq",
+            str(tmp_path),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "11 of 11 held" in out.stdout
+    assert json.loads((tmp_path / "shard_lead_nq_outcome.json").read_text()) == json.loads(
+        (res / "shard_lead_nq_outcome.json").read_text()
+    )

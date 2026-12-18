@@ -8576,3 +8576,75 @@ near = "excess at 0.811 of the CPU, at the price"
 text = "0.811"
 expr = "J('shard_floor_nq_outcome')['ratios']['4']['cpu_over_indep']['seq']"
 fmt = ".3f"
+
+# -- Shards: two rounds, one shard first (results/shard_lead_nq_outcome.json) --
+
+[[n]]
+near = "nq.json`); 11 of"
+text = "11"
+expr = "J('shard_lead_nq_outcome')['held']"
+
+[[n]]
+near = "of 11 claims written before the run held (`results/shard_lead"
+text = "11"
+expr = "J('shard_lead_nq_outcome')['of']"
+
+[[n]]
+near = "same harness: shard 0 searches"
+kind = "definition"
+reason = "the shard that leads, the first of the split"
+
+[[n]]
+near = "every other shard from shard 0's k-th score (`lead`)"
+kind = "definition"
+reason = "the shard that leads"
+
+[[n]]
+near = "removed half of the 4-shard excess"
+kind = "definition"
+reason = "the 4-shard layout"
+
+[[n]]
+near = "excess (0.50) at 0.855"
+text = "0.50"
+expr = "J('shard_lead_nq_outcome')['ratios']['4']['excess_removed']['lead']"
+fmt = ".2f"
+
+[[n]]
+near = "(0.50) at 0.855 of the CPU"
+text = "0.855"
+expr = "J('shard_lead_nq_outcome')['ratios']['4']['cpu_over_indep']['lead']"
+fmt = ".3f"
+
+[[n]]
+near = "and 0.43 at 8 shards"
+text = "0.43"
+expr = "J('shard_lead_nq_outcome')['ratios']['8']['excess_removed']['lead']"
+fmt = ".2f"
+
+[[n]]
+near = "0.43 at 8 shards at"
+kind = "definition"
+reason = "the 8-shard layout"
+
+[[n]]
+near = "8 shards at 0.824, with"
+text = "0.824"
+expr = "J('shard_lead_nq_outcome')['ratios']['8']['cpu_over_indep']['lead']"
+fmt = ".3f"
+
+[[n]]
+near = "critical path 1.72 times the"
+text = "1.72"
+expr = "J('shard_lead_nq_outcome')['ratios']['4']['critical_over_indep']['lead']"
+fmt = ".2f"
+
+[[n]]
+near = "the unfloored one at 4 shards, before"
+kind = "definition"
+reason = "the 4-shard layout"
+
+[[n]]
+near = "`Intel Xeon 6975P-C`"
+kind = "definition"
+reason = "the runner CPU's model name"
