@@ -938,6 +938,32 @@ def shard_lead() -> str:
     return "\n".join(rows)
 
 
+def lead_served() -> str:
+    """Two rounds served (results/lead_served_nq_outcome.json): each arm's
+    median over its blocks per layout and client count, then two over one."""
+    d = J("lead_served_nq_outcome")
+    rows = [
+        "| Shards (se-shard, one host) | Clients | Arm | q/s | p50 ms | p99 ms "
+        "| Shard CPU ms per query | Coordinator CPU ms per query | Server vCPUs busy |",
+        "|---:|---:|---|---:|---:|---:|---:|---:|---:|",
+    ]
+    for r in d["summary"]:
+        for arm, label in (("one", "one round"), ("two", "two rounds")):
+            a = r[arm]
+            rows.append(
+                f"| {r['shards']} | {r['clients']} | {label} | {a['qps']:,.0f} | {a['p50']:.2f} "
+                f"| {a['p99']:.2f} | {a['shard_cpu_ms_per_query']:.2f} "
+                f"| {a['coordinator_cpu_ms_per_query']:.3f} | {a['server_vcpus']:.2f} |"
+            )
+        t = r["two_over_one"]
+        rows.append(
+            f"| {r['shards']} | {r['clients']} | two over one | {t['qps']:.3f} | {t['p50']:.3f} "
+            f"| {t['p99']:.3f} | {t['shard_cpu_ms_per_query']:.3f} "
+            f"| {t['coordinator_cpu_ms_per_query']:.3f} |  |"
+        )
+    return "\n".join(rows)
+
+
 def xproc_faults() -> str:
     """A serve process of shard 0 killed under open-loop load, with and
     without a second replica (results/xproc_scale_nq.json, ``faults``)."""
@@ -1915,6 +1941,7 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "shard_place": shard_place,
     "shard_floor": shard_floor,
     "shard_lead": shard_lead,
+    "lead_served": lead_served,
     "ltr_sim": ltr_sim,
     "evaluator_ab": evaluator_ab,
     "evaluator_ab_runs": evaluator_ab_runs,

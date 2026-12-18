@@ -1159,6 +1159,27 @@ Every floored top k was the same as without a floor. With the oracle floor, 4 sh
 
 Two rounds removed half of the 4-shard excess (0.50) at 0.855 of the CPU per query, and 0.43 at 8 shards at 0.824, with every top k unchanged; the price is a critical path 1.72 times the unfloored one at 4 shards, before the second round's network trip. A loaded server could spend the saved CPU on other queries, and a lone query waits longer, so the next step is the two rounds in `se-shard` and `se-coordinator` behind a flag, measured served: loaded q/s against one-client p50 and p99.
 
+**Two rounds served.** `se-shard` takes `floor=` on `/search`, and `se-coordinator` with `SE_COORD_LEAD=1` asks shard 0 first and gives the other shards its k-th score as their floor. `bench/lead_served.py` runs one round against two over the same `se-shard` shards, blocks alternating, and checks each block's answers against one process and against the other arm's coordinator, digit for digit. Run on an Intel Xeon 6975P-C runner as above (`results/lead_served_nq.json`); 14 of 14 claims written before the run held (`results/lead_served_nq_prediction.json`, `results/lead_served_nq_outcome.json`).
+
+<!-- BEGIN GENERATED: lead_served -->
+| Shards (se-shard, one host) | Clients | Arm | q/s | p50 ms | p99 ms | Shard CPU ms per query | Coordinator CPU ms per query | Server vCPUs busy |
+|---:|---:|---|---:|---:|---:|---:|---:|---:|
+| 4 | 1 | one round | 416 | 2.07 | 7.03 | 4.78 | 0.232 | 2.09 |
+| 4 | 1 | two rounds | 372 | 2.27 | 8.55 | 3.99 | 0.237 | 1.57 |
+| 4 | 1 | two over one | 0.893 | 1.096 | 1.216 | 0.833 | 1.022 |  |
+| 4 | 8 | one round | 585 | 12.67 | 30.08 | 4.87 | 0.187 | 2.96 |
+| 4 | 8 | two rounds | 661 | 10.81 | 31.57 | 4.21 | 0.212 | 2.92 |
+| 4 | 8 | two over one | 1.129 | 0.854 | 1.050 | 0.864 | 1.136 |  |
+| 8 | 1 | one round | 349 | 2.55 | 7.82 | 6.22 | 0.380 | 2.30 |
+| 8 | 1 | two rounds | 352 | 2.49 | 7.97 | 5.16 | 0.382 | 1.95 |
+| 8 | 1 | two over one | 1.008 | 0.978 | 1.019 | 0.830 | 1.005 |  |
+| 8 | 8 | one round | 451 | 16.56 | 40.69 | 6.17 | 0.314 | 2.93 |
+| 8 | 8 | two rounds | 523 | 14.64 | 32.28 | 5.20 | 0.320 | 2.89 |
+| 8 | 8 | two over one | 1.161 | 0.884 | 0.793 | 0.842 | 1.020 |  |
+<!-- END GENERATED: lead_served -->
+
+With the shards saturated at eight clients, two rounds served 1.13 times the q/s at four shards and 1.16 times at eight, at 0.864 and 0.842 of the shard CPU per query. A single client's p50 rose 1.10 times at four shards and not at eight (0.98): one round already runs more searches at once than the host has vCPUs, so most of the second round's wait was already being paid. `SE_COORD_LEAD=1` is recommended for hosts whose `se-shard` shards are CPU-bound under load; it stays off by default, and `coordinator.py` has no such switch.
+
 ### Click logging and interleaving
 
 Online evaluation infrastructure for the learning-to-rank row: `/search?interleave=bm25,hybrid` merges two rankers' lists by team draft and tags each result with its team, `POST /click` records clicks against the returned `query_id`, and `/interleaving` reports wins per ranker with a 95% confidence interval (`SE_CLICK_LOG` turns it on; the log is JSONL with no user identifiers). Before any real traffic exists, the harness is checked with simulated users on SciFact: ranker A is our BM25, ranker B is the same index with length normalisation off (`b = 0`), a known worse ranker (nDCG@10 0.6777 against 0.6655, a gap of 1.22 points). Users follow a cascade click model over the qrels: click a relevant result with probability 0.7, stop after a click with probability 0.5, never click a non-relevant one. Impressions and clicks go through the same `ClickLog` the server writes.

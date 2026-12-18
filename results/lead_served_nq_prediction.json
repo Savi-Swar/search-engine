@@ -1,0 +1,134 @@
+{
+  "name": "lead_served_nq",
+  "made_utc": "2026-12-18T17:37Z",
+  "question": "Served, does searching shard 0 first and starting the other shards from its k-th score (se-coordinator SE_COORD_LEAD=1 over se-shard shards taking floor=) turn the in-process CPU saving into loaded q/s, and what does the second round cost a single client?",
+  "command": "uv run python -m search_engine.bench.lead_served nq --shards 4 8 --concurrency 1 8 --seconds 20 --warmup 3 --check 500 --server-cpus 0-2 --client-cpus 3 --out lead_served_nq",
+  "runner": "one offload GitHub runner (ubuntu-latest, 4 vCPUs on 2 cores): shards and the coordinator on vCPUs 0-2, the generator on 3",
+  "claims": [
+    {
+      "id": "exact",
+      "what": "blocks' answers off one process (up to ties) or not 200",
+      "op": "eq",
+      "bound": 0
+    },
+    {
+      "id": "arms_agree",
+      "what": "check queries where the two arms' hits or scores differ",
+      "op": "eq",
+      "bound": 0
+    },
+    {
+      "id": "paths_pure",
+      "what": "timed rows' two-phase, stale and statistics-fetch queries",
+      "op": "eq",
+      "bound": 0
+    },
+    {
+      "id": "lead_pure",
+      "what": "timed rows whose two-round count is not their arm's",
+      "op": "eq",
+      "bound": 0
+    },
+    {
+      "id": "programs",
+      "what": "blocks with a shard or coordinator off its program",
+      "op": "eq",
+      "bound": 0
+    },
+    {
+      "id": "cpu_4",
+      "what": "4 shards, 8 clients: two over one shard CPU per query",
+      "op": "le",
+      "bound": 0.93
+    },
+    {
+      "id": "cpu_8",
+      "what": "8 shards, 8 clients: two over one shard CPU per query",
+      "op": "le",
+      "bound": 0.92
+    },
+    {
+      "id": "qps_4",
+      "what": "4 shards, 8 clients: two over one q/s",
+      "op": "ge",
+      "bound": 1.05
+    },
+    {
+      "id": "qps_8",
+      "what": "8 shards, 8 clients: two over one q/s",
+      "op": "ge",
+      "bound": 1.05
+    },
+    {
+      "id": "qps_4_resolved",
+      "what": "4 shards, 8 clients: two over one q/s less 1, less the larger arm's block spread",
+      "op": "ge",
+      "bound": 0
+    },
+    {
+      "id": "p50_4_low",
+      "what": "4 shards, 1 client: two over one p50",
+      "op": "ge",
+      "bound": 1.05
+    },
+    {
+      "id": "p50_4_high",
+      "what": "4 shards, 1 client: two over one p50",
+      "op": "le",
+      "bound": 1.8
+    },
+    {
+      "id": "p50_8_high",
+      "what": "8 shards, 1 client: two over one p50",
+      "op": "le",
+      "bound": 1.5
+    },
+    {
+      "id": "p99_4_high",
+      "what": "4 shards, 1 client: two over one p99",
+      "op": "le",
+      "bound": 1.8
+    }
+  ],
+  "basis_numbers": {
+    "inproc_cpu_ratio_4": 0.855,
+    "inproc_cpu_ratio_8": 0.824,
+    "inproc_indep_ms_8": 4.531,
+    "search_share_4": 0.952,
+    "outside_ms_per_request_4": 0.068,
+    "served_slowdown_4_8": 1.412,
+    "rs_shard_cpu_ms_4_8": 6.527,
+    "rs_coord_cpu_ms_4_8": 0.298,
+    "rs_server_vcpus_4_8": 2.954,
+    "rs_p50_4_1": 2.677,
+    "smoke_cpu_4_8": 0.942,
+    "smoke_qps_4_8": 1.014,
+    "smoke_server_vcpus_4_8": 2.313,
+    "smoke_coord_ratio_4_8": 1.007,
+    "smoke_p50_4_1": 1.318,
+    "smoke_p50_8_1": 1.205,
+    "smoke_p99_4_1": 1.181,
+    "smoke_qps_spread_max": 0.08
+  },
+  "model": {
+    "cpu_4": 0.862,
+    "cpu_8": 0.838,
+    "share_8": 0.922,
+    "shard_ms_8": 6.941,
+    "qps_4": 1.152,
+    "qps_8": 1.176
+  },
+  "basis": "In process (shard_lead_nq.json, Intel Xeon 6975P-C) two rounds took 0.855 of the 4-shard CPU and 0.824 of the 8-shard one. Served, a loaded se-shard shard spends 0.952 of its CPU in the search at 4 shards and 0.068 ms a request outside it (shard_prof_nq), so shard CPU per query should fall to about 0.862 at 4 shards; at 8 shards, with the search 1.412 times its in-process cost as at 4 and eight requests' fixed cost, to about 0.838. At 8 clients NQ's 4-shard layout kept 2.954 of 3 server vCPUs busy (shard_rs_nq, AMD EPYC 7763, another CPU than the in-process run), so q/s follows shard plus coordinator CPU per query: about 1.152 times at 4 shards and 1.176 at 8 (coordinator CPU per query taken as equal in both arms, and at 8 shards as twice its 4-shard value; the smoke run measured 1.007 at 4 shards and 8 clients). The SciFact smoke (offload 50349239416 at 22a46dc, Intel Xeon 6975P-C) held every exactness and path claim; its shards' searches are tiny, so its CPU ratio (0.942) is mostly fixed cost and its 8-client rows were not shard-bound (2.313 server vCPUs busy, q/s 1.014): it is a check of the mechanics, not of the size. One client: the smoke's second round cost 1.318 times the p50 at 4 shards and 1.205 at 8, nearly all a round trip; in process the critical path was 1.72 and 1.70 times, but served the one-round arm already runs 4 or 8 searches on 3 vCPUs, which the second round partly packs better. I expect a p50 near 1.45 times at 4 shards and 1.25 at 8, p99 near 1.35 at 4; the bounds are wide because the packing is not modelled. Block spread in q/s within an arm reached 0.08 in the smoke.",
+  "decision": {
+    "if_cpu_and_qps_hold": "README recommends SE_COORD_LEAD=1 for hosts whose shards are CPU-bound under load, giving the measured one-client p50 cost; the switch stays off by default.",
+    "if_cpu_holds_and_qps_misses": "The CPU saving does not reach throughput on this runner: SE_COORD_LEAD stays off, the README says so, and the shard line stops here.",
+    "if_cpu_misses": "Served floors save less than in process; README reports it, the switch stays off, and the shard line stops here."
+  },
+  "smoke": {
+    "offload": 50349239416,
+    "sha": "22a46dc5685bde37a4da269132e0269379c66aa0",
+    "file": "results/lead_served_smoke.json",
+    "note": "SciFact, rows of 10 s with 2 s warm-up (the NQ run: 20 s and 3 s); its code differs from the prediction commit only by a finiteness check in kth_floor that no JSON number can reach, removed after a hand mutant showed it dead"
+  },
+  "limits": "One runner, one CPU model per run; shards, coordinator and generator share 4 vCPUs on 2 cores; shard 0 always leads; closed loop only (no open-loop latency under load)."
+}

@@ -35,6 +35,16 @@
 //! - a raw non-ASCII byte in the request target is refused by hyper (400);
 //!   Starlette reads it as Latin-1.
 //! - `took_ms` times the search and its checks, not the request's parsing.
+//! - `/search` takes `floor=` (serve does not, and ignores it as an unknown
+//!   parameter): a lower bound on the collection's k-th score, such as the
+//!   k-th score another shard returned with the same statistics
+//!   (`se-coordinator` with `SE_COORD_LEAD=1`). It starts MaxScore's
+//!   threshold there (`Bm25Params::floor`); the hits are then the documents
+//!   that can reach it, possibly fewer than `k`, and while the floor is at
+//!   most the collection's k-th score a merge over the shards is unchanged.
+//!   It is read as an `f64` and rounded down to an `f32` (`parse_floor`), so a
+//!   floor sent as a score this server wrote is that score exactly; empty is
+//!   no floor, and a value that is not a number, NaN or +inf is a 400.
 
 use std::collections::HashMap;
 use std::convert::Infallible;
@@ -142,10 +152,21 @@ impl Shard {
         self.threads
     }
 
-    /// Top-k `(doc_id, score)`, as `InvertedIndex.search(q, k, stats)`.
-    pub fn search(&self, q: &str, k: usize, stats: Option<&CollectionStats>) -> Vec<(String, f32)> {
+    /// Top-k `(doc_id, score)`, as `InvertedIndex.search(q, k, stats)`, from
+    /// MaxScore's threshold at `floor` (`f32::NEG_INFINITY` for none).
+    pub fn search(
+        &self,
+        q: &str,
+        k: usize,
+        stats: Option<&CollectionStats>,
+        floor: f32,
+    ) -> Vec<(String, f32)> {
+        let params = Bm25Params {
+            floor,
+            ..self.params
+        };
         self.index
-            .search_with(q, k, self.params, stats, None)
+            .search_with(q, k, params, stats, None)
             .into_iter()
             .map(|h| (self.index.ext_id(h.doc).to_string(), h.score))
             .collect()
@@ -751,11 +772,19 @@ async fn search(shard: &Arc<Shard>, params: &HashMap<String, String>) -> Reply {
             Err(StatsError::Internal) => return Reply::internal(),
         },
     };
+    let floor = match params.get("floor").filter(|s| !s.is_empty()) {
+        None => f32::NEG_INFINITY,
+        Some(text) => match parse_floor(text) {
+            Ok(f) => f,
+            Err(m) => return Reply::detail(400, &m),
+        },
+    };
     let s = shard.clone();
     let query = q.clone();
-    let ranked = tokio::task::spawn_blocking(move || s.search(&query, k as usize, stats.as_ref()))
-        .await
-        .expect("a search does not panic");
+    let ranked =
+        tokio::task::spawn_blocking(move || s.search(&query, k as usize, stats.as_ref(), floor))
+            .await
+            .expect("a search does not panic");
     if let Some(caller) = params.get("gen")
         && *caller != shard.epoch
     {
@@ -783,6 +812,24 @@ async fn search(shard: &Arc<Shard>, params: &HashMap<String, String>) -> Reply {
             py_float(took)
         ),
     )
+}
+
+/// The largest `f32` at most `x`: a lower bound stays a lower bound.
+pub fn f32_at_most(x: f64) -> f32 {
+    let f = x as f32;
+    if f64::from(f) > x { f.next_down() } else { f }
+}
+
+/// `floor=` as `/search` reads it: an `f64` (Rust's grammar, which takes
+/// `-inf`) rounded down to an `f32`; NaN and +inf are refused, since neither
+/// is a lower bound on a score.
+pub fn parse_floor(text: &str) -> Result<f32, String> {
+    let bad = || format!("floor must be a number or -inf, got {}", py_repr(text));
+    let x: f64 = text.parse().map_err(|_| bad())?;
+    if x.is_nan() || x == f64::INFINITY {
+        return Err(bad());
+    }
+    Ok(f32_at_most(x))
 }
 
 /// A hit's score as serve's response model writes it: the `f32` widened to

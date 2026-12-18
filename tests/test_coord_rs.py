@@ -116,10 +116,14 @@ def test_the_compiled_coordinator_answers_exactly_as_the_python_one(shards) -> N
             assert a.content == b.content or method != "GET"
             assert method == "HEAD" or a.json() == b.json()
         ha, hb, hc = (httpx.get(f"{u}/health", timeout=30).json() for u in (py, rs, two))
-        assert hb["queries"] == ha["queries"] and hb["queries"]["two_phase"] == 0
+        # se-coordinator adds its two-round switch and counts (SE_COORD_LEAD), off here
+        rust_only = {"lead": 0, "floored": 0}
+        assert hb["queries"] == {**ha["queries"], **rust_only}
+        assert hb["queries"]["two_phase"] == 0
         assert hc["queries"]["one_trip"] == 0 and hc["queries"]["two_phase"] > 0
         assert (hb["one_trip"], hc["one_trip"]) == (True, False)
-        assert set(hb) == set(ha) and hb["status"] == ha["status"] == "ok"
+        assert (hb["lead"], hc["lead"]) == (False, False)
+        assert set(hb) == set(ha) | {"lead"} and hb["status"] == ha["status"] == "ok"
         assert [set(r) for r in hb["replicas"]] == [set(r) for r in ha["replicas"]]
         assert [(r["group"], r["replica"], r["up"], r["docs"]) for r in hb["replicas"]] == [
             (r["group"], r["replica"], r["up"], r["docs"]) for r in ha["replicas"]

@@ -425,7 +425,7 @@ fn stats_in_both_forms_with_serve_errors() {
 /// The search JSON: FastAPI's keys in order, each score digit for digit.
 fn expected_search(s: &Shard, q: &str, k: usize, stats: Option<&CollectionStats>) -> String {
     let hits: Vec<String> = s
-        .search(q, k, stats)
+        .search(q, k, stats, f32::NEG_INFINITY)
         .iter()
         .map(|(d, sc)| {
             format!(
@@ -931,4 +931,105 @@ fn a_score_that_is_not_finite_is_written_null_as_pydantic_writes_it() {
     assert_eq!(crate::score_json(1.5), "1.5");
     assert_eq!(crate::score_json(0.0), "0.0");
     assert_eq!(crate::score_json(0.1), "0.10000000149011612");
+}
+
+#[test]
+fn a_floor_is_rounded_down_to_an_f32() {
+    // an f32 written in full comes back as itself, in either spelling
+    for f in [0.0f32, -0.0, 1.5, 0.1, 3.4e-39, f32::MAX, -2.75, 1.0e-45] {
+        assert_eq!(f32_at_most(f64::from(f)).to_bits(), f.to_bits(), "{f}");
+        let x = f64::from(f);
+        assert_eq!(
+            parse_floor(&py_float(x)).unwrap().to_bits(),
+            f.to_bits(),
+            "{f}"
+        );
+        assert_eq!(
+            parse_floor(&format!("{x}")).unwrap().to_bits(),
+            f.to_bits(),
+            "{f}"
+        );
+    }
+    // between two f32s, the lower one, never the nearer one above
+    for x in [0.1f64, 1.0 / 3.0, -0.1, 2.0f64.powi(-140) * 1.3, 1e30] {
+        let f = f32_at_most(x);
+        assert!(f64::from(f) <= x, "{x}");
+        assert!(f64::from(f.next_up()) > x, "{x}");
+    }
+    let above = f64::from(1.5f32) + 1e-12;
+    assert_eq!(f32_at_most(above), 1.5);
+    let below = f64::from(1.5f32) - 1e-12;
+    assert_eq!(f32_at_most(below), 1.5f32.next_down());
+    assert_eq!(f32_at_most(1e300), f32::MAX);
+    assert_eq!(f32_at_most(-1e300), f32::NEG_INFINITY);
+    assert_eq!(parse_floor("-inf").unwrap(), f32::NEG_INFINITY);
+    for bad in ["", "nan", "NaN", "inf", "+infinity", "abc", "1.5x", " 1"] {
+        let e = parse_floor(bad).unwrap_err();
+        assert_eq!(
+            e,
+            format!("floor must be a number or -inf, got {}", py_repr(bad))
+        );
+    }
+}
+
+#[test]
+fn a_floor_keeps_every_hit_at_or_above_it_in_place() {
+    let s = shard();
+    let hits = |target: &str| -> Vec<(String, f64)> {
+        let r = get(&s, target);
+        assert_eq!(r.status, 200, "{target}: {}", r.body);
+        json_of(&r)["hits"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|h| {
+                (
+                    h["doc_id"].as_str().unwrap().to_string(),
+                    h["score"].as_f64().unwrap(),
+                )
+            })
+            .collect()
+    };
+    let queries = ["search engine", "index", "shard index engine", "engine"];
+    let mut floored_fewer = 0;
+    for q in queries {
+        let enc = q.replace(' ', "+");
+        for k in 1..=4 {
+            let all = hits(&format!("/search?q={enc}&k={k}"));
+            // no floor, an empty one and -inf are the same search
+            for extra in ["&floor=", "&floor=-inf"] {
+                assert_eq!(
+                    hits(&format!("/search?q={enc}&k={k}{extra}")),
+                    all,
+                    "{q} {extra}"
+                );
+            }
+            let mut floors: Vec<f64> = all.iter().map(|h| h.1).collect();
+            floors.extend(all.iter().map(|h| h.1 * 1.0001));
+            floors.push(all.first().map_or(1.0, |h| h.1 * 2.0));
+            for f in floors {
+                for text in [py_float(f), format!("{f}")] {
+                    let got = hits(&format!("/search?q={enc}&k={k}&floor={text}"));
+                    // a prefix of the unfloored hits, holding each at or above the floor
+                    assert_eq!(got[..], all[..got.len()], "{q} k={k} floor={text}");
+                    let must = all.iter().filter(|h| h.1 >= f).count();
+                    assert!(got.len() >= must, "{q} k={k} floor={text}");
+                    floored_fewer += usize::from(got.len() < all.len());
+                }
+            }
+        }
+    }
+    // the floor did cut lists short, so the test exercises it
+    assert!(floored_fewer > 0);
+    // a stale generation is still refused after a floored search
+    let r = get(&s, "/search?q=engine&floor=0.5&gen=nope");
+    assert_eq!(r.status, 409);
+    for bad in ["nan", "inf", "x"] {
+        let r = get(&s, &format!("/search?q=engine&floor={bad}"));
+        assert_eq!(r.status, 400, "{bad}");
+        assert_eq!(
+            json_of(&r)["detail"],
+            format!("floor must be a number or -inf, got '{bad}'")
+        );
+    }
 }
