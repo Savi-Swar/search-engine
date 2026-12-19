@@ -299,3 +299,29 @@ def test_bm25_by_query_covers_the_13_and_repeats_the_committed_bm25() -> None:
         assert len(r["ndcg@10_by_query"]) == r["num_queries"]
         mean = sum(r["ndcg@10_by_query"].values()) / r["num_queries"]
         assert abs(mean - r["ndcg@10"]) < 1e-12
+
+
+def test_long_s_hash_comes_from_the_model_file_when_its_rows_name_none() -> None:
+    short, long, big, b = fake()
+    for r in long["results"]:
+        r["model_sha256"] = None
+    with pytest.raises(SystemExit, match="sha256 is unknown"):
+        s.score(short, long, big, b)
+    assert held(short, long, big, b, "L" * 64)["big_model"]
+    assert not held(short, long, big, b, "N" * 64)["big_model"]
+    # a hash in the rows and another in the file is refused
+    short, long, big, b = fake()
+    with pytest.raises(SystemExit, match="rows name model"):
+        s.score(short, long, big, b, "N" * 64)
+    assert held(short, long, big, b, "L" * 64)["big_model"]
+    # short chosen: long's hash is not needed
+    short, long, big, b = fake(long_small=2.0, short_small=3.0)
+    for r in long["results"]:
+        r["model_sha256"] = None
+    assert held(short, long, big, b)["big_model"]
+
+
+def test_the_v4_model_file_names_the_fetched_weights() -> None:
+    m = load(s.LONG_MODEL)
+    assert len(m["model_sha256"]) == 64
+    assert s.model_sha(load(s.LONG)) in (None, m["model_sha256"])

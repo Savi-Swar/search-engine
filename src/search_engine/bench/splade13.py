@@ -46,6 +46,9 @@ SHORT = "beir_splade_abl_d256"
 LONG = "beir_splade_v4"
 BIG_FILE = "beir_splade13_big"
 BM25_FILE = "bm25_by_query"
+# the training kernel's results name no model hash; this file records the
+# fetched model.safetensors' sha256 for ``LONG`` (added 2026-12-19)
+LONG_MODEL = "splade_v4_model"
 SHORT_SHA = "4b324e896b65fd06207c37653ebfae84ee35fc8c8dfd7066c58cd949c3831662"
 
 # (id, what, op, bound); values in nDCG@10 points against our BM25
@@ -114,18 +117,30 @@ def mean_small(payload: dict, bm25: dict) -> float:
     return compare(bm25, {"results": rows(payload, SMALL)}, Q_LEN)["mean_delta_points"]
 
 
-def choose(short: dict, long: dict, bm25: dict) -> dict:
+def long_model_sha(long: dict, long_sha: str | None) -> str | None:
+    """``LONG``'s model: its rows' hash, else the one recorded in ``LONG_MODEL``."""
+    sha = model_sha(long)
+    if long_sha is not None and sha is not None and sha != long_sha:
+        raise SystemExit(f"long's rows name model {sha}, {LONG_MODEL} names {long_sha}")
+    return sha or long_sha
+
+
+def choose(short: dict, long: dict, bm25: dict, long_sha: str | None = None) -> dict:
     s, lg = mean_small(short, bm25), mean_small(long, bm25)
     pick = "long" if lg >= s else "short"
-    sha = model_sha(long) if pick == "long" else SHORT_SHA
+    sha = long_model_sha(long, long_sha) if pick == "long" else SHORT_SHA
+    if sha is None:
+        raise SystemExit(f"long was chosen and its model's sha256 is unknown ({LONG_MODEL})")
     return {"short_small": s, "long_small": lg, "chosen": pick, "chosen_sha256": sha}
 
 
-def claim_values(short: dict, long: dict, big: dict, bm25: dict) -> tuple[dict, dict]:
+def claim_values(
+    short: dict, long: dict, big: dict, bm25: dict, long_sha: str | None = None
+) -> tuple[dict, dict]:
     """Claim values, and the comparison they come from."""
     from search_engine.bench.compare_splade import compare
 
-    pick = choose(short, long, bm25)
+    pick = choose(short, long, bm25, long_sha)
     chosen = long if pick["chosen"] == "long" else short
     cand = {"results": rows(chosen, SMALL) + rows(big, BIG)}
     cmp = compare({"ranker": "bm25", "results": rows(bm25, ALL)}, cand, Q_LEN)
@@ -156,8 +171,10 @@ def claim_values(short: dict, long: dict, big: dict, bm25: dict) -> tuple[dict, 
     return values, detail
 
 
-def score(short: dict, long: dict, big: dict, bm25: dict) -> tuple[list[dict], dict]:
-    values, detail = claim_values(short, long, big, bm25)
+def score(
+    short: dict, long: dict, big: dict, bm25: dict, long_sha: str | None = None
+) -> tuple[list[dict], dict]:
+    values, detail = claim_values(short, long, big, bm25, long_sha)
     out = []
     for cid, what, op, bound in CLAIMS:
         v = values[cid]
@@ -184,12 +201,14 @@ def outcome(name: str = "splade13", results: Path | None = None) -> dict:
 
     res = results or RESULTS_DIR
     load = lambda n: json.loads((res / f"{n}.json").read_text())  # noqa: E731
-    claims, detail = score(load(SHORT), load(LONG), load(BIG_FILE), load(BM25_FILE))
+    lm = res / f"{LONG_MODEL}.json"
+    long_sha = json.loads(lm.read_text())["model_sha256"] if lm.exists() else None
+    claims, detail = score(load(SHORT), load(LONG), load(BIG_FILE), load(BM25_FILE), long_sha)
     path = res / f"{name}_outcome.json"
     old = json.loads(path.read_text()) if path.exists() else {}
     out = {
         "prediction": f"results/{name}_prediction.json",
-        "inputs": [f"results/{n}.json" for n in (SHORT, LONG, BIG_FILE, BM25_FILE)],
+        "inputs": [f"results/{n}.json" for n in (SHORT, LONG, LONG_MODEL, BIG_FILE, BM25_FILE)],
         "held": sum(c["held"] for c in claims),
         "of": len(claims),
         "missed": [c["id"] for c in claims if not c["held"]],

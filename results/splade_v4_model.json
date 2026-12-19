@@ -1,0 +1,15 @@
+{
+  "model_sha256": "4247a712544084fad27d3730723056759917c401a45f47d0b5ff37b7341114e9",
+  "what": "sha256 of the model the training kernel saved; its results (beir_splade_v4.json, splade_train_v4.json) name no model hash, so bench/splade13.py reads it here",
+  "kernel": "saviturswarup1/search-engine-splade, version 6, pushed 2026-12-18 19:52Z at 49c5db84a93f6f8e5e0bf7f8ae5b58247450265b, COMPLETE by 2026-12-19 02:10Z",
+  "kernel_output_files": {
+    "out/splade-co-condenser-marco/model.safetensors": "4247a712544084fad27d3730723056759917c401a45f47d0b5ff37b7341114e9",
+    "out/splade-co-condenser-marco/config.json": "6b8c1e9c23d0a8892bf2c1e8b7271963cad9e55cb4d51c1a93678f0c4f3c7314",
+    "out/splade-co-condenser-marco/tokenizer.json": "851ca67100d372ca3ae031a6abd168f53489eebfd7d89523f35c5c9b4d372c3c",
+    "out/splade-co-condenser-marco/tokenizer_config.json": "88daa728095232bd6b00288f6699456b923396267882822f769f42c89e1c225c",
+    "out/beir_splade.json (results/beir_splade_v4.json)": "d0787b12f12da1d5e84b41f413b5d6eb2ef1a2509d5421315d7f934089246407",
+    "out/splade_train.json (results/splade_train_v4.json)": "249d18817ab53bb1c1ddb74be136df97b6d6b88de7df11741c32cec2d3e8fc40"
+  },
+  "kaggle_dataset": "saviturswarup1/search-engine-splade-v4 (private): the four model files above, without train_state.pt; the large-dataset kernels attach it",
+  "recorded_at": "2026-12-19"
+}
