@@ -41,6 +41,7 @@ import faulthandler
 import json
 import os
 import statistics
+import sys
 import tempfile
 import threading
 import time
@@ -509,15 +510,62 @@ def main() -> None:
             "settings": {k: v for k, v in args.items() if k != "device"},
             "results": rows,
         }
-        checks = [r for r in rows if "slice_check" in r]
-        if checks:
-            payload["shard_check"] = {
-                "datasets": [r["dataset"] for r in checks],
-                "queries": sum(r["slice_check"]["queries"] for r in checks),
-                "mismatched_queries": sum(r["slice_check"]["mismatched_queries"] for r in checks),
-            }
+        payload.update(shard_check(rows))
         save(a.out, payload)
 
 
+def shard_check(rows: list[dict]) -> dict:
+    """``{"shard_check": ...}``: the slices check summed over the rows that ran it."""
+    checks = [r for r in rows if "slice_check" in r]
+    if not checks:
+        return {}
+    return {
+        "shard_check": {
+            "datasets": [r["dataset"] for r in checks],
+            "queries": sum(r["slice_check"]["queries"] for r in checks),
+            "mismatched_queries": sum(r["slice_check"]["mismatched_queries"] for r in checks),
+        }
+    }
+
+
+SAME = ("model_sha256", "doc_top_k", "doc_max_length", "amp_float16", "settings")
+
+
+def merge_parts(parts: dict[str, dict]) -> dict:
+    """One results file from several runs' files (``{name: payload}``), e.g. the
+    large datasets scored over two Kaggle sessions. The runs must agree on
+    ``SAME`` and score no dataset twice; each run's commit is kept by name."""
+    first = next(iter(parts.values()))
+    for name, p in parts.items():
+        diff = [k for k in SAME if p.get(k) != first.get(k)]
+        if diff:
+            raise SystemExit(f"{name} differs from the first part in {diff}")
+    rows = [r for p in parts.values() for r in p["results"]]
+    keys = [(r["dataset"], r.get("q_len")) for r in rows]
+    twice = sorted({k[0] for k in keys if keys.count(k) > 1})
+    if twice:
+        raise SystemExit(f"scored in more than one part: {twice}")
+    return {
+        "model": first.get("model"),
+        **{k: first.get(k) for k in SAME},
+        "parts": {
+            name: {"commit": p.get("commit"), "datasets": [r["dataset"] for r in p["results"]]}
+            for name, p in parts.items()
+        },
+        "results": rows,
+        **shard_check(rows),
+    }
+
+
+def merge_main(argv: list[str]) -> None:
+    """``merge OUT PART...``: write ``results/OUT.json`` from ``results/PART.json``."""
+    out, names = argv[0], argv[1:]
+    parts = {n: json.loads((RESULTS_DIR / f"{n}.json").read_text()) for n in names}
+    save(out, merge_parts(parts))
+
+
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:2] == ["merge"]:
+        merge_main(sys.argv[2:])
+    else:
+        main()

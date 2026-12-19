@@ -325,3 +325,59 @@ def test_a_group_with_different_corpora_is_refused(tiny) -> None:
         f.write(json.dumps({"_id": "extra", "title": "", "text": "w1"}) + "\n")
     with pytest.raises(SystemExit, match="corpus files differ"):
         sl.run_group(["toy", "toy3"], str(tiny / "model"), settings(tiny), set())
+
+
+def _part(datasets, mismatched=None, **over):
+    rows = []
+    for d in datasets:
+        r = {"dataset": d, "q_len": 64, "ndcg@10": 0.5, "model_sha256": "m" * 64}
+        if mismatched is not None and d == datasets[0]:
+            r["slice_check"] = {"queries": 10, "mismatched_queries": mismatched}
+        rows.append(r)
+    p = {
+        "model": "/kaggle/input/x",
+        "model_sha256": "m" * 64,
+        "commit": "c1",
+        "doc_top_k": 256,
+        "doc_max_length": 256,
+        "amp_float16": True,
+        "settings": {"slice_docs": 200_000, "gpus": 2},
+        "results": rows,
+    }
+    p.update(over)
+    return p
+
+
+def test_merge_parts_joins_the_rows_and_sums_the_check() -> None:
+    a = _part(["quora", "nq"], mismatched=0)
+    b = _part(["fever", "climate-fever"], mismatched=2, commit="c2")
+    m = sl.merge_parts({"a": a, "b": b})
+    assert [r["dataset"] for r in m["results"]] == ["quora", "nq", "fever", "climate-fever"]
+    assert m["shard_check"] == {
+        "datasets": ["quora", "fever"],
+        "queries": 20,
+        "mismatched_queries": 2,
+    }
+    assert m["model_sha256"] == "m" * 64
+    assert m["parts"]["b"] == {"commit": "c2", "datasets": ["fever", "climate-fever"]}
+    assert "shard_check" not in sl.merge_parts({"a": _part(["nq"])})
+
+
+@pytest.mark.parametrize(
+    "over",
+    [
+        {"model_sha256": "n" * 64},
+        {"doc_top_k": 128},
+        {"doc_max_length": 512},
+        {"amp_float16": False},
+        {"settings": {"slice_docs": 400_000, "gpus": 2}},
+    ],
+)
+def test_merge_parts_refuses_runs_that_differ(over) -> None:
+    with pytest.raises(SystemExit, match="differs"):
+        sl.merge_parts({"a": _part(["nq"]), "b": _part(["fever"], **over)})
+
+
+def test_merge_parts_refuses_a_dataset_scored_twice() -> None:
+    with pytest.raises(SystemExit, match="more than one part"):
+        sl.merge_parts({"a": _part(["nq", "quora"]), "b": _part(["quora"])})
