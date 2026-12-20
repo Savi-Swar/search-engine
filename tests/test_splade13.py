@@ -325,3 +325,106 @@ def test_the_v4_model_file_names_the_fetched_weights() -> None:
     m = load(s.LONG_MODEL)
     assert len(m["model_sha256"]) == 64
     assert s.model_sha(load(s.LONG)) in (None, m["model_sha256"])
+
+
+# --- the run ------------------------------------------------------------------
+
+
+def outcome_fragments(o: dict) -> dict[str, str]:
+    """The outcome prose's numbers, each rebuilt from the outcome's values."""
+    d = {r["dataset"]: r for r in o["datasets"]}
+    lo, hi = o["mean13_ci95"]
+    without_nq = (o["mean13"] * 13 - d["nq"]["delta_points"]) / 12
+    above = [r for r in o["datasets"] if r["ci95_points"][0] > 0]
+    with_zero = [
+        r["dataset"] for r in o["datasets"] if r["ci95_points"][0] <= 0 <= r["ci95_points"][1]
+    ]
+    reach = [r for r in o["datasets"] if r["delta_points"] >= 4.0]
+    words = {"one": 1, "two": 2, "three": 3, "seven": 7, "nine": 9}
+    count = {v: k.capitalize() for k, v in words.items()}
+    assert with_zero == ["scifact", "nfcorpus", "scidocs"]
+    assert d["touche2020"]["ci95_points"][1] < 0
+    return {
+        "small": f"+{o['long_small']:.2f} there against the short run's +{o['short_small']:.2f}",
+        "mean": f"+{o['mean13']:.2f} nDCG@10 points on the mean over the 13 public BEIR datasets "
+        f"(paired bootstrap 95% interval +{lo:.2f} to +{hi:.2f})",
+        "low_under_target": "lower end is below 4.0" if lo < 4.0 else "MISSING",
+        "big7": f"average +{o['big7']:.2f}",
+        "ci_counts": f"{count[len(above)]} datasets have an interval above zero, "
+        "three include zero",
+        "touche": f"below it at {d['touche2020']['delta_points']:.2f}",
+        "reach": f"{count[len(reach)]} datasets reach +4 on their own",
+        "nq": f"NQ, at +{d['nq']['delta_points']:.2f}, carries the mean: without it the other "
+        f"twelve average +{without_nq:.2f}",
+        "expected": f"expected a 13-dataset mean of +{PRED['expected']['mean13']} "
+        "and gave the target "
+        f"a {PRED['expected']['p_target_met']:.2f} chance; the mean came in at +{o['mean13']:.2f}",
+        "fever": "FEVER was predicted at +4 or more and came in at "
+        f"+{d['fever']['delta_points']:.2f}",
+        "touche2": f"came in at {d['touche2020']['delta_points']:.2f}",
+        "held_out": f"The held-out seven (+{o['big7']:.2f}) fell short of the six small datasets "
+        f"that chose the model (+{o['long_small']:.2f})",
+        "check": f"0 of {o['shard_check']['queries']:,} queries differ",
+    }
+
+
+def test_the_outcome_s_prose_numbers_follow_from_its_values() -> None:
+    o = load("splade13_outcome")
+    prose = " ".join(o[k] for k in s.PROSE)
+    for key, frag in outcome_fragments(o).items():
+        assert frag in prose, key
+    assert (o["held"], o["of"], o["missed"]) == (15, 17, ["target_missed", "fever"])
+    assert o["mean13"] >= 4.0  # the decision rule's 'target met'
+    assert PRED["decision_rule"].startswith("mean13 >= 4.0: the target is met")
+
+
+def test_the_union_counts_in_the_decisions_follow_from_the_files() -> None:
+    o = load("splade13_outcome")
+    c = {r["dataset"]: r for r in load("beir_splade13_big_c")["results"]}
+    union = c["fever"]["union_docs"]
+    assert union == c["climate-fever"]["union_docs"]
+    fever_only = union - c["climate-fever"]["num_docs"]
+    climate_only = union - c["fever"]["num_docs"]
+    shared = union - fever_only - climate_only
+    frag = (
+        f"they share {shared:,} documents with the same text, and FEVER has {fever_only} and "
+        f"Climate-FEVER {climate_only} of their own"
+    )
+    assert frag in o["decisions"]
+    assert f"encodes the union of a group's corpora once ({union:,} documents)" in o["decisions"]
+
+
+def test_the_merged_large_file_is_the_three_session_files_merged() -> None:
+    from search_engine.bench import splade_slices as sl
+
+    big = load(s.BIG_FILE)
+    names = ["beir_splade13_big_a", "beir_splade13_big_b", "beir_splade13_big_c"]
+    merged = sl.merge_parts({n: load(n) for n in names})
+    assert {k: v for k, v in big.items() if k != "generated_at"} == merged
+    assert {r["dataset"] for r in big["results"]} == set(s.BIG)
+    assert [big["parts"][n]["commit"][:7] for n in names] == ["35eda43", "73a5ac7", "8880752"]
+
+
+def test_the_outcome_command_rescores_the_committed_files(tmp_path) -> None:
+    import shutil
+    import subprocess
+    import sys
+
+    names = [s.SHORT, s.LONG, s.LONG_MODEL, s.BIG_FILE, s.BM25_FILE, "splade13_outcome"]
+    for n in names:
+        shutil.copy(RESULTS_DIR / f"{n}.json", tmp_path / f"{n}.json")
+    out = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "search_engine.bench.splade13",
+            "outcome",
+            "splade13",
+            str(tmp_path),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "15 of 17 held" in out.stdout
+    assert json.loads((tmp_path / "splade13_outcome.json").read_text()) == load("splade13_outcome")
