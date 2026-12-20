@@ -173,6 +173,23 @@ def top_candidates(index: SparseIndex, qvec: SparseBatch, k: int, offset: int):
     return out
 
 
+def own_candidates(
+    index: SparseIndex, qvec: SparseBatch, k: int, offset: int, mem: np.ndarray | None
+):
+    """``top_candidates`` over only the documents ``mem`` (a boolean array
+    over global positions) marks, or all of them when ``mem`` is None: the
+    slice's top ``k`` plus as many as it has unmarked, then the marked ones'
+    top ``k``."""
+    if mem is None:
+        return top_candidates(index, qvec, k, offset)
+    lacks = int((~mem[offset : offset + len(index.ids)]).sum())
+    return [
+        (p[keep][:k], s[keep][:k])
+        for p, s in top_candidates(index, qvec, k + lacks, offset)
+        for keep in [mem[p]]
+    ]
+
+
 def merge(cands: list[list[tuple[np.ndarray, np.ndarray]]], k: int):
     """Per query, the top ``k`` of the union of every slice's candidates, by
     score, ties by corpus position."""
@@ -239,16 +256,7 @@ def worker(
             np.savez(Path(outdir) / f"vectors{i}.npz", **_flat(dvec))
         for j, qvec in enumerate(qvecs):
             t1 = time.perf_counter()
-            mem = members[j]
-            if mem is None:
-                c = top_candidates(index, qvec, args["k"] + 1, a)
-            else:
-                lacks = int((~mem[a:b]).sum())
-                c = [
-                    (p[keep][: args["k"] + 1], sc[keep][: args["k"] + 1])
-                    for p, sc in top_candidates(index, qvec, args["k"] + 1 + lacks, a)
-                    for keep in [mem[p]]
-                ]
+            c = own_candidates(index, qvec, args["k"] + 1, a, members[j])
             meta = {
                 "slice": i,
                 "docs": b - a,

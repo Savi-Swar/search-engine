@@ -53,6 +53,30 @@ def test_merged_slices_give_one_index_top_k(size: int, ties: bool) -> None:
         assert keys == sorted(keys)
 
 
+def test_own_candidates_skip_documents_the_set_lacks() -> None:
+    pytest.importorskip("scipy")
+    # slice at global positions 10..15; one term; scores 6, 5, 4, 3, 2, 1
+    docs = SparseBatch(
+        [np.array([0], np.int32)] * 6, [np.array([v], np.float32) for v in (6, 5, 4, 3, 2, 1)]
+    )
+    index = SparseIndex([str(j) for j in range(6)], docs, 4)
+    q = SparseBatch([np.array([0], np.int32)], [np.array([1.0], np.float32)])
+    mem = np.ones(20, dtype=bool)
+    mem[[10, 11, 12, 14]] = False  # the set lacks the top three and the fifth
+    ((pos, score),) = sl.own_candidates(index, q, 2, 10, mem)
+    assert pos.tolist() == [13, 15] and score.tolist() == [3.0, 1.0]
+    ((pos, score),) = sl.own_candidates(index, q, 1, 10, mem)
+    assert pos.tolist() == [13]
+    ((pos, _),) = sl.own_candidates(index, q, 2, 10, None)
+    assert pos.tolist() == [10, 11]
+    mem[:] = True
+    ((pos, _),) = sl.own_candidates(index, q, 2, 10, mem)
+    assert pos.tolist() == [10, 11]
+    mem[15] = False  # lacks only the last: asks for three, keeps two
+    ((pos, _),) = sl.own_candidates(index, q, 2, 10, mem)
+    assert pos.tolist() == [10, 11]
+
+
 def test_merge_keeps_the_best_k_across_slices_and_breaks_ties_by_position() -> None:
     a = [(np.array([0, 1]), np.array([5.0, 2.0], np.float32))]
     b = [(np.array([7, 3]), np.array([5.0, 4.0], np.float32))]
@@ -386,7 +410,7 @@ def test_a_group_with_a_few_different_documents_scores_each_set_over_its_own(
         return real_score(name, qids, h, qrels, k)
 
     monkeypatch.setattr(sl, "score_row", keep)
-    st = settings(tiny, k=3)
+    st = settings(tiny, k=10)
     apart = {}
     for n in ("toy", "toyb"):
         apart[n] = (sl.run_dataset(n, model, st), hits[n])
@@ -402,7 +426,7 @@ def test_a_group_with_a_few_different_documents_scores_each_set_over_its_own(
         n = row["dataset"]
         one, one_hits = apart[n]
         assert all(_close_hits(a, b) for a, b in zip(hits[n], one_hits, strict=True))
-        assert len(hits[n]) == 12 and all(len(h) == 4 for h in hits[n])
+        assert len(hits[n]) == 12 and all(len(h) == 11 for h in hits[n])
         other = {"xa", "xb"} if n == "toy" else lacks
         assert not other & {d for h in hits[n] for d, _ in h}
         assert row["ndcg@10_by_query"] == one["ndcg@10_by_query"]
