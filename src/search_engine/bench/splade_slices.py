@@ -20,6 +20,11 @@ to hold, and it tests the slicing and the merge, not the encoder.
 With ``--gpus P`` the slices are shared out by slice number modulo P among P
 worker processes, one per CUDA device; queries are encoded once.
 
+A group ``a+b`` encodes the union of the datasets' corpora once and searches
+it with each dataset's queries over that dataset's own documents
+(``union_corpus``, ``run_group``); a document id whose text differs between the
+corpora is refused.
+
 Encoding is ``Splade.encode``'s with two speed changes: documents go in
 batches of at most ``--batch-tokens`` padded tokens (sorted by length, so
 short passages go many to a batch; as in ``Splade.encode`` a vector does not
@@ -201,24 +206,31 @@ def slices(n: int, size: int) -> list[tuple[int, int]]:
 def worker(
     rank: int,
     gpus: int,
-    name: str,
+    names: list[str],
     model_dir: str,
     args: dict,
     qfiles: list[str],
     outdir: str,
 ) -> None:
-    """Encode this worker's slices; search each with every query set on a
-    thread while the next slice encodes (one search in flight); one
-    candidates file per slice and query set."""
+    """Encode this worker's slices of the group's union corpus; search each
+    with every query set on a thread while the next slice encodes (one search
+    in flight); one candidates file per slice and query set. A query set whose
+    corpus lacks some of the union's documents (``members{j}.npy``) asks the
+    slice for its top ``k + 1`` plus the number it lacks there and keeps the
+    top ``k + 1`` of its own documents, which is its corpus's top ``k + 1``."""
     from concurrent.futures import ThreadPoolExecutor
 
     faulthandler.enable()
     if args["device"] == "cuda":
         os.environ["CUDA_VISIBLE_DEVICES"] = str(rank)
     model = Splade(model_dir, dev=args["device"], max_length=args["max_length"], amp=args["amp"])
-    d = _dataset(name, args)
-    texts = [t for _, t in iter_corpus(d)]
+    _, texts, _ = union_corpus([_dataset(n, args) for n in names])
+    name = "+".join(names)
     qvecs = [_unflat(Path(f)) for f in qfiles]
+    members = [
+        np.load(m) if (m := Path(outdir) / f"members{j}.npy").exists() else None
+        for j in range(len(qfiles))
+    ]
     vocab = model.tokenizer.vocab_size
 
     def search(i: int, a: int, b: int, dvec: SparseBatch, enc_s: float) -> None:
@@ -227,7 +239,16 @@ def worker(
             np.savez(Path(outdir) / f"vectors{i}.npz", **_flat(dvec))
         for j, qvec in enumerate(qvecs):
             t1 = time.perf_counter()
-            c = top_candidates(index, qvec, args["k"] + 1, a)
+            mem = members[j]
+            if mem is None:
+                c = top_candidates(index, qvec, args["k"] + 1, a)
+            else:
+                lacks = int((~mem[a:b]).sum())
+                c = [
+                    (p[keep][: args["k"] + 1], sc[keep][: args["k"] + 1])
+                    for p, sc in top_candidates(index, qvec, args["k"] + 1 + lacks, a)
+                    for keep in [mem[p]]
+                ]
             meta = {
                 "slice": i,
                 "docs": b - a,
@@ -296,14 +317,43 @@ def load_candidates(path: Path):
     return meta, c
 
 
-def corpus_sha256(d: Path) -> str:
+def union_corpus(
+    dirs: list[Path], keep_texts: bool = True
+) -> tuple[list[str], list[str], list[np.ndarray]]:
+    """The documents of several corpora once each: the first corpus in its
+    order, then each later corpus's documents not seen before, in its order.
+    Returns the ids, the texts (empty unless ``keep_texts``) and per corpus a
+    boolean array over the union saying which documents it has. Refuses an id
+    whose text differs between corpora (compared by a 16-byte BLAKE2b
+    digest)."""
     import hashlib
 
-    h = hashlib.sha256()
-    with (d / "corpus.jsonl").open("rb") as f:
-        for block in iter(lambda: f.read(1 << 20), b""):
-            h.update(block)
-    return h.hexdigest()
+    ids: list[str] = []
+    texts: list[str] = []
+    digests: list[bytes] = []
+    where: dict[str, int] = {}
+    has: list[list[int]] = []
+    for d in dirs:
+        mine = []
+        for i, t in iter_corpus(d):
+            h = hashlib.blake2b(t.encode(), digest_size=16).digest()
+            j = where.get(i)
+            if j is None:
+                j = where[i] = len(ids)
+                ids.append(i)
+                digests.append(h)
+                if keep_texts:
+                    texts.append(t)
+            elif digests[j] != h:
+                raise SystemExit(f"{[x.name for x in dirs]}: document {i} differs between corpora")
+            mine.append(j)
+        has.append(mine)
+    members = []
+    for mine in has:
+        m = np.zeros(len(ids), dtype=bool)
+        m[mine] = True
+        members.append(m)
+    return ids, texts, members
 
 
 def run_dataset(name: str, model_dir: str, args: dict, check: bool = False) -> dict:
@@ -311,16 +361,20 @@ def run_dataset(name: str, model_dir: str, args: dict, check: bool = False) -> d
 
 
 def run_group(names: list[str], model_dir: str, args: dict, check: set[str]) -> list[dict]:
-    """Datasets with the same corpus file (FEVER and Climate-FEVER): the
-    corpus is encoded once and searched with each dataset's queries. Refuses
-    datasets whose ``corpus.jsonl`` differ."""
+    """Datasets with (nearly) the same corpus (FEVER and Climate-FEVER, whose
+    corpora share 5,416,536 documents, with 32 and 57 of their own): the union
+    of the corpora (``union_corpus``) is encoded once and searched with each
+    dataset's queries, each over its own corpus's documents only. Refuses an
+    id whose text differs between the corpora, and ``--check`` on a group
+    whose corpora differ."""
     import multiprocessing as mp
 
     info = machine()
     dirs = [_dataset(n, args) for n in names]
-    if len(names) > 1 and len({corpus_sha256(d) for d in dirs}) != 1:
-        raise SystemExit(f"{names}: corpus files differ; run them apart")
-    ids = [i for i, _ in iter_corpus(dirs[0])]
+    ids, _, members = union_corpus(dirs, keep_texts=False)
+    partial = [not m.all() for m in members]
+    if any(partial) and check & set(names):
+        raise SystemExit(f"{names}: --check needs corpora with the same documents")
     k = args["k"]
     model = Splade(model_dir, dev=args["device"], max_length=args["max_length"], amp=args["amp"])
     sets = []
@@ -344,15 +398,17 @@ def run_group(names: list[str], model_dir: str, args: dict, check: set[str]) -> 
         for j, (_, _, _, qvec, _) in enumerate(sets):
             qfiles.append(str(Path(tmp) / f"queries{j}.npz"))
             np.savez(qfiles[-1], **_flat(qvec))
+            if partial[j]:
+                np.save(Path(tmp) / f"members{j}.npy", members[j])
         wargs = {**args, "keep_vectors": bool(check & set(names))}
         t1 = time.perf_counter()
         gpus = args["gpus"]
         if gpus == 1:
-            worker(0, 1, names[0], model_dir, wargs, qfiles, tmp)
+            worker(0, 1, names, model_dir, wargs, qfiles, tmp)
         else:
             ctx = mp.get_context("spawn")
             procs = [
-                ctx.Process(target=worker, args=(r, gpus, names[0], model_dir, wargs, qfiles, tmp))
+                ctx.Process(target=worker, args=(r, gpus, names, model_dir, wargs, qfiles, tmp))
                 for r in range(gpus)
             ]
             for p in procs:
@@ -382,7 +438,7 @@ def run_group(names: list[str], model_dir: str, args: dict, check: set[str]) -> 
                 {
                     "q_len": args["q_len"],
                     "machine": info,
-                    "num_docs": len(ids),
+                    "num_docs": int(members[j].sum()),
                     "slices": n_slices,
                     "slice_gpu": [m["rank"] for m in metas],
                     "slice_docs": args["slice_docs"],
@@ -402,6 +458,7 @@ def run_group(names: list[str], model_dir: str, args: dict, check: set[str]) -> 
             )
             if len(names) > 1:
                 row["corpus_shared_with"] = [n for n in names if n != name]
+                row["union_docs"] = len(ids)
             if checked is not None:
                 row["slice_check"] = checked
             rows.append(row)

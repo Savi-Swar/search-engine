@@ -316,15 +316,105 @@ def test_a_shared_corpus_is_encoded_once_and_scores_each_query_set(tiny, monkeyp
     assert both[1]["slice_check"]["mismatched_queries"] == 0
 
 
-def test_a_group_with_different_corpora_is_refused(tiny) -> None:
+def _corpus_variant(tiny, name, drop=(), add=(), change=None):
     import shutil
 
     data = tiny / "data"
-    shutil.copytree(data / "toy", data / "toy3")
-    with (data / "toy3" / "corpus.jsonl").open("a") as f:
-        f.write(json.dumps({"_id": "extra", "title": "", "text": "w1"}) + "\n")
-    with pytest.raises(SystemExit, match="corpus files differ"):
-        sl.run_group(["toy", "toy3"], str(tiny / "model"), settings(tiny), set())
+    shutil.copytree(data / "toy", data / name)
+    lines = (data / "toy" / "corpus.jsonl").read_text().splitlines()
+    with (data / name / "corpus.jsonl").open("w") as f:
+        for line in lines:
+            o = json.loads(line)
+            if o["_id"] in drop:
+                continue
+            if change and o["_id"] in change:
+                o["text"] = change[o["_id"]]
+            f.write(json.dumps(o) + "\n")
+        for i, text in add:
+            f.write(json.dumps({"_id": i, "title": "", "text": text}) + "\n")
+
+
+def test_union_corpus_keeps_the_first_order_then_the_others_extras(tiny) -> None:
+    queries = [json.loads(x)["text"] for x in (tiny / "data/toy/queries.jsonl").open()]
+    _corpus_variant(tiny, "toyb", drop={"d5", "d40"}, add=[("xa", queries[0]), ("xb", queries[1])])
+    data = tiny / "data"
+    ids, texts, members = sl.union_corpus([data / "toy", data / "toyb"])
+    assert ids == [f"d{i}" for i in range(90)] + ["xa", "xb"]
+    assert texts[-2:] == [queries[0], queries[1]] and len(texts) == 92
+    assert members[0].tolist() == [True] * 90 + [False, False]
+    want = [i not in (5, 40) for i in range(90)] + [True, True]
+    assert members[1].tolist() == want
+    one_ids, _, one_members = sl.union_corpus([data / "toy"])
+    assert one_ids == ids[:90] and one_members[0].all()
+
+
+def test_union_corpus_refuses_an_id_whose_text_differs(tiny) -> None:
+    _corpus_variant(tiny, "toyc", change={"d3": "w1 w2"})
+    data = tiny / "data"
+    with pytest.raises(SystemExit, match="d3"):
+        sl.union_corpus([data / "toy", data / "toyc"])
+
+
+def _close_hits(a, b, tol=1e-4) -> bool:
+    """Equal scores up to float rounding, equal documents clear of ties."""
+    if len(a) != len(b) or not np.allclose([s for _, s in a], [s for _, s in b], rtol=1e-5):
+        return False
+    if not a:
+        return True
+    low = a[-1][1] + tol
+    return {d for d, s in a if s > low} == {d for d, s in b if s > low}
+
+
+def test_a_group_with_a_few_different_documents_scores_each_set_over_its_own(
+    tiny, monkeypatch
+) -> None:
+    import torch
+
+    torch.set_num_threads(1)
+    queries = [json.loads(x)["text"] for x in (tiny / "data/toy/queries.jsonl").open()]
+    # toyb lacks d50..d69 and has two documents of its own (toy's first two
+    # queries word for word), so searched unfiltered each set's top hits
+    # would take some of the other's documents
+    lacks = {f"d{i}" for i in range(50, 70)}
+    _corpus_variant(tiny, "toyb", drop=lacks, add=[("xa", queries[0]), ("xb", queries[1])])
+    model = str(tiny / "model")
+    hits = {}
+    real_score = sl.score_row
+
+    def keep(name, qids, h, qrels, k):
+        hits[name] = h
+        return real_score(name, qids, h, qrels, k)
+
+    monkeypatch.setattr(sl, "score_row", keep)
+    st = settings(tiny, k=3)
+    apart = {}
+    for n in ("toy", "toyb"):
+        apart[n] = (sl.run_dataset(n, model, st), hits[n])
+    encodes = []
+    real = sl.encode
+    monkeypatch.setattr(sl, "encode", lambda *a, **k: encodes.append(1) or real(*a, **k))
+    both = sl.run_group(["toy", "toyb"], model, st, set())
+    assert len(encodes) == 4  # 92 union documents in slices of 25, once each
+    assert [r["num_docs"] for r in both] == [90, 72]
+    assert [r["union_docs"] for r in both] == [92, 92]
+    assert both[0]["corpus_shared_with"] == ["toyb"]
+    for row in both:
+        n = row["dataset"]
+        one, one_hits = apart[n]
+        assert all(_close_hits(a, b) for a, b in zip(hits[n], one_hits, strict=True))
+        assert len(hits[n]) == 12 and all(len(h) == 4 for h in hits[n])
+        other = {"xa", "xb"} if n == "toy" else lacks
+        assert not other & {d for h in hits[n] for d, _ in h}
+        assert row["ndcg@10_by_query"] == one["ndcg@10_by_query"]
+    # the two sets have the same queries, so a document only toy has in
+    # toy's hits would be in toyb's hits too if the union were not filtered
+    assert lacks & {d for h in hits["toy"] for d, _ in h}
+
+
+def test_a_check_on_a_group_whose_corpora_differ_is_refused(tiny) -> None:
+    _corpus_variant(tiny, "toyd", add=[("extra", "w1")])
+    with pytest.raises(SystemExit, match="--check"):
+        sl.run_group(["toy", "toyd"], str(tiny / "model"), settings(tiny), {"toyd"})
 
 
 def _part(datasets, mismatched=None, **over):
