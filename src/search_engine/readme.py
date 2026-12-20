@@ -133,6 +133,23 @@ def hybrid_phase_a() -> str:
     return "\n".join(rows)
 
 
+def splade13() -> str:
+    o = J("splade13_outcome")
+    rows = [
+        "| Dataset | Queries | BM25 (ours) | SPLADE (ours) | Delta, points (95% interval) |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    for r in o["datasets"]:
+        lo, hi = r["ci95_points"]
+        rows.append(
+            f"| {r['dataset']} | {r['queries']:,} | {r['baseline_ndcg@10']:.4f} "
+            f"| {r['candidate_ndcg@10']:.4f} | {r['delta_points']:+.2f} ({lo:+.2f} to {hi:+.2f}) |"
+        )
+    lo, hi = o["mean13_ci95"]
+    rows.append(f"| **mean of 13** | | | | **{o['mean13']:+.2f}** ({lo:+.2f} to {hi:+.2f}) |")
+    return "\n".join(rows)
+
+
 def hnsw(name: str) -> str:
     h = J(name)
     rows = [
@@ -1912,6 +1929,7 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "analyzer_agreement": analyzer_agreement,
     "beir_hybrid": beir_hybrid,
     "hybrid_phase_a": hybrid_phase_a,
+    "splade13": splade13,
     "reranker_finetune": reranker_finetune,
     "hnsw_100000": lambda: hnsw("hnsw_100000"),
     "hnsw_1000000": lambda: hnsw("hnsw_1000000"),
