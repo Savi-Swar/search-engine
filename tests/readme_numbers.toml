@@ -2369,6 +2369,252 @@ fmt = ".4f"
 
 # -- Learned sparse retrieval (SPLADE) ----------------------------------------
 
+# -- SPLADE on all 13 datasets (results/splade13_outcome.json) -------------
+
+[[n]]
+near = "which gives 14 of 17."
+text = "14"
+expr = "J('splade13_outcome')['held'] - 1"
+
+[[n]]
+near = "gives 14 of 17."
+text = "17"
+expr = "J('splade13_outcome')['of']"
+
+[[n]]
+near = "so the 15 stands."
+text = "15"
+expr = "J('splade13_outcome')['held']"
+
+[[n]]
+near = "free Kaggle T4, all 13 public BEIR datasets"
+kind = "definition"
+reason = "the roadmap row's 13 public BEIR datasets"
+
+[[n]]
+near = "| +4.12 nDCG@10 over our BM25 on the mean"
+text = "+4.12"
+expr = "J('splade13_outcome')['mean13']"
+fmt = "+.2f"
+
+[[n]]
+near = "on the mean (95% interval +3.34 to +4.87), the roadmap"
+kind = "definition"
+reason = "the interval's confidence level"
+
+[[n]]
+near = "interval +3.34 to +4.87), the roadmap"
+text = "+3.34"
+expr = "J('splade13_outcome')['mean13_ci95'][0]"
+fmt = "+.2f"
+
+[[n]]
+near = "to +4.87), the roadmap"
+text = "+4.87"
+expr = "J('splade13_outcome')['mean13_ci95'][1]"
+fmt = "+.2f"
+
+[[n]]
+near = "the roadmap's +4 met on the mean"
+kind = "target"
+reason = "the roadmap target"
+
+[[n]]
+near = "below BM25 on Touché-2020 (-19.04) |"
+text = "-19.04"
+expr = "[r for r in J('splade13_outcome')['datasets'] if r['dataset'] == 'touche2020'][0]['delta_points']"
+fmt = ".2f"
+
+[[n]]
+near = "target met on the 13-dataset mean"
+kind = "definition"
+reason = "the roadmap row's 13 public BEIR datasets"
+
+[[n]]
+near = "mean over all 13 datasets, with an interval"
+kind = "definition"
+reason = "the roadmap row's 13 public BEIR datasets"
+
+[[n]]
+near = "for 22,100 steps at batch"
+text = "22,100"
+expr = "J('splade_train_v4')['steps']"
+fmt = ","
+
+[[n]]
+near = "steps at batch 32 on"
+text = "32"
+expr = "J('splade_train_v4')['batch']"
+
+[[n]]
+near = "batch 32 on 256-token documents, 5"
+text = "256"
+expr = "J('splade_train_v4')['d_len']"
+
+[[n]]
+near = "5.77 hours of training"
+text = "5.77"
+expr = "J('splade_train_v4')['seconds'] / 3600"
+fmt = ".2f"
+
+[[n]]
+near = "and the short 256-token run below"
+kind = "definition"
+reason = "the training-length ablation's 256-token arm, results/splade_abl_dlen.json"
+
+[[n]]
+near = "six small datasets (+4.37 against"
+text = "+4.37"
+expr = "J('splade13_outcome')['long_small']"
+fmt = "+.2f"
+
+[[n]]
+near = "against +3.38) and held"
+text = "+3.38"
+expr = "J('splade13_outcome')['short_small']"
+fmt = "+.2f"
+
+[[n]]
+near = "Over all 13 the chosen model"
+kind = "definition"
+reason = "the roadmap row's 13 public BEIR datasets"
+
+[[n]]
+near = "beats our BM25 by +4.12 nDCG@10 points (paired"
+text = "+4.12"
+expr = "J('splade13_outcome')['mean13']"
+fmt = "+.2f"
+
+[[n]]
+near = "(paired bootstrap 95% interval +3.34 to +4.87), which"
+kind = "definition"
+reason = "the interval's confidence level"
+
+[[n]]
+near = "interval +3.34 to +4.87), which meets"
+text = "+3.34"
+expr = "J('splade13_outcome')['mean13_ci95'][0]"
+fmt = "+.2f"
+
+[[n]]
+near = "+3.34 to +4.87), which meets"
+text = "+4.87"
+expr = "J('splade13_outcome')['mean13_ci95'][1]"
+fmt = "+.2f"
+
+[[n]]
+near = "a mean of at least 4.0."
+kind = "target"
+reason = "the roadmap target, the decision rule of results/splade13_prediction.json"
+
+[[n]]
+near = "its lower end is under 4.0."
+kind = "target"
+reason = "the roadmap target"
+
+[[n]]
+near = "held-out datasets average +3.90."
+text = "+3.90"
+expr = "J('splade13_outcome')['big7']"
+fmt = "+.2f"
+
+[[n]]
+near = "of the mean at +20.04;"
+text = "+20.04"
+expr = "[r for r in J('splade13_outcome')['datasets'] if r['dataset'] == 'nq'][0]['delta_points']"
+fmt = "+.2f"
+
+[[n]]
+near = "other twelve average +2.79."
+text = "+2.79"
+expr = "(J('splade13_outcome')['mean13'] * 13 - [r for r in J('splade13_outcome')['datasets'] if r['dataset'] == 'nq'][0]['delta_points']) / 12"
+fmt = "+.2f"
+
+[[n]]
+near = "Touché-2020 loses 19.04 points, and the intervals"
+text = "19.04"
+expr = "-[r for r in J('splade13_outcome')['datasets'] if r['dataset'] == 'touche2020'][0]['delta_points']"
+fmt = ".2f"
+
+[[n]]
+near = "expected a mean of +3.1 and"
+text = "+3.1"
+expr = "J('splade13_prediction')['expected']['mean13']"
+fmt = "+"
+
+[[n]]
+near = "and missed 2 of its 17 claims"
+text = "2"
+expr = "len(J('splade13_outcome')['missed'])"
+
+[[n]]
+near = "missed 2 of its 17 claims"
+text = "17"
+expr = "J('splade13_outcome')['of']"
+
+[[n]]
+near = "and FEVER, at +3.32 against"
+text = "+3.32"
+expr = "[r for r in J('splade13_outcome')['datasets'] if r['dataset'] == 'fever'][0]['delta_points']"
+fmt = "+.2f"
+
+[[n]]
+near = "against a predicted +4 or more"
+text = "+4"
+expr = "[c for c in J('splade13_prediction')['claims'] if c['id'] == 'fever'][0]['bound']"
+fmt = "+.0f"
+
+[[n]]
+near = "corpora, from 382,545 to"
+text = "382,545"
+expr = "min(r['num_docs'] for r in J('beir_splade13_big')['results'])"
+fmt = ","
+
+[[n]]
+near = "to 5,416,593 documents, do not fit"
+text = "5,416,593"
+expr = "max(r['num_docs'] for r in J('beir_splade13_big')['results'])"
+fmt = ","
+
+[[n]]
+near = "in slices of 200,000 documents on two"
+text = "200,000"
+expr = "J('beir_splade13_big')['settings']['slice_docs']"
+fmt = ","
+
+[[n]]
+near = "every slice's top 101 per query"
+text = "101"
+expr = "J('beir_splade13_big')['settings']['k'] + 1"
+
+[[n]]
+near = "one index's top 100 up to"
+text = "100"
+expr = "J('beir_splade13_big')['settings']['k']"
+
+[[n]]
+near = "against one index, 0 of"
+text = "0"
+expr = "J('beir_splade13_big')['shard_check']['mismatched_queries']"
+
+[[n]]
+near = "0 of 10,000 queries differ"
+text = "10,000"
+expr = "J('beir_splade13_big')['shard_check']['queries']"
+fmt = ","
+
+[[n]]
+near = "share all but 89 of their documents"
+text = "89"
+expr = "2 * {r['dataset']: r for r in J('beir_splade13_big_c')['results']}['fever']['union_docs'] - {r['dataset']: r for r in J('beir_splade13_big_c')['results']}['fever']['num_docs'] - {r['dataset']: r for r in J('beir_splade13_big_c')['results']}['climate-fever']['num_docs']"
+
+[[n]]
+near = "their union of 5,416,625 documents"
+text = "5,416,625"
+expr = "{r['dataset']: r for r in J('beir_splade13_big_c')['results']}['fever']['union_docs']"
+fmt = ","
+
+
 [[n]]
 near = "| +4 nDCG@10 over BM25 on 13 BEIR datasets |"
 kind = "target"

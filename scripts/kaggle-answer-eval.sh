@@ -11,12 +11,15 @@
 #                          (scripts/kaggle_splade.py; the model lands in
 #                          data/models/splade-<base>-kaggle on fetch). BASE (a
 #                          pinned repo, default DistilBERT), LAMBDA_Q, LAMBDA_D
-#                          set the base and the FLOPS weights.
+#                          set the base and the FLOPS weights. RESUME=1 with
+#                          DATASET=owner/slug (a private dataset holding a
+#                          checkpoint with train_state.pt) continues a run.
 #   KIND=splade-ref        a published SPLADE checkpoint through the same BEIR
 #                          pipeline (scripts/kaggle_splade_reference.py)
 #   KIND=splade-eval       a trained SPLADE checkpoint, attached as the private
 #                          Kaggle dataset DATASET (owner/slug), evaluated with no
-#                          training (scripts/kaggle_splade_eval.py)
+#                          training (scripts/kaggle_splade_eval.py); SLICES="..."
+#                          runs bench/splade_slices.py with those arguments.
 #
 #   KIND=rerank-ft         fine-tune the cross-encoder reranker on the BEIR
 #                          train split of every dataset in EVAL
@@ -89,6 +92,10 @@ case "${1:-}" in
       [[ -n ${DATASET:-} ]] || { echo "KIND=splade-eval needs DATASET=owner/slug" >&2; exit 2; }
       SOURCES="\"$DATASET\""
     fi
+    if [[ $KIND == splade && -n ${RESUME:-} ]]; then
+      [[ -n ${DATASET:-} ]] || { echo "RESUME=1 needs DATASET=owner/slug" >&2; exit 2; }
+      SOURCES="\"$DATASET\""
+    fi
     if [[ ${CPU:-0} == 1 ]]; then GPU=false SHAPE=""; else GPU=true SHAPE='"machine_shape": "NvidiaTeslaT4",'; fi
     if [[ -n ${BASE:-} ]]; then
       uv run --no-sync python -c "import sys; from search_engine.pins import revision_for as r; sys.exit(r('$BASE') is None)" ||
@@ -100,11 +107,11 @@ case "${1:-}" in
       -e "s/__LLAMA_DIGEST__/$(pin OLLAMA_JUDGE digest)/" -e "s/__JUDGE_SET__/${SET:-public}/" \
       -e "s|__BASE__|${BASE:-$(pin DISTILBERT repo)}|" -e "s/__LAMBDA_Q__/${LAMBDA_Q:-5e-4}/" \
       -e "s/__LAMBDA_D__/${LAMBDA_D:-3e-4}/" -e "s/__STEPS__/${STEPS:-0}/" \
-      -e "s/__D_LEN__/${D_LEN:-0}/" -e "s/__GRAD_CKPT__/${GRAD_CKPT:-0}/" \
+      -e "s/__D_LEN__/${D_LEN:-0}/" -e "s/__GRAD_CKPT__/${GRAD_CKPT:-0}/" -e "s/__RESUME__/${RESUME:-}/" \
       -e "s/__TRAIN_HOURS__/${TRAIN_HOURS:-7.0}/" -e "s/__NOCAP__/${NOCAP:-1}/" \
       -e "s/__EVAL__/${EVAL:-scifact nfcorpus}/" -e "s/__Q_LENS__/${Q_LENS:-64}/" \
       -e "s/__MAX_LENS__/${MAX_LENS:-256}/" -e "s/__RESULT__/${RESULT:-beir_splade_eval}/" \
-      -e "s/__TRAIN_JSON__/${TRAIN_JSON:-splade_train}/" -e "s|__SHARD__|${SHARD:-}|" \
+      -e "s/__TRAIN_JSON__/${TRAIN_JSON:-splade_train}/" -e "s|__SHARD__|${SHARD:-}|" -e "s|__SLICES__|${SLICES:-}|" \
       -e "s/__EPOCHS__/${EPOCHS:-2}/" -e "s/__MAX_TRAIN_S__/${MAX_TRAIN_S:-0}/" \
       -e "s/__POS_IN_POOL__/${POS_IN_POOL:-0}/" -e "s/__V2_PHASE__/${PHASE:-}/" \
       "$SCRIPT" >"$DIR/run.py"

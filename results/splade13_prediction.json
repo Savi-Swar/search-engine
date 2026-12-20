@@ -1,0 +1,227 @@
+{
+  "written_at": "2026-12-18T19:39:29+00:00",
+  "state_when_written": "no kernel of this experiment pushed; the long run (results/beir_splade_v4.json) not started; no large BEIR corpus encoded by any SPLADE model of ours",
+  "row": "learned sparse retrieval: +4 nDCG@10 over our BM25, mean over the 13 public BEIR datasets",
+  "experiment": {
+    "long": "KIND=splade on Kaggle's T4: base Luyu/co-condenser-marco, MarginMSE, lambda_q = lambda_d = 1e-3, batch 32, d_len 256 with gradient checkpointing (the ablation's decision rule), steps sized by the kernel's probe to TRAIN_HOURS 6.0, warmups at v3's fractions; the kernel scores SMALL itself into results/beir_splade_v4.json",
+    "short": "the ablation's 256-token arm, 3,300 steps, results/beir_splade_abl_d256.json, model.safetensors sha256 4b324e896b65fd06207c37653ebfae84ee35fc8c8dfd7066c58cd949c3831662",
+    "choice": "the model with the higher mean on SMALL (long on a tie) is encoded on BIG; SMALL picks, BIG is held out",
+    "evaluation": "bench/beir_splade.py settings unchanged: documents read at 256 tokens, 256 terms kept, queries at 64 tokens, exact sparse dot product, the query id removed from its own hits; BIG documents encoded in slices on Kaggle GPUs and scored slice by slice with the top 100 merged (shard_check: the same on datasets scored both ways, queries whose top 100 differ)",
+    "baseline": "BM25 per query on all 13 (bench/bm25_by_query.py, whose rows must equal results/beir_bm25.json)",
+    "comparison": "bench/compare_splade.py: per-dataset paired per-query change in nDCG@10 points, mean over 13 with a bootstrap 95% interval over queries",
+    "scorer": "python -m search_engine.bench.splade13 outcome splade13"
+  },
+  "basis": {
+    "published": "Formal et al., From Distillation to Hard Negative Sampling (SIGIR 2022), arXiv 2205.04733v2 Table 4, nDCG@10 x 100, model CoCondenser-EnsembleDistil (naver/splade-cocondenser-ensembledistil)",
+    "published_ndcg10": {
+      "trec-covid": 72.7,
+      "nfcorpus": 34.8,
+      "nq": 53.7,
+      "hotpotqa": 68.7,
+      "fiqa": 34.8,
+      "arguana": 52.5,
+      "touche2020": 24.5,
+      "quora": 83.4,
+      "dbpedia-entity": 43.6,
+      "scidocs": 15.9,
+      "fever": 79.3,
+      "climate-fever": 23.0,
+      "scifact": 70.2
+    },
+    "reference_used": "our pipeline's run of that checkpoint where we have it (results/beir_splade_reference.json: scifact, nfcorpus, arguana), the published value elsewhere",
+    "reference_ndcg10": {
+      "scifact": 70.2447,
+      "nfcorpus": 34.8206,
+      "arguana": 48.5303,
+      "scidocs": 15.9,
+      "fiqa": 34.8,
+      "trec-covid": 72.7,
+      "quora": 83.4,
+      "touche2020": 24.5,
+      "nq": 53.7,
+      "dbpedia-entity": 43.6,
+      "hotpotqa": 68.7,
+      "fever": 79.3,
+      "climate-fever": 23.0
+    },
+    "our_bm25_ndcg10": {
+      "scifact": 67.768,
+      "nfcorpus": 32.065,
+      "arguana": 40.321,
+      "scidocs": 14.982,
+      "fiqa": 23.533,
+      "trec-covid": 59.458,
+      "quora": 78.885,
+      "touche2020": 43.644,
+      "nq": 30.641,
+      "dbpedia-entity": 31.799,
+      "hotpotqa": 63.328,
+      "fever": 64.834,
+      "climate-fever": 16.128
+    },
+    "reference_minus_bm25": {
+      "scifact": 2.477,
+      "nfcorpus": 2.756,
+      "arguana": 8.209,
+      "scidocs": 0.918,
+      "fiqa": 11.267,
+      "trec-covid": 13.242,
+      "quora": 4.515,
+      "touche2020": -19.144,
+      "nq": 23.059,
+      "dbpedia-entity": 11.801,
+      "hotpotqa": 5.372,
+      "fever": 14.466,
+      "climate-fever": 6.872
+    },
+    "short_minus_bm25_small": {
+      "scifact": -3.603,
+      "nfcorpus": 0.201,
+      "arguana": 4.463,
+      "scidocs": 0.133,
+      "fiqa": 5.798,
+      "trec-covid": 13.263
+    },
+    "short_mean_small": 3.376,
+    "short_gap_to_reference_small_mean": 3.102,
+    "short_share_of_reference_small": 0.521,
+    "model_additive": {
+      "big": {
+        "quora": 1.413,
+        "touche2020": -22.246,
+        "nq": 19.957,
+        "dbpedia-entity": 8.699,
+        "hotpotqa": 2.27,
+        "fever": 11.364,
+        "climate-fever": 3.77
+      },
+      "big7": 3.604,
+      "mean13": 3.499
+    },
+    "model_ratio": {
+      "big": {
+        "quora": 2.353,
+        "touche2020": -19.144,
+        "nq": 12.017,
+        "dbpedia-entity": 6.15,
+        "hotpotqa": 2.8,
+        "fever": 7.538,
+        "climate-fever": 3.581
+      },
+      "big7": 2.185,
+      "mean13": 2.735
+    },
+    "reference_mean13": 6.601,
+    "steps_evidence": "at 128-token documents the 43,000-step v3 (+1.97 on SMALL) did not beat the 3,300-step ablation arm (+2.22); one run each, so a longer run is not expected to add much",
+    "reading": "the additive model (our gap to the reference on SMALL, 3.10 points, carried to every large dataset) gives +3.50 over 13; the ratio model (our SMALL gain is 0.52 of the reference's, applied to the large datasets the reference gains on) gives +2.73. Touche-2020, where the reference loses 19.1 points to our BM25, takes 1.5 (ratio) to 1.7 (additive) points off the 13-dataset mean. Expected: about +3.1, below the +4 target"
+  },
+  "claims": [
+    {
+      "id": "long_vs_short_low",
+      "what": "long's mean on SMALL minus short's",
+      "op": "ge",
+      "bound": -1.0
+    },
+    {
+      "id": "long_vs_short_high",
+      "what": "long's mean on SMALL minus short's",
+      "op": "le",
+      "bound": 1.5
+    },
+    {
+      "id": "mean13_low",
+      "what": "chosen model, mean over the 13 datasets",
+      "op": "ge",
+      "bound": 1.5
+    },
+    {
+      "id": "mean13_high",
+      "what": "chosen model, mean over the 13 datasets",
+      "op": "le",
+      "bound": 5.0
+    },
+    {
+      "id": "target_missed",
+      "what": "chosen model, mean over the 13 datasets (the target is 4.0)",
+      "op": "lt",
+      "bound": 4.0
+    },
+    {
+      "id": "ci13_low",
+      "what": "lower end of the 13-dataset mean's 95% interval",
+      "op": "gt",
+      "bound": 0.0
+    },
+    {
+      "id": "big7",
+      "what": "chosen model, mean over the 7 large datasets (held out)",
+      "op": "ge",
+      "bound": 1.0
+    },
+    {
+      "id": "nq",
+      "what": "NQ",
+      "op": "ge",
+      "bound": 8.0
+    },
+    {
+      "id": "fever",
+      "what": "FEVER",
+      "op": "ge",
+      "bound": 4.0
+    },
+    {
+      "id": "dbpedia",
+      "what": "DBPedia",
+      "op": "ge",
+      "bound": 3.0
+    },
+    {
+      "id": "hotpotqa",
+      "what": "HotpotQA",
+      "op": "ge",
+      "bound": -2.0
+    },
+    {
+      "id": "climate_fever",
+      "what": "Climate-FEVER",
+      "op": "ge",
+      "bound": 0.0
+    },
+    {
+      "id": "quora_low",
+      "what": "Quora",
+      "op": "ge",
+      "bound": -3.0
+    },
+    {
+      "id": "quora_high",
+      "what": "Quora",
+      "op": "le",
+      "bound": 6.0
+    },
+    {
+      "id": "touche",
+      "what": "Touche-2020",
+      "op": "le",
+      "bound": -10.0
+    },
+    {
+      "id": "shards_exact",
+      "what": "queries whose top 100 differ, slices against one index",
+      "op": "eq",
+      "bound": 0
+    },
+    {
+      "id": "big_model",
+      "what": "large datasets encoded by another model than the chosen one",
+      "op": "eq",
+      "bound": 0
+    }
+  ],
+  "expected": {
+    "mean13": 3.1,
+    "p_target_met": 0.25
+  },
+  "decision_rule": "mean13 >= 4.0: the target is met; the README says so with the interval and the per-dataset table, and the row closes. mean13 < 4.0: the row stays open, and the next run adds the ingredient SPLADE++ EnsembleDistil has over our recipe, hard negatives mined by our own model, under its own prediction; nothing else is retrained first."
+}

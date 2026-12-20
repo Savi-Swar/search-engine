@@ -18,7 +18,11 @@ every file checked against its pinned sha256), and trains by distillation
    warmups scale with the step count, as in the 43,000-step v3 run (1,000 and
    5,000 steps there);
 3. trains (float16 autocast, checkpoints every 2,000 steps into the output
-   directory, so a killed session still leaves a model);
+   directory with the optimiser and schedule state, so a killed or timed-out
+   session leaves a checkpoint the next session resumes from: ``RESUME`` names
+   a private Kaggle dataset holding it, attached as ``DATASET``, and needs
+   ``STEPS`` and ``D_LEN`` fixed; a session that stops short of ``STEPS``
+   evaluates nothing);
 4. evaluates on the BEIR datasets in ``EVAL``, which are the smaller ones (the
    large corpora need sessions of their own), keeping 256 terms per document,
    and again with no cap on the four smallest (``NOCAP``).
@@ -35,6 +39,7 @@ results/beir_splade.json, results/beir_splade_nocap.json and the logs. The free 
 
 from __future__ import annotations
 
+import glob
 import json
 import os
 import shutil
@@ -55,6 +60,7 @@ TRAIN_HOURS = float("__TRAIN_HOURS__")
 STEPS = int("__STEPS__")  # 0: size the run to TRAIN_HOURS from the probe
 D_LEN = int("__D_LEN__")  # 0: 256-token documents, or 128 if 256 does not fit
 GRAD_CKPT = "__GRAD_CKPT__" == "1"
+RESUME = "__RESUME__"  # "": a fresh run; else "1": resume from the attached dataset
 RUN_NOCAP = "__NOCAP__" == "1"
 PROBE_STEPS = 150
 BATCH = 32
@@ -81,7 +87,15 @@ def collect() -> None:
 
 def main() -> int:
     os.makedirs(OUT, exist_ok=True)
-    subprocess.run(f"git clone -q {REPO_URL} {REPO}", shell=True, check=True)
+    # GitHub answers a clone with a 503 now and then (probe v1, 2026-12-18)
+    for attempt in range(5):
+        if subprocess.run(f"git clone -q {REPO_URL} {REPO}", shell=True).returncode == 0:
+            break
+        print(f"clone failed (attempt {attempt + 1} of 5); retrying in 60 s", flush=True)
+        shutil.rmtree(REPO, ignore_errors=True)
+        time.sleep(60)
+    else:
+        raise SystemExit("git clone failed 5 times")
     sh(f"git checkout -q {SHA}")
     sh("curl -sSf https://sh.rustup.rs | sh -s -- -y -q --profile minimal")
     sh("pip install -q uv")
@@ -94,8 +108,18 @@ def main() -> int:
     sh(f"{train} --fetch-distil")
     sh("nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader")
 
+    resume_dir = None
+    if RESUME:
+        if not (STEPS and D_LEN):
+            raise SystemExit("RESUME needs STEPS and D_LEN fixed")
+        found = sorted(glob.glob("/kaggle/input/**/train_state.pt", recursive=True))
+        if len(found) != 1:
+            raise SystemExit(f"RESUME: need one train_state.pt under /kaggle/input, found {found}")
+        resume_dir = os.path.dirname(found[0])
+        print(f"resuming from {resume_dir}", flush=True)
+
     t0 = time.time()
-    plan: dict = {"d_len": D_LEN or None, "probe_failures": {}}
+    plan: dict = {"d_len": D_LEN or None, "probe_failures": {}, "resume": resume_dir}
     rate = None
     if not (STEPS and D_LEN):
         for d_len in (D_LEN,) if D_LEN else (256, 128):  # 128 only if 256 fails
@@ -138,12 +162,19 @@ def main() -> int:
     rc = sh(
         f"{train} --d-len {d_len} --steps {steps} --batch {BATCH} --out {MODEL} "
         f"--warmup {warmup} --reg-warmup {reg_warmup} "
-        f"--max-hours {TRAIN_HOURS + 0.5} 2>&1 | tee {OUT}/train.log; exit ${{PIPESTATUS[0]}}",
+        + (f"--resume {resume_dir} " if resume_dir else "")
+        + f"--max-hours {TRAIN_HOURS + 0.5} 2>&1 | tee {OUT}/train.log; exit ${{PIPESTATUS[0]}}",
         check=False,
     )
     collect()
     if rc:
         return rc
+    with open(f"{REPO}/results/splade_train.json") as f:
+        done = json.load(f)["steps"]
+    if done < steps:
+        # stopped by --max-hours: the checkpoint is the next session's RESUME
+        print(f"trained {done} of {steps} steps; resume in a new session", flush=True)
+        return 3
     for name in EVAL:  # one at a time, so a late failure keeps the earlier rows
         rc |= sh(
             f"uv run --no-sync python -m search_engine.bench.beir_splade {name} "

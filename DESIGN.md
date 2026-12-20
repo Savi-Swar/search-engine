@@ -259,7 +259,7 @@ Later roadmap rows built early (README "Targets" has the same list):
 | Query understanding | autocomplete p99 under 10 ms                        | built and measured at 100k titles              |
 | Live index          | updates visible within 60 s                         | built and measured at 120k documents           |
 | Interleaving        | click-trained ranker wins 55% or more of pairs      | harness and click-trained ranker built; simulated users only |
-| Learned sparse      | +4 nDCG@10 over BM25 on BEIR                        | trainer and evaluation built                   |
+| Learned sparse      | +4 nDCG@10 over BM25 on BEIR                        | met on the 13-dataset mean (results/splade13_outcome.json) |
 | Answer layer v2     | 95% citation precision, under 2% unsupported claims | built; evaluation with model judges            |
 | Distributed index   | 50M documents, 10k QPS, p99 under 50 ms             | coordinators and a shard server compiled; measured across processes on one machine only |
 

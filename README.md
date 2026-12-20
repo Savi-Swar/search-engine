@@ -9,6 +9,7 @@
 | What | Result | Baseline |
 | --- | --- | --- |
 | BM25 on 13 BEIR datasets (nDCG@10) | within 0.3 points of Lucene on every dataset with Lucene's 1-byte length norms (mean gap -0.03) | Pyserini's Lucene BM25, `k1 = 0.9`, `b = 0.4` |
+| SPLADE (learned sparse) trained here on a free Kaggle T4, all 13 public BEIR datasets | +4.12 nDCG@10 over our BM25 on the mean (95% interval +3.34 to +4.87), the roadmap's +4 met on the mean; below BM25 on Touché-2020 (-19.04) | our BM25, same queries, paired bootstrap |
 | HNSW on 1,000,000 arXiv abstract vectors (the target scale), `ef = 40`, all cores of an Apple M4 | recall@10 0.9661 at 29,360 queries/s | hnswlib on the same 1M vectors: 0.9626 at 24,635 queries/s, but its macOS arm64 build has no NEON kernels, so this is not a fair speed comparison |
 | HNSW against hnswlib on x86 (100,000 vectors, `ef = 40`, one GitHub Actions job with AVX-512) | hnswlib is faster: ours reaches 0.77x its queries/s (16,905 against 21,960) at recall@10 0.9849 against 0.9811 | hnswlib built with `-march=native`, ours built for the same CPU, one round |
 | One BM25 index over 21,015,324 Wikipedia passages, built on a free 16 GB GitHub runner | built in 1,158 s at a peak of 4.58 GiB by building parts and merging them on disk; top-20 accuracy 0.6302 and top-100 0.7825 on the 3,610 NQ test questions | Pyserini's published BM25 on the same collection: 0.6294 and 0.7825 |
@@ -675,9 +676,34 @@ Script: `uv run python -m search_engine.bench.finetune_reranker <dataset> [--pos
 
 Reranking the three-way list with the same zero-shot cross-encoder lowers it on all six datasets, clearly on four (the intervals on NFCorpus and FiQA include zero): by 4.59 points on the mean (interval -5.63 to -3.59) and by 14.54 on ArguAna. So the demo gets no reranker. Rerank latency is stored as percentiles per dataset but not claimed. The p50 missed the predicted 60 ms by 12x to 27x on every dataset, low-load ones included, so a per-query MiniLM-L6 pass over 100 pairs on MPS may simply be that slow; the p99 reached 36 s under memory pressure (swap up to 14 GB). The datasets ran in separate sessions on a shared machine, two of them on battery power, so latency needs a quiet rerun before any claim. Scoring and decision: `results/hybrid_phase_a_outcome.json`. Script: `uv run python -m search_engine.bench.beir_hybrid scifact nfcorpus arguana scidocs fiqa trec-covid --splade data/models/abl-d256 --out hybrid_phase_a`.
 
-### Learned sparse retrieval (SPLADE): target not met yet
+### Learned sparse retrieval (SPLADE): target met on the 13-dataset mean
 
 The target is a SPLADE model trained here, on Kaggle's free T4, that beats our BM25 by 4 nDCG@10 points on average over 13 BEIR datasets. Evaluation goes through our own index: the model's document vectors become postings with integer weights and its query vectors are scored against them (`bench/beir_splade.py`), keeping the top 256 terms per document.
+
+**The target is met on the mean over all 13 datasets, with an interval that reaches below it.** The model is coCondenser (`Luyu/co-condenser-marco`) trained by MarginMSE distillation for 22,100 steps at batch 32 on 256-token documents, 5.77 hours of training in one Kaggle session (`results/splade_train_v4.json`). The prediction, committed before any kernel ran (`results/splade13_prediction.json` and its addendum), chose between this run and the short 256-token run below by their mean over the six small datasets (+4.37 against +3.38) and held the seven large ones out of that choice. Over all 13 the chosen model beats our BM25 by +4.12 nDCG@10 points (paired bootstrap 95% interval +3.34 to +4.87), which meets the target by the prediction's rule, a mean of at least 4.0. The interval covers query sampling only, for one training run, and its lower end is under 4.0. The seven held-out datasets average +3.90. NQ contributes much of the mean at +20.04; without it the other twelve average +2.79. Touché-2020 loses 19.04 points, and the intervals on SciFact, NFCorpus and SciDocs include zero. The prediction expected a mean of +3.1 and missed 2 of its 17 claims: the target itself, which it expected to miss, and FEVER, at +3.32 against a predicted +4 or more (`results/splade13_outcome.json`). That count reads the v4 model's sha256 from `results/splade_v4_model.json`, added after the prediction because the training run's results name no hash; the scorer as frozen with the prediction finds no hash to compare and misses a third claim, that the large datasets were encoded by the chosen model, which gives 14 of 17. Each large-dataset session logged that same hash for the model it used, and the change was pushed before any of them ran, so the 15 stands.
+
+<!-- BEGIN GENERATED: splade13 -->
+| Dataset | Queries | BM25 (ours) | SPLADE (ours) | Delta, points (95% interval) |
+|---|---:|---:|---:|---:|
+| scifact | 300 | 0.6777 | 0.6562 | -2.15 (-5.41 to +1.06) |
+| nfcorpus | 323 | 0.3206 | 0.3358 | +1.52 (-0.04 to +3.11) |
+| arguana | 1,406 | 0.4032 | 0.4692 | +6.60 (+4.47 to +8.72) |
+| scidocs | 1,000 | 0.1498 | 0.1549 | +0.50 (-0.26 to +1.28) |
+| fiqa | 648 | 0.2353 | 0.3194 | +8.41 (+6.36 to +10.49) |
+| trec-covid | 50 | 0.5946 | 0.7082 | +11.36 (+4.95 to +17.49) |
+| quora | 10,000 | 0.7888 | 0.8401 | +5.13 (+4.57 to +5.67) |
+| touche2020 | 49 | 0.4364 | 0.2461 | -19.04 (-24.60 to -13.65) |
+| nq | 3,452 | 0.3064 | 0.5068 | +20.04 (+18.81 to +21.32) |
+| dbpedia-entity | 400 | 0.3180 | 0.4304 | +11.24 (+8.94 to +13.50) |
+| hotpotqa | 7,405 | 0.6333 | 0.6553 | +2.21 (+1.66 to +2.75) |
+| fever | 6,666 | 0.6483 | 0.6816 | +3.32 (+2.43 to +4.20) |
+| climate-fever | 1,535 | 0.1613 | 0.2050 | +4.37 (+3.29 to +5.45) |
+| **mean of 13** | | | | **+4.12** (+3.34 to +4.87) |
+<!-- END GENERATED: splade13 -->
+
+The seven large corpora, from 382,545 to 5,416,593 documents, do not fit in a free GPU session as one index, so `bench/splade_slices.py` encodes each in slices of 200,000 documents on two T4s and keeps every slice's top 101 per query. Merged, that is one index's top 100 up to the order of equal scores; on Quora, checked against one index, 0 of 10,000 queries differ. FEVER and Climate-FEVER share all but 89 of their documents, so their union of 5,416,625 documents was encoded once and each query set scored over its own corpus only. The large datasets took three Kaggle sessions; the second stopped after HotpotQA because the scorer then refused to share an encode between corpora that differ, which led to the union. Every session, failed ones included, and the GPU hours are listed in the outcome's `runs`.
+
+The runs that led here:
 
 Pipeline check: naver's published `splade-cocondenser-ensembledistil`, run through this code on a CPU kernel, scores 0.7024 nDCG@10 on SciFact, 0.3482 on NFCorpus and 0.4853 on ArguAna, which is 2.48, 2.76 and 8.21 points above our BM25 (`results/beir_splade_reference.json`). ArguAna's queries are whole arguments, and the evaluation keeps only their first 64 tokens (`--q-len` changes it).
 
