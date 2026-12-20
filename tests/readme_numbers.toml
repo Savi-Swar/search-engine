@@ -2372,6 +2372,21 @@ fmt = ".4f"
 # -- SPLADE on all 13 datasets (results/splade13_outcome.json) -------------
 
 [[n]]
+near = "which gives 14 of 17."
+text = "14"
+expr = "J('splade13_outcome')['held'] - 1"
+
+[[n]]
+near = "gives 14 of 17."
+text = "17"
+expr = "J('splade13_outcome')['of']"
+
+[[n]]
+near = "so the 15 stands."
+text = "15"
+expr = "J('splade13_outcome')['held']"
+
+[[n]]
 near = "free Kaggle T4, all 13 public BEIR datasets"
 kind = "definition"
 reason = "the roadmap row's 13 public BEIR datasets"
@@ -2405,7 +2420,7 @@ kind = "target"
 reason = "the roadmap target"
 
 [[n]]
-near = "Touché-2020 (-19.04) and SciFact"
+near = "below BM25 on Touché-2020 (-19.04) |"
 text = "-19.04"
 expr = "[r for r in J('splade13_outcome')['datasets'] if r['dataset'] == 'touche2020'][0]['delta_points']"
 fmt = ".2f"

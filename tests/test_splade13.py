@@ -250,6 +250,14 @@ def test_the_target_claim_is_strict() -> None:
     assert s.OPS["gt"](0.001, 0.0) and not s.OPS["gt"](0.0, 0.0)
 
 
+def test_every_op_at_its_bound() -> None:
+    at = {op: s.OPS[op](1.0, 1.0) for op in s.OPS}
+    assert at == {"eq": True, "ge": True, "le": True, "gt": False, "lt": False}
+    assert s.OPS["ge"](1.001, 1.0) and not s.OPS["ge"](0.999, 1.0)
+    assert s.OPS["le"](0.999, 1.0) and not s.OPS["le"](1.001, 1.0)
+    assert not s.OPS["eq"](1.001, 1.0)
+
+
 def test_missing_rows_and_mixed_models_are_refused() -> None:
     short, long, big, b = fake()
     big["results"] = big["results"][1:]
@@ -365,6 +373,8 @@ def outcome_fragments(o: dict) -> dict[str, str]:
         "held_out": f"The held-out seven (+{o['big7']:.2f}) fell short of the six small datasets "
         f"that chose the model (+{o['long_small']:.2f})",
         "check": f"0 of {o['shard_check']['queries']:,} queries differ",
+        "frozen": f"by the scorer as frozen at 8bb75ba the committed files give "
+        f"{o['held'] - 1} of {o['of']}",
     }
 
 
