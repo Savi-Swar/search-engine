@@ -210,8 +210,7 @@ def test_the_outcome_reading_matches_the_runs() -> None:
 
     o = json.loads((RESULTS_DIR / "bp_ab_outcome.json").read_text())
     c = o["corpus_order"]["nq"]
-    frags = outcome_fragments() + [
-        f"{c['adjacent_same_title']:,} of its {c['passages'] - 1:,} adjacent pairs"
-    ]
+    pairs = f"{c['adjacent_same_title']:,} of its {c['passages'] - 1:,} adjacent pairs"
+    frags = [*outcome_fragments(), pairs]
     missing = [x for x in frags if x not in o["reading"]]
     assert missing == [], missing

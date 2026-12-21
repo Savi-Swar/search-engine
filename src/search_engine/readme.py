@@ -1819,8 +1819,8 @@ def bp_order() -> str:
     original order: time over all queries and the slowest 1%, steps."""
     rows = [
         "| Dataset | Evaluator | Time, BP / original | Slowest 1%, BP / original "
-        "| Steps, BP / original | Time vs baseline on original | Slowest 1% vs baseline on original "
-        "| Paired, BP / original |",
+        "| Steps, BP / original | Time vs baseline on original "
+        "| Slowest 1% vs baseline on original | Paired, BP / original |",
         "|---|---|---:|---:|---:|---:|---:|---:|",
     ]
     for d, label in (("hotpotqa", "HotpotQA"), ("nq", "NQ")):
