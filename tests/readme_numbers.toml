@@ -25,6 +25,19 @@ expr = "-(-max(abs(r['ndcg@10_lucene_norms'] - J('pyserini_bm25')[r['dataset']][
 fmt = ".1f"
 
 [[n]]
+near = "The 0.3 holds with Lucene's 1-byte norms only"
+text = "0.3"
+# the headline's bound, the largest gap with Lucene's norms rounded up to a tenth
+expr = "-(-max(abs(r['ndcg@10_lucene_norms'] - J('pyserini_bm25')[r['dataset']]['ndcg@10']) * 100 for r in J('beir_bm25')['results']) * 10 // 1) / 10"
+fmt = ".1f"
+
+[[n]]
+near = "Lucene's 1-byte norms only"
+kind = "definition"
+reason = "Lucene's norm encoding width, a design constant"
+fmt = ".1f"
+
+[[n]]
 near = "with Lucene's 1-byte length norms (mean gap"
 kind = "definition"
 reason = "Lucene's norm encoding width, a design constant"
@@ -201,7 +214,7 @@ expr = "J('beir_bm25')['mean_delta_ndcg10_points']"
 fmt = "+.2f"
 
 [[n]]
-near = "is ArguAna's +0.62 (in this index's favour)"
+near = "reach ArguAna's +0.62 (in this index's favour)"
 text = "+0.62"
 expr = "max((r['ndcg@10'] - J('pyserini_bm25')[r['dataset']]['ndcg@10']) * 100 for r in J('beir_bm25')['results'])"
 fmt = "+.2f"
@@ -297,6 +310,12 @@ fmt = "+.2f"
 near = "+0.62 on ArguAna"
 text = "+0.62"
 expr = "max((r['ndcg@10'] - J('pyserini_bm25')[r['dataset']]['ndcg@10']) * 100 for r in J('beir_bm25')['results'])"
+fmt = "+.2f"
+
+[[n]]
+near = "Touché-2020's -0.58 (against it)"
+text = "-0.58"
+expr = "min((r['ndcg@10'] - J('pyserini_bm25')[r['dataset']]['ndcg@10']) * 100 for r in J('beir_bm25')['results'])"
 fmt = "+.2f"
 
 [[n]]
