@@ -1,0 +1,116 @@
+{
+ "what": "The Distributed index row's p99 at 50M, in its own setup: MS MARCO v2's first 50M passages in 4 se-shard processes (contiguous ranges) behind se-coordinator, one client, on one 4-vCPU runner, against the same coordinator over one se-shard holding the whole index.",
+ "plan": "DESIGN.md section 9, 'Plan: the sharded 50M p99 (2026-12-21)': split, build, memory estimate and its basis, measurement, job length.",
+ "run": {
+  "command": "uv sync --reinstall-package search-engine && cargo build --release -p shard -p coordinator -p loadgen && uv run --no-sync python -m search_engine.bench.shard50m",
+  "where": "one offload job (ubuntu-24.04, 4 vCPUs, release build), about 35 minutes",
+  "queries": "dev and dev2 queries with a judged passage in the 50M prefix (8,184), the set behind the in-process base p99s",
+  "one_client": "each query sent to W, S1 and S2 in a mirrored order rotated per query (pass_order), one request at a time from one Python client (httpx, keep-alive); a query's time per arm is the mean of its two timings; p99 by nearest rank",
+  "loaded": "closed loop at 4 and 8 clients per arm (se-loadgen), 20 s after 3 s of warm-up, two rounds (arms forward, then back); reported, not claimed"
+ },
+ "pushed_before_the_run": true,
+ "basis": {
+  "in_process_one_client_p99_ms": {
+   "marco_v2_ranges (Intel Xeon 6975P-C)": 92.689073,
+   "marco_v2_ranges2 (AMD EPYC 7763)": 115.358836
+  },
+  "two_ranges_over_base_one_client_p99": 0.6202557123582627,
+  "two_ranges_one_client_cpu_ratio": 1.1694527594392143,
+  "four_shards_cpu_over_one_no_overlap": 1.390603873919732,
+  "lead_one_client_p50_ratio_4_shards": 1.09583845828588,
+  "serial_parts_build_s": 1087.951414045,
+  "whole_merge_s": 70.1171667640001,
+  "whole_merge_peak_rss_bytes": 8894144512,
+  "whole_file_bytes": 5056590656,
+  "loaded_index_anon_bytes": 102309888,
+  "in_process_4_thread_qps": 154.00373999986942
+ },
+ "model": {
+  "per_shard_work_of_whole": 0.347650968479933,
+  "two_range_thread_speed": 0.9427182500205115,
+  "four_thread_speed_assumed": 0.6,
+  "s1_over_w_p99_estimate": 0.5794182807998883,
+  "s1_p99_ms_estimate_range": [
+   53.705743326595346,
+   66.84101843019627
+  ],
+  "reading": "Four shards do 1.39 times one index's work, 0.348 of it each. Two doc-id ranges ran at 0.94 of a lone thread's speed each (their one-client p99 ratio 0.620 at 1.17 times the CPU), so two threads had a core each; four shard searches share the runner's two cores, two per core, assumed at 0.6 of a lone thread's speed each. That puts S1's critical path near 0.58 of W's, 54 to 67 ms against the two runs' base p99s."
+ },
+ "expectations": "The target is more likely missed than met on a 4-vCPU runner whose vCPUs are two cores: the estimate is 54 to 67 ms. It is met if the slowest queries split with less excess than the average 1.39, or two searches on one core lose less than assumed. Two rounds (S2) lengthen one client's path (one-client p50 1.10 times at 4 shards on NQ), so S2's p99 is at least S1's. Loaded: four shard searches per query on four vCPUs compete, so the loaded p99 is expected well over 50 ms (the whole index's loaded p99 in process was 130 ms) and S1's q/s near W's divided by 1.39; S2 above S1. The four range builds at once should take well under the serial 1088 s; both index copies (about 10.1 GB) stay cached, so the servers take no major faults in the timed pass.",
+ "claims": [
+  {
+   "id": "exact",
+   "what": "answers not equal up to tied scores: S1 and S2 against W, W against in-process",
+   "op": "eq",
+   "bound": 0
+  },
+  {
+   "id": "queries",
+   "what": "dev and dev2 queries with a judged passage in the 50M prefix",
+   "op": "eq",
+   "bound": 8184
+  },
+  {
+   "id": "shard_docs",
+   "what": "summed |passages - 12.5M| over the shards",
+   "op": "eq",
+   "bound": 0
+  },
+  {
+   "id": "s1_p99_ms",
+   "what": "one client's p99 through 4 shards, one round (the row's target)",
+   "op": "lt",
+   "bound": 50.0
+  },
+  {
+   "id": "s1_over_w_p99",
+   "what": "S1's one-client p99 over W's",
+   "op": "le",
+   "bound": 0.65
+  },
+  {
+   "id": "s1_over_w_median_paired",
+   "what": "median over queries of S1's time over W's",
+   "op": "le",
+   "bound": 0.7
+  },
+  {
+   "id": "w_p99_ms",
+   "what": "W's one-client p99",
+   "op": "le",
+   "bound": 140.0
+  },
+  {
+   "id": "s2_over_s1_p99",
+   "what": "S2's one-client p99 over S1's (two rounds lengthen the path)",
+   "op": "ge",
+   "bound": 1.0
+  },
+  {
+   "id": "p99_repeat",
+   "what": "|S1's p99 from first timings over from second timings - 1|",
+   "op": "le",
+   "bound": 0.1
+  },
+  {
+   "id": "major_faults",
+   "what": "major faults of the servers during the one-client pass",
+   "op": "le",
+   "bound": 100
+  },
+  {
+   "id": "build_wall_s",
+   "what": "the parallel shard builds, wall seconds",
+   "op": "le",
+   "bound": 700.0
+  }
+ ],
+ "decisive": [
+  "exact",
+  "s1_p99_ms"
+ ],
+ "decision": "If exact and s1_p99_ms hold, the row's one-client p99 is met at 50M on one 4-vCPU runner; the loaded p99 is reported beside it. If s1_p99_ms misses, the README says by how much and why from the paired ratios, and the next lever is proposed to control, not run.",
+ "smoke_runs_disclosed": [
+  "tests/test_shard50m.py::test_a_small_run_end_to_end on the laptop (120 made-up passages, 5 queries), a test of the harness, no timing used; no other run of shard50m before this prediction"
+ ]
+}
