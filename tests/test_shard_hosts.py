@@ -1,0 +1,412 @@
+"""bench/shard_hosts + bench/tunnel: four shard runners over WireGuard."""
+
+from __future__ import annotations
+
+import argparse
+import copy
+import itertools
+import json
+import socket
+import struct
+import threading
+from pathlib import Path
+
+import pytest
+from test_marco_v2_scale import FILES, PER_FILE, make_tar, write_queries
+
+from search_engine.bench import evaluator_ab, shard50m, shard_hosts, tunnel, util
+from search_engine.bench.shard50m import plan_bounds, plan_ranges
+from search_engine.bench.shard_hosts import CLAIMS, score, sub_bounds, values
+
+
+def _files(names: list[str]) -> list[dict]:
+    return [{"name": n, "offset": 0, "size": 1} for n in names]
+
+
+def _view(plan: list[list[dict]]) -> list[list[tuple]]:
+    return [[(s["member"]["name"], s["skip"], s["take"], s["to_end"]) for s in p] for p in plan]
+
+
+# ------------------------------------------------------------------ plans
+
+
+def test_sub_bounds_cut_a_range_at_part_boundaries() -> None:
+    assert sub_bounds(0, 30, 10, 2) == [(0, 20), (20, 30)]
+    assert sub_bounds(30, 60, 10, 4) == [(30, 40), (40, 50), (50, 60)]
+    # 12.5M in parts of 500k over four workers: 7, 6, 6 and 6 parts
+    b = sub_bounds(12_500_000, 25_000_000, 500_000, 4)
+    assert [(hi - lo) // 500_000 for lo, hi in b] == [7, 6, 6, 6]
+    assert b[0][0] == 12_500_000 and b[-1][1] == 25_000_000
+    assert all(a[1] == c[0] for a, c in itertools.pairwise(b))
+    # a last part shorter than the others stays the last part
+    assert sub_bounds(0, 25, 10, 2) == [(0, 20), (20, 25)]
+    with pytest.raises(ValueError, match="part boundary"):
+        sub_bounds(5, 25, 10, 2)
+
+
+def test_plan_bounds_reads_each_range_and_plan_ranges_is_its_equal_case() -> None:
+    files = _files(["a", "b", "c"])
+    counts = {"a": 40, "b": 40, "c": 40}
+    assert _view(plan_bounds(files, counts, [(10, 50), (50, 120)])) == [
+        [("a", 10, 30, True), ("b", 0, 10, False)],
+        [("b", 10, 30, True), ("c", 0, 40, True)],
+    ]
+    for shards, total in ((4, 100), (2, 80), (3, 120)):
+        size = total // shards
+        assert plan_ranges(files, counts, shards, total) == plan_bounds(
+            files, counts, [(j * size, (j + 1) * size) for j in range(shards)]
+        )
+    with pytest.raises(ValueError, match="out of order"):
+        plan_bounds(files, counts, [(0, 50), (40, 60)])
+    with pytest.raises(ValueError, match="out of order"):
+        plan_bounds(files, counts, [(10, 10)])
+    with pytest.raises(ValueError, match="under 130"):
+        plan_bounds(files, counts, [(0, 130)])
+
+
+# ----------------------------------------------------------------- tunnel
+
+
+def test_tunnel_addresses() -> None:
+    assert tunnel.tunnel_ip("hub") == "10.99.0.1"
+    assert [tunnel.tunnel_ip(f"shard{j}") for j in range(4)] == [
+        "10.99.0.11",
+        "10.99.0.12",
+        "10.99.0.13",
+        "10.99.0.14",
+    ]
+    for bad in ("shard", "shardx", "client", "shard300"):
+        with pytest.raises(ValueError):
+            tunnel.tunnel_ip(bad)
+
+
+def test_stun_answer_is_parsed_and_checked() -> None:
+    txid = bytes(range(12))
+    port, ip = 54321, "20.1.2.3"
+    xport = port ^ (tunnel.MAGIC >> 16)
+    xip = struct.unpack("!I", socket.inet_aton(ip))[0] ^ tunnel.MAGIC
+    attr = struct.pack("!HHBBHI", 0x0020, 8, 0, 1, xport, xip)
+    msg = struct.pack("!HHI", 0x0101, len(attr), tunnel.MAGIC) + txid + attr
+    assert tunnel.parse_mapped(msg, txid) == (ip, port)
+    assert tunnel.parse_mapped(msg, bytes(12)) is None  # another transaction
+    assert tunnel.parse_mapped(b"\x01\x01" + msg[2:4] + b"\0\0\0\0" + msg[8:], txid) is None
+    assert tunnel.eim([{"mapped": [ip, port]}, {"mapped": [ip, port]}]) is True
+    assert tunnel.eim([{"mapped": [ip, port]}, {"mapped": [ip, port + 1]}]) is False
+    assert tunnel.eim([{"mapped": [ip, port]}, {"error": "no answer"}]) is None
+
+
+def test_punch_between_two_sockets_times_round_trips_per_peer() -> None:
+    socks = {n: socket.socket(socket.AF_INET, socket.SOCK_DGRAM) for n in ("hub", "shard0")}
+    for s in socks.values():
+        s.bind(("127.0.0.1", 0))
+    addr = {n: s.getsockname() for n, s in socks.items()}
+    out: dict = {}
+
+    def side(me: str, other: str) -> None:
+        out[me] = tunnel.punch(socks[me], {other: addr[other]}, 0.6, me)
+
+    ts = [threading.Thread(target=side, args=p) for p in (("hub", "shard0"), ("shard0", "hub"))]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
+    for s in socks.values():
+        s.close()
+    for me, other in (("hub", "shard0"), ("shard0", "hub")):
+        r = out[me][other]
+        assert r["sent"] >= 5 and r["pings_received"] >= 4 and r["pongs"] >= 4
+        assert 0 <= r["rtt"]["min_ms"] <= r["rtt"]["p50_ms"] <= r["rtt"]["max_ms"] < 100
+
+
+def test_tcp_pingpong_over_the_echo_server() -> None:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    tunnel.echo_server("127.0.0.1", port)
+    r = tunnel.pingpong("127.0.0.1", 50, port)
+    assert r["n"] == 50 and r["min_ms"] <= r["p50_ms"] <= r["p99_ms"] <= r["max_ms"]
+    assert tunnel.rtt_summary([]) == {"n": 0}
+    assert tunnel.rtt_summary([3.0, 1.0, 2.0])["p50_ms"] == 2.0
+
+
+def test_the_private_key_never_leaves_root() -> None:
+    """Only the public key is read back; the private key is made and shredded
+    by root, and no line of the tunnel module prints or returns it."""
+    src = Path(tunnel.__file__).read_text()
+    assert "wg genkey > {KEY_FILE}" in src and "wg pubkey < {KEY_FILE}" in src
+    assert "umask 077" in src and "shred -u {KEY_FILE}" in src
+    for word in ("cat ", "private_key", "showconf"):
+        assert word not in src
+
+
+# ---------------------------------------------------------------- scoring
+
+
+def _run(**over: float) -> dict:
+    """A synthetic hub record whose every claim holds."""
+    p99 = {
+        "W": 95.0,
+        "S1L": 51.0,
+        "S1R": 75.0,
+        **{k: v for k, v in over.items() if k in ("W", "S1L", "S1R")},
+    }
+    arms = {
+        a: {
+            "queries": 8184,
+            "p50_ms": v / 8,
+            "p99_ms": v,
+            "p99.9_ms": v * 2,
+            "mean_ms": v / 6,
+            "p99_first_ms": v,
+            "p99_second_ms": v * over.get("repeat", 1.0),
+        }
+        for a, v in p99.items()
+    }
+    net = {f"shard{j}": {"p50_ms": 30.0 + j} for j in range(4)}
+    r = {
+        "queries": {"dev": 3903, "dev2": over.get("dev2", 4281)},
+        "same_files": [True, True, True, over.get("same", 1.0) == 1.0],
+        "one_client": {
+            "arms": arms,
+            "major_faults": over.get("faults", 0),
+            "check": {
+                "not_equal_to_w": {"S1L": 0, "S1R": int(over.get("bad", 0))},
+                "w_not_equal_to_in_process": 0,
+                "not_200": 0,
+            },
+        },
+        "network_before": {"pingpong": copy.deepcopy(net)},
+        "network_after": {"pingpong": copy.deepcopy(net)},
+        "remotes": [{"calibration": {"total_ms": 100.0}, "cpu": "x"} for _ in range(4)],
+        "calibration_local": [{"total_ms": 80.0} for _ in range(4)],
+        "machine": {"cpu": "y"},
+        "loaded_summary": {"S1R": {"4": {"p99_ms": over.get("loaded", 80.0)}}},
+    }
+    r["summary"] = shard_hosts.summary(r)
+    return r
+
+
+def test_summary_nets_out_the_slowest_tunnel_and_records_cpus() -> None:
+    s = _run()["summary"]
+    assert s["slowest_tunnel_pingpong_p50_ms"] == 33.0
+    assert s["s1r_net_p99_ms"] == 42.0 and s["s1r_gross_p99_ms"] == 75.0
+    assert s["s1r_loaded_net_p99_ms"] == 47.0
+    assert s["remote_over_hub_cpu_time"] == [1.25] * 4
+    assert s["remote_cpus"] == ["x"] * 4 and s["hub_cpu"] == "y"
+    r = _run()
+    r["network_after"]["pingpong"]["shard2"]["p50_ms"] = 40.0  # mean of 32 and 40
+    assert shard_hosts.summary(r)["slowest_tunnel_pingpong_p50_ms"] == 36.0
+
+
+def test_every_claim_holds_on_a_good_run_and_each_fails_past_its_bound() -> None:
+    assert all(c["held"] for c in score(_run()))
+    cases = {
+        "exact": {"bad": 1},
+        "queries": {"dev2": 4280},
+        "same_files": {"same": 0.0},
+        "s1r_net_p99_ms": {"S1R": 83.5, "S1L": 59.5},
+        "s1r_net_over_s1l_p99": {"S1R": 79.5},
+        "s1l_p99_ms": {"S1L": 70.5},
+        "w_p99_ms": {"W": 141.0},
+        "s1r_loaded_net_p99_ms": {"loaded": 98.5},
+        "p99_repeat": {"repeat": 1.2},
+        "major_faults": {"faults": 101},
+    }
+    assert set(cases) == {c[0] for c in CLAIMS}
+    for cid, over in cases.items():
+        missed = {c["id"] for c in score(_run(**over)) if not c["held"]}
+        assert missed == {cid}, (cid, missed)
+
+
+def test_unknown_faults_and_a_missing_loaded_row_fail_their_claims() -> None:
+    r = _run()
+    r["one_client"]["major_faults"] = None
+    r["loaded_summary"] = {}
+    r["summary"] = shard_hosts.summary(r)
+    missed = {c["id"] for c in score(r) if not c["held"]}
+    assert missed == {"major_faults", "s1r_loaded_net_p99_ms"}
+    assert values(r)["s1r_loaded_net_p99_ms"] == float("inf")
+
+
+def test_outcome_refuses_a_prediction_with_other_claims(tmp_path: Path) -> None:
+    (tmp_path / "shard_hosts.json").write_text(json.dumps(_run()))
+    pred = {"claims": [{"id": c, "what": w, "op": op, "bound": b} for c, w, op, b in CLAIMS]}
+    (tmp_path / "shard_hosts_prediction.json").write_text(json.dumps(pred))
+    (tmp_path / "shard_hosts_outcome.json").write_text(json.dumps({"reading": "kept"}))
+    o = shard_hosts.outcome(tmp_path)
+    assert (o["held"], o["of"], o["reading"]) == (len(CLAIMS), len(CLAIMS), "kept")
+    pred["claims"][3]["bound"] = 40.0
+    (tmp_path / "shard_hosts_prediction.json").write_text(json.dumps(pred))
+    with pytest.raises(ValueError, match=r"not shard_hosts\.CLAIMS"):
+        shard_hosts.outcome(tmp_path)
+
+
+# ------------------------------------------------------------- end to end
+
+
+def _built() -> bool:
+    try:
+        shard50m.shard_binary(), shard50m.coordinator_binary()
+        from search_engine.bench.loadgen import binary as loadgen_binary
+
+        loadgen_binary()
+    except (FileNotFoundError, OSError):
+        return False
+    return True
+
+
+@pytest.mark.skipif(not _built(), reason="se-shard, se-coordinator and se-loadgen not built")
+def test_a_small_run_end_to_end_with_local_shard_roles(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(util, "RESULTS_DIR", tmp_path / "results")
+    monkeypatch.setattr(evaluator_ab, "RESULTS_DIR", tmp_path / "results")
+    monkeypatch.delenv("OUT", raising=False)
+    monkeypatch.delenv("SE_KEEP_DIR", raising=False)
+    tar = tmp_path / "v2.tar"
+    make_tar(tar)
+    write_queries(tmp_path / "q")
+    counts = tmp_path / "counts.json"
+    counts.write_text(json.dumps({f"msmarco_passage_{f:02d}.gz": PER_FILE for f in range(FILES)}))
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        base = 20000 + s.getsockname()[1] % 20000
+    ports = [base, base + 10, base + 20]  # each role j adds j to every port
+    args = shard_hosts.parser().parse_args(["hub", "--local"])
+    args = argparse.Namespace(
+        **{
+            **vars(args),
+            "limit": FILES * PER_FILE,
+            "part_docs": 10,
+            "workers": 2,
+            "tar": tar,
+            "counts": counts,
+            "data_root": tmp_path / "data" / "hub",
+            "queries_root": tmp_path / "q",
+            "queries_dir": tmp_path / "q",
+            "work_dir": tmp_path / "work" / "hub",
+            "shard_threads": 1,
+            "remote_threads": 1,
+            "shard_port": ports[0],
+            "control_port": ports[1],
+            "echo_port": ports[2],
+            "remote_wait_s": 120,
+            "warm_threads": 2,
+            "pings": 20,
+            "save_every": 2,
+            "clients": [2],
+            "rounds": 1,
+            "seconds": 0.5,
+            "warmup": 0.1,
+            "out": "shard_hosts_e2e",
+        }
+    )
+    r = shard_hosts.run_hub(args)
+    assert r["phase"] == "done" and r["shard_docs"] == [30] * 4
+    # every query, not only the judged ones
+    assert sum(r["queries"].values()) == r["one_client"]["done"] > 0
+    assert r["same_files"] == [True] * 4
+    oc = r["one_client"]
+    assert oc["check"]["not_200"] == 0 and oc["check"]["w_not_equal_to_in_process"] == 0
+    assert oc["check"]["not_equal_to_w"] == {"S1L": 0, "S1R": 0}
+    assert {x["arm"] for x in r["loaded"]} == set(shard_hosts.ARMS)
+    assert all(x["errors"] == 0 for x in r["loaded"])
+    assert set(r["network_before"]["pingpong"]) == {f"shard{j}" for j in range(4)}
+    assert len(r["summary"]["remote_over_hub_cpu_time"]) == 4
+    v = values(r)
+    assert v["exact"] == 0 and v["same_files"] == 0
+    res = tmp_path / "results"
+    assert (res / "shard_hosts_e2e.json").exists()
+    for j in range(4):
+        rec = json.loads((res / f"shard_hosts_e2e_shard{j}.json").read_text())
+        assert rec["phase"] == "done" and rec["stopped_by_hub"] is True
+        assert rec["shard"]["docs"] == 30
+    assert not (tmp_path / "work" / "hub").exists()
+
+
+def test_rendezvous_hub_card_last_then_every_pair_punches(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A hub and two shards on loopback, the workflow's artifact moves done by
+    a thread: each shard publishes at once, the hub only after both shard
+    cards are in; then every pair punches. Keys, STUN and wg are stubbed."""
+    monkeypatch.setattr(tunnel, "new_key", lambda: "pub")
+    monkeypatch.setattr(
+        tunnel,
+        "stun",
+        lambda sock, server, tries=4: {"mapped": ["127.0.0.1", sock.getsockname()[1]]},
+    )
+    monkeypatch.setattr(tunnel, "private_ip", lambda: "127.0.0.1")
+    brought_up: dict = {}
+    monkeypatch.setattr(
+        tunnel, "wg_up", lambda me, port, peers: brought_up.update({me: sorted(peers)})
+    )
+    monkeypatch.setattr(tunnel, "ping", lambda ip, n=20: {"received": n})
+    roles = {"hub": ["shard0", "shard1"], "shard0": ["hub"], "shard1": ["hub"]}
+    ports = {}
+    for r in roles:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.bind(("127.0.0.1", 0))
+            ports[r] = s.getsockname()[1]
+    cards, peers = tmp_path / "cards", {r: tmp_path / f"peers_{r}" for r in roles}
+    published: list[str] = []
+    stop = threading.Event()
+
+    def mover() -> None:  # an uploaded card reaches every runner that wants it
+        while not stop.is_set():
+            for f in sorted(cards.glob("*.json")) if cards.exists() else []:
+                r = f.stem
+                if r not in published:
+                    published.append(r)
+                for other, want in roles.items():
+                    dest = peers[other] / f.name
+                    if r in want and not dest.exists():
+                        dest.parent.mkdir(parents=True, exist_ok=True)
+                        dest.write_text(f.read_text())
+            stop.wait(0.05)
+
+    out: dict = {}
+
+    def side(r: str) -> None:
+        args = tunnel.parser_args_for_test(
+            r, roles[r], cards / f"{r}.json", peers[r], tmp_path / f"{r}.out",
+            ports[r], 2.0 if r == "hub" else 1.0, r == "hub",
+        )  # fmt: skip
+        out[r] = tunnel.up(args)
+
+    threads = [threading.Thread(target=side, args=(r,)) for r in roles]
+    threads.append(threading.Thread(target=mover, daemon=True))
+    for t in threads:
+        t.start()
+    for t in threads[:-1]:
+        t.join(30)
+    stop.set()
+    assert published[-1] == "hub" and set(published) == set(roles)
+    for r, want in roles.items():
+        assert "error" not in out[r], out[r]
+        assert sorted(out[r]["punch"]) == sorted(want)
+        assert all(p["pongs"] > 0 for p in out[r]["punch"].values()), out[r]["punch"]
+        assert brought_up[r] == sorted(want)
+        assert out[r]["tunnel_ip"] == tunnel.tunnel_ip(r)
+
+
+def test_the_workflow_runs_only_on_its_branch_and_always_removes_the_key() -> None:
+    wf = (Path(__file__).parents[1] / ".github/workflows/shard-hosts.yml").read_text()
+    head = wf[wf.index("\non:") : wf.index("\npermissions:")]
+    assert "branches: [claude/shard-hosts-run]" in head and "workflow_dispatch" in head
+    assert "pull_request" not in head and "main" not in head
+    assert "role: [hub, shard0, shard1, shard2, shard3]" in wf
+    teardown = wf[wf.index("- name: Remove the WireGuard interface and key") :]
+    assert "if: always()" in teardown.split("run:")[0]
+    assert (
+        "tunnel.py down" in teardown and "sudo test ! -e /etc/wireguard/shard-hosts.key" in teardown
+    )
+    assert tunnel.KEY_FILE == "/etc/wireguard/shard-hosts.key"
+    # what leaves a runner: address cards and the results directory, nothing else
+    paths = [line.split("path:", 1)[1].strip() for line in wf.splitlines() if "path:" in line]
+    assert paths == [
+        "cards/${{ matrix.role }}.json",
+        "cards/hub.json",
+        "out/",
+    ]
+    assert "--card-after-peers" in wf

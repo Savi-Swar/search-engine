@@ -36,6 +36,7 @@ from __future__ import annotations
 import argparse
 import gc
 import gzip
+import itertools
 import json
 import math
 import os
@@ -113,34 +114,48 @@ def file_counts(path: Path) -> dict[str, int]:
     return d["corpus"]["passages_by_file"] if "corpus" in d else d
 
 
-def plan_ranges(
-    files: list[dict[str, Any]], counts: dict[str, int], shards: int, total: int
+def plan_bounds(
+    files: list[dict[str, Any]], counts: dict[str, int], bounds: list[tuple[int, int]]
 ) -> list[list[dict[str, Any]]]:
-    """Per shard, the members it reads in order with ``skip`` (lines before its
-    range) and ``take`` (its lines) and ``to_end`` (the range reaches the
-    member's last line, so the worker can check the member's count): shard j
-    holds passages ``total // shards * j`` up to the next shard's first."""
-    if total % shards:
-        raise ValueError(f"{total} passages do not split into {shards} equal shards")
-    size = total // shards
-    plan: list[list[dict[str, Any]]] = [[] for _ in range(shards)]
+    """Per range ``[lo, hi)`` of the passage stream, the members it reads in
+    order with ``skip`` (lines before the range) and ``take`` (its lines) and
+    ``to_end`` (the range reaches the member's last line, so the worker can
+    check the member's count). Ranges must be in order and not overlap."""
+    if any(lo >= hi for lo, hi in bounds) or any(
+        a[1] > b[0] for a, b in itertools.pairwise(bounds)
+    ):
+        raise ValueError(f"ranges out of order or empty: {bounds}")
+    total = bounds[-1][1] if bounds else 0
+    plan: list[list[dict[str, Any]]] = [[] for _ in bounds]
     start = 0
     for m in files:
         n = counts.get(m["name"])
         if n is None:
             break
-        lo, hi = start, min(start + n, total)
-        for j in range(lo // size, (hi - 1) // size + 1) if hi > lo else ():
-            a, b = max(lo, j * size), min(hi, (j + 1) * size)
-            plan[j].append(
-                {"member": m, "skip": a - start, "take": b - a, "to_end": b - start == n}
-            )
+        for j, (lo, hi) in enumerate(bounds):
+            a, b = max(lo, start), min(hi, start + n)
+            if a < b:
+                plan[j].append(
+                    {"member": m, "skip": a - start, "take": b - a, "to_end": b - start == n}
+                )
         start += n
         if start >= total:
             break
     if start < total:
         raise ValueError(f"the counted members hold {start} passages, under {total}")
     return plan
+
+
+def plan_ranges(
+    files: list[dict[str, Any]], counts: dict[str, int], shards: int, total: int
+) -> list[list[dict[str, Any]]]:
+    """``plan_bounds`` for ``shards`` equal ranges of the first ``total``
+    passages: shard j holds passages ``total // shards * j`` up to the next
+    shard's first."""
+    if total % shards:
+        raise ValueError(f"{total} passages do not split into {shards} equal shards")
+    size = total // shards
+    return plan_bounds(files, counts, [(j * size, (j + 1) * size) for j in range(shards)])
 
 
 def shard_docs(plan: list[dict[str, Any]], data: Path, src: str | Path, stats: dict[str, Any]):
@@ -565,10 +580,10 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     return payload
 
 
-def loaded_summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
+def loaded_summary(rows: list[dict[str, Any]], arms: tuple[str, ...] = ARMS) -> dict[str, Any]:
     """Per arm and client count: the median over rounds of q/s, p50 and p99."""
     out: dict[str, Any] = {}
-    for a in ARMS:
+    for a in arms:
         for c in sorted({r["clients"] for r in rows}):
             got = [r for r in rows if r["arm"] == a and r["clients"] == c]
             if not got:
