@@ -214,3 +214,33 @@ def test_the_outcome_reading_matches_the_runs() -> None:
     frags = [*outcome_fragments(), pairs]
     missing = [x for x in frags if x not in o["reading"]]
     assert missing == [], missing
+    # the reading says HotpotQA's order groups nothing
+    assert o["corpus_order"]["hotpotqa"]["adjacent_same_title"] == 0
+    assert "HotpotQA, one passage per article, has none" in o["reading"]
+
+
+def test_a_mismatch_against_exhaustive_or_in_any_check_fails_exact() -> None:
+    from search_engine.bench.bp_ab import BASE, BMW, score
+
+    for where in ("arms", "exhaustive", "paired"):
+        f = _files()
+        run = f["bp_ab_hotpotqa"]
+        if where == "arms":
+            run["exact"][BMW]["mismatches"] = 1
+        elif where == "exhaustive":
+            run["exact"]["arms_against_exhaustive"][BASE] = 1
+        else:
+            run["paired"][BASE]["mismatches"] = 1
+        missed = {c["id"] for c in score(f) if not c["held"]}
+        assert missed == {"exact_hotpotqa"}, where
+
+
+def test_corpus_order_counts_adjacent_titles(tmp_path) -> None:
+    import json
+
+    from search_engine.bench.corpus_order import adjacent_same_title
+
+    rows = [("a", "A"), ("b", "A"), ("c", "B"), ("d", "A"), ("e", "A"), ("f", "A")]
+    p = tmp_path / "corpus.jsonl"
+    p.write_text("".join(json.dumps({"_id": i, "title": t, "text": ""}) + "\n" for i, t in rows))
+    assert adjacent_same_title(p) == {"passages": 6, "adjacent_same_title": 3}

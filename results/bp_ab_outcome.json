@@ -34,7 +34,7 @@
   "Ties at the 10th score are counted, not claimed: 176 HotpotQA and 32 NQ queries per arm return the same scores and the same documents above the 10th score, with a different document among those tied at it, because ties follow the internal id."
  ],
  "corpus_order": {
-  "how": "adjacent pairs in BEIR corpus.jsonl order whose two passages carry the same title (a local count over the downloaded corpora, 2026-12-21)",
+  "how": "adjacent pairs in BEIR corpus.jsonl order whose two passages carry the same title: `python -m search_engine.bench.corpus_order hotpotqa nq` (counted locally on 2026-12-21, recounted by Verifier 2 on offload 50763985637)",
   "nq": {
    "passages": 2681468,
    "adjacent_same_title": 2572875
