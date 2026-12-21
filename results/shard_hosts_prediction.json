@@ -1,0 +1,114 @@
+{
+ "what": "Four shard runners: one client's p99 through four se-shard processes, each on its own GitHub runner, over WireGuard from a hub runner, on every dev and dev2 query of MS MARCO v2's first 50M passages",
+ "plan": "DESIGN.md section 9, 'Plan: four shard runners (2026-12-21)': runners, tunnel, shards, hub, network, timing, memory, job length, mixed CPU models.",
+ "run": {
+  "command": "push of this commit to claude/shard-hosts-run, which runs .github/workflows/shard-hosts.yml: five jobs (hub, shard0 to shard3); tunnel.py up, then uv sync, cargo build --release -p shard -p coordinator -p loadgen, then python -m search_engine.bench.shard_hosts hub | shard --index J",
+  "where": "five ubuntu-latest runners of one workflow run (4 vCPUs each, release build), about an hour",
+  "queries": "every dev and dev2 query, 3,903 + 4,281 = 8,184, the set behind the base p99s (the first sharded run timed only the 5,777 with a judged passage)",
+  "one_client": "each query sent to W, S1L and S1R in shard50m.pass_order (rotated per query, mirrored), one request at a time from one client on the hub; a query's time per arm is the mean of its two timings; p99 by nearest rank",
+  "network": "before and after the one-client pass: 200 TCP ping-pongs of 48 bytes and 200 GET /health to each shard runner; S1R's p99 net of the slowest shard's median ping-pong (mean of before and after); TCP segments and retransmits on every runner during the pass",
+  "loaded": "closed loop at 4 and 8 clients per arm (se-loadgen on the hub), 20 s after 3 s of warm-up, two rounds (arms forward, then back); S1R at 4 clients claimed net of the same tunnel figure",
+  "keys": "each runner's WireGuard private key is made by root into a root-only file, never printed, read by the scripts or uploaded; only public keys travel; the job removes the interface and shreds the key whatever happened"
+ },
+ "pushed_before_the_run": true,
+ "basis": {
+  "shard50m_one_client_p99_ms": {
+   "W": 94.90724850000001,
+   "S1": 51.381099000000006
+  },
+  "shard50m_cpu": "Intel(R) Xeon(R) 6975P-C",
+  "shard50m_queries": 5777,
+  "per_shard_work_of_whole": 0.347650968479933,
+  "in_process_one_client_p99_ms": {
+   "marco_v2_ranges (Intel Xeon 6975P-C)": 92.689073,
+   "marco_v2_ranges2 (AMD EPYC 7763)": 115.358836
+  },
+  "slow_over_fast_cpu_p99": 1.2445785923438895,
+  "shard50m_loaded_p99_ms_4_clients": {
+   "W": 122.80427100000057,
+   "S1": 137.49925749999824
+  }
+ },
+ "model": {
+  "four_shard_thread_speed_measured": 0.6421543621865827,
+  "s1r_lone_thread_p99_ms": 32.994596856790665,
+  "s1r_net_p99_ms_estimate_range": [
+   32.994596856790665,
+   41.064368910978644
+  ],
+  "s1r_over_s1l_estimate_range": [
+   0.6421543621865827,
+   0.7992115721576653
+  ],
+  "reading": "The first run's four shards on one runner gave S1 a p99 of 51.4 ms against W's 94.9. Each shard does 0.348 of one index's work, so four shard searches at once ran at 0.64 of a lone thread's speed (two per core). On its own runner a shard search has a core: at a lone thread's speed S1's critical path is 33.0 ms, and a remote CPU as much slower than the hub's as the slowest seen (EPYC 7763 against Xeon 6975P-C, 1.24 times) makes it 41.1 ms. The tunnel adds its round trip, which the net figure removes at its median, plus its spread, which stays in."
+ },
+ "expectations": "S1R net of the tunnel: 33 to 41 ms one-client p99, under the 50 ms target, at 0.64 to 0.80 of S1L. Gross S1R is mostly the network's: exchange's runners saw 12 to 60 ms round trips between regions, so gross S1R is expected 45 to 105 ms (33 to 41 plus 12 to 60) and is reported, not claimed. S1L repeats the first run's S1 on the full query set and another CPU: 50 to 65 ms. W 90 to 120 ms. Loaded at 4 clients each shard runner holds up to four searches on its two cores, as S1L does for one client, so S1R's loaded net p99 is expected near S1L's one-client p99, 45 to 60 ms: under 65, likely over 50. Risks: TCP retransmits on the tunnel (any loss costs at least a 200 ms retransmit timeout, and one query sends about 16 segments over four links, so a loss rate above about 0.06% (1 in 16) reaches the p99); a remote CPU slower than the slowest seen; the runners' regions far apart.",
+ "claims": [
+  {
+   "id": "exact",
+   "what": "answers not equal up to tied scores: S1L, S1R against W, W against in-process",
+   "op": "eq",
+   "bound": 0
+  },
+  {
+   "id": "queries",
+   "what": "every dev and dev2 query",
+   "op": "eq",
+   "bound": 8184
+  },
+  {
+   "id": "same_files",
+   "what": "remote shard files whose sha256 differs from the hub's",
+   "op": "eq",
+   "bound": 0
+  },
+  {
+   "id": "s1r_net_p99_ms",
+   "what": "one client's p99 through four shard runners, net of the slowest tunnel's median ping-pong",
+   "op": "lt",
+   "bound": 50.0
+  },
+  {
+   "id": "s1r_net_over_s1l_p99",
+   "what": "that net p99 over the p99 through four shards on the hub",
+   "op": "le",
+   "bound": 0.9
+  },
+  {
+   "id": "s1l_p99_ms",
+   "what": "one client's p99 through four shards on the hub",
+   "op": "le",
+   "bound": 70.0
+  },
+  {
+   "id": "w_p99_ms",
+   "what": "one client's p99 through the whole index on the hub",
+   "op": "le",
+   "bound": 140.0
+  },
+  {
+   "id": "s1r_loaded_net_p99_ms",
+   "what": "S1R's p99 at 4 clients (median of rounds), net of the slowest tunnel's median ping-pong",
+   "op": "le",
+   "bound": 65.0
+  },
+  {
+   "id": "p99_repeat",
+   "what": "|S1R's p99 from first timings over from second timings - 1|",
+   "op": "le",
+   "bound": 0.1
+  },
+  {
+   "id": "major_faults",
+   "what": "major faults of the hub's servers during the one-client pass",
+   "op": "le",
+   "bound": 100
+  }
+ ],
+ "decisive": [
+  "exact",
+  "s1r_net_p99_ms"
+ ],
+ "decision": "If exact and s1r_net_p99_ms hold, the README says one client's p99 is under 50 ms at 50M with a host per shard, net of the network, and gives the gross figure and the tunnel beside it; the loaded claim says whether a host per shard also holds at 4 clients. If s1r_net_p99_ms misses, the README says by how much and whether the CPUs (calibration ratios) or the tunnel's spread (retransmits, ping-pong p99) explain it, and the next step goes to control.",
+ "smoke_runs_disclosed": "Before this commit the harness ran only locally: tests/test_shard_hosts.py's end-to-end run (four shard roles as processes over loopback, 120 made-up passages) and a loopback rendezvous with keys, STUN and wg stubbed. No runner run, no timing taken."
+}

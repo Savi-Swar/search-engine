@@ -410,3 +410,29 @@ def test_the_workflow_runs_only_on_its_branch_and_always_removes_the_key() -> No
         "out/",
     ]
     assert "--card-after-peers" in wf
+
+
+def test_the_prediction_is_the_scorers_claims_and_its_basis_the_committed_runs() -> None:
+    def j(name: str) -> dict:
+        return json.loads((util.RESULTS_DIR / f"{name}.json").read_text())
+
+    pred, s50, p50 = j("shard_hosts_prediction"), j("shard50m"), j("shard50m_prediction")
+    assert [(c["id"], c["what"], c["op"], c["bound"]) for c in pred["claims"]] == [
+        tuple(c) for c in CLAIMS
+    ]
+    b, m = pred["basis"], pred["model"]
+    arms = s50["one_client"]["arms"]
+    assert b["shard50m_one_client_p99_ms"] == {"W": arms["W"]["p99_ms"], "S1": arms["S1"]["p99_ms"]}
+    assert b["shard50m_queries"] == 5777 and b["shard50m_cpu"] == s50["machine"]["cpu"]
+    assert b["per_shard_work_of_whole"] == p50["model"]["per_shard_work_of_whole"]
+    assert b["in_process_one_client_p99_ms"] == p50["basis"]["in_process_one_client_p99_ms"]
+    cpu = sorted(b["in_process_one_client_p99_ms"].values())
+    assert b["slow_over_fast_cpu_p99"] == cpu[1] / cpu[0]
+    speed = b["per_shard_work_of_whole"] / (arms["S1"]["p99_ms"] / arms["W"]["p99_ms"])
+    assert m["four_shard_thread_speed_measured"] == speed
+    assert m["s1r_lone_thread_p99_ms"] == arms["S1"]["p99_ms"] * speed
+    lo, hi = m["s1r_net_p99_ms_estimate_range"]
+    assert (round(lo, 1), round(hi, 1)) == (33.0, 41.1)
+    assert hi < 50.0 and m["s1r_over_s1l_estimate_range"][1] < 0.9
+    assert "33 to 41 ms" in pred["expectations"] and "0.64 to 0.80" in pred["expectations"]
+    assert pred["decisive"] == ["exact", "s1r_net_p99_ms"] and pred["pushed_before_the_run"]
