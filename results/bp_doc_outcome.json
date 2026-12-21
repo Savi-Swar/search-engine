@@ -3,7 +3,7 @@
  "run": {
   "offload_run": 50775209181,
   "sha": "966eec0ccf949eba75a428cc341a72cd93e58870",
-  "cpu": "Intel Xeon 6975P-C",
+  "cpu": "Intel(R) Xeon(R) 6975P-C",
   "seconds": 1111
  },
  "reading": "Document-level BP kept every one of NQ's 108,593 titles as one run and cost 36.5 s against passage-level BP's 144.0 s, but it did not beat the file order: maxscore+nt+pf8 took 1.150 of its file-order time and block-max WAND 1.043, level with passage-level BP (1.162 and 1.042). The counters say why: on the document-level order MaxScore took 1.18 times the steps and scored 2.01 times as many documents fully (passage-level: 2.53 times), so in the file order the top-10 threshold rises sooner; that the file order places high-scoring documents early is the likely reading, not measured. The gap-cost estimate fell to 0.936 of the file order's, and smaller gaps did not pay for the later threshold. Every top 10 was exact, and passage-level BP's order repeated bp_ab_nq's to the byte on another CPU.",
