@@ -626,3 +626,37 @@ def test_no_other_workflow_runs_on_the_shard_hosts_branches() -> None:
                 for branch in ours:
                     assert not fnmatch.fnmatchcase(branch, p.replace("**", "*")), (f.name, p)
     assert seen >= 6  # main twice, sweep/**, hnsw-x86/**, profile/**, xproc/**
+
+
+def test_the_addendum_names_the_frozen_prediction_and_the_harness_as_run() -> None:
+    """The addendum (pushed before any attempt that times) fixes which attempt
+    scores and describes the harness the workflow runs; its facts are the
+    workflow's and the election's own, so neither can drift from it."""
+    import hashlib
+
+    root = Path(__file__).parents[1]
+    add = json.loads((root / "results/shard_hosts_prediction_addendum.json").read_text())
+    pred = (root / "results/shard_hosts_prediction.json").read_bytes()
+    assert add["prediction_sha256"] == hashlib.sha256(pred).hexdigest()
+    assert add["addendum_to"] == "results/shard_hosts_prediction.json"
+    rule = add["scored_attempt"]
+    assert "first attempt" in rule and "phase 'warm' or later" in rule
+    assert "never scored" in rule and "the prediction is spent" in rule
+    wf = (root / ".github/workflows/shard-hosts.yml").read_text()
+    h = add["harness"]
+    slots = int(wf.split("SLOTS: ", 1)[1].split()[0])
+    deadline = int(wf.split("CARD_DEADLINE_S: ", 1)[1].split()[0])
+    assert h["slots"].startswith(f"{slots} jobs") and f"slot 0 to {slots - 1}" in h["slots"]
+    assert f"within {deadline} s (CARD_DEADLINE_S)" in h["cards"]
+    assert (
+        "if: github.run_attempt != '1'" in h["start"]
+        and "    if: github.run_attempt != '1'\n" in wf
+    )
+    assert "at least 16 of the account's 20" in h["start"]
+    assert "claude/shard-hosts-dry" in h["dry_runs"] and "claude/shard-hosts-dry" in wf
+    assert "punch each other's mappings for 30 s" in h["tunnel"] and "--seconds 30" in wf
+    assert "up to 180 s" in h["tunnel"]
+    for failed in ("50797964126", "50801234697"):
+        assert failed in add["why"]
+    for dry in ("50805372885", "50807842156", "50812695430"):
+        assert dry in add["listed_in_the_outcome"]
