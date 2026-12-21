@@ -482,7 +482,7 @@ def test_runner_facts_read_the_cpu_and_go_on_when_no_metadata_service_answers(
 def test_the_workflow_runs_only_on_its_branch_and_always_removes_the_key() -> None:
     wf = (Path(__file__).parents[1] / ".github/workflows/shard-hosts.yml").read_text()
     head = wf[wf.index("\non:") : wf.index("\npermissions:")]
-    assert "branches: [claude/shard-hosts-run, profile/try-shard-hosts-tunnel]" in head
+    assert "branches: [claude/shard-hosts-run, claude/shard-hosts-dry]" in head
     assert "workflow_dispatch" in head
     assert "pull_request" not in head and "main" not in head
     assert f"slot: {list(range(16))}" in wf and "SLOTS: 16" in wf
@@ -492,12 +492,17 @@ def test_the_workflow_runs_only_on_its_branch_and_always_removes_the_key() -> No
     assert f"if: env.ROLE == 'hub'{real}\n" in wf
     assert f"if: startsWith(env.ROLE, 'shard'){real}\n" in wf
     # the dry run (tunnel only) builds and times nothing, and may fail without a red run
-    dry = "github.ref_name == 'profile/try-shard-hosts-tunnel'"
+    dry = "github.ref_name == 'claude/shard-hosts-dry'"
     assert f"continue-on-error: ${{{{ {dry} }}}}" in wf and f"TUNNEL_ONLY: ${{{{ {dry} }}}}" in wf
     assert wf.count("cargo build") == 1 and wf.count("shard_hosts ") == 2
     # the election's cards are those GitHub received before a deadline from the
     # run's start, so no slot waits on one still queued (dry run 50812695430)
     assert "CARD_DEADLINE_S: 600" in wf and ".run_started_at" in wf
+    # a push registers the run without a runner; `gh run rerun` starts it once
+    # 16 runner slots are free, and each attempt reads only its own cards
+    assert "    if: github.run_attempt != '1'\n" in wf
+    assert 'endswith("-a\\(env.ATTEMPT)")' in wf
+    assert "name: card-slot${{ matrix.slot }}-a${{ github.run_attempt }}" in wf
     assert '[ "$(date -d "$created" +%s)" -lt "$deadline" ]' in wf
     assert "> peers/COMPLETE.tmp" in wf and "mv peers/COMPLETE.tmp peers/COMPLETE" in wf
     teardown = wf[wf.index("- name: Remove the WireGuard interface and key") :]
@@ -600,3 +605,24 @@ def test_runner_facts_name_the_cloud_and_region_from_its_metadata_service(
         srv.shutdown()
     want = {"azure": ("azure", "eastus2"), "aws": ("aws", "us-west-2")}[cloud]
     assert (f["cloud"], f["region"]) == want and f["cpu_model"] is None
+
+
+def test_no_other_workflow_runs_on_the_shard_hosts_branches() -> None:
+    """profile/try-shard-hosts-tunnel also ran wand-profile.yml (`profile/**`),
+    13 jobs a push, three times before it was seen."""
+    import fnmatch
+    import re
+
+    wf_dir = Path(__file__).parents[1] / ".github/workflows"
+    ours = ["claude/shard-hosts-run", "claude/shard-hosts-dry"]
+    seen = 0
+    for f in sorted(wf_dir.glob("*.yml")):
+        if f.name == "shard-hosts.yml":
+            continue
+        # every workflow here writes its push branches as one flow list
+        for m in re.finditer(r"^\s+branches:\s*\[(.*)\]\s*$", f.read_text(), re.M):
+            for p in (x.strip().strip("'\"") for x in m.group(1).split(",")):
+                seen += 1
+                for branch in ours:
+                    assert not fnmatch.fnmatchcase(branch, p.replace("**", "*")), (f.name, p)
+    assert seen >= 6  # main twice, sweep/**, hnsw-x86/**, profile/**, xproc/**
