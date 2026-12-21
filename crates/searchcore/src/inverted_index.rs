@@ -30,7 +30,9 @@ use std::sync::atomic::{AtomicU32, Ordering as AtomicOrdering};
 use std::sync::{Arc, RwLock};
 
 mod merge;
+mod reorder;
 pub use merge::MergeStats;
+pub use reorder::{BpParams, BpStats};
 
 const MAGIC: &[u8; 4] = b"SEII";
 /// Version 1: length-prefixed strings and arrays back to back, read into the
