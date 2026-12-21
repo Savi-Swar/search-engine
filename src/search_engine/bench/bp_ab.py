@@ -29,6 +29,8 @@ after every phase and copied to ``SE_KEEP_DIR`` or ``OUT``.
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 import random
 import resource
 import statistics
@@ -38,7 +40,7 @@ import time
 from search_engine import InvertedIndex
 from search_engine.beir import download, iter_corpus, judged_queries, split_for
 from search_engine.bench.evaluator_ab import keep, parse_arm, set_arm
-from search_engine.bench.util import machine
+from search_engine.bench.util import RESULTS_DIR, machine
 
 ARMS = ("maxscore+nt+pf8", "block_maxscore+nt+pf8", "block_max")
 ORDERS = ("orig", "bp")
@@ -67,6 +69,14 @@ def same_top(a: list, b: list) -> bool:
     above = lambda xs: sorted(d for d, s in xs if s != last)  # noqa: E731
     # scores are non-negative floats, so their bit patterns order as they do
     return above(a) == above(b)
+
+
+def order_sha256(order: list[int]) -> str:
+    """sha256 of the order as little-endian u32s, to compare runs."""
+    h = hashlib.sha256()
+    for i in range(0, len(order), 1 << 16):
+        h.update(b"".join(x.to_bytes(4, "little") for x in order[i : i + (1 << 16)]))
+    return h.hexdigest()
 
 
 def mapped(top: list, order: list[int]) -> list:
@@ -235,6 +245,7 @@ def run(args: argparse.Namespace) -> int:
             "wall_s": bp_wall,
             "cpu_s": bp_cpu,
             "permute_s": perm_s,
+            "order_sha256": order_sha256(order),
             "maxrss_kib_after": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
         },
         log_gap_bits={"orig": ix.log_gap_bits(args.min_df), "bp": re.log_gap_bits(args.min_df)},
@@ -249,6 +260,10 @@ def run(args: argparse.Namespace) -> int:
     )
     payload["peak_rss_kib"] = peak_rss_kib()
     keep(out, payload)
+    if args.order_only:
+        payload["phase"] = "done"
+        keep(out, payload)
+        return 0
     index = {"orig": ix, "bp": re}
 
     # exactness and work counters, untimed
@@ -369,7 +384,160 @@ def run(args: argparse.Namespace) -> int:
     return 1 if bad else 0
 
 
+# The prediction (results/bp_ab_prediction.json) scores two jobs per dataset:
+# ``bp_ab_<d>`` measures every arm on both orders in one process, and
+# ``bp_ab_<d>_order`` (``--order-only``, another runner) builds the index and
+# runs BP again, so the two orders' sha256 must match.
+DATASETS = ("hotpotqa", "nq")
+BASE = ARMS[0]
+BMS, BMW = ARMS[1], ARMS[2]
+
+# (id, what, op, bound); values() computes each id from the run files
+CLAIMS: list[tuple[str, str, str, float]] = []
+for _d in DATASETS:
+    CLAIMS += [
+        (f"exact_{_d}", f"{_d}: top-10 mismatches in every check of the measurement", "eq", 0),
+        (f"bp_repeat_{_d}", f"{_d}: the two jobs' BP orders differ (0: same sha256)", "eq", 0),
+        (f"packed_{_d}", f"{_d}: packed postings on BP order over the original's", "le", 0.96),
+        (f"gap_{_d}", f"{_d}: BP's gap-cost estimate after over before", "le", 0.75),
+        (f"ms_total_{_d}", f"{_d}: {BASE} on BP order, time over the original's", "le", 0.95),
+        (f"ms_slow_{_d}", f"{_d}: {BASE} on BP order, slowest 1% over the original's", "le", 0.95),
+        (
+            f"ms_steps_lo_{_d}",
+            f"{_d}: {BASE} steps on BP order over the original's, at least",
+            "ge",
+            0.9,
+        ),
+        (f"ms_steps_hi_{_d}", f"{_d}: and at most", "le", 1.15),
+        (
+            f"bmw_steps_{_d}",
+            f"{_d}: block-max WAND steps on BP order over the original's",
+            "le",
+            0.7,
+        ),
+        (
+            f"bmw_total_{_d}",
+            f"{_d}: block-max WAND on BP order, time over the original's",
+            "le",
+            0.75,
+        ),
+        (
+            f"bms_behind_{_d}",
+            f"{_d}: block-max MaxScore on BP order is still slower than {BASE} on BP order "
+            "(its time over the baseline's, over the baseline on BP's)",
+            "ge",
+            1.0,
+        ),
+        (
+            f"paired_agree_{_d}",
+            f"{_d}: {BASE}'s paired first-touch ratio minus its rounds ratio, absolute",
+            "le",
+            0.05,
+        ),
+    ]
+CLAIMS += [
+    (
+        "best_slow_hotpotqa",
+        f"hotpotqa: the best arm on BP order, slowest 1% over {BASE} on the original order",
+        "le",
+        0.85,
+    ),
+    (
+        "bp_wall_hotpotqa",
+        "hotpotqa: BP's wall seconds on the runner, the larger of the two jobs",
+        "le",
+        600,
+    ),
+    ("bp_rss_hotpotqa", "hotpotqa: peak resident GiB of either job", "le", 8.0),
+]
+OPS = {"eq": lambda v, b: v == b, "le": lambda v, b: v <= b, "ge": lambda v, b: v >= b}
+
+
+def mismatches(run: dict) -> int:
+    arms = run["arms"]
+    n = sum(v["mismatches"] for k, v in run["exact"].items() if k in arms)
+    n += sum(run["exact"]["arms_against_exhaustive"].values())
+    return n + sum(v["mismatches"] for v in run["paired"].values())
+
+
+def values(files: dict[str, dict]) -> dict[str, float]:
+    out: dict[str, float] = {}
+    for d in DATASETS:
+        a, o = files[f"bp_ab_{d}"], files[f"bp_ab_{d}_order"]
+        out[f"exact_{d}"] = mismatches(a)
+        out[f"bp_repeat_{d}"] = int(a["bp"]["order_sha256"] != o["bp"]["order_sha256"])
+        out[f"packed_{d}"] = a["packed_ratio"]
+        out[f"gap_{d}"] = a["log_gap_bits"]["bp"] / a["log_gap_bits"]["orig"]
+        t = a["times"][BASE]
+        out[f"ms_total_{d}"] = t["ratio_total"]
+        out[f"ms_slow_{d}"] = t["ratio_slowest_1pct"]
+        out[f"ms_steps_lo_{d}"] = out[f"ms_steps_hi_{d}"] = a["work"][BASE]["steps"]["ratio"]
+        out[f"bmw_steps_{d}"] = a["work"][BMW]["steps"]["ratio"]
+        out[f"bmw_total_{d}"] = a["times"][BMW]["ratio_total"]
+        ab = a["against_baseline"]
+        out[f"bms_behind_{d}"] = ab[BMS]["ratio_total"] / ab[BASE]["ratio_total"]
+        out[f"paired_agree_{d}"] = abs(a["paired"][BASE]["first_touch"] - t["ratio_total"])
+    h = files["bp_ab_hotpotqa"], files["bp_ab_hotpotqa_order"]
+    out["best_slow_hotpotqa"] = min(
+        v["ratio_slowest_1pct"] for v in h[0]["against_baseline"].values()
+    )
+    out["bp_wall_hotpotqa"] = max(r["bp"]["wall_s"] for r in h)
+    out["bp_rss_hotpotqa"] = max(r["peak_rss_kib"] for r in h) / 2**20
+    return out
+
+
+def score(files: dict[str, dict]) -> list[dict]:
+    v = values(files)
+    return [
+        {
+            "id": cid,
+            "what": what,
+            "op": op,
+            "bound": bound,
+            "value": v[cid],
+            "held": OPS[op](v[cid], bound),
+        }
+        for cid, what, op, bound in CLAIMS
+    ]
+
+
+def outcome(results=None) -> dict:
+    """Score the prediction from the committed run files; keep prose keys."""
+    rd = results or RESULTS_DIR
+    files = {
+        f"bp_ab_{d}{j}": json.loads((rd / f"bp_ab_{d}{j}.json").read_text())
+        for d in DATASETS
+        for j in ("", "_order")
+    }
+    pred = json.loads((RESULTS_DIR / "bp_ab_prediction.json").read_text())
+    if [c["id"] for c in pred["claims"]] != [c[0] for c in CLAIMS]:
+        raise SystemExit("the prediction's claims are not CLAIMS")
+    for c, (cid, _, op, bound) in zip(pred["claims"], CLAIMS, strict=True):
+        if (c["op"], c["bound"]) != (op, bound):
+            raise SystemExit(f"claim {cid} differs from the prediction")
+    path = RESULTS_DIR / "bp_ab_outcome.json"
+    old = json.loads(path.read_text()) if path.exists() else {}
+    claims = score(files)
+    out = {
+        **{k: v for k, v in old.items() if k not in ("claims", "held", "of")},
+        "claims": claims,
+        "held": sum(c["held"] for c in claims),
+        "of": len(claims),
+    }
+    path.write_text(json.dumps(out, indent=1) + "\n")
+    return out
+
+
 def main() -> None:
+    if sys.argv[1:2] == ["outcome"]:
+        o = outcome()
+        print(f"{o['held']} of {o['of']} held")
+        for c in o["claims"]:
+            print(
+                f"{'held' if c['held'] else 'MISSED'} {c['id']}: "
+                f"{c['value']:.4g} {c['op']} {c['bound']}"
+            )
+        return
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("dataset")
     ap.add_argument("--out")
@@ -383,6 +551,11 @@ def main() -> None:
     ap.add_argument("--paired-passes", type=int, default=2)
     ap.add_argument("--max-queries", type=int, default=0)
     ap.add_argument("--seed", type=int, default=7)
+    ap.add_argument(
+        "--order-only",
+        action="store_true",
+        help="stop after BP: its cost, the order's sha256 and the sizes (a repeat check)",
+    )
     raise SystemExit(run(ap.parse_args()))
 
 
