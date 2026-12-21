@@ -436,3 +436,29 @@ def test_the_prediction_is_the_scorers_claims_and_its_basis_the_committed_runs()
     assert hi < 50.0 and m["s1r_over_s1l_estimate_range"][1] < 0.9
     assert "33 to 41 ms" in pred["expectations"] and "0.64 to 0.80" in pred["expectations"]
     assert pred["decisive"] == ["exact", "s1r_net_p99_ms"] and pred["pushed_before_the_run"]
+
+
+def test_ping_until_waits_for_a_late_peer_and_gives_up_at_the_deadline(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Run 50797964126: a shard pinged 4 s while the hub still punched on its
+    port, gave up, and tore its tunnel down. Now each side waits."""
+    now = [0.0]
+    answers_from = [5.0]
+    calls: list[int] = []
+
+    def fake_ping(ip: str, n: int = 20) -> dict:
+        calls.append(n)
+        now[0] += 0.6 * n
+        return {"received": n if now[0] >= answers_from[0] else 0}
+
+    monkeypatch.setattr(tunnel, "ping", fake_ping)
+    clock, sleep = (lambda: now[0]), (lambda s: now.__setitem__(0, now[0] + s))
+    r = tunnel.ping_until("10.99.0.1", 180, sleep=sleep, clock=clock)
+    assert r["received"] == 20 and r["tries"] == 3 and r["first_answer_s"] == 7.4
+    assert calls == [3, 3, 3, 20]  # rounds of 3 until an answer, then the measurement
+    calls.clear()
+    now[0], answers_from[0] = 0.0, 1e9
+    r = tunnel.ping_until("10.99.0.1", 10, sleep=sleep, clock=clock)
+    assert r == {"received": 0, "first_answer_s": None, "tries": 4}
+    assert 20 not in calls

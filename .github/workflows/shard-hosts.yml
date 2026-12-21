@@ -39,9 +39,9 @@ jobs:
         run: |
           mkdir -p cards peers "$OUT"
           if [ "$ROLE" = hub ]; then
-            peers="shard0 shard1 shard2 shard3"; extra="--card-after-peers --seconds 120"
+            peers="shard0 shard1 shard2 shard3"; extra="--card-after-peers --seconds 30"
           else
-            peers="hub"; extra="--seconds 60"
+            peers="hub"; extra="--seconds 30"
           fi
           # shellcheck disable=SC2086
           nohup python3 -I src/search_engine/bench/tunnel.py up --role "$ROLE" --peers $peers \

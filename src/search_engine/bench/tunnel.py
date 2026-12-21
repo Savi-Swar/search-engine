@@ -223,6 +223,22 @@ def ping(ip: str, n: int = 20) -> dict:
     return res
 
 
+def ping_until(ip: str, wait_s: float, sleep=time.sleep, clock=time.monotonic) -> dict:
+    """Ping ``ip`` in rounds of 3 until one answers or ``wait_s`` passes, then
+    measure with 20 pings. A peer still punching holds the port for a while,
+    and the far end's tunnel may come up later than this one."""
+    t0 = clock()
+    tries = 0
+    while True:
+        tries += 1
+        if ping(ip, 3)["received"] > 0:
+            first = round(clock() - t0, 1)
+            return {**ping(ip), "first_answer_s": first, "tries": tries}
+        if clock() - t0 > wait_s:
+            return {"received": 0, "first_answer_s": None, "tries": tries}
+        sleep(1.0)
+
+
 # ------------------------------------------------------ TCP ping-pong, echo
 
 
@@ -339,7 +355,7 @@ def up(a: argparse.Namespace) -> dict:
         out["error"] = f"wg: {e.cmd[:4]}: {e.stderr[-400:]}"
         return out
     out["tunnel_ip"] = tunnel_ip(a.role)
-    out["ping"] = {p: ping(tunnel_ip(p)) for p in peers}
+    out["ping"] = {p: ping_until(tunnel_ip(p), a.wg_wait_s) for p in peers}
     if not all(r["received"] > 0 for r in out["ping"].values()):
         out["error"] = "a peer does not answer through the tunnel"
     return out
@@ -353,6 +369,7 @@ def parser_args_for_test(
     return argparse.Namespace(
         role=role, peers=peers, addr_out=addr_out, peer_dir=peer_dir, out=out,
         udp_port=udp_port, seconds=seconds, peer_wait_s=30, card_after_peers=card_after_peers,
+        wg_wait_s=5,
     )  # fmt: skip
 
 
@@ -367,6 +384,9 @@ def main(argv: list[str] | None = None) -> int:
     u.add_argument("--out", type=Path, required=True)
     u.add_argument("--udp-port", type=int, default=40000)
     u.add_argument("--seconds", type=float, default=30)
+    u.add_argument(
+        "--wg-wait-s", type=float, default=180, help="how long a peer may take to answer"
+    )
     u.add_argument("--peer-wait-s", type=float, default=1500)
     u.add_argument(
         "--card-after-peers",
