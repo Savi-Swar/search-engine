@@ -178,6 +178,11 @@ def build(name: str, packed: bool) -> tuple[InvertedIndex, list[str], list[str],
     return ix, qids, [queries[q] for q in qids], docs
 
 
+def peak_rss_kib() -> int:
+    """Peak resident memory of this process so far (Linux: KiB)."""
+    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+
+
 def run(args: argparse.Namespace) -> int:
     out = args.out or f"bp_ab_{args.dataset}"
     arms = tuple(args.arms)
@@ -198,6 +203,7 @@ def run(args: argparse.Namespace) -> int:
         "note": "one thread, one query at a time, the Rust evaluation timed inside Rust; "
         "ratios are BP over the original order within this run; counters are exact",
     }
+    payload["peak_rss_kib"] = peak_rss_kib()
     keep(out, payload)
     t0 = time.perf_counter()
     ix, qids, texts, docs = build(args.dataset, args.packed)
@@ -212,6 +218,7 @@ def run(args: argparse.Namespace) -> int:
         queries=len(texts),
         build_s=time.perf_counter() - t0,
     )
+    payload["peak_rss_kib"] = peak_rss_kib()
     keep(out, payload)
 
     w0, c0 = time.perf_counter(), time.process_time()
@@ -240,6 +247,7 @@ def run(args: argparse.Namespace) -> int:
     payload["packed_ratio"] = (pb["bp"]["doc_bytes"] + pb["bp"]["tf_bytes"]) / (
         pb["orig"]["doc_bytes"] + pb["orig"]["tf_bytes"]
     )
+    payload["peak_rss_kib"] = peak_rss_kib()
     keep(out, payload)
     index = {"orig": ix, "bp": re}
 
@@ -253,14 +261,23 @@ def run(args: argparse.Namespace) -> int:
         for o in ORDERS:
             set_arm(index[o], arm)
             rows[o] = index[o].profile_batch(texts, k=args.k)
-        mism = sum(
-            not same_top(a[0], mapped(b[0], order))
-            for a, b in zip(rows["orig"], rows["bp"], strict=True)
-        )
+        pairs = [(a[0], mapped(b[0], order)) for a, b in zip(rows["orig"], rows["bp"], strict=True)]
+        mism = sum(not same_top(a, b) for a, b in pairs)
+        # identical (original id, score) lists, in rank order; a list that
+        # is not identical but passes same_top differs only in which
+        # document tied at the k-th score the other numbering chose
+        identical = sum(a == b for a, b in pairs)
         tops[arm] = [r[0] for r in rows["orig"]]
         work = {o: [r[2] for r in rows[o]] for o in ORDERS}
         raw["work"][arm] = {o: [{c: w[c] for c in COUNTERS} for w in work[o]] for o in ORDERS}
-        payload["exact"][arm] = {"mismatches": mism}
+        raw.setdefault("not_identical", {})[arm] = [
+            {"query": j, "orig": a, "bp": b} for j, (a, b) in enumerate(pairs) if a != b
+        ]
+        payload["exact"][arm] = {
+            "mismatches": mism,
+            "identical": identical,
+            "tie_only": len(pairs) - identical - mism,
+        }
         slow_steps = slowest([w["steps"] for w in work["orig"]])
         payload["work"][arm] = work_summary(work["orig"], work["bp"], slow_steps)
     # every arm returns the same top k on one index (exhaustive is the reference)
@@ -272,6 +289,7 @@ def run(args: argparse.Namespace) -> int:
         for arm in arms
     }
     payload["phase"] = "counted"
+    payload["peak_rss_kib"] = peak_rss_kib()
     keep(out, payload, raw)
 
     # rounds of whole passes
@@ -287,7 +305,8 @@ def run(args: argparse.Namespace) -> int:
                 ns[(arm, o)].append([t / 1e6 for _, t, _ in rows])
         raw["rounds"] = {f"{a} {o}": v for (a, o), v in ns.items()}
         payload["phase"] = f"round {r + 1}"
-        keep(out, payload, raw)
+        payload["peak_rss_kib"] = peak_rss_kib()
+    keep(out, payload, raw)
     payload["times"] = {}
     for arm in arms:
         payload["times"][arm] = time_summary(medians(ns[(arm, "orig")]), medians(ns[(arm, "bp")]))
@@ -303,6 +322,7 @@ def run(args: argparse.Namespace) -> int:
         for arm in arms
     }
     payload["phase"] = "rounds"
+    payload["peak_rss_kib"] = peak_rss_kib()
     keep(out, payload, raw)
 
     # paired inside each query
@@ -329,8 +349,10 @@ def run(args: argparse.Namespace) -> int:
         payload["paired"][arm] = {**paired_ratios(p_ns, p_first), "mismatches": mism}
         raw["paired"][arm] = {"ns": p_ns, "orig_first": p_first}
         payload["phase"] = f"paired {arm}"
-        keep(out, payload, raw)
+        payload["peak_rss_kib"] = peak_rss_kib()
+    keep(out, payload, raw)
     payload["phase"] = "done"
+    payload["peak_rss_kib"] = peak_rss_kib()
     keep(out, payload, raw)
     bad = sum(v["mismatches"] for k, v in payload["exact"].items() if k in arms)
     bad += sum(payload["exact"]["arms_against_exhaustive"].values())
