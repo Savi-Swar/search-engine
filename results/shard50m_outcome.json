@@ -1,0 +1,106 @@
+{
+ "what": "Scored from results/shard50m.json against results/shard50m_prediction.json, frozen at 0347337 before the run; `python -m search_engine.bench.shard50m outcome` rewrites claims/held/of and keeps the other keys.",
+ "run": {
+  "offload_run": 50783078781,
+  "sha": "0347337f92c13449e4103afefb23c12ae41c56a1",
+  "cpu": "Intel(R) Xeon(R) 6975P-C",
+  "seconds": 1584
+ },
+ "disclosures": [
+  "The prediction named the query set wrongly. It said 'dev and dev2 queries with a judged passage in the 50M prefix (8,184), the set behind the in-process base p99s'; the base p99s (marco_v2_cost, marco_v2_ranges) time every dev and dev2 query, 8,184, while the harness keeps those with a judged passage in the prefix, 5,777 (2,755 dev and 3,022 dev2, marco_v2_scale's kept counts). So every timing here is over that subset, the queries claim missed, and the p99s are not over the base's set. The full 8,184 were not timed."
+ ],
+ "reading": "With one client, four shards (S1) answered in a p99 of 51.4 ms against 94.9 ms for one process over the whole index, 0.541 of it, over 5,777 queries with every answer equal to the whole index's (up to tied scores) and the whole index's to the in-process search. That misses the 50 ms target by 1.4 ms and beats the prediction's estimate (54 to 67 ms, 0.58 of W's): four shard searches on two cores lost less than assumed. The gain is in the tail, not the middle: the median query took 0.749 of its whole-index time (p50 5.69 against 7.13 ms), likely because a short query's time is mostly the requests around the search (not measured). Two rounds (S2) lengthened one client's path as predicted: p99 65.3 ms, 1.27 times S1's. Under load the order turns: at 4 clients S2 served 188 q/s with a p99 of 119 ms, W 184 q/s and 123 ms, S1 142 q/s and 137 ms, so no arm comes near 50 ms with every vCPU busy. The four range builds at once took 460 s against the serial build's 1,088 s, and the servers took 0 major faults in the timed pass, so both index copies stayed cached.",
+ "decision": "By the prediction's rule the target is missed: S1's one-client p99 is 51.4 ms on the kept 5,777 queries, and the base's full 8,184 were not timed. The next lever is proposed to control, not run.",
+ "claims": [
+  {
+   "id": "exact",
+   "what": "answers not equal up to tied scores: S1 and S2 against W, W against in-process",
+   "op": "eq",
+   "bound": 0,
+   "value": 0,
+   "held": true
+  },
+  {
+   "id": "queries",
+   "what": "dev and dev2 queries with a judged passage in the 50M prefix",
+   "op": "eq",
+   "bound": 8184,
+   "value": 5777,
+   "held": false
+  },
+  {
+   "id": "shard_docs",
+   "what": "summed |passages - 12.5M| over the shards",
+   "op": "eq",
+   "bound": 0,
+   "value": 0,
+   "held": true
+  },
+  {
+   "id": "s1_p99_ms",
+   "what": "one client's p99 through 4 shards, one round (the row's target)",
+   "op": "lt",
+   "bound": 50.0,
+   "value": 51.381099000000006,
+   "held": false
+  },
+  {
+   "id": "s1_over_w_p99",
+   "what": "S1's one-client p99 over W's",
+   "op": "le",
+   "bound": 0.65,
+   "value": 0.5413822422636139,
+   "held": true
+  },
+  {
+   "id": "s1_over_w_median_paired",
+   "what": "median over queries of S1's time over W's",
+   "op": "le",
+   "bound": 0.7,
+   "value": 0.7494000442145508,
+   "held": false
+  },
+  {
+   "id": "w_p99_ms",
+   "what": "W's one-client p99",
+   "op": "le",
+   "bound": 140.0,
+   "value": 94.90724850000001,
+   "held": true
+  },
+  {
+   "id": "s2_over_s1_p99",
+   "what": "S2's one-client p99 over S1's (two rounds lengthen the path)",
+   "op": "ge",
+   "bound": 1.0,
+   "value": 1.2705651060519352,
+   "held": true
+  },
+  {
+   "id": "p99_repeat",
+   "what": "|S1's p99 from first timings over from second timings - 1|",
+   "op": "le",
+   "bound": 0.1,
+   "value": 0.008871255595962912,
+   "held": true
+  },
+  {
+   "id": "major_faults",
+   "what": "major faults of the servers during the one-client pass",
+   "op": "le",
+   "bound": 100,
+   "value": 0,
+   "held": true
+  },
+  {
+   "id": "build_wall_s",
+   "what": "the parallel shard builds, wall seconds",
+   "op": "le",
+   "bound": 700.0,
+   "value": 460.33431491299996,
+   "held": true
+  }
+ ],
+ "held": 8,
+ "of": 11
+}

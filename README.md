@@ -654,6 +654,20 @@ Recursive graph bisection (BP; `InvertedIndex.bp_order`, `permuted`) renumbers t
 
 20 of the 27 claims held (`results/bp_ab_outcome.json`); the misses are the baseline's slowest 1% on HotpotQA and six NQ claims. BP took 283 s and 4.72 GiB at most for HotpotQA's 5.2M documents on one runner and repeated its order exactly on a runner with another CPU. The HotpotQA measurement took 6,997 s, not the 20 minutes planned from a 50-query sizing run, and the first repeat job died in the BEIR download (both in the outcome). **Passage-level BP on grouped corpora is a measured negative.** The prediction's rule sent the row to 50M, so the next step checked MS MARCO v2's file order first (`bench/marco_v2_order.py`, counts only, `results/marco_v2_order.json`): in its first 50M passages 91.6% of adjacent pairs come from one source document, and each of the 4,181,873 documents is a single run of passages. That is NQ's case, where passage-level BP lost, so passage-level BP is not run at 50M. Ordering whole documents instead did not rescue it. `bench/bp_doc.py` keeps every NQ title's passages together in file order and lets BP order the 108,593 titles; against a prediction frozen before the run (`results/bp_doc_outcome.json`, 7 of 11 held, every top 10 exact) the baseline took 1.150 of its file-order time and block-max WAND 1.043, level with passage-level BP. MaxScore scored 2.01 times as many documents fully on that order: the file order lets the top-10 threshold rise sooner, likely because it places high-scoring documents early (not measured). BP is closed for the 50M p99.
 
+#### Four shards at 50M: one client's p99 at 51.4 ms, just over the target
+
+The roadmap row's own setup, measured on one runner (`bench/shard50m.py`, Intel Xeon 6975P-C, 4 vCPUs on 2 cores, `results/shard50m.json`): the first 50M MS MARCO v2 passages cut into four contiguous ranges of 12.5M, one `se-shard` each, behind `se-coordinator` (S1), against the same coordinator over one `se-shard` holding the whole index (W). Each query went to every arm twice in a mirrored order from one client, and every answer matched the whole index's up to tied scores. Against a prediction frozen before the run (`results/shard50m_outcome.json`, 8 of 11 held), S1's one-client p99 was 51.4 ms against W's 94.9 ms, 0.541 of it: the target is missed by 1.4 ms. The prediction had estimated 54 to 67 ms, assuming four searches on two cores would lose more than they did.
+
+<!-- BEGIN GENERATED: shard50m -->
+| Arm, one client | p50 | p99 | p99.9 |
+|---|---:|---:|---:|
+| W: one process, whole index | 7.13 ms | 94.9 ms | 209.5 ms |
+| S1: four shards | 5.69 ms | 51.4 ms | 100.0 ms |
+| S2: four shards, two rounds | 6.05 ms | 65.3 ms | 136.4 ms |
+<!-- END GENERATED: shard50m -->
+
+The query set is not the base's. The prediction said the run would time the 8,184 queries behind the in-process p99s above; those time every dev and dev2 query, while this harness kept the 5,777 with a judged passage in the 50M prefix, so the p99s here are over that subset and the full set was not timed. The split pays in the tail, not the middle: the median query took 0.749 of its whole-index time. Two rounds lengthen one client's path (S2's p99 1.27 times S1's) but serve the most under load: at 4 clients S2 188 q/s with a p99 of 119 ms, W 184 q/s and 123 ms, S1 142 q/s and 137 ms, so with every vCPU busy no arm comes near 50 ms. Building the four ranges at once took 460 s against 1,088 s for the serial build, and the servers took no major faults while timed, so both copies of the index stayed in memory.
+
 ### Hybrid fusion and reranking on BEIR (nDCG@10)
 
 Dense retrieval: `BAAI/bge-small-en-v1.5` (`384`-dimensional) encoded on MPS, served from our HNSW (`M = 16`, `ef_construction = 200`, `ef = 256`, `k = 100`). Fusion: reciprocal rank fusion, `k = 60`, over the BM25 and dense top-100. Convex fusion is implemented and unit-tested but not tuned or reported. Reranker: zero-shot `cross-encoder/ms-marco-MiniLM-L-6-v2` over the top-100 of the list named. Deltas are nDCG@10 points over our BM25. Quality numbers are deterministic given the model weights; no timing is claimed here.

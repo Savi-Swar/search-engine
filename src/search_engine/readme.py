@@ -1839,6 +1839,23 @@ def bp_order() -> str:
     return "\n".join(rows)
 
 
+def shard50m() -> str:
+    """One client's latency at 50M: the whole index in one process against four
+    shards, in one round and in two."""
+    r = J("shard50m")["one_client"]["arms"]
+    rows = ["| Arm, one client | p50 | p99 | p99.9 |", "|---|---:|---:|---:|"]
+    for arm, label in (
+        ("W", "W: one process, whole index"),
+        ("S1", "S1: four shards"),
+        ("S2", "S2: four shards, two rounds"),
+    ):
+        a = r[arm]
+        rows.append(
+            f"| {label} | {a['p50_ms']:.2f} ms | {a['p99_ms']:.1f} ms | {a['p99.9_ms']:.1f} ms |"
+        )
+    return "\n".join(rows)
+
+
 def bp_cost() -> str:
     """What BP costs and saves per dataset, on both runners that ran it."""
     rows = [
@@ -2046,6 +2063,7 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "ranges_50m": ranges_50m,
     "bp_order": bp_order,
     "bp_cost": bp_cost,
+    "shard50m": shard50m,
     "marco_v2_ties_claims": marco_v2_ties_claims,
     "packed_v3_claims": packed_v3_claims,
     "packed_v3_repeat_claims": packed_v3_repeat_claims,

@@ -9213,3 +9213,172 @@ reason = "k, the depth every BP comparison is made at"
 near = "BP is closed for the 50M p99."
 kind = "target"
 reason = "the Distributed index row's collection size (50M passages)"
+
+# -- Four shards at 50M (shard50m) ------------------------------------------------
+
+[[n]]
+near = "#### Four shards at 50M: one client's p99 at 51.4 ms, just over the target"
+text = "51.4"
+expr = "J('shard50m')['one_client']['arms']['S1']['p99_ms']"
+fmt = ".1f"
+
+[[n]]
+near = "#### Four shards at 50M: one client's p99 at 51.4 ms"
+kind = "target"
+reason = "the Distributed index row's collection size (50M passages)"
+
+[[n]]
+near = "(`bench/shard50m.py`, Intel Xeon 6975P-C, 4 vCPUs on 2 cores"
+kind = "definition"
+reason = "the runner's CPU model and its vCPU and core counts"
+
+[[n]]
+near = "the first 50M MS MARCO v2 passages cut into four contiguous ranges of 12.5M"
+text = "12.5"
+expr = "J('shard50m')['limit'] / J('shard50m')['shards'] / 1e6 if max(J('shard50m')['shard_docs']) == min(J('shard50m')['shard_docs']) else -1"
+fmt = ".1f"
+
+[[n]]
+near = "the first 50M MS MARCO v2 passages cut"
+text = "50"
+expr = "J('shard50m')['limit'] / 1e6"
+fmt = ".0f"
+
+[[n]]
+near = "the first 50M MS MARCO v2 passages cut into four contiguous ranges of 12.5M, one `se-shard` each"
+kind = "definition"
+reason = "MS MARCO v2 is the corpus's name"
+
+[[n]]
+near = "(`results/shard50m_outcome.json`, 8 of 11 held)"
+text = "8"
+expr = "J('shard50m_outcome')['held']"
+
+[[n]]
+near = "(`results/shard50m_outcome.json`, 8 of 11 held)"
+text = "11"
+expr = "J('shard50m_outcome')['of']"
+
+[[n]]
+near = "S1's one-client p99 was 51.4 ms against W's 94.9 ms, 0.541 of it"
+text = "51.4"
+expr = "J('shard50m')['one_client']['arms']['S1']['p99_ms']"
+fmt = ".1f"
+
+[[n]]
+near = "S1's one-client p99 was 51.4 ms against W's 94.9 ms, 0.541 of it"
+text = "94.9"
+expr = "J('shard50m')['one_client']['arms']['W']['p99_ms']"
+fmt = ".1f"
+
+[[n]]
+near = "S1's one-client p99 was 51.4 ms against W's 94.9 ms, 0.541 of it"
+text = "0.541"
+expr = "J('shard50m')['one_client']['paired']['S1']['p99_ratio_to_w']"
+fmt = ".3f"
+
+[[n]]
+near = "the target is missed by 1.4 ms"
+text = "1.4"
+expr = "J('shard50m')['one_client']['arms']['S1']['p99_ms'] - 50"
+fmt = ".1f"
+
+[[n]]
+near = "The prediction had estimated 54 to 67 ms"
+text = "54"
+expr = "J('shard50m_prediction')['model']['s1_p99_ms_estimate_range'][0]"
+fmt = ".0f"
+
+[[n]]
+near = "The prediction had estimated 54 to 67 ms"
+text = "67"
+expr = "J('shard50m_prediction')['model']['s1_p99_ms_estimate_range'][1]"
+fmt = ".0f"
+
+[[n]]
+near = "the run would time the 8,184 queries behind the in-process p99s"
+text = "8,184"
+expr = "J('marco_v2_cost')['queries']['dev'] + J('marco_v2_cost')['queries']['dev2']"
+fmt = ","
+
+[[n]]
+near = "this harness kept the 5,777 with a judged passage in the 50M prefix"
+text = "5,777"
+expr = "sum(J('shard50m')['queries'].values()) if sum(J('shard50m')['queries'].values()) == J('marco_v2_scale')['retrieval']['dev']['kept'] + J('marco_v2_scale')['retrieval']['dev2']['kept'] else -1"
+fmt = ","
+
+[[n]]
+near = "with a judged passage in the 50M prefix, so the p99s"
+text = "50"
+expr = "J('shard50m')['limit'] / 1e6"
+fmt = ".0f"
+
+[[n]]
+near = "the median query took 0.749 of its whole-index time"
+text = "0.749"
+expr = "J('shard50m')['one_client']['paired']['S1']['median_ratio_to_w']"
+fmt = ".3f"
+
+[[n]]
+near = "(S2's p99 1.27 times S1's)"
+text = "1.27"
+expr = "J('shard50m')['one_client']['arms']['S2']['p99_ms'] / J('shard50m')['one_client']['arms']['S1']['p99_ms']"
+fmt = ".2f"
+
+[[n]]
+near = "at 4 clients S2 188 q/s with a p99 of 119 ms"
+text = "188"
+expr = "J('shard50m')['loaded_summary']['S2']['4']['qps']"
+fmt = ".0f"
+
+[[n]]
+near = "at 4 clients S2 188 q/s with a p99 of 119 ms"
+text = "119"
+expr = "J('shard50m')['loaded_summary']['S2']['4']['p99_ms']"
+fmt = ".0f"
+
+[[n]]
+near = "at 4 clients S2 188 q/s"
+kind = "definition"
+reason = "the loaded row's client count, a setting"
+
+[[n]]
+near = "W 184 q/s and 123 ms, S1 142 q/s and 137 ms"
+text = "184"
+expr = "J('shard50m')['loaded_summary']['W']['4']['qps']"
+fmt = ".0f"
+
+[[n]]
+near = "W 184 q/s and 123 ms, S1 142 q/s and 137 ms"
+text = "123"
+expr = "J('shard50m')['loaded_summary']['W']['4']['p99_ms']"
+fmt = ".0f"
+
+[[n]]
+near = "W 184 q/s and 123 ms, S1 142 q/s and 137 ms"
+text = "142"
+expr = "J('shard50m')['loaded_summary']['S1']['4']['qps']"
+fmt = ".0f"
+
+[[n]]
+near = "W 184 q/s and 123 ms, S1 142 q/s and 137 ms"
+text = "137"
+expr = "J('shard50m')['loaded_summary']['S1']['4']['p99_ms']"
+fmt = ".0f"
+
+[[n]]
+near = "so with every vCPU busy no arm comes near 50 ms"
+kind = "target"
+reason = "the Distributed index row's p99 target"
+
+[[n]]
+near = "Building the four ranges at once took 460 s against 1,088 s for the serial build"
+text = "460"
+expr = "J('shard50m')['phases']['build']['wall_s']"
+fmt = ".0f"
+
+[[n]]
+near = "Building the four ranges at once took 460 s against 1,088 s for the serial build"
+text = "1,088"
+expr = "J('marco_v2_scale')['phases']['parts']['wall_s']"
+fmt = ",.0f"
