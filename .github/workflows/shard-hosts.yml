@@ -20,15 +20,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # ten slots elect a hub and four shards among those whose NAT keeps one
-        # public mapping per source port (tunnel.py elect); the rest are spares
-        slot: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+        # sixteen slots elect a hub and four shards in one region among those whose
+        # NAT keeps one public mapping per source port (tunnel.py elect); the rest
+        # are spares, and with no such region every slot stands down before a build
+        slot: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
     runs-on: ubuntu-latest
     timeout-minutes: 150
     continue-on-error: ${{ github.ref_name == 'profile/try-shard-hosts-tunnel' }}
     env:
       SLOT: ${{ matrix.slot }}
-      SLOTS: 10
+      SLOTS: 16
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
       RUN: ${{ github.run_id }}
@@ -88,6 +89,7 @@ jobs:
           cat tunnel.log
           role=$(python3 -I -c "import json,sys; d=json.load(open(sys.argv[1])); print(d.get('role') or ''); sys.exit('error' in d)" "$OUT/tunnel_slot$SLOT.json")
           echo "role: $role"
+          python3 -I -c "import json,sys; d=json.load(open(sys.argv[1])); print('region:', d.get('region'), '| aborted:', d.get('aborted'))" "$OUT/tunnel_slot$SLOT.json"
           echo "ROLE=$role" >> "$GITHUB_ENV"
           if [ "$role" != spare ]; then ip -brief addr show wg0; fi
       - name: Hold the tunnel (dry run), so every peer's pings find it up

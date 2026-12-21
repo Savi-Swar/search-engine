@@ -381,16 +381,30 @@ def connect(
     return out
 
 
+def region(card: dict) -> str | None:
+    """The slot's region, lower case (the metadata service has written both
+    ``westus3`` and ``WestUS3``); None when it was not recorded."""
+    r = (card.get("facts") or {}).get("region")
+    return r.lower() if r else None
+
+
 def assign(cards: dict[int, dict], shards: int) -> dict[int, str]:
-    """Roles from every slot's card, the same on every runner: the usable
-    slots in slot order give the hub, then shard0 to shard{shards-1}; every
-    other slot is a spare. Empty when too few slots are usable."""
-    ok = sorted(k for k, c in cards.items() if usable(c))
-    if len(ok) < 1 + shards:
+    """Roles from every slot's card, the same on every runner: of the usable
+    slots, those of one region, the one with the most (ties to the region of
+    the lowest slot), in slot order give the hub, then shard0 to
+    shard{shards-1}; every other slot is a spare. Empty when no region has
+    a hub and every shard, so runners in different regions, whose round trip
+    is 36 to 59 ms (dry run 50807842156), never time the row."""
+    ok = sorted(k for k, c in cards.items() if usable(c) and region(c))
+    by_region: dict[str, list[int]] = {}
+    for k in ok:
+        by_region.setdefault(region(cards[k]), []).append(k)
+    best = min(by_region.values(), key=lambda ks: (-len(ks), ks[0]), default=[])
+    if len(best) < 1 + shards:
         return {}
     roles = {k: "spare" for k in cards}
-    roles[ok[0]] = "hub"
-    for j, k in enumerate(ok[1 : 1 + shards]):
+    roles[best[0]] = "hub"
+    for j, k in enumerate(best[1 : 1 + shards]):
         roles[k] = f"shard{j}"
     return roles
 
@@ -445,9 +459,15 @@ def elect(a: argparse.Namespace) -> dict:
     out["roles"] = roles
     # slots that ran no shard work: their runner minutes are the election's cost
     out["spares"] = sum(r == "spare" for r in roles.values()) if roles else len(cards)
+    out["region"] = (
+        region(cards[next(k for k, r in roles.items() if r == "hub")]) if roles else None
+    )
     if not roles:
-        out["role"] = None
-        out["error"] = f"under {1 + a.shards} slots with a mapping a punch can reach"
+        # not an error: every slot stands down before any build, no attempt is
+        # spent and the run stays green; the record says why
+        out["role"] = "spare"
+        out["aborted"] = f"no region with {1 + a.shards} slots a punch can reach"
+        u.close()
         return out
     role = out["role"] = roles[a.slot]
     if role == "spare":

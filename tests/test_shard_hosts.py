@@ -324,21 +324,40 @@ def test_a_small_run_end_to_end_with_local_shard_roles(
     assert not (tmp_path / "work" / "hub").exists()
 
 
-def _card(port: int | None) -> dict:
-    return {"public_ip": "192.0.2.1", "mapped_port": port, "wg_pub": "k"}
+def _card(port: int | None, region: str | None = "eastus2") -> dict:
+    return {
+        "public_ip": "192.0.2.1", "mapped_port": port, "wg_pub": "k",
+        "facts": {"cloud": "azure", "region": region},
+    }  # fmt: skip
 
 
-def test_assign_gives_the_same_roles_from_the_usable_slots_in_order() -> None:
-    cards = {k: _card(1000 + k) for k in range(7)}
+def test_assign_takes_one_region_with_a_hub_and_every_shard_in_slot_order() -> None:
+    cards = {k: _card(1000 + k) for k in range(8)}
     cards[1]["mapped_port"] = None  # a per-destination NAT
     cards[4]["wg_pub"] = ""
+    cards[0]["facts"]["region"] = "westus2"  # alone in its region
+    cards[7]["facts"]["region"] = "EastUS2"  # case differs, same region
     assert tunnel.assign(cards, 4) == {
-        0: "hub", 1: "spare", 2: "shard0", 3: "shard1", 4: "spare", 5: "shard2", 6: "shard3",
+        0: "spare", 1: "spare", 2: "hub", 3: "shard0", 4: "spare", 5: "shard1", 6: "shard2",
+        7: "shard3",
     }  # fmt: skip
     # the order the cards came in does not matter
     assert tunnel.assign(dict(reversed(cards.items())), 4) == tunnel.assign(cards, 4)
     cards[6]["mapped_port"] = None
-    assert tunnel.assign(cards, 4) == {}  # four usable: too few for a hub and four shards
+    assert tunnel.assign(cards, 4) == {}  # four usable in eastus2: too few
+    cards[0]["facts"]["region"] = "eastus2"
+    assert tunnel.assign(cards, 4)[0] == "hub"  # five again
+    cards[0]["facts"]["region"] = None
+    assert tunnel.assign(cards, 4) == {}  # a slot with no region is never chosen
+
+
+def test_assign_takes_the_region_with_the_most_slots_then_the_lowest_slot() -> None:
+    regions = ["c", "a", "b", "a", "b", "a", "b", "a", "b", "a", "b"]
+    cards = {k: _card(1000 + k, r) for k, r in enumerate(regions)}
+    roles = tunnel.assign(cards, 4)  # five each in a and b: a holds slot 1
+    assert [k for k, r in roles.items() if r != "spare"] == [1, 3, 5, 7, 9]
+    cards[0]["facts"]["region"] = "b"  # now six in b
+    assert [k for k, r in tunnel.assign(cards, 4).items() if r == "hub"] == [0]
 
 
 def test_election_on_loopback_skips_a_per_destination_nat_and_connects_the_rest(
@@ -361,7 +380,7 @@ def test_election_on_loopback_skips_a_per_destination_nat_and_connects_the_rest(
         return {"mapped": ["127.0.0.1", port]}
 
     monkeypatch.setattr(tunnel, "new_key", lambda: "pub")
-    monkeypatch.setattr(tunnel, "runner_facts", lambda: {"cloud": "test"})
+    monkeypatch.setattr(tunnel, "runner_facts", lambda: {"cloud": "test", "region": "r"})
     monkeypatch.setattr(tunnel, "stun", fake_stun)
     monkeypatch.setattr(tunnel, "private_ip", lambda: "127.0.0.1")
     brought_up: dict = {}
@@ -411,19 +430,20 @@ def test_election_on_loopback_skips_a_per_destination_nat_and_connects_the_rest(
     assert brought_up == {"hub": ["shard0", "shard1"], "shard0": ["hub"], "shard1": ["hub"]}
     assert out[2]["tunnel_ip"] == tunnel.tunnel_ip("shard0")
     assert out[0]["spares"] == 1
-    assert all(out[0]["slots"][k]["facts"] == {"cloud": "test"} for k in ports)
+    assert all(out[0]["slots"][k]["facts"] == {"cloud": "test", "region": "r"} for k in ports)
+    assert out[0]["region"] == "r"
 
 
-def test_too_few_usable_slots_is_an_error_not_a_hang(
+def test_no_region_with_enough_slots_stands_every_slot_down_without_an_error(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(tunnel, "new_key", lambda: "pub")
-    monkeypatch.setattr(tunnel, "runner_facts", lambda: {})
+    monkeypatch.setattr(tunnel, "runner_facts", lambda: {"region": "eastus2"})
     monkeypatch.setattr(tunnel, "private_ip", lambda: "127.0.0.1")
     monkeypatch.setattr(tunnel, "stun", lambda sock, server, tries=4: {"mapped": ["127.0.0.1", 9]})
     peer = tmp_path / "peers"
     peer.mkdir()
-    (peer / "slot1.json").write_text(json.dumps(_card(None)))
+    (peer / "slot1.json").write_text(json.dumps(_card(2000, "westus")))
     (peer / "COMPLETE").touch()
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
         s.bind(("127.0.0.1", 0))
@@ -433,7 +453,9 @@ def test_too_few_usable_slots_is_an_error_not_a_hang(
         out=tmp_path / "o", udp_port=port, seconds=1.0, peer_wait_s=5, wg_wait_s=1,
     )  # fmt: skip
     r = tunnel.elect(a)
-    assert r["role"] is None and "under 2 slots" in r["error"] and r["roles"] == {}
+    # two usable slots, one region each: no region holds a hub and a shard
+    assert "error" not in r and r["role"] == "spare" and r["roles"] == {}
+    assert r["aborted"] == "no region with 2 slots a punch can reach" and r["region"] is None
     assert r["spares"] == 2  # no shard work ran on either slot
 
 
@@ -456,7 +478,7 @@ def test_the_workflow_runs_only_on_its_branch_and_always_removes_the_key() -> No
     assert "branches: [claude/shard-hosts-run, profile/try-shard-hosts-tunnel]" in head
     assert "workflow_dispatch" in head
     assert "pull_request" not in head and "main" not in head
-    assert "slot: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]" in wf and "SLOTS: 10" in wf
+    assert f"slot: {list(range(16))}" in wf and "SLOTS: 16" in wf
     # a spare builds nothing; only the elected roles run
     real = " && env.TUNNEL_ONLY != 'true'"
     assert wf.count(f"if: env.ROLE != 'spare'{real}\n") == 5
