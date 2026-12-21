@@ -23,8 +23,9 @@ from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Any
 
+from search_engine.bench.evaluator_ab import keep
 from search_engine.bench.marco_v2_scale import TAR_URL, fetch_member, members
-from search_engine.bench.util import RESULTS_DIR, machine
+from search_engine.bench.util import machine
 
 
 def docids(lines: Iterable[str]) -> Iterator[str | None]:
@@ -100,7 +101,7 @@ def main() -> None:
         "seconds": time.perf_counter() - t0,
         "note": "counts only; no passage text, id or index leaves the run",
     }
-    (RESULTS_DIR / f"{args.out}.json").write_text(json.dumps(out, indent=1) + "\n")
+    keep(args.out, out)  # results/<out>.json, copied to $OUT on a runner
     print(
         json.dumps({k: v for k, v in out.items() if k not in ("machine", "files_read")}, indent=1)
     )
