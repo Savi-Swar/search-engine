@@ -295,3 +295,51 @@ def test_grouped_bp_from_python_keeps_groups_and_answers_the_same() -> None:
         a = sorted(ix.search(q, k=400))
         b = sorted(re.search(q, k=400))
         assert a == b
+
+
+def test_bp_doc_outcome_is_the_score_of_the_committed_run() -> None:
+    import json
+
+    from search_engine.bench.bp_doc import score
+    from search_engine.bench.util import RESULTS_DIR
+
+    r = json.loads((RESULTS_DIR / "bp_doc_nq.json").read_text())
+    prior = json.loads((RESULTS_DIR / "bp_ab_nq.json").read_text())
+    o = json.loads((RESULTS_DIR / "bp_doc_outcome.json").read_text())
+    claims = score(r, prior)
+    assert o["claims"] == claims
+    assert (o["held"], o["of"]) == (sum(c["held"] for c in claims), len(claims))
+    assert r["phase"] == "done" and r["machine"]["extension_build"] == "release"
+
+
+def bp_doc_fragments() -> list[str]:
+    """Every number in bp_doc's outcome reading, rebuilt from the run file."""
+    import json
+
+    from search_engine.bench.util import RESULTS_DIR
+
+    d = json.loads((RESULTS_DIR / "bp_doc_nq.json").read_text())
+    base, bmw = "maxscore+nt+pf8", "block_max"
+    t, w = d["times"], d["work"]
+    return [
+        f"every one of NQ's {d['grouping']['groups']:,} titles as one run",
+        f"cost {d['bp']['doc']['wall_s']:.1f} s against passage-level BP's "
+        f"{d['bp']['bp']['wall_s']:.1f} s",
+        f"took {t[base]['doc']['ratio_total']:.3f} of its file-order time",
+        f"block-max WAND {t[bmw]['doc']['ratio_total']:.3f}",
+        f"({t[base]['bp']['ratio_total']:.3f} and {t[bmw]['bp']['ratio_total']:.3f})",
+        f"took {w[base]['doc']['steps']['ratio']:.2f} times the steps",
+        f"scored {w[base]['doc']['scored']['ratio']:.2f} times as many documents fully",
+        f"(passage-level: {w[base]['bp']['scored']['ratio']:.2f} times)",
+        f"fell to {d['log_gap_bits']['doc'] / d['log_gap_bits']['orig']:.3f} of the file order's",
+    ]
+
+
+def test_bp_doc_reading_matches_the_run() -> None:
+    import json
+
+    from search_engine.bench.util import RESULTS_DIR
+
+    o = json.loads((RESULTS_DIR / "bp_doc_outcome.json").read_text())
+    missing = [x for x in bp_doc_fragments() if x not in o["reading"]]
+    assert missing == [], missing

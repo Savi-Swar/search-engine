@@ -1,0 +1,103 @@
+{
+ "what": "Scored from results/bp_doc_nq.json (and bp_ab_nq.json for the passage-level order's repeat) against results/bp_doc_prediction.json, frozen at 966eec0 before the run; `python -m search_engine.bench.bp_doc outcome` rewrites claims/held/of and keeps the other keys.",
+ "run": {
+  "offload_run": 50775209181,
+  "sha": "966eec0ccf949eba75a428cc341a72cd93e58870",
+  "cpu": "Intel Xeon 6975P-C",
+  "seconds": 1111
+ },
+ "reading": "Document-level BP kept every one of NQ's 108,593 titles as one run and cost 36.5 s against passage-level BP's 144.0 s, but it did not beat the file order: maxscore+nt+pf8 took 1.150 of its file-order time and block-max WAND 1.043, level with passage-level BP (1.162 and 1.042). The counters say why: on the document-level order MaxScore took 1.18 times the steps and scored 2.01 times as many documents fully (passage-level: 2.53 times), so in the file order the top-10 threshold rises sooner; that the file order places high-scoring documents early is the likely reading, not measured. The gap-cost estimate fell to 0.936 of the file order's, and smaller gaps did not pay for the later threshold. Every top 10 was exact, and passage-level BP's order repeated bp_ab_nq's to the byte on another CPU.",
+ "decision": "The decisive claims missed, so by the prediction's rule BP is closed for the Distributed index row's 50M p99: neither passage-level nor document-level order beats a corpus order that already groups a document's passages, and MS MARCO v2's does (results/marco_v2_order.json). The next lever is proposed to control, not run.",
+ "claims": [
+  {
+   "id": "exact",
+   "what": "top-10 mismatches in every check, both reordered orders",
+   "op": "eq",
+   "bound": 0,
+   "value": 0,
+   "held": true
+  },
+  {
+   "id": "doc_keeps_groups",
+   "what": "titles not one run in their file order under doc-level BP",
+   "op": "eq",
+   "bound": 0,
+   "value": 0,
+   "held": true
+  },
+  {
+   "id": "bp_repeats",
+   "what": "passage-level BP's order differs from bp_ab_nq's (0: the same sha256)",
+   "op": "eq",
+   "bound": 0,
+   "value": 0,
+   "held": true
+  },
+  {
+   "id": "doc_ms_total",
+   "what": "maxscore+nt+pf8 on doc-level BP order, time over the original's",
+   "op": "le",
+   "bound": 0.98,
+   "value": 1.1497830955321346,
+   "held": false
+  },
+  {
+   "id": "doc_bmw_total",
+   "what": "block-max WAND on doc-level BP order, time over the original's",
+   "op": "le",
+   "bound": 0.98,
+   "value": 1.0434134000888835,
+   "held": false
+  },
+  {
+   "id": "doc_ms_slow",
+   "what": "maxscore+nt+pf8 on doc-level BP order, slowest 1% over the original's",
+   "op": "le",
+   "bound": 1.0,
+   "value": 1.0099264920911049,
+   "held": false
+  },
+  {
+   "id": "doc_gap",
+   "what": "doc-level BP's gap-cost estimate over the original's",
+   "op": "le",
+   "bound": 0.97,
+   "value": 0.9357046405912095,
+   "held": true
+  },
+  {
+   "id": "doc_over_bp_ms",
+   "what": "maxscore+nt+pf8, doc-level BP order's time over passage-level BP's",
+   "op": "le",
+   "bound": 0.95,
+   "value": 0.9898967372615715,
+   "held": false
+  },
+  {
+   "id": "bp_ms_total",
+   "what": "maxscore+nt+pf8 on passage-level BP order, time over the original's",
+   "op": "ge",
+   "bound": 1.1,
+   "value": 1.1615182192769615,
+   "held": true
+  },
+  {
+   "id": "paired_agree_doc",
+   "what": "maxscore+nt+pf8: doc-level paired first-touch ratio minus its rounds ratio, absolute",
+   "op": "le",
+   "bound": 0.05,
+   "value": 0.0008755790248982098,
+   "held": true
+  },
+  {
+   "id": "doc_wall",
+   "what": "doc-level BP's wall seconds over passage-level BP's",
+   "op": "le",
+   "bound": 1.0,
+   "value": 0.25335428126638837,
+   "held": true
+  }
+ ],
+ "held": 7,
+ "of": 11
+}
