@@ -244,3 +244,54 @@ def test_corpus_order_counts_adjacent_titles(tmp_path) -> None:
     p = tmp_path / "corpus.jsonl"
     p.write_text("".join(json.dumps({"_id": i, "title": t, "text": ""}) + "\n" for i, t in rows))
     assert adjacent_same_title(p) == {"passages": 6, "adjacent_same_title": 3}
+
+
+def test_title_groups_and_group_runs() -> None:
+    import json
+
+    from search_engine.bench.bp_doc import group_runs, title_groups
+
+    lines = [json.dumps({"title": t}) for t in ["a", "a", "b", "c", "c", "a"]]
+    groups, st = title_groups(lines)
+    assert groups == [0, 0, 1, 2, 2, 0]
+    assert st == {"groups": 3, "groups_split_in_file": 1}
+    assert group_runs([0, 1, 5, 2, 3, 4], groups) == {"groups": 3, "not_one_run": 0}
+    assert group_runs([0, 1, 2, 3, 4, 5], groups) == {"groups": 3, "not_one_run": 1}
+    assert group_runs([1, 0, 5, 2, 3, 4], groups) == {"groups": 3, "not_one_run": 1}
+
+
+def test_bp_doc_prediction_claims_are_the_scorers() -> None:
+    import json
+
+    from search_engine.bench.bp_doc import CLAIMS
+    from search_engine.bench.util import RESULTS_DIR
+
+    pred = json.loads((RESULTS_DIR / "bp_doc_prediction.json").read_text())
+    assert [(c["id"], c["what"], c["op"], c["bound"]) for c in pred["claims"]] == [
+        tuple(c) for c in CLAIMS
+    ]
+    nq = json.loads((RESULTS_DIR / "bp_ab_nq.json").read_text())
+    b = pred["basis"]["bp_ab_nq"]
+    assert b["passage_bp_order_sha256"] == nq["bp"]["order_sha256"]
+    assert b["passage_bp_wall_s"] == nq["bp"]["wall_s"]
+
+
+def test_grouped_bp_from_python_keeps_groups_and_answers_the_same() -> None:
+    from search_engine import InvertedIndex
+    from search_engine.bench.bp_doc import group_runs
+
+    ix = InvertedIndex()
+    groups = []
+    for i in range(400):
+        g = i // 4
+        groups.append(g)
+        ix.add(f"d{i}", f"t{g % 5}a t{g % 5}b{i % 3} w{i % 11} x{g % 7}")
+    ix.build()
+    order, _ = ix.bp_order(groups=groups)
+    assert sorted(order) == list(range(400))
+    assert group_runs(order, groups) == {"groups": 100, "not_one_run": 0}
+    re = ix.permuted(order)
+    for q in ["t1a w3", "t2b1 x4", "w7"]:
+        a = sorted(ix.search(q, k=400))
+        b = sorted(re.search(q, k=400))
+        assert a == b
