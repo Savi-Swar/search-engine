@@ -534,13 +534,17 @@ impl PyInvertedIndex {
     /// swaps per split at most; `depth` levels of splits (None:
     /// log2(documents) - 5). Deterministic. `stats` has `terms`, `postings`
     /// (the forward index), `depth`, `splits` and `swaps`.
-    #[pyo3(signature = (min_df = 2, iterations = 20, depth = None))]
+    /// With `groups` (one group id per document), BP orders the groups,
+    /// each a node holding its documents' terms, and lists each group's
+    /// documents together in their current order (`bp_order_grouped`).
+    #[pyo3(signature = (min_df = 2, iterations = 20, depth = None, groups = None))]
     fn bp_order<'py>(
         &self,
         py: Python<'py>,
         min_df: usize,
         iterations: usize,
         depth: Option<usize>,
+        groups: Option<Vec<u32>>,
     ) -> PyResult<(Vec<u32>, Bound<'py, pyo3::types::PyDict>)> {
         let idx = self.built()?;
         let p = BpParams {
@@ -548,7 +552,12 @@ impl PyInvertedIndex {
             iterations,
             depth,
         };
-        let (order, st) = py.detach(|| idx.bp_order(p));
+        let (order, st) = match groups {
+            None => py.detach(|| idx.bp_order(p)),
+            Some(g) => py
+                .detach(|| idx.bp_order_grouped(&g, p))
+                .map_err(|e| PyValueError::new_err(e.to_string()))?,
+        };
         let d = pyo3::types::PyDict::new(py);
         d.set_item("terms", st.terms)?;
         d.set_item("postings", st.postings)?;

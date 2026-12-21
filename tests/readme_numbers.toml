@@ -9138,6 +9138,78 @@ kind = "target"
 reason = "the planned job length (about 20 minutes, the plan told to control), not a result"
 
 [[n]]
-near = "By the prediction's rule the 50M run comes next"
+near = "The prediction's rule sent the row to 50M"
+kind = "target"
+reason = "the Distributed index row's collection size (50M passages)"
+
+[[n]]
+near = "in its first 50M passages 91.6% of adjacent pairs"
+text = "91.6"
+expr = "100 * J('marco_v2_order')['adjacent_same_doc_share']"
+fmt = ".1f"
+
+[[n]]
+near = "in its first 50M passages 91.6% of adjacent pairs"
+text = "50"
+expr = "J('marco_v2_order')['limit'] / 1e6"
+fmt = ".0f"
+
+[[n]]
+near = "each of the 4,181,873 documents is a single run"
+text = "4,181,873"
+expr = "J('marco_v2_order')['runs'] if J('marco_v2_order')['runs'] == J('marco_v2_order')['documents'] else -1"
+fmt = ","
+
+[[n]]
+near = "so passage-level BP is not run at 50M"
+kind = "target"
+reason = "the Distributed index row's collection size (50M passages)"
+
+[[n]]
+near = "lets BP order the 108,593 titles"
+text = "108,593"
+expr = "J('bp_doc_nq')['grouping']['groups']"
+fmt = ","
+
+[[n]]
+near = "(`results/bp_doc_outcome.json`, 7 of 11 held, every top 10 exact)"
+text = "7"
+expr = "J('bp_doc_outcome')['held']"
+
+[[n]]
+near = "(`results/bp_doc_outcome.json`, 7 of 11 held, every top 10 exact)"
+text = "11"
+expr = "J('bp_doc_outcome')['of']"
+
+[[n]]
+near = "(`results/bp_doc_outcome.json`, 7 of 11 held, every top 10 exact)"
+kind = "definition"
+reason = "k, the depth every BP comparison is made at"
+
+[[n]]
+near = "the baseline took 1.150 of its file-order time"
+text = "1.150"
+expr = "J('bp_doc_nq')['times']['maxscore+nt+pf8']['doc']['ratio_total']"
+fmt = ".3f"
+
+[[n]]
+near = "and block-max WAND 1.043, level with passage-level BP"
+text = "1.043"
+expr = "J('bp_doc_nq')['times']['block_max']['doc']['ratio_total']"
+fmt = ".3f"
+
+[[n]]
+near = "MaxScore scored 2.01 times as many documents fully"
+text = "2.01"
+expr = "J('bp_doc_nq')['work']['maxscore+nt+pf8']['doc']['scored']['ratio']"
+fmt = ".2f"
+
+[[n]]
+near = "the file order lets the top-10 threshold rise sooner"
+kind = "definition"
+reason = "k, the depth every BP comparison is made at"
+
+[[n]]
+near = "BP is closed for the 50M p99."
 kind = "target"
 reason = "the Distributed index row's collection size (50M passages)"

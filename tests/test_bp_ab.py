@@ -244,3 +244,160 @@ def test_corpus_order_counts_adjacent_titles(tmp_path) -> None:
     p = tmp_path / "corpus.jsonl"
     p.write_text("".join(json.dumps({"_id": i, "title": t, "text": ""}) + "\n" for i, t in rows))
     assert adjacent_same_title(p) == {"passages": 6, "adjacent_same_title": 3}
+
+
+def test_title_groups_and_group_runs() -> None:
+    import json
+
+    from search_engine.bench.bp_doc import group_runs, title_groups
+
+    lines = [json.dumps({"title": t}) for t in ["a", "a", "b", "c", "c", "a"]]
+    groups, st = title_groups(lines)
+    assert groups == [0, 0, 1, 2, 2, 0]
+    assert st == {"groups": 3, "groups_split_in_file": 1}
+    assert group_runs([0, 1, 5, 2, 3, 4], groups) == {"groups": 3, "not_one_run": 0}
+    assert group_runs([0, 1, 2, 3, 4, 5], groups) == {"groups": 3, "not_one_run": 1}
+    assert group_runs([1, 0, 5, 2, 3, 4], groups) == {"groups": 3, "not_one_run": 1}
+
+
+def test_bp_doc_prediction_claims_are_the_scorers() -> None:
+    import json
+
+    from search_engine.bench.bp_doc import CLAIMS
+    from search_engine.bench.util import RESULTS_DIR
+
+    pred = json.loads((RESULTS_DIR / "bp_doc_prediction.json").read_text())
+    assert [(c["id"], c["what"], c["op"], c["bound"]) for c in pred["claims"]] == [
+        tuple(c) for c in CLAIMS
+    ]
+    nq = json.loads((RESULTS_DIR / "bp_ab_nq.json").read_text())
+    b = pred["basis"]["bp_ab_nq"]
+    assert b["passage_bp_order_sha256"] == nq["bp"]["order_sha256"]
+    assert b["passage_bp_wall_s"] == nq["bp"]["wall_s"]
+
+
+def test_grouped_bp_from_python_keeps_groups_and_answers_the_same() -> None:
+    from search_engine import InvertedIndex
+    from search_engine.bench.bp_doc import group_runs
+
+    ix = InvertedIndex()
+    groups = []
+    for i in range(400):
+        g = i // 4
+        groups.append(g)
+        ix.add(f"d{i}", f"t{g % 5}a t{g % 5}b{i % 3} w{i % 11} x{g % 7}")
+    ix.build()
+    order, _ = ix.bp_order(groups=groups)
+    assert sorted(order) == list(range(400))
+    assert group_runs(order, groups) == {"groups": 100, "not_one_run": 0}
+    re = ix.permuted(order)
+    for q in ["t1a w3", "t2b1 x4", "w7"]:
+        a = sorted(ix.search(q, k=400))
+        b = sorted(re.search(q, k=400))
+        assert a == b
+
+
+def test_bp_doc_outcome_is_the_score_of_the_committed_run() -> None:
+    import json
+
+    from search_engine.bench.bp_doc import score
+    from search_engine.bench.util import RESULTS_DIR
+
+    r = json.loads((RESULTS_DIR / "bp_doc_nq.json").read_text())
+    prior = json.loads((RESULTS_DIR / "bp_ab_nq.json").read_text())
+    o = json.loads((RESULTS_DIR / "bp_doc_outcome.json").read_text())
+    claims = score(r, prior)
+    assert o["claims"] == claims
+    assert (o["held"], o["of"]) == (sum(c["held"] for c in claims), len(claims))
+    assert r["phase"] == "done" and r["machine"]["extension_build"] == "release"
+
+
+def bp_doc_fragments() -> list[str]:
+    """Every number in bp_doc's outcome reading, rebuilt from the run file."""
+    import json
+
+    from search_engine.bench.util import RESULTS_DIR
+
+    d = json.loads((RESULTS_DIR / "bp_doc_nq.json").read_text())
+    base, bmw = "maxscore+nt+pf8", "block_max"
+    t, w = d["times"], d["work"]
+    return [
+        f"every one of NQ's {d['grouping']['groups']:,} titles as one run",
+        f"cost {d['bp']['doc']['wall_s']:.1f} s against passage-level BP's "
+        f"{d['bp']['bp']['wall_s']:.1f} s",
+        f"took {t[base]['doc']['ratio_total']:.3f} of its file-order time",
+        f"block-max WAND {t[bmw]['doc']['ratio_total']:.3f}",
+        f"({t[base]['bp']['ratio_total']:.3f} and {t[bmw]['bp']['ratio_total']:.3f})",
+        f"took {w[base]['doc']['steps']['ratio']:.2f} times the steps",
+        f"scored {w[base]['doc']['scored']['ratio']:.2f} times as many documents fully",
+        f"(passage-level: {w[base]['bp']['scored']['ratio']:.2f} times)",
+        f"fell to {d['log_gap_bits']['doc'] / d['log_gap_bits']['orig']:.3f} of the file order's",
+    ]
+
+
+def test_bp_doc_reading_matches_the_run() -> None:
+    import json
+
+    from search_engine.bench.util import RESULTS_DIR
+
+    o = json.loads((RESULTS_DIR / "bp_doc_outcome.json").read_text())
+    missing = [x for x in bp_doc_fragments() if x not in o["reading"]]
+    assert missing == [], missing
+
+
+def _bp_doc_committed() -> tuple[dict, dict]:
+    import json
+
+    from search_engine.bench.util import RESULTS_DIR
+
+    r = json.loads((RESULTS_DIR / "bp_doc_nq.json").read_text())
+    prior = json.loads((RESULTS_DIR / "bp_ab_nq.json").read_text())
+    return r, prior
+
+
+BP_DOC_MISSED = {"doc_ms_total", "doc_bmw_total", "doc_ms_slow", "doc_over_bp_ms"}
+
+
+@pytest.mark.parametrize(
+    "where",
+    [
+        ("exact", "maxscore+nt+pf8", "bp"),
+        ("exact", "block_max", "doc"),
+        ("exact", "against_exhaustive", "block_max"),
+        ("exact", "against_exhaustive", "maxscore+nt+pf8"),
+        ("paired", "maxscore+nt+pf8", "doc"),
+        ("paired", "block_max", "bp"),
+    ],
+)
+def test_bp_doc_a_mismatch_in_any_check_fails_only_exact(where: tuple[str, str, str]) -> None:
+    from search_engine.bench.bp_doc import score
+
+    r, prior = _bp_doc_committed()
+    assert {c["id"] for c in score(r, prior) if not c["held"]} == BP_DOC_MISSED
+    group, a, b = where
+    if b in ("bp", "doc"):
+        r[group][a][b]["mismatches"] = 1
+    else:
+        r[group][a][b] = 1
+    assert {c["id"] for c in score(r, prior) if not c["held"]} == BP_DOC_MISSED | {"exact"}
+
+
+def test_bp_doc_another_passage_order_fails_only_bp_repeats() -> None:
+    from search_engine.bench.bp_doc import score
+
+    r, prior = _bp_doc_committed()
+    r["bp"]["bp"]["order_sha256"] = "0" * 64
+    assert {c["id"] for c in score(r, prior) if not c["held"]} == BP_DOC_MISSED | {"bp_repeats"}
+    r, prior = _bp_doc_committed()
+    prior["bp"]["order_sha256"] = "0" * 64
+    assert {c["id"] for c in score(r, prior) if not c["held"]} == BP_DOC_MISSED | {"bp_repeats"}
+
+
+def test_bp_doc_outcome_names_the_runs_cpu() -> None:
+    import json
+
+    from search_engine.bench.util import RESULTS_DIR
+
+    r, _ = _bp_doc_committed()
+    o = json.loads((RESULTS_DIR / "bp_doc_outcome.json").read_text())
+    assert o["run"]["cpu"] == r["machine"]["cpu"]

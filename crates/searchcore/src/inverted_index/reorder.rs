@@ -122,6 +122,119 @@ impl InvertedIndex {
         (order, stats)
     }
 
+    /// BP over groups of documents: `groups[doc]` names each document's
+    /// group (ids `0..` any count). A group is one node, holding every term
+    /// of its documents; BP orders the groups, and the result lists each
+    /// group's documents together, in their current order. So an order that
+    /// already keeps a source document's passages together keeps them, and
+    /// only which documents follow which changes. Terms take part when they
+    /// occur in at least `min_df` groups and not in all of them; depth
+    /// `None` is `log2(groups) - 5`. Fails unless `groups` has one entry per
+    /// document.
+    pub fn bp_order_grouped(
+        &self,
+        groups: &[u32],
+        params: BpParams,
+    ) -> std::io::Result<(Vec<u32>, BpStats)> {
+        let n = self.num_docs();
+        if groups.len() != n {
+            return Err(invalid(&format!(
+                "groups has {} entries for {n} documents",
+                groups.len()
+            )));
+        }
+        let mut stats = BpStats::default();
+        // dense group ids in order of first appearance
+        let mut dense: std::collections::HashMap<u32, u32> = std::collections::HashMap::new();
+        let gid: Vec<u32> = groups
+            .iter()
+            .map(|g| {
+                let next = dense.len() as u32;
+                *dense.entry(*g).or_insert(next)
+            })
+            .collect();
+        let ng = dense.len();
+        // each group's documents, in their current order
+        let mut members_off = vec![0usize; ng + 1];
+        for &g in &gid {
+            members_off[g as usize + 1] += 1;
+        }
+        for i in 1..=ng {
+            members_off[i] += members_off[i - 1];
+        }
+        let mut fill = members_off.clone();
+        let mut members = vec![0u32; n];
+        for (d, &g) in gid.iter().enumerate() {
+            members[fill[g as usize]] = d as u32;
+            fill[g as usize] += 1;
+        }
+        let mut order: Vec<u32> = (0..ng as u32).collect();
+        if ng >= 2 {
+            let fwd = self.group_forward(&gid, ng, params.min_df, &mut stats);
+            let depth = params
+                .depth
+                .unwrap_or_else(|| ((ng as f64).log2().floor() as usize).saturating_sub(5));
+            stats.depth = depth;
+            let (splits, swaps) = bisect(&fwd, &mut order, depth, params.iterations);
+            stats.splits = splits;
+            stats.swaps = swaps;
+        }
+        let docs: Vec<u32> = order
+            .iter()
+            .flat_map(|&g| {
+                members[members_off[g as usize]..members_off[g as usize + 1]]
+                    .iter()
+                    .copied()
+            })
+            .collect();
+        Ok((docs, stats))
+    }
+
+    /// Groups to the terms of their documents, each term once per group.
+    fn group_forward(&self, gid: &[u32], ng: usize, min_df: usize, stats: &mut BpStats) -> Forward {
+        let (docs, _) = self.raw_postings();
+        // per term: its groups, sorted and deduplicated
+        let mut per_term: Vec<(u32, Vec<u32>)> = Vec::new();
+        let mut buf: Vec<u32> = Vec::new();
+        for t in 0..self.num_terms() {
+            buf.clear();
+            buf.extend(
+                docs[self.offsets[t] as usize..self.offsets[t + 1] as usize]
+                    .iter()
+                    .map(|&d| gid[d as usize]),
+            );
+            buf.sort_unstable();
+            buf.dedup();
+            if buf.len() >= min_df.max(1) && buf.len() < ng {
+                per_term.push((t as u32, buf.clone()));
+            }
+        }
+        stats.terms = per_term.len();
+        let mut counts = vec![0u64; ng + 1];
+        for (_, gs) in &per_term {
+            for &g in gs {
+                counts[g as usize + 1] += 1;
+            }
+        }
+        for i in 1..=ng {
+            counts[i] += counts[i - 1];
+        }
+        let total = counts[ng] as usize;
+        stats.postings = total;
+        let mut fill = counts.clone();
+        let mut terms = vec![0u32; total];
+        for (t, gs) in &per_term {
+            for &g in gs {
+                terms[fill[g as usize] as usize] = *t;
+                fill[g as usize] += 1;
+            }
+        }
+        Forward {
+            offsets: counts,
+            terms,
+        }
+    }
+
     fn forward(&self, min_df: usize, stats: &mut BpStats) -> Forward {
         let n = self.num_docs();
         let (docs, _) = self.raw_postings();
@@ -512,6 +625,78 @@ mod tests {
         let (l, r) = (8f64.log2(), 16f64.log2());
         assert!(move_gain(1, 9, l, r) > 0.0);
         assert!(move_gain(9, 1, r, l) < 0.0);
+    }
+
+    #[test]
+    fn grouped_order_keeps_each_group_together_in_its_order() {
+        // groups of 5 consecutive documents, every group one topic drawn at
+        // random, words from a large vocabulary so no two groups hold the
+        // same terms (an exactly even start is a saddle BP cannot leave)
+        let mut rng = StdRng::seed_from_u64(3);
+        let mut b = IndexBuilder::new();
+        let (ng, per) = (80usize, 5usize);
+        let mut groups = Vec::new();
+        let mut topic_of = Vec::new();
+        for g in 0..ng {
+            let topic = rng.random_range(0..4u32);
+            topic_of.push(topic);
+            for _ in 0..per {
+                let len = rng.random_range(3..12);
+                let words: Vec<String> = (0..len)
+                    .map(|_| format!("t{topic}w{}", rng.random_range(0..200)))
+                    .collect();
+                b.add(&format!("d{}", groups.len()), &words.join(" "));
+                groups.push(g as u32 * 7 + 1); // any ids, not dense
+            }
+        }
+        let ix = b.build();
+        let p = BpParams {
+            depth: Some(3),
+            ..BpParams::default()
+        };
+        let (order, st) = ix.bp_order_grouped(&groups, p).unwrap();
+        let (again, _) = ix.bp_order_grouped(&groups, p).unwrap();
+        assert_eq!(order, again);
+        let mut s = order.clone();
+        s.sort_unstable();
+        assert_eq!(s, (0..(ng * per) as u32).collect::<Vec<_>>());
+        // every group is one run, its documents in their current order
+        for run in order.chunks(per) {
+            let g = groups[run[0] as usize];
+            assert!(run.iter().all(|&d| groups[d as usize] == g));
+            assert!(run.windows(2).all(|w| w[0] < w[1]));
+        }
+        assert!(st.terms > 0 && st.swaps > 0);
+        // and it groups topics: a lower gap cost than the interleaved input
+        let re = ix.permuted(&order).unwrap();
+        // topic changes between consecutive groups: 64 in the random input
+        let topics: Vec<u32> = order
+            .chunks(per)
+            .map(|r| topic_of[(groups[r[0] as usize] as usize - 1) / 7])
+            .collect();
+        let changes = topics.windows(2).filter(|w| w[0] != w[1]).count();
+        assert!(changes < 20, "{changes} topic changes over {ng} groups");
+        // the same answers
+        for q in ["t0w1 t0w2", "t1w3 t2w4 t3w5", "t2w7"] {
+            assert_eq!(top(&ix, q, 50), top(&re, q, 50));
+        }
+    }
+
+    #[test]
+    fn grouped_order_with_one_group_per_document_is_bp_order() {
+        let ix = topical(300, 3, 5);
+        let ids: Vec<u32> = (0..300).collect();
+        let p = BpParams::default();
+        assert_eq!(ix.bp_order_grouped(&ids, p).unwrap(), ix.bp_order(p));
+    }
+
+    #[test]
+    fn grouped_order_refuses_a_wrong_length_and_keeps_one_group() {
+        let ix = topical(40, 2, 9);
+        assert!(ix.bp_order_grouped(&[0; 39], BpParams::default()).is_err());
+        let (order, st) = ix.bp_order_grouped(&[5; 40], BpParams::default()).unwrap();
+        assert_eq!(order, (0..40).collect::<Vec<_>>());
+        assert_eq!(st.swaps, 0);
     }
 
     #[test]

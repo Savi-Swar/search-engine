@@ -1,0 +1,116 @@
+{
+ "what": "Document-level BP (passages of one title kept together, the titles ordered by BP) against passage-level BP and NQ's file order, in one process on one runner: does ordering whole documents beat the file order that passage-level BP lost to?",
+ "run": {
+  "command": "uv sync --reinstall-package search-engine && uv run --no-sync python -m search_engine.bench.bp_doc nq",
+  "where": "one offload job (ubuntu-24.04, 4 vCPUs, release build), about 20 minutes planned from bp_ab_nq's 1,113 s",
+  "arms": [
+   "maxscore+nt+pf8",
+   "block_max"
+  ],
+  "orders": [
+   "orig",
+   "bp",
+   "doc"
+  ],
+  "k": 10,
+  "rounds": 4,
+  "paired": "for each reordered order X, every query timed orig, X, X, orig (mirrored on every other query), one pass",
+  "groups": "passages with the same title in BEIR NQ's corpus.jsonl"
+ },
+ "pushed_before_the_run": true,
+ "basis": {
+  "bp_ab_nq": {
+   "file": "results/bp_ab_nq.json",
+   "offload_run": 50743535348,
+   "passage_bp_time_ratio": {
+    "maxscore+nt+pf8": 1.1700751937629588,
+    "block_max": 1.069273411792247
+   },
+   "passage_bp_slow_ratio": {
+    "maxscore+nt+pf8": 0.9811294225076808,
+    "block_max": 0.945267841648552
+   },
+   "passage_bp_gap_ratio": 0.906121290398428,
+   "passage_bp_wall_s": 160.499099252,
+   "passage_bp_order_sha256": "1d77812ff82e540494bbaee77640a96dfa208c42858dee48403afc0e12f863be"
+  },
+  "nq_file_order": {
+   "passages": 2681468,
+   "adjacent_same_title": 2572875
+  },
+  "local_smoke": "SciFact on the laptop with a debug build (not committed, no timing used): 0 mismatches on both reordered orders, every title one run under doc-level BP; SciFact's 5,183 passages have 5,181 titles, so doc-level and passage-level BP nearly coincide there"
+ },
+ "expectations": "The file order keeps each article's passages together; passage-level BP broke that up and lost (1.17 of the baseline's time). Document-level BP keeps every article's run and only changes which articles sit next to each other, so it cannot lose the within-article grouping; whether ordering articles by shared terms gains enough to beat the file order (Wikipedia's own article order) is the open question. The bounds ask for a 2% gain on both arms, above the agreement of the paired and round ratios on bp_ab_nq (under 0.001).",
+ "claims": [
+  {
+   "id": "exact",
+   "what": "top-10 mismatches in every check, both reordered orders",
+   "op": "eq",
+   "bound": 0
+  },
+  {
+   "id": "doc_keeps_groups",
+   "what": "titles not one run in their file order under doc-level BP",
+   "op": "eq",
+   "bound": 0
+  },
+  {
+   "id": "bp_repeats",
+   "what": "passage-level BP's order differs from bp_ab_nq's (0: the same sha256)",
+   "op": "eq",
+   "bound": 0
+  },
+  {
+   "id": "doc_ms_total",
+   "what": "maxscore+nt+pf8 on doc-level BP order, time over the original's",
+   "op": "le",
+   "bound": 0.98
+  },
+  {
+   "id": "doc_bmw_total",
+   "what": "block-max WAND on doc-level BP order, time over the original's",
+   "op": "le",
+   "bound": 0.98
+  },
+  {
+   "id": "doc_ms_slow",
+   "what": "maxscore+nt+pf8 on doc-level BP order, slowest 1% over the original's",
+   "op": "le",
+   "bound": 1.0
+  },
+  {
+   "id": "doc_gap",
+   "what": "doc-level BP's gap-cost estimate over the original's",
+   "op": "le",
+   "bound": 0.97
+  },
+  {
+   "id": "doc_over_bp_ms",
+   "what": "maxscore+nt+pf8, doc-level BP order's time over passage-level BP's",
+   "op": "le",
+   "bound": 0.95
+  },
+  {
+   "id": "bp_ms_total",
+   "what": "maxscore+nt+pf8 on passage-level BP order, time over the original's",
+   "op": "ge",
+   "bound": 1.1
+  },
+  {
+   "id": "paired_agree_doc",
+   "what": "maxscore+nt+pf8: doc-level paired first-touch ratio minus its rounds ratio, absolute",
+   "op": "le",
+   "bound": 0.05
+  },
+  {
+   "id": "doc_wall",
+   "what": "doc-level BP's wall seconds over passage-level BP's",
+   "op": "le",
+   "bound": 1.0
+  }
+ ],
+ "decision": "If exact, doc_ms_total and doc_bmw_total hold, write the 50M plan (document-level BP over MS MARCO v2's 4.18M source documents in the first 50M passages) with its memory estimate and basis before any run. Otherwise close BP for the 50M row and propose the next lever.",
+ "smoke_runs_disclosed": [
+  "local SciFact smoke, debug build, above; no other run of bp_doc before this prediction"
+ ]
+}
