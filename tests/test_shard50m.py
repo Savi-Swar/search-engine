@@ -308,3 +308,54 @@ def test_the_prediction_is_the_scorers_claims_and_its_basis_the_committed_runs()
     # the plan's counts table is the committed run's: 25 members of 2,000,000
     counts = shard50m.file_counts(util.RESULTS_DIR / "marco_v2_scale.json")
     assert len(counts) == 25 and set(counts.values()) == {2_000_000}
+
+
+def test_the_outcome_is_the_score_of_the_committed_run() -> None:
+    r = json.loads((util.RESULTS_DIR / "shard50m.json").read_text())
+    o = json.loads((util.RESULTS_DIR / "shard50m_outcome.json").read_text())
+    claims = score(r)
+    assert o["claims"] == claims
+    assert (o["held"], o["of"]) == (sum(c["held"] for c in claims), len(claims))
+    assert r["phase"] == "done" and r["machine"]["extension_build"] == "release"
+    assert o["run"]["cpu"] == r["machine"]["cpu"]
+
+
+def outcome_fragments() -> list[str]:
+    """Every number in the outcome's reading, disclosure and decision, rebuilt
+    from the run and the prediction."""
+    r = json.loads((util.RESULTS_DIR / "shard50m.json").read_text())
+    p = json.loads((util.RESULTS_DIR / "shard50m_prediction.json").read_text())
+    oc = r["one_client"]
+    a, pr, ld = oc["arms"], oc["paired"], r["loaded_summary"]
+    n = sum(r["queries"].values())
+    lo, hi = p["model"]["s1_p99_ms_estimate_range"]
+    return [
+        f"a p99 of {a['S1']['p99_ms']:.1f} ms against {a['W']['p99_ms']:.1f} ms",
+        f"{pr['S1']['p99_ratio_to_w']:.3f} of it, over {n:,} queries",
+        f"misses the 50 ms target by {a['S1']['p99_ms'] - 50:.1f} ms",
+        f"({lo:.0f} to {hi:.0f} ms, {p['model']['s1_over_w_p99_estimate']:.2f} of W's)",
+        f"took {pr['S1']['median_ratio_to_w']:.3f} of its whole-index time",
+        f"(p50 {a['S1']['p50_ms']:.2f} against {a['W']['p50_ms']:.2f} ms)",
+        f"p99 {a['S2']['p99_ms']:.1f} ms, {a['S2']['p99_ms'] / a['S1']['p99_ms']:.2f} times S1's",
+        f"S2 served {ld['S2']['4']['qps']:.0f} q/s with a p99 of {ld['S2']['4']['p99_ms']:.0f} ms",
+        f"W {ld['W']['4']['qps']:.0f} q/s and {ld['W']['4']['p99_ms']:.0f} ms",
+        f"S1 {ld['S1']['4']['qps']:.0f} q/s and {ld['S1']['4']['p99_ms']:.0f} ms",
+        f"took {r['phases']['build']['wall_s']:.0f} s against the serial build's "
+        f"{p['basis']['serial_parts_build_s']:,.0f} s",
+        f"the servers took {oc['major_faults']} major faults",
+        f"the harness keeps those with a judged passage in the prefix, {n:,} "
+        f"({r['queries']['dev']:,} dev and {r['queries']['dev2']:,} dev2",
+        f"S1's one-client p99 is {a['S1']['p99_ms']:.1f} ms on the kept {n:,} queries",
+    ]
+
+
+def test_the_outcome_reading_matches_the_run() -> None:
+    o = json.loads((util.RESULTS_DIR / "shard50m_outcome.json").read_text())
+    text = " ".join([o["reading"], *o["disclosures"], o["decision"]])
+    missing = [x for x in outcome_fragments() if x not in text]
+    assert missing == [], missing
+    # the kept set is marco_v2_scale's, so the index holds the same judged passages
+    r = json.loads((util.RESULTS_DIR / "shard50m.json").read_text())
+    scale = json.loads((util.RESULTS_DIR / "marco_v2_scale.json").read_text())
+    assert r["queries"] == {s: scale["retrieval"][s]["kept"] for s in ("dev", "dev2")}
+    assert r["whole"]["file_bytes"] == scale["index"]["file_bytes"]
