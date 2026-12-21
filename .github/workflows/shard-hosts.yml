@@ -3,12 +3,14 @@
 # (src/search_engine/bench/tunnel.py, after exchange-engine PR 136): each runner
 # makes its key as root, only public keys travel, as run artifacts.
 # Runs only on pushes to claude/shard-hosts-run (or by hand), never on PRs or main.
+# A push to profile/try-shard-hosts-tunnel is the tunnel-only dry run: the election
+# and the tunnel, held a minute, no build; its jobs may fail without failing the run.
 # MS MARCO v2 terms: no passage text or index leaves a runner; the artifacts
 # are address cards and results JSON only.
 name: shard-hosts
 on:
   push:
-    branches: [claude/shard-hosts-run]
+    branches: [claude/shard-hosts-run, profile/try-shard-hosts-tunnel]
   workflow_dispatch:
 permissions:
   actions: read
@@ -23,6 +25,7 @@ jobs:
         slot: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
     runs-on: ubuntu-latest
     timeout-minutes: 150
+    continue-on-error: ${{ github.ref_name == 'profile/try-shard-hosts-tunnel' }}
     env:
       SLOT: ${{ matrix.slot }}
       SLOTS: 10
@@ -31,6 +34,7 @@ jobs:
       RUN: ${{ github.run_id }}
       OUT: ${{ github.workspace }}/out
       SE_WHERE: gha
+      TUNNEL_ONLY: ${{ github.ref_name == 'profile/try-shard-hosts-tunnel' }}
     steps:
       - uses: actions/checkout@v4
       - name: Runner facts
@@ -86,26 +90,29 @@ jobs:
           echo "role: $role"
           echo "ROLE=$role" >> "$GITHUB_ENV"
           if [ "$role" != spare ]; then ip -brief addr show wg0; fi
+      - name: Hold the tunnel (dry run), so every peer's pings find it up
+        if: env.ROLE != 'spare' && env.TUNNEL_ONLY == 'true'
+        run: sleep 60
       - uses: dtolnay/rust-toolchain@stable
-        if: env.ROLE != 'spare'
+        if: env.ROLE != 'spare' && env.TUNNEL_ONLY != 'true'
       - uses: Swatinem/rust-cache@v2
-        if: env.ROLE != 'spare'
+        if: env.ROLE != 'spare' && env.TUNNEL_ONLY != 'true'
       - uses: astral-sh/setup-uv@v5
-        if: env.ROLE != 'spare'
+        if: env.ROLE != 'spare' && env.TUNNEL_ONLY != 'true'
         with:
           enable-cache: true
       - run: uv python install 3.12
-        if: env.ROLE != 'spare'
+        if: env.ROLE != 'spare' && env.TUNNEL_ONLY != 'true'
       - name: Build (the extension, then se-shard, se-coordinator and se-loadgen)
-        if: env.ROLE != 'spare'
+        if: env.ROLE != 'spare' && env.TUNNEL_ONLY != 'true'
         run: |
           uv sync
           cargo build --release -p shard -p coordinator -p loadgen
       - name: Run the hub
-        if: env.ROLE == 'hub'
+        if: env.ROLE == 'hub' && env.TUNNEL_ONLY != 'true'
         run: uv run --no-sync python -m search_engine.bench.shard_hosts hub
       - name: Run the shard
-        if: startsWith(env.ROLE, 'shard')
+        if: startsWith(env.ROLE, 'shard') && env.TUNNEL_ONLY != 'true'
         run: uv run --no-sync python -m search_engine.bench.shard_hosts shard --index "${ROLE#shard}"
       - uses: actions/upload-artifact@v4
         if: always()

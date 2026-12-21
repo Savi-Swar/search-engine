@@ -435,12 +435,19 @@ def test_too_few_usable_slots_is_an_error_not_a_hang(
 def test_the_workflow_runs_only_on_its_branch_and_always_removes_the_key() -> None:
     wf = (Path(__file__).parents[1] / ".github/workflows/shard-hosts.yml").read_text()
     head = wf[wf.index("\non:") : wf.index("\npermissions:")]
-    assert "branches: [claude/shard-hosts-run]" in head and "workflow_dispatch" in head
+    assert "branches: [claude/shard-hosts-run, profile/try-shard-hosts-tunnel]" in head
+    assert "workflow_dispatch" in head
     assert "pull_request" not in head and "main" not in head
     assert "slot: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]" in wf and "SLOTS: 10" in wf
     # a spare builds nothing; only the elected roles run
-    assert wf.count("if: env.ROLE != 'spare'") == 5
-    assert "if: env.ROLE == 'hub'" in wf and "if: startsWith(env.ROLE, 'shard')" in wf
+    real = " && env.TUNNEL_ONLY != 'true'"
+    assert wf.count(f"if: env.ROLE != 'spare'{real}\n") == 5
+    assert f"if: env.ROLE == 'hub'{real}\n" in wf
+    assert f"if: startsWith(env.ROLE, 'shard'){real}\n" in wf
+    # the dry run (tunnel only) builds and times nothing, and may fail without a red run
+    dry = "github.ref_name == 'profile/try-shard-hosts-tunnel'"
+    assert f"continue-on-error: ${{{{ {dry} }}}}" in wf and f"TUNNEL_ONLY: ${{{{ {dry} }}}}" in wf
+    assert wf.count("cargo build") == 1 and wf.count("shard_hosts ") == 2
     assert "touch peers/COMPLETE" in wf
     teardown = wf[wf.index("- name: Remove the WireGuard interface and key") :]
     assert "if: always()" in teardown.split("run:")[0]
