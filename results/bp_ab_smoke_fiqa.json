@@ -1,0 +1,386 @@
+{
+  "generated_at": "2026-12-21T06:19:42+00:00",
+  "dataset": "fiqa",
+  "machine": {
+    "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+    "python": "3.12.3",
+    "machine": "x86_64",
+    "cpu_busy_at_start": 0.0,
+    "loadavg_at_start": [
+      0.99267578125,
+      0.33056640625,
+      0.11572265625
+    ],
+    "rayon_threads": "all",
+    "extension_build": "release",
+    "cpu": "AMD EPYC 9V45 96-Core Processor",
+    "cores": 4,
+    "cpu_simd_flags": [
+      "sse4_2",
+      "avx",
+      "avx2",
+      "fma",
+      "avx512f",
+      "avx512bw",
+      "avx512vl"
+    ],
+    "memory_gb": 15.609260559082031,
+    "lscpu": {
+      "CPU(s)": "4",
+      "Model name": "AMD EPYC 9V45 96-Core Processor",
+      "Thread(s) per core": "2",
+      "Core(s) per socket": "2",
+      "Socket(s)": "1",
+      "Hypervisor vendor": "Microsoft",
+      "L1d cache": "96 KiB (2 instances)",
+      "L1i cache": "64 KiB (2 instances)",
+      "L2 cache": "2 MiB (2 instances)",
+      "L3 cache": "32 MiB (1 instance)"
+    },
+    "cpu_topology": [
+      "CPU NODE SOCKET CORE L1d:L1i:L2:L3 ONLINE",
+      "  0    0      0    0 0:0:0:0          yes",
+      "  1    0      0    0 0:0:0:0          yes",
+      "  2    0      0    1 1:1:1:0          yes",
+      "  3    0      0    1 1:1:1:0          yes"
+    ],
+    "heavy_processes": []
+  },
+  "phase": "done",
+  "argv": [
+    "fiqa",
+    "--out",
+    "bp_ab_smoke_fiqa",
+    "--rounds",
+    "2",
+    "--paired-passes",
+    "1"
+  ],
+  "params": {
+    "k1": 0.9,
+    "b": 0.4,
+    "lucene_norms": false,
+    "block_size": 128
+  },
+  "k": 10,
+  "arms": [
+    "maxscore+nt+pf8",
+    "block_maxscore+nt+pf8",
+    "block_max"
+  ],
+  "bp_params": {
+    "min_df": 2,
+    "iterations": 20,
+    "depth": null
+  },
+  "rounds": 2,
+  "paired_passes": 1,
+  "note": "one thread, one query at a time, the Rust evaluation timed inside Rust; ratios are BP over the original order within this run; counters are exact",
+  "peak_rss_kib": 170856,
+  "is_packed": false,
+  "docs": 57638,
+  "postings": 3700497,
+  "queries": 648,
+  "build_s": 1.9040821290000167,
+  "bp": {
+    "terms": 27249,
+    "postings": 3660733,
+    "depth": 10,
+    "splits": 1023,
+    "swaps": 1604540,
+    "wall_s": 1.9988878910000096,
+    "cpu_s": 5.561650026,
+    "permute_s": 0.05737759399997344,
+    "maxrss_kib_after": 158156
+  },
+  "log_gap_bits": {
+    "orig": 15447261.114383196,
+    "bp": 12740030.40992909
+  },
+  "packed_bytes": {
+    "orig": {
+      "doc_bytes": 3592208,
+      "tf_bytes": 1294003,
+      "postings": 3700497
+    },
+    "bp": {
+      "doc_bytes": 3701248,
+      "tf_bytes": 1161794,
+      "postings": 3700497
+    }
+  },
+  "packed_ratio": 0.9952582890914862,
+  "exact": {
+    "maxscore+nt+pf8": {
+      "mismatches": 0,
+      "identical": 648,
+      "tie_only": 0
+    },
+    "block_maxscore+nt+pf8": {
+      "mismatches": 0,
+      "identical": 648,
+      "tie_only": 0
+    },
+    "block_max": {
+      "mismatches": 0,
+      "identical": 648,
+      "tie_only": 0
+    },
+    "arms_against_exhaustive": {
+      "maxscore+nt+pf8": 0,
+      "block_maxscore+nt+pf8": 0,
+      "block_max": 0
+    }
+  },
+  "work": {
+    "maxscore+nt+pf8": {
+      "steps": {
+        "orig": 4750373,
+        "bp": 4646471,
+        "ratio": 0.9781276122948661,
+        "ratio_slowest_1pct": 0.9712893633790707
+      },
+      "scored": {
+        "orig": 161697,
+        "bp": 210922,
+        "ratio": 1.3044274167115035,
+        "ratio_slowest_1pct": 1.4785046728971962
+      },
+      "postings_scored": {
+        "orig": 423399,
+        "bp": 516373,
+        "ratio": 1.2195895597297113,
+        "ratio_slowest_1pct": 1.2857816923560867
+      },
+      "block_skips": {
+        "orig": 4588676,
+        "bp": 4435549,
+        "ratio": 0.9666293719582729,
+        "ratio_slowest_1pct": 0.9673706632008375
+      },
+      "range_skips": {
+        "orig": 0,
+        "bp": 0,
+        "ratio": null,
+        "ratio_slowest_1pct": null
+      },
+      "doc_skips": {
+        "orig": 0,
+        "bp": 0,
+        "ratio": null,
+        "ratio_slowest_1pct": null
+      },
+      "seeks": {
+        "orig": 1860176,
+        "bp": 1537580,
+        "ratio": 0.8265777001746072,
+        "ratio_slowest_1pct": 0.8994457476179603
+      },
+      "postings_skipped": {
+        "orig": 23820133,
+        "bp": 20216269,
+        "ratio": 0.8487051268773352,
+        "ratio_slowest_1pct": 0.7804713763353683
+      }
+    },
+    "block_maxscore+nt+pf8": {
+      "steps": {
+        "orig": 4748511,
+        "bp": 4641088,
+        "ratio": 0.9773775400330756,
+        "ratio_slowest_1pct": 0.9711947720660944
+      },
+      "scored": {
+        "orig": 156637,
+        "bp": 201918,
+        "ratio": 1.2890824007099217,
+        "ratio_slowest_1pct": 1.4732895970009372
+      },
+      "postings_scored": {
+        "orig": 418339,
+        "bp": 507369,
+        "ratio": 1.2128178343400926,
+        "ratio_slowest_1pct": 1.2848151062155784
+      },
+      "block_skips": {
+        "orig": 3614438,
+        "bp": 3378253,
+        "ratio": 0.9346551248077848,
+        "ratio_slowest_1pct": 0.9653307540266621
+      },
+      "range_skips": {
+        "orig": 937,
+        "bp": 1281,
+        "ratio": 1.367129135538954,
+        "ratio_slowest_1pct": 2.5714285714285716
+      },
+      "doc_skips": {
+        "orig": 977436,
+        "bp": 1060917,
+        "ratio": 1.085408149484979,
+        "ratio_slowest_1pct": 0.9794345784854052
+      },
+      "seeks": {
+        "orig": 1861113,
+        "bp": 1538861,
+        "ratio": 0.8268498473762743,
+        "ratio_slowest_1pct": 0.8996886674968867
+      },
+      "postings_skipped": {
+        "orig": 23821995,
+        "bp": 20221652,
+        "ratio": 0.8488647571288634,
+        "ratio_slowest_1pct": 0.7805011372732875
+      }
+    },
+    "block_max": {
+      "steps": {
+        "orig": 4260413,
+        "bp": 3407145,
+        "ratio": 0.7997217640637188,
+        "ratio_slowest_1pct": 0.8176813881662915
+      },
+      "scored": {
+        "orig": 544335,
+        "bp": 616582,
+        "ratio": 1.1327252519128845,
+        "ratio_slowest_1pct": 1.0037155762785954
+      },
+      "postings_scored": {
+        "orig": 2168447,
+        "bp": 2351740,
+        "ratio": 1.0845273137872404,
+        "ratio_slowest_1pct": 0.9729057349889733
+      },
+      "block_skips": {
+        "orig": 496662,
+        "bp": 582041,
+        "ratio": 1.1719056420664355,
+        "ratio_slowest_1pct": 1.4290588386764516
+      },
+      "range_skips": {
+        "orig": 0,
+        "bp": 0,
+        "ratio": null,
+        "ratio_slowest_1pct": null
+      },
+      "doc_skips": {
+        "orig": 0,
+        "bp": 0,
+        "ratio": null,
+        "ratio_slowest_1pct": null
+      },
+      "seeks": {
+        "orig": 13150368,
+        "bp": 10080194,
+        "ratio": 0.7665332255340687,
+        "ratio_slowest_1pct": 0.8416182365606456
+      },
+      "postings_skipped": {
+        "orig": 28761282,
+        "bp": 28545786,
+        "ratio": 0.9925074271724049,
+        "ratio_slowest_1pct": 1.00366714718602
+      }
+    }
+  },
+  "times": {
+    "maxscore+nt+pf8": {
+      "orig": {
+        "mean_ms": 0.2978624760802469,
+        "p50_ms": 0.249938,
+        "p99_ms": 0.963291,
+        "p999_ms": 1.4419445
+      },
+      "bp": {
+        "mean_ms": 0.28203030478395064,
+        "p50_ms": 0.23400900000000002,
+        "p99_ms": 0.918383,
+        "p999_ms": 1.4142375
+      },
+      "ratio_total": 0.9468473790165132,
+      "ratio_p99": 0.9533806502915525,
+      "ratio_slowest_1pct": 0.9407465644603868,
+      "median_query_ratio": 0.951827298858733,
+      "slowest_1pct_queries": 6
+    },
+    "block_maxscore+nt+pf8": {
+      "orig": {
+        "mean_ms": 0.4382396026234568,
+        "p50_ms": 0.3550465,
+        "p99_ms": 1.529181,
+        "p999_ms": 2.3549895000000003
+      },
+      "bp": {
+        "mean_ms": 0.42974137808641977,
+        "p50_ms": 0.33959300000000003,
+        "p99_ms": 1.5013595,
+        "p999_ms": 2.384063
+      },
+      "ratio_total": 0.9806082688872396,
+      "ratio_p99": 0.981806274077431,
+      "ratio_slowest_1pct": 0.9670094333470561,
+      "median_query_ratio": 0.9708718202158471,
+      "slowest_1pct_queries": 6
+    },
+    "block_max": {
+      "orig": {
+        "mean_ms": 0.8549293587962963,
+        "p50_ms": 0.6979044999999999,
+        "p99_ms": 3.02029,
+        "p999_ms": 4.761031
+      },
+      "bp": {
+        "mean_ms": 0.7476653070987654,
+        "p50_ms": 0.5822350000000001,
+        "p99_ms": 2.948867,
+        "p999_ms": 4.437867499999999
+      },
+      "ratio_total": 0.8745346026617287,
+      "ratio_p99": 0.9763522708084322,
+      "ratio_slowest_1pct": 0.8552254617295179,
+      "median_query_ratio": 0.8297679194404755,
+      "slowest_1pct_queries": 6
+    }
+  },
+  "against_baseline": {
+    "maxscore+nt+pf8": {
+      "ratio_total": 0.9468473790165132,
+      "ratio_p99": 0.9533806502915525,
+      "ratio_slowest_1pct": 0.9407465644603868
+    },
+    "block_maxscore+nt+pf8": {
+      "ratio_total": 1.4427509760264112,
+      "ratio_p99": 1.5585731622116266,
+      "ratio_slowest_1pct": 1.4828728541371654
+    },
+    "block_max": {
+      "ratio_total": 2.510102369851171,
+      "ratio_p99": 3.0612421376302694,
+      "ratio_slowest_1pct": 2.8056811295104254
+    }
+  },
+  "paired": {
+    "maxscore+nt+pf8": {
+      "first_touch": 0.9409663126917063,
+      "all_four": 0.9440125923828959,
+      "first_touch_slowest_1pct": 0.9736964404933152,
+      "all_four_slowest_1pct": 0.974335095499747,
+      "mismatches": 0
+    },
+    "block_maxscore+nt+pf8": {
+      "first_touch": 0.9525349414854298,
+      "all_four": 0.9536809984634312,
+      "first_touch_slowest_1pct": 0.9586207850563843,
+      "all_four_slowest_1pct": 0.956060925621534,
+      "mismatches": 0
+    },
+    "block_max": {
+      "first_touch": 0.7989045043427043,
+      "all_four": 0.7983352199855639,
+      "first_touch_slowest_1pct": 0.8109935053333429,
+      "all_four_slowest_1pct": 0.8138685033658614,
+      "mismatches": 0
+    }
+  }
+}

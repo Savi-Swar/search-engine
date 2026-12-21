@@ -8,7 +8,8 @@ use rayon::prelude::*;
 
 use searchcore::hnsw::{Hnsw as RsHnsw, HnswParams, Metric, Storage};
 use searchcore::inverted_index::{
-    Bm25Params, CollectionStats, EvalStats, IndexBuilder, InvertedIndex as RsIndex, thread_cpu_ns,
+    Bm25Params, BpParams, CollectionStats, EvalStats, IndexBuilder, InvertedIndex as RsIndex,
+    thread_cpu_ns,
 };
 use searchcore::query::{Autocomplete as RsAutocomplete, Speller as RsSpeller};
 use std::collections::HashMap;
@@ -128,6 +129,27 @@ impl PyInvertedIndex {
                 Ok(())
             }
             _ => Err(PyValueError::new_err("call build() first")),
+        }
+    }
+
+    /// A built index with the default switches.
+    fn from_built(idx: RsIndex, k1: f32, b: f32) -> Self {
+        PyInvertedIndex {
+            state: Some(IndexState::Built(idx)),
+            k1,
+            b,
+            lucene_norms: AtomicBool::new(false),
+            block_max: AtomicBool::new(false),
+            maxscore: AtomicBool::new(true),
+            block_maxscore: AtomicBool::new(false),
+            prefetch: std::sync::atomic::AtomicU8::new(0),
+            norm_table: AtomicBool::new(false),
+            fused_pivot: AtomicBool::new(false),
+            tiers: std::sync::atomic::AtomicU32::new(0),
+            ranges: std::sync::atomic::AtomicU8::new(0),
+            range_mass: AtomicBool::new(false),
+            range_min: std::sync::atomic::AtomicU32::new(0),
+            tombstones: RwLock::default(),
         }
     }
 
@@ -504,6 +526,65 @@ impl PyInvertedIndex {
     /// where a raw one has `docs` and `tfs`.
     fn section_bytes(&self) -> PyResult<Vec<(&'static str, usize)>> {
         Ok(self.built()?.section_bytes())
+    }
+
+    /// A new document order by recursive graph bisection (BP): returns
+    /// `(order, stats)` with `order[new] = old`, for `permuted`. Terms with
+    /// fewer than `min_df` documents are left out; `iterations` rounds of
+    /// swaps per split at most; `depth` levels of splits (None:
+    /// log2(documents) - 5). Deterministic. `stats` has `terms`, `postings`
+    /// (the forward index), `depth`, `splits` and `swaps`.
+    #[pyo3(signature = (min_df = 2, iterations = 20, depth = None))]
+    fn bp_order<'py>(
+        &self,
+        py: Python<'py>,
+        min_df: usize,
+        iterations: usize,
+        depth: Option<usize>,
+    ) -> PyResult<(Vec<u32>, Bound<'py, pyo3::types::PyDict>)> {
+        let idx = self.built()?;
+        let p = BpParams {
+            min_df,
+            iterations,
+            depth,
+        };
+        let (order, st) = py.detach(|| idx.bp_order(p));
+        let d = pyo3::types::PyDict::new(py);
+        d.set_item("terms", st.terms)?;
+        d.set_item("postings", st.postings)?;
+        d.set_item("depth", st.depth)?;
+        d.set_item("splits", st.splits)?;
+        d.set_item("swaps", st.swaps)?;
+        Ok((order, d))
+    }
+
+    /// The same index with document `order[i]` renumbered `i`: the same
+    /// documents, terms and postings, so every search returns the same
+    /// documents with the same scores (equal scores are ordered by the new
+    /// ids). Packed when this index is; k1, b and lucene_norms copied, the
+    /// other switches at their defaults. Refused while documents are deleted.
+    fn permuted(&self, py: Python<'_>, order: Vec<u32>) -> PyResult<Self> {
+        let idx = self.built()?;
+        if self.tomb().count > 0 {
+            return Err(PyValueError::new_err(
+                "cannot renumber an index with deleted documents",
+            ));
+        }
+        let re = py
+            .detach(|| idx.permuted(&order))
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let mut out = PyInvertedIndex::from_built(re, self.k1, self.b);
+        out.lucene_norms = AtomicBool::new(self.lucene_norms.load(AtomicOrdering::Relaxed));
+        Ok(out)
+    }
+
+    /// BP's cost estimate of the current order in bits: log2 of every gap
+    /// between a term's consecutive documents, over the terms with at least
+    /// `min_df` documents (and fewer than all).
+    #[pyo3(signature = (min_df = 2))]
+    fn log_gap_bits(&self, py: Python<'_>, min_df: usize) -> PyResult<f64> {
+        let idx = self.built()?;
+        Ok(py.detach(|| idx.log_gap_bits(min_df)))
     }
 
     /// What the postings would take delta-encoded and bit-packed in blocks of

@@ -1,0 +1,414 @@
+{
+ "what": "Document order by recursive graph bisection (BP) against the original order on HotpotQA (5.2M passages) and NQ (2.7M), k = 10, one thread: does any evaluator on BP order beat maxscore+nt+pf8 on the original order on the slowest 1%, with every top 10 exact?",
+ "run": {
+  "measure": "uv sync --reinstall-package search-engine && uv run --no-sync python -m search_engine.bench.bp_ab DATASET --out bp_ab_DATASET --rounds 4 --paired-passes 1; one offload job per dataset (ubuntu-24.04, 4 vCPUs, release build); every arm on both orders in one process",
+  "order": "uv sync --reinstall-package search-engine && uv run --no-sync python -m search_engine.bench.bp_ab DATASET --out bp_ab_DATASET_order --order-only; one more offload job per dataset, on whatever runner it gets: the BP order's sha256 must repeat",
+  "datasets": [
+   "hotpotqa",
+   "nq"
+  ],
+  "queries": "every judged test query (HotpotQA 7,405, NQ 3,452)",
+  "bp": {
+   "min_df": 2,
+   "iterations": 20,
+   "depth": "log2(documents) - 5"
+  }
+ },
+ "pushed_before_the_run": true,
+ "measures": {
+  "exact": "per query and arm, the top 10 on BP order mapped back to the original ids against the original's: the same scores bit for bit and the same documents above the 10th score; documents tied at the 10th score may differ, since ties follow the internal id, and are counted apart (identical, tie_only), not claimed",
+  "work": "exact EvalStats counters per query (steps, scored, skips)",
+  "time": "rounds of whole passes, each arm on both orders, the order that leads alternating and the arms rotating; per query the median over rounds; ratio of summed times BP over original, overall and over the original's slowest 1%; then one pass timing each query four times back to back (original, BP, BP, original, mirrored on every other query)",
+  "cost": "BP's wall and CPU seconds, peak resident memory of the process, packed postings size in both orders (packed_estimate), BP's gap-cost estimate before and after"
+ },
+ "arms": {
+  "maxscore+nt+pf8": "plain MaxScore with the norm table and prefetch 8, the baseline since the 50M arms run",
+  "block_maxscore+nt+pf8": "block-max MaxScore with the same switches (slower than the baseline at 50M in the original order)",
+  "block_max": "block-max WAND"
+ },
+ "basis": {
+  "sizing_dbpedia": {
+   "file": "results/bp_ab_size_dbpedia.json",
+   "offload_run": 50740433462,
+   "sha": "cb8580b1e7dad175c524dbf3a960e3e392c0894a",
+   "note": "DBPedia-entity, 4,635,922 documents, the nearest BEIR corpus in size to HotpotQA that the prediction does not claim; only 50 queries (a seeded sample), so its time ratios are rough",
+   "docs": 4635922,
+   "queries": 50,
+   "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+   "packed_ratio": 0.9367313267387285,
+   "gap_ratio": 0.6395151829264764,
+   "bp_wall_s": 270.047580285,
+   "peak_rss_gib": 4.5725250244140625,
+   "steps_ratio": {
+    "maxscore+nt+pf8": 1.0614768113450308,
+    "block_maxscore+nt+pf8": 1.0202220429683424,
+    "block_max": 0.47380599293261233
+   },
+   "time_ratio": {
+    "maxscore+nt+pf8": 0.8360906672571877,
+    "block_maxscore+nt+pf8": 0.8760974327768712,
+    "block_max": 0.5043986980232325
+   },
+   "slow_ratio": {
+    "maxscore+nt+pf8": 0.778697538003046,
+    "block_maxscore+nt+pf8": 0.8400787896288179,
+    "block_max": 0.48669738803120177
+   },
+   "against_baseline_slow": {
+    "maxscore+nt+pf8": 0.778697538003046,
+    "block_maxscore+nt+pf8": 1.3118612248966168,
+    "block_max": 1.0639852733326791
+   },
+   "paired_first_touch": {
+    "maxscore+nt+pf8": 0.8351409621485739,
+    "block_maxscore+nt+pf8": 0.8725251147703692,
+    "block_max": 0.5067152380409529
+   },
+   "tie_only": {
+    "maxscore+nt+pf8": 4,
+    "block_maxscore+nt+pf8": 4,
+    "block_max": 4
+   },
+   "mismatches": 0
+  },
+  "smoke": {
+   "offload_run": 50741853590,
+   "sha": "cb8580b1e7dad175c524dbf3a960e3e392c0894a",
+   "files": {
+    "scifact": {
+     "docs": 5183,
+     "queries": 300,
+     "cpu": "AMD EPYC 9V45 96-Core Processor",
+     "packed_ratio": 1.055072442254023,
+     "gap_ratio": 0.851540466397407,
+     "bp_wall_s": 0.4094253660000078,
+     "peak_rss_gib": 0.048145294189453125,
+     "steps_ratio": {
+      "maxscore+nt+pf8": 1.0720501658620676,
+      "block_maxscore+nt+pf8": 1.0713265971961323,
+      "block_max": 0.9337981418123608
+     },
+     "time_ratio": {
+      "maxscore+nt+pf8": 1.0509832911796524,
+      "block_maxscore+nt+pf8": 1.0405367569389061,
+      "block_max": 0.8978784207626243
+     },
+     "slow_ratio": {
+      "maxscore+nt+pf8": 1.072430498859197,
+      "block_maxscore+nt+pf8": 1.0434276873645278,
+      "block_max": 0.8769409777997446
+     },
+     "against_baseline_slow": {
+      "maxscore+nt+pf8": 1.072430498859197,
+      "block_maxscore+nt+pf8": 1.835695450562217,
+      "block_max": 1.9246481277060379
+     },
+     "paired_first_touch": {
+      "maxscore+nt+pf8": 1.0291689610340249,
+      "block_maxscore+nt+pf8": 1.0450653257347269,
+      "block_max": 0.8937506364902518
+     },
+     "tie_only": {
+      "maxscore+nt+pf8": 1,
+      "block_maxscore+nt+pf8": 1,
+      "block_max": 1
+     },
+     "mismatches": 0
+    },
+    "nfcorpus": {
+     "docs": 3633,
+     "queries": 323,
+     "cpu": "AMD EPYC 9V45 96-Core Processor",
+     "packed_ratio": 1.0282125169022192,
+     "gap_ratio": 0.9272720102562034,
+     "bp_wall_s": 0.264110052999996,
+     "peak_rss_gib": 0.041751861572265625,
+     "steps_ratio": {
+      "maxscore+nt+pf8": 0.9988428977355948,
+      "block_maxscore+nt+pf8": 0.997793793204883,
+      "block_max": 0.9680900654019465
+     },
+     "time_ratio": {
+      "maxscore+nt+pf8": 0.9862979108652644,
+      "block_maxscore+nt+pf8": 0.9992320957209825,
+      "block_max": 0.9706677914824572
+     },
+     "slow_ratio": {
+      "maxscore+nt+pf8": 0.924428939280671,
+      "block_maxscore+nt+pf8": 0.9317188260701313,
+      "block_max": 0.9632023815852426
+     },
+     "against_baseline_slow": {
+      "maxscore+nt+pf8": 0.924428939280671,
+      "block_maxscore+nt+pf8": 1.1920358833790183,
+      "block_max": 2.0357006395880055
+     },
+     "paired_first_touch": {
+      "maxscore+nt+pf8": 1.0000807105334264,
+      "block_maxscore+nt+pf8": 0.9864815880305198,
+      "block_max": 0.9628162279758062
+     },
+     "tie_only": {
+      "maxscore+nt+pf8": 4,
+      "block_maxscore+nt+pf8": 4,
+      "block_max": 4
+     },
+     "mismatches": 0
+    },
+    "fiqa": {
+     "docs": 57638,
+     "queries": 648,
+     "cpu": "AMD EPYC 9V45 96-Core Processor",
+     "packed_ratio": 0.9952582890914862,
+     "gap_ratio": 0.8247436432641537,
+     "bp_wall_s": 1.9988878910000096,
+     "peak_rss_gib": 0.16294097900390625,
+     "steps_ratio": {
+      "maxscore+nt+pf8": 0.9781276122948661,
+      "block_maxscore+nt+pf8": 0.9773775400330756,
+      "block_max": 0.7997217640637188
+     },
+     "time_ratio": {
+      "maxscore+nt+pf8": 0.9468473790165132,
+      "block_maxscore+nt+pf8": 0.9806082688872396,
+      "block_max": 0.8745346026617287
+     },
+     "slow_ratio": {
+      "maxscore+nt+pf8": 0.9407465644603868,
+      "block_maxscore+nt+pf8": 0.9670094333470561,
+      "block_max": 0.8552254617295179
+     },
+     "against_baseline_slow": {
+      "maxscore+nt+pf8": 0.9407465644603868,
+      "block_maxscore+nt+pf8": 1.4828728541371654,
+      "block_max": 2.8056811295104254
+     },
+     "paired_first_touch": {
+      "maxscore+nt+pf8": 0.9409663126917063,
+      "block_maxscore+nt+pf8": 0.9525349414854298,
+      "block_max": 0.7989045043427043
+     },
+     "tie_only": {
+      "maxscore+nt+pf8": 0,
+      "block_maxscore+nt+pf8": 0,
+      "block_max": 0
+     },
+     "mismatches": 0
+    },
+    "fiqa_packed": {
+     "docs": 57638,
+     "queries": 648,
+     "cpu": "AMD EPYC 9V45 96-Core Processor",
+     "packed_ratio": 0.9952582890914862,
+     "gap_ratio": 0.8247436432641537,
+     "bp_wall_s": 1.7729280199999948,
+     "peak_rss_gib": 0.174713134765625,
+     "steps_ratio": {
+      "maxscore+nt+pf8": 0.9781276122948661,
+      "block_maxscore+nt+pf8": 0.9773775400330756,
+      "block_max": 0.7997217640637188
+     },
+     "time_ratio": {
+      "maxscore+nt+pf8": 0.9342634796450848,
+      "block_maxscore+nt+pf8": 0.9412689936602578,
+      "block_max": 0.8472494976362787
+     },
+     "slow_ratio": {
+      "maxscore+nt+pf8": 0.9353053260103926,
+      "block_maxscore+nt+pf8": 0.953668216784427,
+      "block_max": 0.8668099429438725
+     },
+     "against_baseline_slow": {
+      "maxscore+nt+pf8": 0.9353053260103926,
+      "block_maxscore+nt+pf8": 1.3855153345170663,
+      "block_max": 2.6316417598912585
+     },
+     "paired_first_touch": {
+      "maxscore+nt+pf8": 0.9423674507964597,
+      "block_maxscore+nt+pf8": 0.9479938357306739,
+      "block_max": 0.8135834278923187
+     },
+     "tie_only": {
+      "maxscore+nt+pf8": 0,
+      "block_maxscore+nt+pf8": 0,
+      "block_max": 0
+     },
+     "mismatches": 0
+    }
+   },
+   "note": "two rounds and one paired pass each; on these small corpora BP gains little and makes the packed postings of SciFact and NFCorpus larger, so the bounds come from the DBPedia sizing"
+  }
+ },
+ "expectations": "Plain MaxScore's steps barely depend on the order (DBPedia 1.06), so its gain, if any, is memory locality: DBPedia 0.84 of the time on 50 queries. Block-max WAND is where BP should act (DBPedia 0.47 of the steps, 0.50 of the time). NQ's original order already keeps an article's passages together, so its gains should be smaller than HotpotQA's; the bounds are the same on both.",
+ "claims": [
+  {
+   "id": "exact_hotpotqa",
+   "what": "hotpotqa: top-10 mismatches in every check of the measurement",
+   "op": "eq",
+   "bound": 0
+  },
+  {
+   "id": "bp_repeat_hotpotqa",
+   "what": "hotpotqa: the two jobs' BP orders differ (0: same sha256)",
+   "op": "eq",
+   "bound": 0
+  },
+  {
+   "id": "packed_hotpotqa",
+   "what": "hotpotqa: packed postings on BP order over the original's",
+   "op": "le",
+   "bound": 0.96
+  },
+  {
+   "id": "gap_hotpotqa",
+   "what": "hotpotqa: BP's gap-cost estimate after over before",
+   "op": "le",
+   "bound": 0.75
+  },
+  {
+   "id": "ms_total_hotpotqa",
+   "what": "hotpotqa: maxscore+nt+pf8 on BP order, time over the original's",
+   "op": "le",
+   "bound": 0.95
+  },
+  {
+   "id": "ms_slow_hotpotqa",
+   "what": "hotpotqa: maxscore+nt+pf8 on BP order, slowest 1% over the original's",
+   "op": "le",
+   "bound": 0.95
+  },
+  {
+   "id": "ms_steps_lo_hotpotqa",
+   "what": "hotpotqa: maxscore+nt+pf8 steps on BP order over the original's, at least",
+   "op": "ge",
+   "bound": 0.9
+  },
+  {
+   "id": "ms_steps_hi_hotpotqa",
+   "what": "hotpotqa: and at most",
+   "op": "le",
+   "bound": 1.15
+  },
+  {
+   "id": "bmw_steps_hotpotqa",
+   "what": "hotpotqa: block-max WAND steps on BP order over the original's",
+   "op": "le",
+   "bound": 0.7
+  },
+  {
+   "id": "bmw_total_hotpotqa",
+   "what": "hotpotqa: block-max WAND on BP order, time over the original's",
+   "op": "le",
+   "bound": 0.75
+  },
+  {
+   "id": "bms_behind_hotpotqa",
+   "what": "hotpotqa: block-max MaxScore on BP order is still slower than maxscore+nt+pf8 on BP order (its time over the baseline's, over the baseline on BP's)",
+   "op": "ge",
+   "bound": 1.0
+  },
+  {
+   "id": "paired_agree_hotpotqa",
+   "what": "hotpotqa: maxscore+nt+pf8's paired first-touch ratio minus its rounds ratio, absolute",
+   "op": "le",
+   "bound": 0.05
+  },
+  {
+   "id": "exact_nq",
+   "what": "nq: top-10 mismatches in every check of the measurement",
+   "op": "eq",
+   "bound": 0
+  },
+  {
+   "id": "bp_repeat_nq",
+   "what": "nq: the two jobs' BP orders differ (0: same sha256)",
+   "op": "eq",
+   "bound": 0
+  },
+  {
+   "id": "packed_nq",
+   "what": "nq: packed postings on BP order over the original's",
+   "op": "le",
+   "bound": 0.96
+  },
+  {
+   "id": "gap_nq",
+   "what": "nq: BP's gap-cost estimate after over before",
+   "op": "le",
+   "bound": 0.75
+  },
+  {
+   "id": "ms_total_nq",
+   "what": "nq: maxscore+nt+pf8 on BP order, time over the original's",
+   "op": "le",
+   "bound": 0.95
+  },
+  {
+   "id": "ms_slow_nq",
+   "what": "nq: maxscore+nt+pf8 on BP order, slowest 1% over the original's",
+   "op": "le",
+   "bound": 0.95
+  },
+  {
+   "id": "ms_steps_lo_nq",
+   "what": "nq: maxscore+nt+pf8 steps on BP order over the original's, at least",
+   "op": "ge",
+   "bound": 0.9
+  },
+  {
+   "id": "ms_steps_hi_nq",
+   "what": "nq: and at most",
+   "op": "le",
+   "bound": 1.15
+  },
+  {
+   "id": "bmw_steps_nq",
+   "what": "nq: block-max WAND steps on BP order over the original's",
+   "op": "le",
+   "bound": 0.7
+  },
+  {
+   "id": "bmw_total_nq",
+   "what": "nq: block-max WAND on BP order, time over the original's",
+   "op": "le",
+   "bound": 0.75
+  },
+  {
+   "id": "bms_behind_nq",
+   "what": "nq: block-max MaxScore on BP order is still slower than maxscore+nt+pf8 on BP order (its time over the baseline's, over the baseline on BP's)",
+   "op": "ge",
+   "bound": 1.0
+  },
+  {
+   "id": "paired_agree_nq",
+   "what": "nq: maxscore+nt+pf8's paired first-touch ratio minus its rounds ratio, absolute",
+   "op": "le",
+   "bound": 0.05
+  },
+  {
+   "id": "best_slow_hotpotqa",
+   "what": "hotpotqa: the best arm on BP order, slowest 1% over maxscore+nt+pf8 on the original order",
+   "op": "le",
+   "bound": 0.85
+  },
+  {
+   "id": "bp_wall_hotpotqa",
+   "what": "hotpotqa: BP's wall seconds on the runner, the larger of the two jobs",
+   "op": "le",
+   "bound": 600
+  },
+  {
+   "id": "bp_rss_hotpotqa",
+   "what": "hotpotqa: peak resident GiB of either job",
+   "op": "le",
+   "bound": 8.0
+  }
+ ],
+ "decision": "If best_slow_hotpotqa and exact_hotpotqa hold, the 50M run comes next, with its own prediction: the best arm on BP order against maxscore+nt+pf8 on the original order at one, two and four client threads, and BP's wall time and peak memory at 50M on a 16 GB runner as claims, since the forward index alone may not fit. If best_slow_hotpotqa misses, BP stays a compression and build option (results and sizes reported) and the 50M p99 needs another lever.",
+ "smoke_runs_disclosed": [
+  "offload 50740415971 at cb8580b: died in the SciFact download (connection timed out) after the Rust and Python tests passed; no result",
+  "offload 50740433462 at cb8580b: DBPedia sizing, the basis above",
+  "offload 50741853590 at cb8580b: SciFact, NFCorpus, FiQA and FiQA packed, the basis above",
+  "no local timing runs; local runs were unit tests only"
+ ]
+}

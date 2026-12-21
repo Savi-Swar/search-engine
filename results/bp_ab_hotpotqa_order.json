@@ -1,0 +1,111 @@
+{
+  "generated_at": "2026-12-21T08:40:31+00:00",
+  "dataset": "hotpotqa",
+  "machine": {
+    "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+    "python": "3.12.3",
+    "machine": "x86_64",
+    "cpu_busy_at_start": 0.0,
+    "loadavg_at_start": [
+      0.58056640625,
+      0.48388671875,
+      0.21630859375
+    ],
+    "rayon_threads": "all",
+    "extension_build": "release",
+    "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+    "cores": 4,
+    "cpu_simd_flags": [
+      "sse4_2",
+      "avx",
+      "avx2",
+      "fma",
+      "avx512f",
+      "avx512bw",
+      "avx512vl"
+    ],
+    "memory_gb": 15.608295440673828,
+    "lscpu": {
+      "CPU(s)": "4",
+      "Model name": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "Thread(s) per core": "2",
+      "Core(s) per socket": "2",
+      "Socket(s)": "1",
+      "Hypervisor vendor": "Microsoft",
+      "L1d cache": "96 KiB (2 instances)",
+      "L1i cache": "64 KiB (2 instances)",
+      "L2 cache": "4 MiB (2 instances)",
+      "L3 cache": "260 MiB (1 instance)"
+    },
+    "cpu_topology": [
+      "CPU NODE SOCKET CORE L1d:L1i:L2:L3 ONLINE    MAXMHZ   MINMHZ       MHZ",
+      "  0    0      0    0 0:0:0:0          yes 2300.0000 800.0000 2996.9431",
+      "  1    0      0    0 0:0:0:0          yes 2300.0000 800.0000 2981.4141",
+      "  2    0      0    1 1:1:1:0          yes 2300.0000 800.0000 2999.4551",
+      "  3    0      0    1 1:1:1:0          yes 2300.0000 800.0000 2999.6450"
+    ],
+    "heavy_processes": []
+  },
+  "phase": "done",
+  "argv": [
+    "hotpotqa",
+    "--out",
+    "bp_ab_hotpotqa_order",
+    "--order-only"
+  ],
+  "params": {
+    "k1": 0.9,
+    "b": 0.4,
+    "lucene_norms": false,
+    "block_size": 128
+  },
+  "k": 10,
+  "arms": [
+    "maxscore+nt+pf8",
+    "block_maxscore+nt+pf8",
+    "block_max"
+  ],
+  "bp_params": {
+    "min_df": 2,
+    "iterations": 20,
+    "depth": null
+  },
+  "rounds": 6,
+  "paired_passes": 2,
+  "note": "one thread, one query at a time, the Rust evaluation timed inside Rust; ratios are BP over the original order within this run; counters are exact",
+  "peak_rss_kib": 4934820,
+  "is_packed": false,
+  "docs": 5233329,
+  "postings": 134387556,
+  "queries": 7405,
+  "build_s": 137.84208153499998,
+  "bp": {
+    "terms": 1039380,
+    "postings": 132793882,
+    "depth": 17,
+    "splits": 131071,
+    "swaps": 106324020,
+    "wall_s": 283.23728687500005,
+    "cpu_s": 889.074406338,
+    "permute_s": 6.618902360999982,
+    "order_sha256": "191b76fb8de790d397267166278de875c93b199bee709faaa316aa53cf929c0b",
+    "maxrss_kib_after": 4934820
+  },
+  "log_gap_bits": {
+    "orig": 887410392.2372005,
+    "bp": 558817889.7211944
+  },
+  "packed_bytes": {
+    "orig": {
+      "doc_bytes": 190793566,
+      "tf_bytes": 37849601,
+      "postings": 134387556
+    },
+    "bp": {
+      "doc_bytes": 177778099,
+      "tf_bytes": 33253662,
+      "postings": 134387556
+    }
+  },
+  "packed_ratio": 0.9229742737074667
+}

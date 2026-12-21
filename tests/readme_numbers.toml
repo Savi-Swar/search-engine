@@ -8971,3 +8971,173 @@ near = "not at eight (0.98)"
 text = "0.98"
 expr = "[r for r in J('lead_served_nq_outcome')['summary'] if (r['shards'], r['clients']) == (8, 1)][0]['two_over_one']['p50']"
 fmt = ".2f"
+
+# -- Document order by graph bisection (BP) ------------------------------------
+
+[[n]]
+near = "every top 10 on BP order, mapped"
+kind = "definition"
+reason = "k, the depth every BP comparison is made at (the prediction's setting)"
+
+[[n]]
+near = "the same documents above the 10th score as on the original order"
+kind = "definition"
+reason = "k, the depth every BP comparison is made at"
+
+[[n]]
+near = "several documents tied at the 10th score can return"
+kind = "definition"
+reason = "k, the depth every BP comparison is made at"
+
+[[n]]
+near = "The slowest 1% here are the queries"
+kind = "definition"
+reason = "the share of slowest queries the tail is cut at (bp_ab.SLOW_SHARE)"
+
+[[n]]
+near = "halved block-max WAND's work: 0.553 of its steps"
+text = "0.553"
+expr = "J('bp_ab_hotpotqa')['work']['block_max']['steps']['ratio']"
+fmt = ".3f"
+
+[[n]]
+near = "0.506 of its time. On the original order"
+text = "0.506"
+expr = "J('bp_ab_hotpotqa')['times']['block_max']['ratio_total']"
+fmt = ".3f"
+
+[[n]]
+near = "it ran at 0.970 of the baseline's time overall"
+text = "0.970"
+expr = "J('bp_ab_hotpotqa')['against_baseline']['block_max']['ratio_total']"
+fmt = ".3f"
+
+[[n]]
+near = "time overall and 0.846 on the slowest 1%, the prediction's"
+text = "0.846"
+expr = "J('bp_ab_hotpotqa')['against_baseline']['block_max']['ratio_slowest_1pct']"
+fmt = ".3f"
+
+[[n]]
+near = "time overall and 0.846 on the slowest 1%, the prediction's"
+kind = "definition"
+reason = "the share of slowest queries the tail is cut at"
+
+[[n]]
+near = "decisive claim (at most 0.85)"
+text = "0.85"
+expr = "[c['bound'] for c in J('bp_ab_prediction')['claims'] if c['id'] == 'best_slow_hotpotqa'][0]"
+fmt = ".2f"
+
+[[n]]
+near = "The baseline itself took 1.07 times the steps"
+text = "1.07"
+expr = "J('bp_ab_hotpotqa')['work']['maxscore+nt+pf8']['steps']['ratio']"
+fmt = ".2f"
+
+[[n]]
+near = "on BP order but 0.924 of the time"
+text = "0.924"
+expr = "J('bp_ab_hotpotqa')['times']['maxscore+nt+pf8']['ratio_total']"
+fmt = ".3f"
+
+[[n]]
+near = "on its slowest 1% that was 0.959"
+text = "0.959"
+expr = "J('bp_ab_hotpotqa')['times']['maxscore+nt+pf8']['ratio_slowest_1pct']"
+fmt = ".3f"
+
+[[n]]
+near = "on its slowest 1% that was 0.959"
+kind = "definition"
+reason = "the share of slowest queries the tail is cut at"
+
+[[n]]
+near = "just missing its bound of 0.95."
+text = "0.95"
+expr = "[c['bound'] for c in J('bp_ab_prediction')['claims'] if c['id'] == 'ms_slow_hotpotqa'][0]"
+fmt = ".2f"
+
+[[n]]
+near = "the baseline took 1.170 times its time"
+text = "1.170"
+expr = "J('bp_ab_nq')['times']['maxscore+nt+pf8']['ratio_total']"
+fmt = ".3f"
+
+[[n]]
+near = "and block-max WAND 1.069 times. NQ's"
+text = "1.069"
+expr = "J('bp_ab_nq')['times']['block_max']['ratio_total']"
+fmt = ".3f"
+
+[[n]]
+near = "(2,572,875 of 2,681,467 adjacent pairs share a title"
+text = "2,572,875"
+expr = "J('bp_ab_outcome')['corpus_order']['nq']['adjacent_same_title']"
+fmt = ","
+
+[[n]]
+near = "(2,572,875 of 2,681,467 adjacent pairs share a title"
+text = "2,681,467"
+expr = "J('bp_ab_outcome')['corpus_order']['nq']['passages'] - 1"
+fmt = ","
+
+[[n]]
+near = "its gap cost fell only to 0.906 of the original's"
+text = "0.906"
+expr = "J('bp_ab_nq')['log_gap_bits']['bp'] / J('bp_ab_nq')['log_gap_bits']['orig']"
+fmt = ".3f"
+
+[[n]]
+near = "20 of the 27 claims held (`results/bp_ab_outcome.json`)"
+text = "20"
+expr = "J('bp_ab_outcome')['held']"
+
+[[n]]
+near = "20 of the 27 claims held (`results/bp_ab_outcome.json`)"
+text = "27"
+expr = "J('bp_ab_outcome')['of']"
+
+[[n]]
+near = "the misses are the baseline's slowest 1% on HotpotQA"
+kind = "definition"
+reason = "the share of slowest queries the tail is cut at"
+
+[[n]]
+near = "BP took 283 s and 4.72 GiB at most"
+text = "283"
+expr = "max(J('bp_ab_hotpotqa')['bp']['wall_s'], J('bp_ab_hotpotqa_order')['bp']['wall_s'])"
+fmt = ".0f"
+
+[[n]]
+near = "BP took 283 s and 4.72 GiB at most"
+text = "4.72"
+expr = "max(J('bp_ab_hotpotqa')['peak_rss_kib'], J('bp_ab_hotpotqa_order')['peak_rss_kib']) / 2**20"
+fmt = ".2f"
+
+[[n]]
+near = "for HotpotQA's 5.2M documents"
+text = "5.2"
+expr = "J('bp_ab_hotpotqa')['docs'] / 1e6"
+fmt = ".1f"
+
+[[n]]
+near = "The HotpotQA measurement took 6,997 s"
+text = "6,997"
+expr = "J('bp_ab_outcome')['runs']['hotpotqa']['seconds']"
+fmt = ","
+
+[[n]]
+near = "not the 20 minutes planned from a 50-query sizing run"
+text = "50"
+expr = "J('bp_ab_prediction')['basis']['sizing_dbpedia']['queries']"
+
+[[n]]
+near = "not the 20 minutes planned from a 50-query sizing run"
+kind = "target"
+reason = "the planned job length (about 20 minutes, the plan told to control), not a result"
+
+[[n]]
+near = "By the prediction's rule the 50M run comes next"
+kind = "target"
+reason = "the Distributed index row's collection size (50M passages)"
