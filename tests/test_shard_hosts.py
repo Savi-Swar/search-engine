@@ -324,70 +324,112 @@ def test_a_small_run_end_to_end_with_local_shard_roles(
     assert not (tmp_path / "work" / "hub").exists()
 
 
-def test_rendezvous_hub_card_last_then_every_pair_punches(
+def _card(port: int | None) -> dict:
+    return {"public_ip": "192.0.2.1", "mapped_port": port, "wg_pub": "k"}
+
+
+def test_assign_gives_the_same_roles_from_the_usable_slots_in_order() -> None:
+    cards = {k: _card(1000 + k) for k in range(7)}
+    cards[1]["mapped_port"] = None  # a per-destination NAT
+    cards[4]["wg_pub"] = ""
+    assert tunnel.assign(cards, 4) == {
+        0: "hub", 1: "spare", 2: "shard0", 3: "shard1", 4: "spare", 5: "shard2", 6: "shard3",
+    }  # fmt: skip
+    # the order the cards came in does not matter
+    assert tunnel.assign(dict(reversed(cards.items())), 4) == tunnel.assign(cards, 4)
+    cards[6]["mapped_port"] = None
+    assert tunnel.assign(cards, 4) == {}  # four usable: too few for a hub and four shards
+
+
+def test_election_on_loopback_skips_a_per_destination_nat_and_connects_the_rest(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A hub and two shards on loopback, the workflow's artifact moves done by
-    a thread: each shard publishes at once, the hub only after both shard
-    cards are in; then every pair punches. Keys, STUN and wg are stubbed."""
+    """Four slots on loopback elect a hub and two shards; slot 1's two STUN
+    answers differ (a per-destination NAT), so it is the spare. The workflow's
+    artifact moves are a thread that writes ``COMPLETE`` once every card is
+    in. Keys and wg are stubbed."""
+    ports = {}
+    for k in range(4):
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.bind(("127.0.0.1", 0))
+            ports[k] = s.getsockname()[1]
+
+    def fake_stun(sock: socket.socket, server: tuple, tries: int = 4) -> dict:
+        port = sock.getsockname()[1]
+        if port == ports[1]:  # another mapped port for each STUN server
+            return {"mapped": ["127.0.0.1", 20000 + tunnel.STUN_SERVERS.index(server)]}
+        return {"mapped": ["127.0.0.1", port]}
+
     monkeypatch.setattr(tunnel, "new_key", lambda: "pub")
-    monkeypatch.setattr(
-        tunnel,
-        "stun",
-        lambda sock, server, tries=4: {"mapped": ["127.0.0.1", sock.getsockname()[1]]},
-    )
+    monkeypatch.setattr(tunnel, "stun", fake_stun)
     monkeypatch.setattr(tunnel, "private_ip", lambda: "127.0.0.1")
     brought_up: dict = {}
     monkeypatch.setattr(
         tunnel, "wg_up", lambda me, port, peers: brought_up.update({me: sorted(peers)})
     )
     monkeypatch.setattr(tunnel, "ping", lambda ip, n=20: {"received": n})
-    roles = {"hub": ["shard0", "shard1"], "shard0": ["hub"], "shard1": ["hub"]}
-    ports = {}
-    for r in roles:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-            s.bind(("127.0.0.1", 0))
-            ports[r] = s.getsockname()[1]
-    cards, peers = tmp_path / "cards", {r: tmp_path / f"peers_{r}" for r in roles}
-    published: list[str] = []
+    cards, peers = tmp_path / "cards", {k: tmp_path / f"peers{k}" for k in ports}
     stop = threading.Event()
 
-    def mover() -> None:  # an uploaded card reaches every runner that wants it
+    def mover() -> None:  # every slot gets every card, then COMPLETE
         while not stop.is_set():
-            for f in sorted(cards.glob("*.json")) if cards.exists() else []:
-                r = f.stem
-                if r not in published:
-                    published.append(r)
-                for other, want in roles.items():
-                    dest = peers[other] / f.name
-                    if r in want and not dest.exists():
-                        dest.parent.mkdir(parents=True, exist_ok=True)
-                        dest.write_text(f.read_text())
+            have = sorted(cards.glob("slot*.json")) if cards.exists() else []
+            if len(have) == len(ports):
+                for d in peers.values():
+                    d.mkdir(parents=True, exist_ok=True)
+                    for f in have:
+                        (d / f.name).write_text(f.read_text())
+                    (d / "COMPLETE").touch()
+                return
             stop.wait(0.05)
 
     out: dict = {}
 
-    def side(r: str) -> None:
-        args = tunnel.parser_args_for_test(
-            r, roles[r], cards / f"{r}.json", peers[r], tmp_path / f"{r}.out",
-            ports[r], 2.0 if r == "hub" else 1.0, r == "hub",
+    def side(k: int) -> None:
+        a = argparse.Namespace(
+            slot=k, slots=4, shards=2, addr_out=cards / f"slot{k}.json", peer_dir=peers[k],
+            out=tmp_path / f"slot{k}.out", udp_port=ports[k], seconds=1.0,
+            peer_wait_s=30, wg_wait_s=5,
         )  # fmt: skip
-        out[r] = tunnel.up(args)
+        out[k] = tunnel.elect(a)
 
-    threads = [threading.Thread(target=side, args=(r,)) for r in roles]
+    threads = [threading.Thread(target=side, args=(k,)) for k in ports]
     threads.append(threading.Thread(target=mover, daemon=True))
     for t in threads:
         t.start()
     for t in threads[:-1]:
         t.join(30)
     stop.set()
-    assert published[-1] == "hub" and set(published) == set(roles)
-    for r, want in roles.items():
-        assert "error" not in out[r], out[r]
-        assert sorted(out[r]["punch"]) == sorted(want)
-        assert all(p["pongs"] > 0 for p in out[r]["punch"].values()), out[r]["punch"]
-        assert brought_up[r] == sorted(want)
-        assert out[r]["tunnel_ip"] == tunnel.tunnel_ip(r)
+    roles = {0: "hub", 1: "spare", 2: "shard0", 3: "shard1"}
+    for k, role in roles.items():
+        assert "error" not in out[k], out[k]
+        assert out[k]["role"] == role and out[k]["roles"] == roles
+    assert "punch" not in out[1] and "spare" not in brought_up
+    assert sorted(out[0]["punch"]) == ["shard0", "shard1"]
+    assert all(p["pongs"] > 0 for p in out[0]["punch"].values()), out[0]["punch"]
+    assert brought_up == {"hub": ["shard0", "shard1"], "shard0": ["hub"], "shard1": ["hub"]}
+    assert out[2]["tunnel_ip"] == tunnel.tunnel_ip("shard0")
+
+
+def test_too_few_usable_slots_is_an_error_not_a_hang(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(tunnel, "new_key", lambda: "pub")
+    monkeypatch.setattr(tunnel, "private_ip", lambda: "127.0.0.1")
+    monkeypatch.setattr(tunnel, "stun", lambda sock, server, tries=4: {"mapped": ["127.0.0.1", 9]})
+    peer = tmp_path / "peers"
+    peer.mkdir()
+    (peer / "slot1.json").write_text(json.dumps(_card(None)))
+    (peer / "COMPLETE").touch()
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    a = argparse.Namespace(
+        slot=0, slots=2, shards=1, addr_out=tmp_path / "slot0.json", peer_dir=peer,
+        out=tmp_path / "o", udp_port=port, seconds=1.0, peer_wait_s=5, wg_wait_s=1,
+    )  # fmt: skip
+    r = tunnel.elect(a)
+    assert r["role"] is None and "under 2 slots" in r["error"] and r["roles"] == {}
 
 
 def test_the_workflow_runs_only_on_its_branch_and_always_removes_the_key() -> None:
@@ -395,7 +437,11 @@ def test_the_workflow_runs_only_on_its_branch_and_always_removes_the_key() -> No
     head = wf[wf.index("\non:") : wf.index("\npermissions:")]
     assert "branches: [claude/shard-hosts-run]" in head and "workflow_dispatch" in head
     assert "pull_request" not in head and "main" not in head
-    assert "role: [hub, shard0, shard1, shard2, shard3]" in wf
+    assert "slot: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]" in wf and "SLOTS: 10" in wf
+    # a spare builds nothing; only the elected roles run
+    assert wf.count("if: env.ROLE != 'spare'") == 5
+    assert "if: env.ROLE == 'hub'" in wf and "if: startsWith(env.ROLE, 'shard')" in wf
+    assert "touch peers/COMPLETE" in wf
     teardown = wf[wf.index("- name: Remove the WireGuard interface and key") :]
     assert "if: always()" in teardown.split("run:")[0]
     assert (
@@ -404,12 +450,7 @@ def test_the_workflow_runs_only_on_its_branch_and_always_removes_the_key() -> No
     assert tunnel.KEY_FILE == "/etc/wireguard/shard-hosts.key"
     # what leaves a runner: address cards and the results directory, nothing else
     paths = [line.split("path:", 1)[1].strip() for line in wf.splitlines() if "path:" in line]
-    assert paths == [
-        "cards/${{ matrix.role }}.json",
-        "cards/hub.json",
-        "out/",
-    ]
-    assert "--card-after-peers" in wf
+    assert paths == ["cards/slot${{ matrix.slot }}.json", "out/"]
 
 
 def test_the_prediction_is_the_scorers_claims_and_its_basis_the_committed_runs() -> None:

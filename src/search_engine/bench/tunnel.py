@@ -12,13 +12,18 @@ Each runner:
      process only ever reads the public key, since the logs are public;
   2. binds one UDP port and asks two STUN servers for its public mapping
      (the same address from both: the NAT maps per source port, the case where
-     a punch can work), and writes its address card to ``--addr-out``;
-  3. waits for its peers' cards in ``--peer-dir`` (``<role>.json``; the
-     workflow moves them between jobs as run artifacts), refreshing its
-     mapping with STUN every ``KEEPALIVE_S`` so it does not idle out;
-  4. pings every peer's mapping from the socket and answers their pings;
-  5. closes the socket and brings up ``wg0`` on the same port with a peer for
-     every card, then pings each peer's tunnel address.
+     a punch can work), and writes its slot's address card to ``--addr-out``;
+  3. waits until ``--peer-dir`` holds every slot's card (``slot<k>.json``; the
+     workflow moves them between jobs as run artifacts and writes ``COMPLETE``
+     once all are in), refreshing its mapping with STUN every ``KEEPALIVE_S``
+     so it does not idle out;
+  4. takes its role from ``assign``, the same on every runner: the first usable
+     slot is the hub, the next four are the shards, the rest are spares (the
+     hosted pool mixes Azure runners, whose NAT maps per source port, with
+     AWS ones whose NAT maps per destination, which no punch can reach);
+  5. a hub or shard pings its peers' mappings from the socket and answers
+     theirs, then closes the socket, brings up ``wg0`` on the same port with
+     a peer per card, and pings each peer's tunnel address until it answers.
 
 ``down`` removes the interface and shreds the key.
 """
@@ -303,102 +308,125 @@ def write_card(path: Path, card: dict) -> None:
     tmp.replace(path)
 
 
-def up(a: argparse.Namespace) -> dict:
-    pub = new_key()
-    u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    u.bind(("0.0.0.0", a.udp_port))
-    card = make_card(u, a.role, a.udp_port, pub)
-    if not a.card_after_peers:
-        write_card(a.addr_out, card)
-    out: dict = {"me": card, "refreshes": []}
+def usable(card: dict) -> bool:
+    """A card a hole punch can reach: one public mapping from both STUN
+    servers (endpoint-independent) and a public key."""
+    return bool(card.get("public_ip") and card.get("mapped_port") and card.get("wg_pub"))
 
-    t0 = last = time.monotonic()
-    want = {p: a.peer_dir / f"{p}.json" for p in a.peers}
-    while not all(f.exists() for f in want.values()):
-        if time.monotonic() - t0 > a.peer_wait_s:
-            out["error"] = f"peers never arrived: {[p for p, f in want.items() if not f.exists()]}"
-            return out
-        if time.monotonic() - last > KEEPALIVE_S:
-            r = stun(u, STUN_SERVERS[0])
-            out["refreshes"].append(r.get("mapped"))
-            last = time.monotonic()
-        time.sleep(0.5)
-    out["peer_wait_s"] = round(time.monotonic() - t0, 1)
-    if a.card_after_peers:  # a fresh mapping, published once every peer is waiting
-        card = out["me"] = make_card(u, a.role, a.udp_port, pub)
-        write_card(a.addr_out, card)
-    if any(
-        m is not None and tuple(m) != (card["public_ip"], card["mapped_port"])
-        for m in out["refreshes"]
-    ):
-        out["mapping_moved"] = True
-    peers = {p: json.loads(f.read_text()) for p, f in want.items()}
-    out["peers"] = {
-        p: {k: c.get(k) for k in ("public_ip", "mapped_port", "endpoint_independent_mapping")}
-        for p, c in peers.items()
-    }
-    bad = [
-        p
-        for p, c in peers.items()
-        if not (c.get("public_ip") and c.get("mapped_port") and c.get("wg_pub"))
-    ]
-    if bad or not card["mapped_port"]:
-        out["error"] = f"no single mapped UDP port: {bad or [a.role]}"
-        return out
+
+def connect(
+    u: socket.socket, role: str, peers: dict[str, dict], a: argparse.Namespace, out: dict
+) -> dict:
+    """Punch every peer's mapping, then bring ``wg0`` up on the same port and
+    wait for every peer to answer through it."""
     out["punch"] = punch(
-        u, {p: (c["public_ip"], c["mapped_port"]) for p, c in peers.items()}, a.seconds, a.role
+        u, {p: (c["public_ip"], c["mapped_port"]) for p, c in peers.items()}, a.seconds, role
     )
     u.close()  # the tunnel takes this port, and with it the punched mapping
     try:
-        wg_up(a.role, a.udp_port, peers)
+        wg_up(role, a.udp_port, peers)
     except subprocess.CalledProcessError as e:
         out["error"] = f"wg: {e.cmd[:4]}: {e.stderr[-400:]}"
         return out
-    out["tunnel_ip"] = tunnel_ip(a.role)
+    out["tunnel_ip"] = tunnel_ip(role)
     out["ping"] = {p: ping_until(tunnel_ip(p), a.wg_wait_s) for p in peers}
     if not all(r["received"] > 0 for r in out["ping"].values()):
         out["error"] = "a peer does not answer through the tunnel"
     return out
 
 
-def parser_args_for_test(
-    role: str, peers: list[str], addr_out: Path, peer_dir: Path, out: Path,
-    udp_port: int, seconds: float, card_after_peers: bool,
-) -> argparse.Namespace:  # fmt: skip
-    """``up``'s arguments, for the rendezvous test."""
-    return argparse.Namespace(
-        role=role, peers=peers, addr_out=addr_out, peer_dir=peer_dir, out=out,
-        udp_port=udp_port, seconds=seconds, peer_wait_s=30, card_after_peers=card_after_peers,
-        wg_wait_s=5,
-    )  # fmt: skip
+def assign(cards: dict[int, dict], shards: int) -> dict[int, str]:
+    """Roles from every slot's card, the same on every runner: the usable
+    slots in slot order give the hub, then shard0 to shard{shards-1}; every
+    other slot is a spare. Empty when too few slots are usable."""
+    ok = sorted(k for k, c in cards.items() if usable(c))
+    if len(ok) < 1 + shards:
+        return {}
+    roles = {k: "spare" for k in cards}
+    roles[ok[0]] = "hub"
+    for j, k in enumerate(ok[1 : 1 + shards]):
+        roles[k] = f"shard{j}"
+    return roles
+
+
+def elect(a: argparse.Namespace) -> dict:
+    """Over-provisioned start: every slot publishes its card at once, waits
+    until ``--peer-dir`` holds every slot's card and the ``COMPLETE`` marker
+    (the workflow writes it once all are downloaded), takes its role from
+    ``assign``, and a hub or shard connects to its peers. GitHub's runner
+    pool mixes NATs that map per source port (a punch works) with ones that
+    map per destination (it cannot), and a job cannot pick its pool."""
+    pub = new_key()
+    u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    u.bind(("0.0.0.0", a.udp_port))
+    card = make_card(u, f"slot{a.slot}", a.udp_port, pub)
+    card["slot"] = a.slot
+    write_card(a.addr_out, card)
+    out: dict = {"me": card, "slot": a.slot, "refreshes": []}
+    t0 = last = time.monotonic()
+    done = a.peer_dir / "COMPLETE"
+    while not done.exists():
+        if time.monotonic() - t0 > a.peer_wait_s:
+            out["error"] = "the slots' cards never all arrived"
+            return out
+        if time.monotonic() - last > KEEPALIVE_S:
+            out["refreshes"].append(stun(u, STUN_SERVERS[0]).get("mapped"))
+            last = time.monotonic()
+        time.sleep(0.5)
+    out["peer_wait_s"] = round(time.monotonic() - t0, 1)
+    if any(
+        m is not None and tuple(m) != (card["public_ip"], card["mapped_port"])
+        for m in out["refreshes"]
+    ):
+        out["mapping_moved"] = True
+    cards = {
+        k: json.loads((a.peer_dir / f"slot{k}.json").read_text())
+        for k in range(a.slots)
+        if k != a.slot
+    }
+    cards[a.slot] = card
+    out["slots"] = {
+        k: {
+            f: c.get(f)
+            for f in ("public_ip", "private_ip", "mapped_port", "endpoint_independent_mapping")
+        }
+        for k, c in cards.items()
+    }
+    roles = assign(cards, a.shards)
+    out["roles"] = roles
+    if not roles:
+        out["role"] = None
+        out["error"] = f"under {1 + a.shards} slots with a mapping a punch can reach"
+        return out
+    role = out["role"] = roles[a.slot]
+    if role == "spare":
+        u.close()
+        return out
+    by_role = {r: cards[k] for k, r in roles.items() if r != "spare"}
+    want = [f"shard{j}" for j in range(a.shards)] if role == "hub" else ["hub"]
+    return connect(u, role, {p: by_role[p] for p in want}, a, out)
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    u = sub.add_parser("up")
-    u.add_argument("--role", required=True)
-    u.add_argument("--peers", nargs="+", required=True)
-    u.add_argument("--addr-out", type=Path, required=True)
-    u.add_argument("--peer-dir", type=Path, required=True)
-    u.add_argument("--out", type=Path, required=True)
-    u.add_argument("--udp-port", type=int, default=40000)
-    u.add_argument("--seconds", type=float, default=30)
-    u.add_argument(
-        "--wg-wait-s", type=float, default=180, help="how long a peer may take to answer"
-    )
-    u.add_argument("--peer-wait-s", type=float, default=1500)
-    u.add_argument(
-        "--card-after-peers",
-        action="store_true",
-        help="publish this card only once every peer's card is in (the hub)",
-    )
+    e = sub.add_parser("elect")
+    e.add_argument("--slot", type=int, required=True)
+    e.add_argument("--slots", type=int, required=True)
+    e.add_argument("--shards", type=int, default=4)
+    e.add_argument("--addr-out", type=Path, required=True)
+    e.add_argument("--peer-dir", type=Path, required=True)
+    e.add_argument("--out", type=Path, required=True)
+    e.add_argument("--udp-port", type=int, default=40000)
+    e.add_argument("--seconds", type=float, default=30)
+    e.add_argument("--peer-wait-s", type=float, default=1500)
+    e.add_argument("--wg-wait-s", type=float, default=180)
     sub.add_parser("down")
     a = ap.parse_args(argv)
     if a.cmd == "down":
         print(json.dumps(down()))
         return 0
-    out = up(a)
+    out = elect(a)
     a.out.write_text(json.dumps(out, indent=1) + "\n")
     print("TUNNEL_JSON " + json.dumps(out), flush=True)
     return 1 if "error" in out else 0

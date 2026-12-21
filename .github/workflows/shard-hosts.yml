@@ -18,11 +18,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        role: [hub, shard0, shard1, shard2, shard3]
+        # ten slots elect a hub and four shards among those whose NAT keeps one
+        # public mapping per source port (tunnel.py elect); the rest are spares
+        slot: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
     runs-on: ubuntu-latest
     timeout-minutes: 150
     env:
-      ROLE: ${{ matrix.role }}
+      SLOT: ${{ matrix.slot }}
+      SLOTS: 10
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
       RUN: ${{ github.run_id }}
@@ -35,91 +38,79 @@ jobs:
           grep -m1 'model name' /proc/cpuinfo; nproc; free -g; df -h / .
       - name: WireGuard tools
         run: sudo apt-get update -qq && sudo apt-get install -y -qq wireguard-tools > /dev/null
-      - name: Start the tunnel (background)
+      - name: Start the tunnel election (background)
         run: |
           mkdir -p cards peers "$OUT"
-          if [ "$ROLE" = hub ]; then
-            peers="shard0 shard1 shard2 shard3"; extra="--card-after-peers --seconds 30"
-          else
-            peers="hub"; extra="--seconds 30"
-          fi
-          # shellcheck disable=SC2086
-          nohup python3 -I src/search_engine/bench/tunnel.py up --role "$ROLE" --peers $peers \
-            --addr-out "cards/$ROLE.json" --peer-dir peers --out "$OUT/tunnel_$ROLE.json" \
-            --peer-wait-s 2400 $extra > tunnel.log 2>&1 &
+          nohup python3 -I src/search_engine/bench/tunnel.py elect --slot "$SLOT" --slots "$SLOTS" \
+            --addr-out "cards/slot$SLOT.json" --peer-dir peers --out "$OUT/tunnel_slot$SLOT.json" \
+            --peer-wait-s 2400 --seconds 30 > tunnel.log 2>&1 &
           echo $! > tunnel.pid
-          if [ "$ROLE" != hub ]; then  # a shard publishes its card at once
-            for _ in $(seq 1 120); do test -s "cards/$ROLE.json" && break; sleep 1; done
-            test -s "cards/$ROLE.json" || { cat tunnel.log; exit 1; }
-          fi
-      - name: Upload this shard's card
-        if: matrix.role != 'hub'
+          for _ in $(seq 1 120); do test -s "cards/slot$SLOT.json" && break; sleep 1; done
+          test -s "cards/slot$SLOT.json" || { cat tunnel.log; exit 1; }
+          cat "cards/slot$SLOT.json"; echo
+      - name: Upload this slot's card
         uses: actions/upload-artifact@v4
         with:
-          name: card-${{ matrix.role }}
-          path: cards/${{ matrix.role }}.json
+          name: card-slot${{ matrix.slot }}
+          path: cards/slot${{ matrix.slot }}.json
           if-no-files-found: error
-      - name: Fetch the peers' cards (then the hub writes its own)
+      - name: Fetch every slot's card
         run: |
-          if [ "$ROLE" = hub ]; then want="shard0 shard1 shard2 shard3"; else want="hub"; fi
-          if [ "$ROLE" != hub ]; then cat "cards/$ROLE.json"; echo; fi
-          for p in $want; do
-            # a runner's apt-get can take minutes longer than another's: wait up to 40 min
-            id=""
-            for i in $(seq 1 480); do
-              id=$(gh api "repos/$REPO/actions/runs/$RUN/artifacts" \
-                --jq ".artifacts[] | select(.name==\"card-$p\") | .id" 2>&1) && [ -n "$id" ] && break
-              id=""; echo "poll $i for $p: not yet"; sleep 5
-            done
-            test -n "$id" || { echo "$p never published its card"; exit 1; }
+          # every slot needs the same set of cards to elect the same roles: wait
+          # for all of them (a runner's apt-get can take minutes longer)
+          for i in $(seq 1 150); do
+            gh api "repos/$REPO/actions/runs/$RUN/artifacts?per_page=100" \
+              --jq '.artifacts[] | select(.name | startswith("card-slot")) | "\(.name) \(.id)"' > ids.txt 2> ids.err \
+              && [ "$(wc -l < ids.txt)" -ge "$SLOTS" ] && break
+            echo "poll $i: $(wc -l < ids.txt) of $SLOTS cards $(cat ids.err)"; sleep 10
+          done
+          [ "$(wc -l < ids.txt)" -ge "$SLOTS" ] || { echo "not every slot published its card"; exit 1; }
+          while read -r name id; do
             # a just-listed artifact's zip can 404 for a moment: retry
             for j in $(seq 1 20); do
-              if gh api "repos/$REPO/actions/artifacts/$id/zip" > "card-$p.zip" 2> zip.err \
-                && unzip -o -q "card-$p.zip" -d "dl-$p"; then break; fi
+              if gh api "repos/$REPO/actions/artifacts/$id/zip" > "$name.zip" 2> zip.err \
+                && unzip -o -q "$name.zip" -d "dl-$name"; then break; fi
               echo "download $j: $(cat zip.err)"; sleep 3
             done
-            test -s "dl-$p/$p.json"
-            cp "dl-$p/$p.json" "peers/$p.tmp" && mv "peers/$p.tmp" "peers/$p.json"
-          done
-          if [ "$ROLE" = hub ]; then
-            for _ in $(seq 1 120); do test -s cards/hub.json && break; sleep 1; done
-            test -s cards/hub.json
-            cat cards/hub.json; echo
-          fi
-      - name: Upload the hub's card
-        if: matrix.role == 'hub'
-        uses: actions/upload-artifact@v4
-        with:
-          name: card-hub
-          path: cards/hub.json
-          if-no-files-found: error
-      - name: Wait for the tunnel
+            f="dl-$name/${name#card-}.json"
+            test -s "$f"
+            cp "$f" "peers/${name#card-}.tmp" && mv "peers/${name#card-}.tmp" "peers/${name#card-}.json"
+          done < ids.txt
+          touch peers/COMPLETE
+      - name: Wait for the tunnel and take the elected role
         run: |
           pid=$(cat tunnel.pid)
           for _ in $(seq 1 600); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
           cat tunnel.log
-          python3 -I -c "import json,sys; d=json.load(open(sys.argv[1])); sys.exit('error' in d)" "$OUT/tunnel_$ROLE.json"
-          ip -brief addr show wg0
+          role=$(python3 -I -c "import json,sys; d=json.load(open(sys.argv[1])); print(d.get('role') or ''); sys.exit('error' in d)" "$OUT/tunnel_slot$SLOT.json")
+          echo "role: $role"
+          echo "ROLE=$role" >> "$GITHUB_ENV"
+          if [ "$role" != spare ]; then ip -brief addr show wg0; fi
       - uses: dtolnay/rust-toolchain@stable
+        if: env.ROLE != 'spare'
       - uses: Swatinem/rust-cache@v2
+        if: env.ROLE != 'spare'
       - uses: astral-sh/setup-uv@v5
+        if: env.ROLE != 'spare'
         with:
           enable-cache: true
       - run: uv python install 3.12
+        if: env.ROLE != 'spare'
       - name: Build (the extension, then se-shard, se-coordinator and se-loadgen)
+        if: env.ROLE != 'spare'
         run: |
           uv sync
           cargo build --release -p shard -p coordinator -p loadgen
       - name: Run the hub
-        if: matrix.role == 'hub'
+        if: env.ROLE == 'hub'
         run: uv run --no-sync python -m search_engine.bench.shard_hosts hub
       - name: Run the shard
-        if: matrix.role != 'hub'
+        if: startsWith(env.ROLE, 'shard')
         run: uv run --no-sync python -m search_engine.bench.shard_hosts shard --index "${ROLE#shard}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: result-${{ matrix.role }}
+          name: result-slot${{ matrix.slot }}
           path: out/
           if-no-files-found: warn
       - name: Remove the WireGuard interface and key
