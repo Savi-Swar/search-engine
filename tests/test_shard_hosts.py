@@ -389,17 +389,19 @@ def test_election_on_loopback_skips_a_per_destination_nat_and_connects_the_rest(
     )
     monkeypatch.setattr(tunnel, "ping", lambda ip, n=20: {"received": n})
     cards, peers = tmp_path / "cards", {k: tmp_path / f"peers{k}" for k in ports}
+    late_dir = tmp_path / "peers4"
     stop = threading.Event()
 
-    def mover() -> None:  # every slot gets every card, then COMPLETE
+    def mover() -> None:  # every slot gets every in-time card, then COMPLETE
         while not stop.is_set():
             have = sorted(cards.glob("slot*.json")) if cards.exists() else []
             if len(have) == len(ports):
-                for d in peers.values():
+                for d in [*peers.values(), late_dir]:
                     d.mkdir(parents=True, exist_ok=True)
                     for f in have:
                         (d / f.name).write_text(f.read_text())
-                    (d / "COMPLETE").touch()
+                    # slot 4 was still queued at the deadline: left out
+                    (d / "COMPLETE").write_text(json.dumps(sorted(ports)))
                 return
             stop.wait(0.05)
 
@@ -407,13 +409,16 @@ def test_election_on_loopback_skips_a_per_destination_nat_and_connects_the_rest(
 
     def side(k: int) -> None:
         a = argparse.Namespace(
-            slot=k, slots=4, shards=2, addr_out=cards / f"slot{k}.json", peer_dir=peers[k],
-            out=tmp_path / f"slot{k}.out", udp_port=ports[k], seconds=1.0,
+            slot=k, slots=5, shards=2, addr_out=cards / f"slot{k}.json",
+            peer_dir=peers.get(k, late_dir),
+            out=tmp_path / f"slot{k}.out", udp_port=ports.get(k, 0), seconds=1.0,
             peer_wait_s=30, wg_wait_s=5,
         )  # fmt: skip
+        if k == 4:
+            a.addr_out = tmp_path / "late" / "slot4.json"  # uploaded after the deadline
         out[k] = tunnel.elect(a)
 
-    threads = [threading.Thread(target=side, args=(k,)) for k in ports]
+    threads = [threading.Thread(target=side, args=(k,)) for k in [*ports, 4]]
     threads.append(threading.Thread(target=mover, daemon=True))
     for t in threads:
         t.start()
@@ -429,7 +434,9 @@ def test_election_on_loopback_skips_a_per_destination_nat_and_connects_the_rest(
     assert all(p["pongs"] > 0 for p in out[0]["punch"].values()), out[0]["punch"]
     assert brought_up == {"hub": ["shard0", "shard1"], "shard0": ["hub"], "shard1": ["hub"]}
     assert out[2]["tunnel_ip"] == tunnel.tunnel_ip("shard0")
-    assert out[0]["spares"] == 1
+    assert out[0]["spares"] == 1 and out[0]["in_time"] == [0, 1, 2, 3]
+    # the late slot stands down without a role in anyone's election
+    assert out[4]["role"] == "spare" and out[4]["late"] is True and "roles" not in out[4]
     assert all(out[0]["slots"][k]["facts"] == {"cloud": "test", "region": "r"} for k in ports)
     assert out[0]["region"] == "r"
 
@@ -488,7 +495,11 @@ def test_the_workflow_runs_only_on_its_branch_and_always_removes_the_key() -> No
     dry = "github.ref_name == 'profile/try-shard-hosts-tunnel'"
     assert f"continue-on-error: ${{{{ {dry} }}}}" in wf and f"TUNNEL_ONLY: ${{{{ {dry} }}}}" in wf
     assert wf.count("cargo build") == 1 and wf.count("shard_hosts ") == 2
-    assert "touch peers/COMPLETE" in wf
+    # the election's cards are those GitHub received before a deadline from the
+    # run's start, so no slot waits on one still queued (dry run 50812695430)
+    assert "CARD_DEADLINE_S: 600" in wf and ".run_started_at" in wf
+    assert '[ "$(date -d "$created" +%s)" -lt "$deadline" ]' in wf
+    assert "> peers/COMPLETE.tmp" in wf and "mv peers/COMPLETE.tmp peers/COMPLETE" in wf
     teardown = wf[wf.index("- name: Remove the WireGuard interface and key") :]
     assert "if: always()" in teardown.split("run:")[0]
     assert (

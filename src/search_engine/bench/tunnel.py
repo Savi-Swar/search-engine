@@ -13,10 +13,12 @@ Each runner:
   2. binds one UDP port and asks two STUN servers for its public mapping
      (the same address from both: the NAT maps per source port, the case where
      a punch can work), and writes its slot's address card to ``--addr-out``;
-  3. waits until ``--peer-dir`` holds every slot's card (``slot<k>.json``; the
-     workflow moves them between jobs as run artifacts and writes ``COMPLETE``
-     once all are in), refreshing its mapping with STUN every ``KEEPALIVE_S``
-     so it does not idle out;
+  3. waits for ``COMPLETE`` in ``--peer-dir``: the workflow moves the cards
+     between jobs as run artifacts, keeps those GitHub received within a fixed
+     time of the run's start, writes them as ``slot<k>.json`` and lists their
+     slots in ``COMPLETE``; meanwhile a STUN request every ``KEEPALIVE_S`` keeps
+     the mapping from idling out. A slot not listed (still queued then) stands
+     down;
   4. takes its role from ``assign``, the same on every runner: the first usable
      slot is the hub, the next four are the shards, the rest are spares (the
      hosted pool mixes Azure runners, whose NAT maps per source port, with
@@ -411,9 +413,10 @@ def assign(cards: dict[int, dict], shards: int) -> dict[int, str]:
 
 def elect(a: argparse.Namespace) -> dict:
     """Over-provisioned start: every slot publishes its card at once, waits
-    until ``--peer-dir`` holds every slot's card and the ``COMPLETE`` marker
-    (the workflow writes it once all are downloaded), takes its role from
-    ``assign``, and a hub or shard connects to its peers. GitHub's runner
+    for ``COMPLETE`` (a JSON list of the slots whose cards were in time; empty
+    means every slot), stands down if it is not listed, else takes its role
+    from ``assign`` over the listed cards, and a hub or shard connects to its
+    peers. GitHub's runner
     pool mixes NATs that map per source port (a punch works) with ones that
     map per destination (it cannot), and a job cannot pick its pool."""
     pub = new_key()
@@ -435,15 +438,22 @@ def elect(a: argparse.Namespace) -> dict:
             last = time.monotonic()
         time.sleep(0.5)
     out["peer_wait_s"] = round(time.monotonic() - t0, 1)
+    # COMPLETE lists the slots whose cards were in time (empty: every slot)
+    listed = done.read_text().strip()
+    in_time = sorted(json.loads(listed)) if listed else list(range(a.slots))
+    out["in_time"] = in_time
+    if a.slot not in in_time:  # still queued at the deadline: left out
+        out["role"] = "spare"
+        out["late"] = True
+        u.close()
+        return out
     if any(
         m is not None and tuple(m) != (card["public_ip"], card["mapped_port"])
         for m in out["refreshes"]
     ):
         out["mapping_moved"] = True
     cards = {
-        k: json.loads((a.peer_dir / f"slot{k}.json").read_text())
-        for k in range(a.slots)
-        if k != a.slot
+        k: json.loads((a.peer_dir / f"slot{k}.json").read_text()) for k in in_time if k != a.slot
     }
     cards[a.slot] = card
     out["slots"] = {

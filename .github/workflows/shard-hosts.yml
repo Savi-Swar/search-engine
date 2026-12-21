@@ -30,6 +30,7 @@ jobs:
     env:
       SLOT: ${{ matrix.slot }}
       SLOTS: 16
+      CARD_DEADLINE_S: 600
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
       RUN: ${{ github.run_id }}
@@ -59,17 +60,32 @@ jobs:
           name: card-slot${{ matrix.slot }}
           path: cards/slot${{ matrix.slot }}.json
           if-no-files-found: error
-      - name: Fetch every slot's card
+      - name: Fetch the slots' cards made before the deadline
         run: |
-          # every slot needs the same set of cards to elect the same roles: wait
-          # for all of them (a runner's apt-get can take minutes longer)
-          for i in $(seq 1 150); do
-            gh api "repos/$REPO/actions/runs/$RUN/artifacts?per_page=100" \
-              --jq '.artifacts[] | select(.name | startswith("card-slot")) | "\(.name) \(.id)"' > ids.txt 2> ids.err \
-              && [ "$(wc -l < ids.txt)" -ge "$SLOTS" ] && break
-            echo "poll $i: $(wc -l < ids.txt) of $SLOTS cards $(cat ids.err)"; sleep 10
+          # every slot must elect from the same cards. The set is fixed by GitHub's
+          # own clock: the cards uploaded within CARD_DEADLINE_S of the run's start.
+          # A slot still queued then (the account's 20 concurrent jobs are shared)
+          # is left out and stands down; nobody waits on it (dry run 50812695430:
+          # one slot queued 26 min, the rest gave up, the elected hub with them).
+          start=$(gh api "repos/$REPO/actions/runs/$RUN" --jq .run_started_at)
+          deadline=$(( $(date -d "$start" +%s) + CARD_DEADLINE_S ))
+          echo "cards count when uploaded before $(date -u -d "@$deadline" +%FT%TZ)"
+          while :; do
+            now=$(date +%s)
+            if gh api "repos/$REPO/actions/runs/$RUN/artifacts?per_page=100" \
+              --jq '.artifacts[] | select(.name | startswith("card-slot")) | "\(.name) \(.id) \(.created_at)"' \
+              > all.txt 2> ids.err; then
+              # all in, or the deadline passed a minute ago (listing settles by then)
+              [ "$(wc -l < all.txt)" -ge "$SLOTS" ] || [ "$now" -gt $(( deadline + 60 )) ] && break
+            fi
+            [ "$now" -gt $(( deadline + 900 )) ] && { echo "cannot list the cards: $(cat ids.err)"; exit 1; }
+            echo "$(wc -l < all.txt) of $SLOTS cards $(cat ids.err)"; sleep 10
           done
-          [ "$(wc -l < ids.txt)" -ge "$SLOTS" ] || { echo "not every slot published its card"; exit 1; }
+          : > ids.txt
+          while read -r name id created; do
+            [ "$(date -d "$created" +%s)" -lt "$deadline" ] && echo "$name $id" >> ids.txt
+          done < all.txt
+          echo "$(wc -l < ids.txt) of $(wc -l < all.txt) cards were in time"
           while read -r name id; do
             # a just-listed artifact's zip can 404 for a moment: retry
             for j in $(seq 1 20); do
@@ -81,7 +97,10 @@ jobs:
             test -s "$f"
             cp "$f" "peers/${name#card-}.tmp" && mv "peers/${name#card-}.tmp" "peers/${name#card-}.json"
           done < ids.txt
-          touch peers/COMPLETE
+          # the slots in the election, for tunnel.py elect
+          python3 -I -c "import json,sys; print(json.dumps(sorted(int(l.split()[0][len('card-slot'):]) for l in open(sys.argv[1]) if l.strip())))" ids.txt > peers/COMPLETE.tmp
+          mv peers/COMPLETE.tmp peers/COMPLETE
+          cat peers/COMPLETE
       - name: Wait for the tunnel and take the elected role
         run: |
           pid=$(cat tunnel.pid)
