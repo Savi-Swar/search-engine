@@ -624,6 +624,36 @@ Doc-id ranges (`ranges`, arm modifier `+rN`, opt-in) run one query as N MaxScore
 
 **The first run had a bug.** A range published its k-th score to the shared atomic after every scored document, so on few-term queries every step wrote a cache line the other core reads. As a result, 44 queries that took over 20 ms got more than 1.2 times slower, and CPU per query was 1.33 times the base's. After the fix, a range publishes only a score that rose. In the second run no query that took over 20 ms under the base took more than 1.2 times that, and CPU per query on the base's fastest tenth was 1.41 times the base's (AMD EPYC 7763), against 4.02 times in the first run (Intel Xeon 6975P-C). The two runs ran on different CPUs: each compares its arms on one machine, and the change from one run to the other is not the fix's effect alone. The first run held 8 of its 10 claims and the second 9 of 12; the second missed the loaded p99, the loaded queries a second and CPU per query at most 1.15 times the base's. Ranges stay opt-in (`results/marco_v2_ranges_outcome.json`, `results/marco_v2_ranges2_outcome.json`).
 
+#### Document order by graph bisection: block-max WAND's tail on HotpotQA, a loss on NQ
+
+Recursive graph bisection (BP; `InvertedIndex.bp_order`, `permuted`) renumbers the documents so those sharing terms sit close together, which makes doc-id gaps smaller and blocks more uniform. It changes no score: every top 10 on BP order, mapped back to the original ids, had the same scores bit for bit and the same documents above the 10th score as on the original order, for every arm and against exhaustive scoring. Queries with several documents tied at the 10th score can return a different one of those tied documents, because ties follow the internal id; they are counted (`exact.*.tie_only`), not claimed. `bench/bp_ab.py` builds the index, orders it and times every arm on both orders in one process: four rounds with the leading order alternating and the arms rotating, then one pass timing each query four times back to back (original, BP, BP, original). The slowest 1% here are the queries slowest on the original order: under the arm itself in the BP / original columns, under the baseline in the columns against it. A prediction was frozen before the runs (`results/bp_ab_prediction.json`), and a second job on another runner repeated BP to check the order.
+
+<!-- BEGIN GENERATED: bp_order -->
+| Dataset | Evaluator | Time, BP / original | Slowest 1%, BP / original | Steps, BP / original | Time vs baseline on original | Slowest 1% vs baseline on original | Paired, BP / original |
+|---|---|---:|---:|---:|---:|---:|---:|
+| HotpotQA | MaxScore + norm table + prefetch 8 (baseline) | 0.924 | 0.959 | 1.070 | 0.924 | 0.959 | 0.924 |
+| HotpotQA | block-max MaxScore + same switches | 0.971 | 0.970 | 1.053 | 1.684 | 1.980 | 0.969 |
+| HotpotQA | block-max WAND | 0.506 | 0.526 | 0.553 | 0.970 | 0.846 | 0.507 |
+| NQ | MaxScore + norm table + prefetch 8 (baseline) | 1.170 | 0.981 | 1.215 | 1.170 | 0.981 | 1.170 |
+| NQ | block-max MaxScore + same switches | 1.197 | 0.981 | 1.209 | 1.755 | 1.552 | 1.190 |
+| NQ | block-max WAND | 1.069 | 0.945 | 1.140 | 1.926 | 1.539 | 1.070 |
+<!-- END GENERATED: bp_order -->
+
+<!-- BEGIN GENERATED: bp_cost -->
+| Dataset | Documents | Queries | Runner | BP wall | BP CPU | Peak resident | Gap cost, BP / original | Packed postings, BP / original | Same order on both runners |
+|---|---:|---:|---|---:|---:|---:|---:|---:|---|
+| HotpotQA | 5,233,329 | 7,405 | AMD EPYC 9V74 (measurement) | 273 s | 847 s | 4.72 GiB | 0.630 | 0.923 | yes |
+| HotpotQA | 5,233,329 | - | INTEL(R) XEON(R) PLATINUM 8573C (repeat) | 283 s | 889 s | 4.71 GiB | 0.630 | 0.923 | yes |
+| NQ | 2,681,468 | 3,452 | AMD EPYC 9V74 (measurement) | 160 s | 503 s | 3.75 GiB | 0.906 | 0.946 | yes |
+| NQ | 2,681,468 | - | AMD EPYC 9V45 (repeat) | 151 s | 464 s | 3.76 GiB | 0.906 | 0.946 | yes |
+<!-- END GENERATED: bp_cost -->
+
+**HotpotQA.** BP halved block-max WAND's work: 0.553 of its steps and 0.506 of its time. On the original order block-max WAND is slower than the baseline, so on BP order it ran at 0.970 of the baseline's time overall and 0.846 on the slowest 1%, the prediction's decisive claim (at most 0.85). The baseline itself took 1.07 times the steps on BP order but 0.924 of the time, a memory-locality gain; on its slowest 1% that was 0.959, just missing its bound of 0.95.
+
+**NQ.** BP made every arm slower: the baseline took 1.170 times its time and block-max WAND 1.069 times. NQ's corpus order already keeps each Wikipedia article's passages together (2,572,875 of 2,681,467 adjacent pairs share a title; HotpotQA, one passage per article, has none), and BP's order was worse for these evaluators than that one; its gap cost fell only to 0.906 of the original's.
+
+20 of the 27 claims held (`results/bp_ab_outcome.json`); the misses are the baseline's slowest 1% on HotpotQA and six NQ claims. BP took 283 s and 4.72 GiB at most for HotpotQA's 5.2M documents on one runner and repeated its order exactly on a runner with another CPU. The HotpotQA measurement took 6,997 s, not the 20 minutes planned from a 50-query sizing run, and the first repeat job died in the BEIR download (both in the outcome). By the prediction's rule the 50M run comes next with its own prediction, which first checks whether MS MARCO v2's file order already keeps a document's passages together, as NQ's does.
+
 ### Hybrid fusion and reranking on BEIR (nDCG@10)
 
 Dense retrieval: `BAAI/bge-small-en-v1.5` (`384`-dimensional) encoded on MPS, served from our HNSW (`M = 16`, `ef_construction = 200`, `ef = 256`, `k = 100`). Fusion: reciprocal rank fusion, `k = 60`, over the BM25 and dense top-100. Convex fusion is implemented and unit-tested but not tuned or reported. Reranker: zero-shot `cross-encoder/ms-marco-MiniLM-L-6-v2` over the top-100 of the list named. Deltas are nDCG@10 points over our BM25. Quality numbers are deterministic given the model weights; no timing is claimed here.

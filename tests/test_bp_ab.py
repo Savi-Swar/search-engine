@@ -154,3 +154,64 @@ def test_the_prediction_holds_claims_and_basis_from_the_committed_files() -> Non
             assert b["against_baseline_slow"][a] == d["against_baseline"][a]["ratio_slowest_1pct"]
             assert b["tie_only"][a] == d["exact"][a]["tie_only"]
         assert b["mismatches"] == 0 == sum(d["exact"][a]["mismatches"] for a in d["arms"])
+
+
+def _committed() -> dict:
+    import json
+
+    from search_engine.bench.bp_ab import DATASETS
+    from search_engine.bench.util import RESULTS_DIR
+
+    return {
+        f"bp_ab_{d}{j}": json.loads((RESULTS_DIR / f"bp_ab_{d}{j}.json").read_text())
+        for d in DATASETS
+        for j in ("", "_order")
+    }
+
+
+def test_the_outcome_is_the_score_of_the_committed_runs() -> None:
+    import json
+
+    from search_engine.bench.bp_ab import score
+    from search_engine.bench.util import RESULTS_DIR
+
+    o = json.loads((RESULTS_DIR / "bp_ab_outcome.json").read_text())
+    claims = score(_committed())
+    assert o["claims"] == claims
+    assert (o["held"], o["of"]) == (sum(c["held"] for c in claims), len(claims))
+    for name, run in _committed().items():
+        assert run["phase"] == "done" and run["machine"]["extension_build"] == "release", name
+
+
+def outcome_fragments() -> list[str]:
+    """Every number in the outcome's reading, rebuilt from the run files."""
+    f = _committed()
+    h, n = f["bp_ab_hotpotqa"], f["bp_ab_nq"]
+    base, bmw = "maxscore+nt+pf8", "block_max"
+    return [
+        f"took {h['times'][base]['ratio_total']:.3f} of its time",
+        f"{h['times'][base]['ratio_slowest_1pct']:.3f} on the slowest 1%",
+        f"with {h['work'][base]['steps']['ratio']:.2f} times the steps",
+        f"block-max WAND took {h['work'][bmw]['steps']['ratio']:.3f} of its steps",
+        f"and {h['times'][bmw]['ratio_total']:.3f} of its time",
+        f"at {h['against_baseline'][bmw]['ratio_total']:.3f} of the baseline's",
+        f"and {h['against_baseline'][bmw]['ratio_slowest_1pct']:.3f} on the slowest 1%",
+        f"fell only to {n['log_gap_bits']['bp'] / n['log_gap_bits']['orig']:.3f}",
+        f"MaxScore took {n['times'][base]['ratio_total']:.2f} times its time",
+        f"and {n['work'][base]['steps']['ratio']:.3f} times its steps",
+        f"block-max WAND {n['times'][bmw]['ratio_total']:.3f} times its time",
+    ]
+
+
+def test_the_outcome_reading_matches_the_runs() -> None:
+    import json
+
+    from search_engine.bench.util import RESULTS_DIR
+
+    o = json.loads((RESULTS_DIR / "bp_ab_outcome.json").read_text())
+    c = o["corpus_order"]["nq"]
+    frags = outcome_fragments() + [
+        f"{c['adjacent_same_title']:,} of its {c['passages'] - 1:,} adjacent pairs"
+    ]
+    missing = [x for x in frags if x not in o["reading"]]
+    assert missing == [], missing

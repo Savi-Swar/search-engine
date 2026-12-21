@@ -1,0 +1,111 @@
+{
+  "generated_at": "2026-12-21T06:38:29+00:00",
+  "dataset": "nq",
+  "machine": {
+    "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+    "python": "3.12.3",
+    "machine": "x86_64",
+    "cpu_busy_at_start": 0.0,
+    "loadavg_at_start": [
+      0.302734375,
+      0.4580078125,
+      0.2373046875
+    ],
+    "rayon_threads": "all",
+    "extension_build": "release",
+    "cpu": "AMD EPYC 9V45 96-Core Processor",
+    "cores": 4,
+    "cpu_simd_flags": [
+      "sse4_2",
+      "avx",
+      "avx2",
+      "fma",
+      "avx512f",
+      "avx512bw",
+      "avx512vl"
+    ],
+    "memory_gb": 15.609264373779297,
+    "lscpu": {
+      "CPU(s)": "4",
+      "Model name": "AMD EPYC 9V45 96-Core Processor",
+      "Thread(s) per core": "2",
+      "Core(s) per socket": "2",
+      "Socket(s)": "1",
+      "Hypervisor vendor": "Microsoft",
+      "L1d cache": "96 KiB (2 instances)",
+      "L1i cache": "64 KiB (2 instances)",
+      "L2 cache": "2 MiB (2 instances)",
+      "L3 cache": "32 MiB (1 instance)"
+    },
+    "cpu_topology": [
+      "CPU NODE SOCKET CORE L1d:L1i:L2:L3 ONLINE",
+      "  0    0      0    0 0:0:0:0          yes",
+      "  1    0      0    0 0:0:0:0          yes",
+      "  2    0      0    1 1:1:1:0          yes",
+      "  3    0      0    1 1:1:1:0          yes"
+    ],
+    "heavy_processes": []
+  },
+  "phase": "done",
+  "argv": [
+    "nq",
+    "--out",
+    "bp_ab_nq_order",
+    "--order-only"
+  ],
+  "params": {
+    "k1": 0.9,
+    "b": 0.4,
+    "lucene_norms": false,
+    "block_size": 128
+  },
+  "k": 10,
+  "arms": [
+    "maxscore+nt+pf8",
+    "block_maxscore+nt+pf8",
+    "block_max"
+  ],
+  "bp_params": {
+    "min_df": 2,
+    "iterations": 20,
+    "depth": null
+  },
+  "rounds": 6,
+  "paired_passes": 2,
+  "note": "one thread, one query at a time, the Rust evaluation timed inside Rust; ratios are BP over the original order within this run; counters are exact",
+  "peak_rss_kib": 3946752,
+  "is_packed": false,
+  "docs": 2681468,
+  "postings": 118640084,
+  "queries": 3452,
+  "build_s": 74.088434646,
+  "bp": {
+    "terms": 448727,
+    "postings": 118091926,
+    "depth": 16,
+    "splits": 65535,
+    "swaps": 64625978,
+    "wall_s": 150.72393263299995,
+    "cpu_s": 464.090985219,
+    "permute_s": 3.298060439999972,
+    "order_sha256": "1d77812ff82e540494bbaee77640a96dfa208c42858dee48403afc0e12f863be",
+    "maxrss_kib_after": 3946752
+  },
+  "log_gap_bits": {
+    "orig": 567897371.2638988,
+    "bp": 514583898.8635192
+  },
+  "packed_bytes": {
+    "orig": {
+      "doc_bytes": 157649453,
+      "tf_bytes": 35689940,
+      "postings": 118640084
+    },
+    "bp": {
+      "doc_bytes": 149049405,
+      "tf_bytes": 33869364,
+      "postings": 118640084
+    }
+  },
+  "packed_ratio": 0.946101910023065
+}

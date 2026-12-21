@@ -1807,6 +1807,65 @@ def ranges_50m() -> str:
     return "\n".join(rows)
 
 
+BP_ARMS = (
+    ("maxscore+nt+pf8", "MaxScore + norm table + prefetch 8 (baseline)"),
+    ("block_maxscore+nt+pf8", "block-max MaxScore + same switches"),
+    ("block_max", "block-max WAND"),
+)
+
+
+def bp_order() -> str:
+    """Each arm on BP order against itself and against the baseline on the
+    original order: time over all queries and the slowest 1%, steps."""
+    rows = [
+        "| Dataset | Evaluator | Time, BP / original | Slowest 1%, BP / original "
+        "| Steps, BP / original | Time vs baseline on original | Slowest 1% vs baseline on original "
+        "| Paired, BP / original |",
+        "|---|---|---:|---:|---:|---:|---:|---:|",
+    ]
+    for d, label in (("hotpotqa", "HotpotQA"), ("nq", "NQ")):
+        r = J(f"bp_ab_{d}")
+        for arm, text in BP_ARMS:
+            t, ab = r["times"][arm], r["against_baseline"][arm]
+            cells = [
+                f"{t['ratio_total']:.3f}",
+                f"{t['ratio_slowest_1pct']:.3f}",
+                f"{r['work'][arm]['steps']['ratio']:.3f}",
+                f"{ab['ratio_total']:.3f}",
+                f"{ab['ratio_slowest_1pct']:.3f}",
+                f"{r['paired'][arm]['first_touch']:.3f}",
+            ]
+            rows.append(f"| {label} | {text} | " + " | ".join(cells) + " |")
+    return "\n".join(rows)
+
+
+def bp_cost() -> str:
+    """What BP costs and saves per dataset, on both runners that ran it."""
+    rows = [
+        "| Dataset | Documents | Queries | Runner | BP wall | BP CPU | Peak resident "
+        "| Gap cost, BP / original | Packed postings, BP / original | Same order on both runners |",
+        "|---|---:|---:|---|---:|---:|---:|---:|---:|---|",
+    ]
+    for d, label in (("hotpotqa", "HotpotQA"), ("nq", "NQ")):
+        a, o = J(f"bp_ab_{d}"), J(f"bp_ab_{d}_order")
+        same = "yes" if a["bp"]["order_sha256"] == o["bp"]["order_sha256"] else "no"
+        for r, job in ((a, "measurement"), (o, "repeat")):
+            cpu = r["machine"]["cpu"].split(" 80-Core")[0].split(" 96-Core")[0]
+            cells = [
+                f"{r['docs']:,}",
+                f"{a['queries']:,}" if job == "measurement" else "-",
+                f"{cpu} ({job})",
+                f"{r['bp']['wall_s']:.0f} s",
+                f"{r['bp']['cpu_s']:.0f} s",
+                f"{r['peak_rss_kib'] / 2**20:.2f} GiB",
+                f"{r['log_gap_bits']['bp'] / r['log_gap_bits']['orig']:.3f}",
+                f"{r['packed_ratio']:.3f}",
+                same,
+            ]
+            rows.append(f"| {label} | " + " | ".join(cells) + " |")
+    return "\n".join(rows)
+
+
 TIE_ARMS = (
     ("exact_trec", "trec_eval's (highest id first)", "exact"),
     ("exact_anserini", "Anserini's (lowest id first)", "exact"),
@@ -1985,6 +2044,8 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "marco_v2_fp": marco_v2_fp,
     "tiers_hotpotqa": tiers_hotpotqa,
     "ranges_50m": ranges_50m,
+    "bp_order": bp_order,
+    "bp_cost": bp_cost,
     "marco_v2_ties_claims": marco_v2_ties_claims,
     "packed_v3_claims": packed_v3_claims,
     "packed_v3_repeat_claims": packed_v3_repeat_claims,

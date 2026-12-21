@@ -1,0 +1,269 @@
+{
+ "what": "Scored from results/bp_ab_{hotpotqa,nq}.json (measurement) and results/bp_ab_{hotpotqa,nq}_order.json (BP repeated on another runner) against results/bp_ab_prediction.json, frozen at 9a5e7b8 before the runs; computed by `python -m search_engine.bench.bp_ab outcome`, which rewrites claims/held/of and keeps the other keys.",
+ "runs": {
+  "hotpotqa": {
+   "offload_run": 50743496872,
+   "sha": "9a5e7b8eb872f50b3738b30e38fb4755234e283a",
+   "cpu": "AMD EPYC 9V74",
+   "seconds": 6997
+  },
+  "hotpotqa_order": {
+   "offload_run": 50760681232,
+   "sha": "9a5e7b8eb872f50b3738b30e38fb4755234e283a",
+   "cpu": "Intel Xeon Platinum 8573C",
+   "seconds": 588
+  },
+  "nq": {
+   "offload_run": 50743535348,
+   "sha": "9a5e7b8eb872f50b3738b30e38fb4755234e283a",
+   "cpu": "AMD EPYC 9V74",
+   "seconds": 1113
+  },
+  "nq_order": {
+   "offload_run": 50743568762,
+   "sha": "9a5e7b8eb872f50b3738b30e38fb4755234e283a",
+   "cpu": "AMD EPYC 9V45",
+   "seconds": 432
+  }
+ },
+ "failed_attempts": [
+  "offload 50743516945 (HotpotQA order-only, 9a5e7b8): every BEIR download attempt timed out (URLError, connection timed out); the job wrote only its 'started' phase. Rerun as 50760681232 at the same commit with six attempts."
+ ],
+ "disclosures": [
+  "The HotpotQA measurement took 6,997 s, not the ~20 minutes planned: the plan sized the timing from DBPedia's 50-query sample, and every timed pass over HotpotQA's 7,405 queries takes about 14 minutes for the three arms on both orders. Four rounds plus one paired pass ran to the end; the raw file was written after every round.",
+  "Ties at the 10th score are counted, not claimed: 176 HotpotQA and 32 NQ queries per arm return the same scores and the same documents above the 10th score, with a different document among those tied at it, because ties follow the internal id."
+ ],
+ "corpus_order": {
+  "how": "adjacent pairs in BEIR corpus.jsonl order whose two passages carry the same title (a local count over the downloaded corpora, 2026-12-21)",
+  "nq": {
+   "passages": 2681468,
+   "adjacent_same_title": 2572875
+  },
+  "hotpotqa": {
+   "passages": 5233329,
+   "adjacent_same_title": 0
+  }
+ },
+ "reading": "On HotpotQA, BP held every claim but one: plain MaxScore (with the norm table and prefetch 8) took 0.924 of its time on the original order overall and 0.959 on the slowest 1% (bound 0.95), with 1.07 times the steps; block-max WAND took 0.553 of its steps and 0.506 of its time, so on BP order it ran at 0.970 of the baseline's original-order time overall and 0.846 on the slowest 1% (bound 0.85, held). On NQ, BP made every arm slower: the gap-cost estimate fell only to 0.906 (bound 0.75), plain MaxScore took 1.17 times its time and 1.215 times its steps, block-max WAND 1.069 times its time. NQ's corpus order already keeps each Wikipedia article's passages together (2,572,875 of its 2,681,467 adjacent pairs share a title; HotpotQA, one passage per article, has none), and BP's order is worse for these evaluators than that one; the prediction expected smaller gains there, not losses. Every top 10 was exact on both orders in every check, and BP's order repeated to the byte on a second runner with another CPU for both datasets.",
+ "decision": "By the prediction's rule (best_slow_hotpotqa and exact_hotpotqa held), the 50M run comes next with its own prediction. NQ is the warning: MS MARCO v2's passages come in file order, which likely keeps a document's passages together as NQ's does (not checked), so the 50M prediction first compares BP's gap-cost estimate with the original order's at 50M, and claims BP's wall time and peak memory there.",
+ "claims": [
+  {
+   "id": "exact_hotpotqa",
+   "what": "hotpotqa: top-10 mismatches in every check of the measurement",
+   "op": "eq",
+   "bound": 0,
+   "value": 0,
+   "held": true
+  },
+  {
+   "id": "bp_repeat_hotpotqa",
+   "what": "hotpotqa: the two jobs' BP orders differ (0: same sha256)",
+   "op": "eq",
+   "bound": 0,
+   "value": 0,
+   "held": true
+  },
+  {
+   "id": "packed_hotpotqa",
+   "what": "hotpotqa: packed postings on BP order over the original's",
+   "op": "le",
+   "bound": 0.96,
+   "value": 0.9229742737074667,
+   "held": true
+  },
+  {
+   "id": "gap_hotpotqa",
+   "what": "hotpotqa: BP's gap-cost estimate after over before",
+   "op": "le",
+   "bound": 0.75,
+   "value": 0.6297175406210761,
+   "held": true
+  },
+  {
+   "id": "ms_total_hotpotqa",
+   "what": "hotpotqa: maxscore+nt+pf8 on BP order, time over the original's",
+   "op": "le",
+   "bound": 0.95,
+   "value": 0.9238054136950561,
+   "held": true
+  },
+  {
+   "id": "ms_slow_hotpotqa",
+   "what": "hotpotqa: maxscore+nt+pf8 on BP order, slowest 1% over the original's",
+   "op": "le",
+   "bound": 0.95,
+   "value": 0.9590866060705566,
+   "held": false
+  },
+  {
+   "id": "ms_steps_lo_hotpotqa",
+   "what": "hotpotqa: maxscore+nt+pf8 steps on BP order over the original's, at least",
+   "op": "ge",
+   "bound": 0.9,
+   "value": 1.0697500373850908,
+   "held": true
+  },
+  {
+   "id": "ms_steps_hi_hotpotqa",
+   "what": "hotpotqa: and at most",
+   "op": "le",
+   "bound": 1.15,
+   "value": 1.0697500373850908,
+   "held": true
+  },
+  {
+   "id": "bmw_steps_hotpotqa",
+   "what": "hotpotqa: block-max WAND steps on BP order over the original's",
+   "op": "le",
+   "bound": 0.7,
+   "value": 0.5531057637162969,
+   "held": true
+  },
+  {
+   "id": "bmw_total_hotpotqa",
+   "what": "hotpotqa: block-max WAND on BP order, time over the original's",
+   "op": "le",
+   "bound": 0.75,
+   "value": 0.5062994076589115,
+   "held": true
+  },
+  {
+   "id": "bms_behind_hotpotqa",
+   "what": "hotpotqa: block-max MaxScore on BP order is still slower than maxscore+nt+pf8 on BP order (its time over the baseline's, over the baseline on BP's)",
+   "op": "ge",
+   "bound": 1.0,
+   "value": 1.8233289069856438,
+   "held": true
+  },
+  {
+   "id": "paired_agree_hotpotqa",
+   "what": "hotpotqa: maxscore+nt+pf8's paired first-touch ratio minus its rounds ratio, absolute",
+   "op": "le",
+   "bound": 0.05,
+   "value": 0.0002368324937680466,
+   "held": true
+  },
+  {
+   "id": "exact_nq",
+   "what": "nq: top-10 mismatches in every check of the measurement",
+   "op": "eq",
+   "bound": 0,
+   "value": 0,
+   "held": true
+  },
+  {
+   "id": "bp_repeat_nq",
+   "what": "nq: the two jobs' BP orders differ (0: same sha256)",
+   "op": "eq",
+   "bound": 0,
+   "value": 0,
+   "held": true
+  },
+  {
+   "id": "packed_nq",
+   "what": "nq: packed postings on BP order over the original's",
+   "op": "le",
+   "bound": 0.96,
+   "value": 0.946101910023065,
+   "held": true
+  },
+  {
+   "id": "gap_nq",
+   "what": "nq: BP's gap-cost estimate after over before",
+   "op": "le",
+   "bound": 0.75,
+   "value": 0.906121290398428,
+   "held": false
+  },
+  {
+   "id": "ms_total_nq",
+   "what": "nq: maxscore+nt+pf8 on BP order, time over the original's",
+   "op": "le",
+   "bound": 0.95,
+   "value": 1.1700751937629588,
+   "held": false
+  },
+  {
+   "id": "ms_slow_nq",
+   "what": "nq: maxscore+nt+pf8 on BP order, slowest 1% over the original's",
+   "op": "le",
+   "bound": 0.95,
+   "value": 0.9811294225076808,
+   "held": false
+  },
+  {
+   "id": "ms_steps_lo_nq",
+   "what": "nq: maxscore+nt+pf8 steps on BP order over the original's, at least",
+   "op": "ge",
+   "bound": 0.9,
+   "value": 1.2154178654805652,
+   "held": true
+  },
+  {
+   "id": "ms_steps_hi_nq",
+   "what": "nq: and at most",
+   "op": "le",
+   "bound": 1.15,
+   "value": 1.2154178654805652,
+   "held": false
+  },
+  {
+   "id": "bmw_steps_nq",
+   "what": "nq: block-max WAND steps on BP order over the original's",
+   "op": "le",
+   "bound": 0.7,
+   "value": 1.1395009479705922,
+   "held": false
+  },
+  {
+   "id": "bmw_total_nq",
+   "what": "nq: block-max WAND on BP order, time over the original's",
+   "op": "le",
+   "bound": 0.75,
+   "value": 1.069273411792247,
+   "held": false
+  },
+  {
+   "id": "bms_behind_nq",
+   "what": "nq: block-max MaxScore on BP order is still slower than maxscore+nt+pf8 on BP order (its time over the baseline's, over the baseline on BP's)",
+   "op": "ge",
+   "bound": 1.0,
+   "value": 1.4995973292035292,
+   "held": true
+  },
+  {
+   "id": "paired_agree_nq",
+   "what": "nq: maxscore+nt+pf8's paired first-touch ratio minus its rounds ratio, absolute",
+   "op": "le",
+   "bound": 0.05,
+   "value": 0.00022309360686523227,
+   "held": true
+  },
+  {
+   "id": "best_slow_hotpotqa",
+   "what": "hotpotqa: the best arm on BP order, slowest 1% over maxscore+nt+pf8 on the original order",
+   "op": "le",
+   "bound": 0.85,
+   "value": 0.8463427358809602,
+   "held": true
+  },
+  {
+   "id": "bp_wall_hotpotqa",
+   "what": "hotpotqa: BP's wall seconds on the runner, the larger of the two jobs",
+   "op": "le",
+   "bound": 600,
+   "value": 283.23728687500005,
+   "held": true
+  },
+  {
+   "id": "bp_rss_hotpotqa",
+   "what": "hotpotqa: peak resident GiB of either job",
+   "op": "le",
+   "bound": 8.0,
+   "value": 4.718379974365234,
+   "held": true
+  }
+ ],
+ "held": 20,
+ "of": 27
+}

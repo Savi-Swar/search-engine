@@ -1,0 +1,384 @@
+{
+  "generated_at": "2026-12-21T08:27:26+00:00",
+  "dataset": "hotpotqa",
+  "machine": {
+    "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+    "python": "3.12.3",
+    "machine": "x86_64",
+    "cpu_busy_at_start": 0.0,
+    "loadavg_at_start": [
+      0.2216796875,
+      0.1923828125,
+      0.09716796875
+    ],
+    "rayon_threads": "all",
+    "extension_build": "release",
+    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "cores": 4,
+    "cpu_simd_flags": [
+      "sse4_2",
+      "avx",
+      "avx2",
+      "fma"
+    ],
+    "memory_gb": 15.609264373779297,
+    "lscpu": {
+      "CPU(s)": "4",
+      "Model name": "AMD EPYC 9V74 80-Core Processor",
+      "Thread(s) per core": "2",
+      "Core(s) per socket": "2",
+      "Socket(s)": "1",
+      "Hypervisor vendor": "Microsoft",
+      "L1d cache": "64 KiB (2 instances)",
+      "L1i cache": "64 KiB (2 instances)",
+      "L2 cache": "2 MiB (2 instances)",
+      "L3 cache": "32 MiB (1 instance)"
+    },
+    "cpu_topology": [
+      "CPU NODE SOCKET CORE L1d:L1i:L2:L3 ONLINE",
+      "  0    0      0    0 0:0:0:0          yes",
+      "  1    0      0    0 0:0:0:0          yes",
+      "  2    0      0    1 1:1:1:0          yes",
+      "  3    0      0    1 1:1:1:0          yes"
+    ],
+    "heavy_processes": []
+  },
+  "phase": "done",
+  "argv": [
+    "hotpotqa",
+    "--out",
+    "bp_ab_hotpotqa",
+    "--rounds",
+    "4",
+    "--paired-passes",
+    "1"
+  ],
+  "params": {
+    "k1": 0.9,
+    "b": 0.4,
+    "lucene_norms": false,
+    "block_size": 128
+  },
+  "k": 10,
+  "arms": [
+    "maxscore+nt+pf8",
+    "block_maxscore+nt+pf8",
+    "block_max"
+  ],
+  "bp_params": {
+    "min_df": 2,
+    "iterations": 20,
+    "depth": null
+  },
+  "rounds": 4,
+  "paired_passes": 1,
+  "note": "one thread, one query at a time, the Rust evaluation timed inside Rust; ratios are BP over the original order within this run; counters are exact",
+  "peak_rss_kib": 4947580,
+  "is_packed": false,
+  "docs": 5233329,
+  "postings": 134387556,
+  "queries": 7405,
+  "build_s": 139.553913786,
+  "bp": {
+    "terms": 1039380,
+    "postings": 132793882,
+    "depth": 17,
+    "splits": 131071,
+    "swaps": 106324020,
+    "wall_s": 272.75219448400003,
+    "cpu_s": 847.034079183,
+    "permute_s": 6.331119228000034,
+    "order_sha256": "191b76fb8de790d397267166278de875c93b199bee709faaa316aa53cf929c0b",
+    "maxrss_kib_after": 4947580
+  },
+  "log_gap_bits": {
+    "orig": 887410392.2372005,
+    "bp": 558817889.7211944
+  },
+  "packed_bytes": {
+    "orig": {
+      "doc_bytes": 190793566,
+      "tf_bytes": 37849601,
+      "postings": 134387556
+    },
+    "bp": {
+      "doc_bytes": 177778099,
+      "tf_bytes": 33253662,
+      "postings": 134387556
+    }
+  },
+  "packed_ratio": 0.9229742737074667,
+  "exact": {
+    "maxscore+nt+pf8": {
+      "mismatches": 0,
+      "identical": 7229,
+      "tie_only": 176
+    },
+    "block_maxscore+nt+pf8": {
+      "mismatches": 0,
+      "identical": 7229,
+      "tie_only": 176
+    },
+    "block_max": {
+      "mismatches": 0,
+      "identical": 7229,
+      "tie_only": 176
+    },
+    "arms_against_exhaustive": {
+      "maxscore+nt+pf8": 0,
+      "block_maxscore+nt+pf8": 0,
+      "block_max": 0
+    }
+  },
+  "work": {
+    "maxscore+nt+pf8": {
+      "steps": {
+        "orig": 1681084590,
+        "bp": 1798340303,
+        "ratio": 1.0697500373850908,
+        "ratio_slowest_1pct": 1.0187763474136056
+      },
+      "scored": {
+        "orig": 9369197,
+        "bp": 17221965,
+        "ratio": 1.8381473887249888,
+        "ratio_slowest_1pct": 3.084225345275371
+      },
+      "postings_scored": {
+        "orig": 18471838,
+        "bp": 29581264,
+        "ratio": 1.6014250449792815,
+        "ratio_slowest_1pct": 2.0147499209493516
+      },
+      "block_skips": {
+        "orig": 1671715393,
+        "bp": 1781118338,
+        "ratio": 1.0654435231368358,
+        "ratio_slowest_1pct": 1.0175785654221774
+      },
+      "range_skips": {
+        "orig": 0,
+        "bp": 0,
+        "ratio": null,
+        "ratio_slowest_1pct": null
+      },
+      "doc_skips": {
+        "orig": 0,
+        "bp": 0,
+        "ratio": null,
+        "ratio_slowest_1pct": null
+      },
+      "seeks": {
+        "orig": 389390649,
+        "bp": 222031305,
+        "ratio": 0.5702019439095467,
+        "ratio_slowest_1pct": 0.6095445983164816
+      },
+      "postings_skipped": {
+        "orig": 6925797900,
+        "bp": 6064279436,
+        "ratio": 0.8756073341383525,
+        "ratio_slowest_1pct": 0.8451423808724103
+      }
+    },
+    "block_maxscore+nt+pf8": {
+      "steps": {
+        "orig": 1677163908,
+        "bp": 1766192667,
+        "ratio": 1.0530829208614236,
+        "ratio_slowest_1pct": 0.997518100108957
+      },
+      "scored": {
+        "orig": 9025709,
+        "bp": 16111567,
+        "ratio": 1.7850749453588632,
+        "ratio_slowest_1pct": 2.9353237480438183
+      },
+      "postings_scored": {
+        "orig": 18128350,
+        "bp": 28470866,
+        "ratio": 1.5705161252954627,
+        "ratio_slowest_1pct": 1.9749108618140707
+      },
+      "block_skips": {
+        "orig": 1256334335,
+        "bp": 1295965322,
+        "ratio": 1.0315449366429996,
+        "ratio_slowest_1pct": 0.9913815736154251
+      },
+      "range_skips": {
+        "orig": 719590,
+        "bp": 1189377,
+        "ratio": 1.6528537083617059,
+        "ratio_slowest_1pct": 1.6755499326613068
+      },
+      "doc_skips": {
+        "orig": 411803864,
+        "bp": 454115778,
+        "ratio": 1.102747734295179,
+        "ratio_slowest_1pct": 1.0159848224025647
+      },
+      "seeks": {
+        "orig": 390110239,
+        "bp": 223220682,
+        "ratio": 0.5721989829649152,
+        "ratio_slowest_1pct": 0.6121469442148546
+      },
+      "postings_skipped": {
+        "orig": 6929718582,
+        "bp": 6096427072,
+        "ratio": 0.8797510317136858,
+        "ratio_slowest_1pct": 0.8579999790119875
+      }
+    },
+    "block_max": {
+      "steps": {
+        "orig": 1009300493,
+        "bp": 558249920,
+        "ratio": 0.5531057637162969,
+        "ratio_slowest_1pct": 0.5594920638057845
+      },
+      "scored": {
+        "orig": 24116061,
+        "bp": 31032110,
+        "ratio": 1.286781867071907,
+        "ratio_slowest_1pct": 1.151109532037413
+      },
+      "postings_scored": {
+        "orig": 81660514,
+        "bp": 94009643,
+        "ratio": 1.151225217612517,
+        "ratio_slowest_1pct": 1.0502770451545862
+      },
+      "block_skips": {
+        "orig": 334705773,
+        "bp": 208348644,
+        "ratio": 0.6224829710361763,
+        "ratio_slowest_1pct": 0.6614942637159539
+      },
+      "range_skips": {
+        "orig": 0,
+        "bp": 0,
+        "ratio": null,
+        "ratio_slowest_1pct": null
+      },
+      "doc_skips": {
+        "orig": 0,
+        "bp": 0,
+        "ratio": null,
+        "ratio_slowest_1pct": null
+      },
+      "seeks": {
+        "orig": 3424428695,
+        "bp": 1617575476,
+        "ratio": 0.4723636028286464,
+        "ratio_slowest_1pct": 0.513639279708048
+      },
+      "postings_skipped": {
+        "orig": 8943925799,
+        "bp": 8919964556,
+        "ratio": 0.9973209479216969,
+        "ratio_slowest_1pct": 0.9988884564604833
+      }
+    }
+  },
+  "times": {
+    "maxscore+nt+pf8": {
+      "orig": {
+        "mean_ms": 13.977381280148547,
+        "p50_ms": 10.575418500000001,
+        "p99_ms": 59.905809500000004,
+        "p999_ms": 88.840765
+      },
+      "bp": {
+        "mean_ms": 12.91238049588116,
+        "p50_ms": 9.496219499999999,
+        "p99_ms": 56.261601,
+        "p999_ms": 94.0637995
+      },
+      "ratio_total": 0.9238054136950561,
+      "ratio_p99": 0.9391676945789372,
+      "ratio_slowest_1pct": 0.9590866060705566,
+      "median_query_ratio": 0.894528098224521,
+      "slowest_1pct_queries": 74
+    },
+    "block_maxscore+nt+pf8": {
+      "orig": {
+        "mean_ms": 24.256812238419986,
+        "p50_ms": 17.083561500000002,
+        "p99_ms": 115.69959349999999,
+        "p999_ms": 196.4074215
+      },
+      "bp": {
+        "mean_ms": 23.543516616137744,
+        "p50_ms": 16.396175999999997,
+        "p99_ms": 115.00190599999999,
+        "p999_ms": 192.626316
+      },
+      "ratio_total": 0.9705940081791758,
+      "ratio_p99": 0.9939698362034435,
+      "ratio_slowest_1pct": 0.9704882223982271,
+      "median_query_ratio": 0.940341638193102,
+      "slowest_1pct_queries": 74
+    },
+    "block_max": {
+      "orig": {
+        "mean_ms": 26.77615926360567,
+        "p50_ms": 20.520438,
+        "p99_ms": 106.176154,
+        "p999_ms": 144.27603349999998
+      },
+      "bp": {
+        "mean_ms": 13.556753574544226,
+        "p50_ms": 10.26881,
+        "p99_ms": 55.3071525,
+        "p999_ms": 82.2792555
+      },
+      "ratio_total": 0.5062994076589115,
+      "ratio_p99": 0.5208999423731246,
+      "ratio_slowest_1pct": 0.5264032382475031,
+      "median_query_ratio": 0.5143430003424518,
+      "slowest_1pct_queries": 74
+    }
+  },
+  "against_baseline": {
+    "maxscore+nt+pf8": {
+      "ratio_total": 0.9238054136950561,
+      "ratio_p99": 0.9391676945789372,
+      "ratio_slowest_1pct": 0.9590866060705566
+    },
+    "block_maxscore+nt+pf8": {
+      "ratio_total": 1.6844011152200271,
+      "ratio_p99": 1.919712077340345,
+      "ratio_slowest_1pct": 1.9795302486155988
+    },
+    "block_max": {
+      "ratio_total": 0.9699065442107013,
+      "ratio_p99": 0.9232352080978056,
+      "ratio_slowest_1pct": 0.8463427358809602
+    }
+  },
+  "paired": {
+    "maxscore+nt+pf8": {
+      "first_touch": 0.923568581201288,
+      "all_four": 0.926971377220938,
+      "first_touch_slowest_1pct": 0.9600272479539891,
+      "all_four_slowest_1pct": 0.9595933628410189,
+      "mismatches": 0
+    },
+    "block_maxscore+nt+pf8": {
+      "first_touch": 0.9689200814470569,
+      "all_four": 0.971323964475838,
+      "first_touch_slowest_1pct": 0.9668825385931381,
+      "all_four_slowest_1pct": 0.9666853737388112,
+      "mismatches": 0
+    },
+    "block_max": {
+      "first_touch": 0.5072169657018962,
+      "all_four": 0.5045767435549157,
+      "first_touch_slowest_1pct": 0.526684515562084,
+      "all_four_slowest_1pct": 0.5273148923491001,
+      "mismatches": 0
+    }
+  }
+}
