@@ -39,6 +39,7 @@ import struct
 import subprocess
 import sys
 import time
+import urllib.request
 from pathlib import Path
 
 MAGIC = 0x2112A442
@@ -308,6 +309,51 @@ def write_card(path: Path, card: dict) -> None:
     tmp.replace(path)
 
 
+IMDS = "http://169.254.169.254"
+
+
+def _get(url: str, headers: dict, timeout: float, method: str = "GET") -> str | None:
+    try:
+        req = urllib.request.Request(url, headers=headers, method=method)
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.read().decode().strip() or None
+    except OSError:
+        return None
+
+
+def runner_facts(cpuinfo: str = "/proc/cpuinfo", imds: str = IMDS, timeout: float = 2.0) -> dict:
+    """What this slot ran on, for the record: CPU model, vCPUs, and cloud and
+    region from the instance metadata service (Azure's, else AWS's IMDSv2;
+    both None when neither answers)."""
+    model = None
+    try:
+        for line in Path(cpuinfo).read_text().splitlines():
+            if line.startswith("model name"):
+                model = line.split(":", 1)[1].strip()
+                break
+    except OSError:
+        pass
+    cloud = region = None
+    az = _get(
+        f"{imds}/metadata/instance/compute/location?api-version=2021-02-01&format=text",
+        {"Metadata": "true"}, timeout,
+    )  # fmt: skip
+    if az:
+        cloud, region = "azure", az
+    else:
+        tok = _get(
+            f"{imds}/latest/api/token", {"X-aws-ec2-metadata-token-ttl-seconds": "60"},
+            timeout, "PUT",
+        )  # fmt: skip
+        if tok:
+            aws = _get(
+                f"{imds}/latest/meta-data/placement/region",
+                {"X-aws-ec2-metadata-token": tok}, timeout,
+            )  # fmt: skip
+            cloud, region = "aws", aws
+    return {"cpu_model": model, "cpus": os.cpu_count(), "cloud": cloud, "region": region}
+
+
 def usable(card: dict) -> bool:
     """A card a hole punch can reach: one public mapping from both STUN
     servers (endpoint-independent) and a public key."""
@@ -361,6 +407,7 @@ def elect(a: argparse.Namespace) -> dict:
     u.bind(("0.0.0.0", a.udp_port))
     card = make_card(u, f"slot{a.slot}", a.udp_port, pub)
     card["slot"] = a.slot
+    card["facts"] = runner_facts()
     write_card(a.addr_out, card)
     out: dict = {"me": card, "slot": a.slot, "refreshes": []}
     t0 = last = time.monotonic()
@@ -388,12 +435,16 @@ def elect(a: argparse.Namespace) -> dict:
     out["slots"] = {
         k: {
             f: c.get(f)
-            for f in ("public_ip", "private_ip", "mapped_port", "endpoint_independent_mapping")
+            for f in (
+                "public_ip", "private_ip", "mapped_port", "endpoint_independent_mapping", "facts",
+            )
         }
         for k, c in cards.items()
-    }
+    }  # fmt: skip
     roles = assign(cards, a.shards)
     out["roles"] = roles
+    # slots that ran no shard work: their runner minutes are the election's cost
+    out["spares"] = sum(r == "spare" for r in roles.values()) if roles else len(cards)
     if not roles:
         out["role"] = None
         out["error"] = f"under {1 + a.shards} slots with a mapping a punch can reach"

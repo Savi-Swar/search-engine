@@ -361,6 +361,7 @@ def test_election_on_loopback_skips_a_per_destination_nat_and_connects_the_rest(
         return {"mapped": ["127.0.0.1", port]}
 
     monkeypatch.setattr(tunnel, "new_key", lambda: "pub")
+    monkeypatch.setattr(tunnel, "runner_facts", lambda: {"cloud": "test"})
     monkeypatch.setattr(tunnel, "stun", fake_stun)
     monkeypatch.setattr(tunnel, "private_ip", lambda: "127.0.0.1")
     brought_up: dict = {}
@@ -409,12 +410,15 @@ def test_election_on_loopback_skips_a_per_destination_nat_and_connects_the_rest(
     assert all(p["pongs"] > 0 for p in out[0]["punch"].values()), out[0]["punch"]
     assert brought_up == {"hub": ["shard0", "shard1"], "shard0": ["hub"], "shard1": ["hub"]}
     assert out[2]["tunnel_ip"] == tunnel.tunnel_ip("shard0")
+    assert out[0]["spares"] == 1
+    assert all(out[0]["slots"][k]["facts"] == {"cloud": "test"} for k in ports)
 
 
 def test_too_few_usable_slots_is_an_error_not_a_hang(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(tunnel, "new_key", lambda: "pub")
+    monkeypatch.setattr(tunnel, "runner_facts", lambda: {})
     monkeypatch.setattr(tunnel, "private_ip", lambda: "127.0.0.1")
     monkeypatch.setattr(tunnel, "stun", lambda sock, server, tries=4: {"mapped": ["127.0.0.1", 9]})
     peer = tmp_path / "peers"
@@ -430,6 +434,20 @@ def test_too_few_usable_slots_is_an_error_not_a_hang(
     )  # fmt: skip
     r = tunnel.elect(a)
     assert r["role"] is None and "under 2 slots" in r["error"] and r["roles"] == {}
+    assert r["spares"] == 2  # no shard work ran on either slot
+
+
+def test_runner_facts_read_the_cpu_and_go_on_when_no_metadata_service_answers(
+    tmp_path: Path,
+) -> None:
+    info = tmp_path / "cpuinfo"
+    info.write_text("processor\t: 0\nmodel name\t: AMD EPYC 9V74 80-Core Processor\n")
+    with socket.socket() as s:  # a closed local port: both services refuse at once
+        s.bind(("127.0.0.1", 0))
+        dead = f"http://127.0.0.1:{s.getsockname()[1]}"
+    f = tunnel.runner_facts(str(info), dead, timeout=1.0)
+    assert f["cpu_model"] == "AMD EPYC 9V74 80-Core Processor"
+    assert f["cloud"] is None and f["region"] is None and f["cpus"] >= 1
 
 
 def test_the_workflow_runs_only_on_its_branch_and_always_removes_the_key() -> None:
@@ -510,3 +528,42 @@ def test_ping_until_waits_for_a_late_peer_and_gives_up_at_the_deadline(
     r = tunnel.ping_until("10.99.0.1", 10, sleep=sleep, clock=clock)
     assert r == {"received": 0, "first_answer_s": None, "tries": 4}
     assert 20 not in calls
+
+
+@pytest.mark.parametrize("cloud", ["azure", "aws"])
+def test_runner_facts_name_the_cloud_and_region_from_its_metadata_service(
+    tmp_path: Path, cloud: str
+) -> None:
+    import http.server
+
+    class Imds(http.server.BaseHTTPRequestHandler):
+        def reply(self, code: int, body: str = "") -> None:
+            self.send_response(code)
+            self.end_headers()
+            self.wfile.write(body.encode())
+
+        def do_GET(self) -> None:
+            if self.path.startswith("/metadata/instance/compute/location"):
+                ok = cloud == "azure" and self.headers.get("Metadata") == "true"
+                return self.reply(200, "eastus2\n") if ok else self.reply(404)
+            if self.path == "/latest/meta-data/placement/region":
+                ok = self.headers.get("X-aws-ec2-metadata-token") == "tok"
+                return self.reply(200, "us-west-2") if ok else self.reply(401)
+            self.reply(404)
+
+        def do_PUT(self) -> None:
+            if cloud == "aws" and self.path == "/latest/api/token":
+                return self.reply(200, "tok")
+            self.reply(404)
+
+        def log_message(self, *a: object) -> None:
+            pass
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Imds)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        f = tunnel.runner_facts(str(tmp_path / "none"), f"http://127.0.0.1:{srv.server_port}")
+    finally:
+        srv.shutdown()
+    want = {"azure": ("azure", "eastus2"), "aws": ("aws", "us-west-2")}[cloud]
+    assert (f["cloud"], f["region"]) == want and f["cpu_model"] is None
