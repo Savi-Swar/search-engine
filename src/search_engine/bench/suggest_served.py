@@ -211,7 +211,100 @@ def in_process(ac: Autocomplete, strings: list[str], rounds: int) -> dict:
     return {"strings": len(per), "rounds": rounds, "median_per_string_ms": percentiles(med)}
 
 
+# -- The frozen prediction's claims (results/suggest_served_prediction.json) --
+
+DEMO_TABLE_SHA256 = "e3ff61d3402e87da338de0359b6d9c3f3b45e83d8a5489b084e10c7165d5ee84"
+
+
+def closed_rows(r: dict, name: str, clients: int) -> list[dict]:
+    return [x for x in r["rows"] if x["set"] == name and x["concurrency"] == clients]
+
+
+def open_rows(r: dict, rate: float) -> list[dict]:
+    return [x for x in r["open_rows"] if x["offered_qps"] == rate]
+
+
+def values(r: dict) -> dict:
+    """Every claim's measured value, from a run file alone."""
+
+    def worst_p99(rows: list[dict], key: str) -> float | None:
+        # None when the run has no such row: the claim then does not hold
+        return max((x[key]["p99"] for x in rows), default=None)
+
+    every = r["rows"] + r["open_rows"]
+    return {
+        "table_sha256": r["table"]["sha256"],
+        "wrong_answers": sum(w["wrong"] for w in r["warm"].values()),
+        "failed_requests": sum(x.get("errors", 0) for x in r["rows"])
+        + sum(sum(x["failed"].values()) for x in r["open_rows"]),
+        "typed_1_p99_ms": worst_p99(closed_rows(r, "typed", 1), "external_latency_ms"),
+        "worst_1_p99_ms": worst_p99(closed_rows(r, "worst", 1), "external_latency_ms"),
+        "typed_4_p99_ms": worst_p99(closed_rows(r, "typed", 4), "external_latency_ms"),
+        "typed_4_qps": min((x["qps"] for x in closed_rows(r, "typed", 4)), default=None),
+        "open_1000_p99_ms": worst_p99(open_rows(r, 1000), "latency_ms"),
+        "open_2000_p99_ms": worst_p99(open_rows(r, 2000), "latency_ms"),
+        "open_sustained": min((x["sustained_share"] for x in r["open_rows"]), default=None),
+        "lookup_1_p99_ms": worst_p99(closed_rows(r, "typed", 1), "server_took_ms"),
+        "blocks": len(every),
+    }
+
+
+CLAIMS: list[tuple[str, str, str, float | str]] = [
+    # (name, value key, comparison, bound)
+    ("table_is_the_demos", "table_sha256", "==", DEMO_TABLE_SHA256),
+    ("no_wrong_answers", "wrong_answers", "==", 0),
+    ("no_failed_requests", "failed_requests", "==", 0),
+    ("target_one_client", "typed_1_p99_ms", "<", 10.0),
+    ("one_client_under_1ms", "typed_1_p99_ms", "<", 1.0),
+    ("largest_ranges_one_client", "worst_1_p99_ms", "<", 1.0),
+    ("four_clients_p99", "typed_4_p99_ms", "<", 5.0),
+    ("four_clients_qps", "typed_4_qps", ">=", 2500.0),
+    ("target_at_1000_per_s", "open_1000_p99_ms", "<", 10.0),
+    ("p99_at_2000_per_s", "open_2000_p99_ms", "<", 20.0),
+    ("rates_sustained", "open_sustained", ">=", 0.999),
+    ("lookup_is_small", "lookup_1_p99_ms", "<", 0.2),
+]
+DECISIVE = ["table_is_the_demos", "no_wrong_answers", "target_one_client", "target_at_1000_per_s"]
+
+
+def score(r: dict) -> dict:
+    v = values(r)
+    ops = {"==": lambda a, b: a == b, "<": lambda a, b: a < b, ">=": lambda a, b: a >= b}
+    claims = {
+        name: {
+            "value": v[key],
+            "op": op,
+            "bound": bound,
+            "held": v[key] is not None and ops[op](v[key], bound),
+        }
+        for name, key, op, bound in CLAIMS
+    }
+    met = all(claims[n]["held"] for n in DECISIVE)
+    return {
+        "claims": claims,
+        "held": sum(c["held"] for c in claims.values()),
+        "of": len(claims),
+        "decisive": DECISIVE,
+        "row_met": met,
+    }
+
+
+def outcome(name: str = "suggest_served") -> Path:
+    r = json.loads((RESULTS_DIR / f"{name}.json").read_text())
+    path = RESULTS_DIR / f"{name}_outcome.json"
+    old = json.loads(path.read_text()) if path.exists() else {}
+    out = {k: v for k, v in old.items() if k in ("reading", "disclosures", "run")}
+    out.update(score(r))
+    path.write_text(json.dumps(out, indent=2) + "\n")
+    return path
+
+
 def main() -> None:
+    import sys
+
+    if sys.argv[1:2] == ["outcome"]:
+        print(outcome(*sys.argv[2:3]))
+        return
     ap = argparse.ArgumentParser()
     ap.add_argument("--dir", type=Path, default=Path("data/demo"))
     ap.add_argument("--build", action="store_true", help="rebuild the table from data/arxiv")
@@ -220,8 +313,8 @@ def main() -> None:
     ap.add_argument("--max-len", type=int, default=12)
     ap.add_argument("--worst-reps", type=int, default=50)
     ap.add_argument("--candidates", type=int, default=50)
-    ap.add_argument("--clients", type=int, nargs="+", default=[1, 4, 16])
-    ap.add_argument("--rates", type=float, nargs="*", default=[1000, 2000])
+    ap.add_argument("--clients", type=int, nargs="+", default=[1, 4])
+    ap.add_argument("--rates", type=float, nargs="*", default=[500, 1000, 2000])
     ap.add_argument("--seconds", type=float, default=30)
     ap.add_argument("--warmup", type=float, default=3)
     ap.add_argument("--rounds", type=int, default=5)
