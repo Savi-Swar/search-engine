@@ -750,7 +750,7 @@ def run_main(args: argparse.Namespace) -> dict[str, Any]:
     return out
 
 
-def main(argv: list[str] | None = None) -> dict[str, Any] | None:
+def parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("serve", help="(internal) the server an arm talks to")
@@ -791,6 +791,11 @@ def main(argv: list[str] | None = None) -> dict[str, Any] | None:
     r.add_argument("--work-dir", default=None)
     r.add_argument("--results-dir", default=str(RESULTS))
     r.add_argument("--out", default="freshness_explore")
+    return ap
+
+
+def main(argv: list[str] | None = None) -> dict[str, Any] | None:
+    ap = parser()
     args = ap.parse_args(argv)
     if args.cmd == "serve":
         serve_main(args.port)

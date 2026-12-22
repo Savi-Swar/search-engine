@@ -111,8 +111,25 @@ def test_a_small_run_end_to_end(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     assert interval["events"]["merges"] >= 1
     assert all(m["segments_before"] > fx.MAX_SEGMENTS for m in interval["events"]["merge_list"])
     assert interval["search_ms"]["n_ok"] > 0
-    saved = json.loads((tmp_path / "results" / "fresh_test_explore.json").read_text())
+    # seen is the probe's response time, after the probe was sent
+    for a in (idle, interval):
+        for _seq, _sched, _sent, _acc, seen, probe_sent in a["raw"]["docs"]:
+            assert seen > probe_sent
+    # fixed-delay (the default): the refresh after a merge starts a whole
+    # interval after the merge returned, not on the old grid
+    ev = interval["raw"]["events"]
+    for i, e in enumerate(ev):
+        if e["kind"] == "merge":
+            nxt = [x for x in ev[i + 1 :] if x["kind"] == "refresh"]
+            assert not nxt or nxt[0]["start"] >= e["end"] + 0.25 - 0.002, (e, nxt[0])
+    text = (tmp_path / "results" / "fresh_test_explore.json").read_text()
+    saved = json.loads(text)
     assert saved["phase"] == "done"
+    assert saved["config"]["refresher"] == "fixed-delay"
+    # no local paths in a file meant to be committed
+    assert not {"work_dir", "results_dir"} & set(saved["config"])
+    # (the input file's own path is recorded as given; nothing else local)
+    assert str(tmp_path) not in text.replace(str(docs), "")
     assert not any(p.name.startswith("fresh-") for p in tmp_path.iterdir())
 
 
@@ -282,3 +299,128 @@ def test_the_rows_added_bound_and_scale_follow_from_the_runs() -> None:
     # today's code misses the added bound while merging, and passes 60 s
     assert d200["search_ms"]["service"]["p99"] > 100
     assert d200["visible_s"]["scheduled_to_seen"]["max"] < 60
+
+
+def test_the_refresher_defaults_to_fixed_delay_and_merge_rule_is_the_crawlers() -> None:
+    import inspect
+
+    from search_engine.crawl import Crawler
+
+    assert fx.parser().parse_args(["run"]).refresher == "fixed-delay"
+    default = inspect.signature(Crawler.__init__).parameters["max_segments"].default
+    assert fx.MAX_SEGMENTS == default == 8
+
+
+def test_summarize_counts_from_the_schedule_and_keeps_windows_apart() -> None:
+    import argparse
+
+    args = argparse.Namespace(write_rate=10.0, batch=1, seconds=100.0, probe_ms=50.0)
+    arm = fx.Arm("a", "interval", "merge8", 5.0)
+    docs = [
+        # due at 0, sent at 1 (late), accepted at 1.1, seen at 2
+        fx.Doc(0, "t0", 0.0, sent=1.0, accepted=1.1, seen=2.0, probe_sent=1.9),
+        # seen 70 s after it was due
+        fx.Doc(1, "t1", 1.0, sent=1.0, accepted=1.0, seen=71.0, probe_sent=70.9),
+        # never seen
+        fx.Doc(2, "t2", 2.0, sent=2.0, accepted=2.0),
+    ]
+    run = fx.Run(port=0, t0=0.0)
+    run.events = [
+        {"kind": "refresh", "start": 10.0, "end": 10.5, "server_s": 0.4},
+        {"kind": "merge", "start": 20.0, "end": 25.0, "server_s": 4.9},
+    ]
+    searches = [
+        [30.0, 30.0, 30.002, 200],  # otherwise: 2 ms
+        [10.0, 10.1, 10.3, 200],  # overlaps the refresh: 200 ms
+        [21.0, 21.0, 21.4, 200],  # overlaps the merge: 400 ms
+        [40.0, 40.0, 49.0, 500],  # failed: 9 s, not a search time
+        [],  # never sent
+    ]
+    r = fx.summarize(arm, args, docs, searches, [], run, [], 99.0)
+    v = r["visible_s"]
+    assert v["scheduled_to_seen"]["p50"] == pytest.approx(2.0)  # from sched, not sent
+    assert v["scheduled_to_seen"]["max"] == pytest.approx(70.0)
+    assert v["sent_to_seen"]["p50"] == pytest.approx(1.0)
+    assert v["over_60s"] == 2  # one late, one never seen
+    s = r["search_ms"]
+    assert (s["n_scheduled"], s["n_ok"]) == (5, 3)
+    assert s["service"]["max"] == pytest.approx(400.0)
+    assert s["service_otherwise"]["n"] == 1
+    assert s["service_otherwise"]["max"] == pytest.approx(2.0)
+    assert s["service_during_refresh"]["max"] == pytest.approx(200.0)
+    assert s["service_during_merge"]["max"] == pytest.approx(400.0)
+    assert r["docs_seen"] == 2 and r["events"]["merges"] == 1
+
+
+def _configs() -> dict:
+    """The four runner explorations' shared load settings (asserted equal)."""
+    keys = ("server_cpus", "client_cpus", "write_rate", "search_rate", "seconds", "probe_ms")
+    cs = [_j(n)["config"] for n in ("rate10", "preload200k", "rate10_delay", "preload200k_delay")]
+    shared = {k: cs[0][k] for k in keys}
+    assert all({k: c[k] for k in keys} == shared for c in cs)
+    return shared
+
+
+def _cpu(name: str, vendor: bool) -> str:
+    cpu = _j(name)["machine"]["cpu"].replace("(R)", "").replace("Intel ", "")
+    cpu = " ".join(w for w in cpu.split() if not w.endswith("-Core") and w != "Processor")
+    return cpu if vendor else cpu.removeprefix("AMD ")
+
+
+def test_the_note_text_follows_from_the_run_configs_and_the_draft() -> None:
+    note = (ROOT / "DESIGN.md").read_text()
+    sec = note[note.index("## 10. Plan: updates visible within 60 s") :]
+    i = sec.index("**What the row is scored on")
+    para = sec[i : sec.index("**Next scored step", i)]
+    nxt = sec[sec.index("**Next scored step") :]
+    c = _configs()
+    lo, hi = c["server_cpus"].split("-")
+    demo_base = json.loads((ROOT / "results" / "freshness.json").read_text())["base_docs"]
+    in_sec = [
+        f"(server on vCPUs {lo} to {hi}, client on {c['client_cpus']})",
+        f"writes ({c['write_rate']:g} documents a second",
+        f"searches ({c['search_rate']:g} a second",
+        f"{c['seconds']:g} s of writes, then a drain",
+        f"every {c['probe_ms']:g} ms; that is the resolution",
+        f"`results/freshness_rate10_explore.json` ({_cpu('rate10', True)})",
+        f"`freshness_preload200k_explore.json` ({_cpu('preload200k', False)})",
+        f"`freshness_rate10_delay_explore.json` ({_cpu('rate10_delay', False)})",
+        f"`freshness_preload200k_delay_explore.json` ({_cpu('preload200k_delay', False)})",
+    ]
+    # "60 s is reached near a million crawled documents if it stays linear"
+    d200 = _arm("preload200k_delay", "interval")
+    crawled = _j("preload200k_delay")["config"]["preload"]
+    est = round(60 / d200["events"]["merge_server_s"]["p50"] * crawled, -5)
+    words = {1_000_000: "a million"}[est]
+    in_sec.append(f"60 s is reached near {words} crawled documents if it stays linear")
+    missing = [f for f in in_sec if f not in sec]
+    assert not missing, missing
+
+    d = json.loads((ROOT / "results" / "freshness60_prediction_draft.json").read_text())
+    b = {x["id"]: x["bound"] for x in d["claims"]}
+    run = d["run"]
+    w = int(run["writes"].split()[0])
+    q = int(run["searches"].split()[0])
+    order, each = run["blocks"].split("; ")
+    secs = int(each.split(" s of writes each")[0])
+    assert (w, q, run["crawled"]) == (c["write_rate"], c["search_rate"], crawled)
+    in_para = [
+        f"in one window with {w:g} writes and {q:g} searches a second",
+        f"The demo's base is {demo_base:,} documents;",
+        f"the largest due-to-seen is under {b['tiered_max_60']:g} s",
+        f"the searches' p99 is under {b['tiered_search_p99_100']:g} ms",
+        f"(p99 due-to-seen under {b['tiered_p99_2']:g} s, search p99 under "
+        f"{b['tiered_search_p99']:g} ms)",
+    ]
+    in_next = [
+        f"{run['crawled']:,} crawled, {w:g} writes and {q:g} searches a second",
+        f"in blocks {order}, {secs} s each",
+        f"the maximum due-to-seen under {b['tiered_max_60']:g} s and the p99 under "
+        f"{b['tiered_p99_2']:g} s in each `tiered` block",
+        f"search p99 under {b['tiered_search_p99']:g} ms in each `tiered` block",
+        f"p99 due-to-seen over {b['current_control']:g} s",
+    ]
+    missing = [f for f in in_para if f not in para] + [f for f in in_next if f not in nxt]
+    assert not missing, missing
+    assert (b["tiered_p99_2"], b["tiered_search_p99"], b["current_control"]) == (2.0, 50, 8.0)
+    assert (b["tiered_max_60"], b["tiered_search_p99_100"], b["seen_all"]) == (60, 100, 0)
