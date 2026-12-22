@@ -192,13 +192,19 @@ def build_parts(args: argparse.Namespace) -> tuple[list[str], dict[str, Any]]:
 
 
 def merge(parts: list[str], path: Path) -> dict[str, Any]:
+    """Merge ``parts`` into ``path``. The merge phase's own ``file_bytes``
+    (file-backed resident memory) is kept as ``rss_file_bytes``: the runs of
+    2026-12-22 (offload 51141352355, 51141379518) predate this and carry it
+    under ``file_bytes``, which overwrote the index file's size there."""
     st, ph = phase(lambda: InvertedIndex.merge_files(parts, str(path)))
+    rss_file = ph.pop("file_bytes", None)
     return {
         "parts": len(parts),
-        "file_bytes": path.stat().st_size,
-        "sha256": file_sha256(path),
         **st,
         **ph,
+        "rss_file_bytes": rss_file,
+        "file_bytes": path.stat().st_size,
+        "sha256": file_sha256(path),
     }
 
 
