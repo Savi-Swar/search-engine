@@ -770,6 +770,7 @@ def outcome_fragments() -> list[str]:
         f"(largest region {', '.join(map(str, stood[:-1]))} and {stood[-1]} usable slots)",
         f"one client's p99 at 50M through four shard hosts is {s['s1r_net_p99_ms']:.1f} ms net",
         f"({a['S1R']['p99_ms']:.1f} ms gross)",
+        *(f"{x['run_started_at'][11:]}" for x in runs["attempts"] if x["run"] == 50825647395),
     ]
 
 
