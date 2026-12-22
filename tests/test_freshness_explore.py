@@ -244,3 +244,41 @@ def test_the_draft_prediction_is_marked_not_frozen_and_its_basis_is_the_explorat
     # the control's bound sits under what the current code showed
     control = next(c for c in d["claims"] if c["id"] == "current_control")
     assert control["bound"] < b["current_p99_due_to_seen_s_200k"]
+
+
+def test_the_rows_added_bound_and_scale_follow_from_the_runs() -> None:
+    """'What the row is scored on': its figures, and the draft's row decision."""
+    note = (ROOT / "DESIGN.md").read_text()
+    i = note.index("**What the row is scored on")
+    para = note[i : note.index("**Next scored step", i)]
+    each, d50, d200 = (
+        _arm("rate10", "each"),
+        _arm("rate10_delay", "interval"),
+        _arm("preload200k_delay", "interval"),
+    )
+    bins = each["search_ms"]["service_by_10s"]
+    for f in (
+        f"{d200['visible_s']['scheduled_to_seen']['max']:.3f} s at the worst",
+        f"({each['events']['segments_max']} after 90 s, the search p99 climbing to "
+        f"{bins[-1]['ms']['p99']:.1f} ms)",
+        f"{d50['search_ms']['service']['p99']:.1f} ms at 50,000 crawled and "
+        f"{d200['search_ms']['service']['p99']:.1f} ms at 200,000",
+        f"on a {_j('preload200k_delay')['config']['base']:,}-document base with "
+        f"{_j('preload200k_delay')['config']['preload']:,} crawled",
+        "end-to-end p99 under 100 ms of goal 5 (section 1)",
+    ):
+        assert f in para, f
+    assert (
+        "5. Serve a 2M-document demo (arXiv CS abstracts) with end-to-end p99 under 100 ms." in note
+    )
+    d = json.loads((ROOT / "results" / "freshness60_prediction_draft.json").read_text())
+    claims = {c["id"]: c for c in d["claims"]}
+    assert set(d["row_decision"]["met_if_all_hold"]) == {
+        "seen_all",
+        "tiered_max_60",
+        "tiered_search_p99_100",
+    }
+    assert (claims["tiered_max_60"]["bound"], claims["tiered_search_p99_100"]["bound"]) == (60, 100)
+    # today's code misses the added bound while merging, and passes 60 s
+    assert d200["search_ms"]["service"]["p99"] > 100
+    assert d200["visible_s"]["scheduled_to_seen"]["max"] < 60

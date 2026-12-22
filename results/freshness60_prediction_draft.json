@@ -46,6 +46,12 @@
    "bound": 2.0
   },
   {
+   "id": "tiered_search_p99_100",
+   "what": "background search service p99 in each tiered block, ms (the demo's end-to-end bound, goal 5 of DESIGN.md section 1, added to the row)",
+   "op": "lt",
+   "bound": 100
+  },
+  {
    "id": "tiered_search_p99",
    "what": "background search service p99 in each tiered block, ms",
    "op": "lt",
@@ -57,5 +63,13 @@
    "op": "gt",
    "bound": 8.0
   }
- ]
+ ],
+ "row_decision": {
+  "met_if_all_hold": [
+   "seen_all",
+   "tiered_max_60",
+   "tiered_search_p99_100"
+  ],
+  "why": "The row says updates visible within 60 s; DESIGN.md section 10 ('What the row is scored on') adds that searches stay under the demo's 100 ms p99 while writes and merges run, and scores it at a 1,000,000-document base with 200,000 crawled."
+ }
 }
