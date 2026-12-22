@@ -255,6 +255,54 @@ def _built() -> bool:
     return True
 
 
+def _quiet_base(span: int) -> int:
+    """A base port whose next ``span`` ports are free and below the kernel's
+    ephemeral range, so neither a free port the hub asks the kernel for nor an
+    outgoing connection can take a shard role's fixed port before the role
+    binds it (CI 51115524614: shard1 never served while the hub waited)."""
+    import contextlib
+    import random
+
+    lo = 32768
+    with contextlib.suppress(OSError, ValueError, IndexError):
+        lo = int(Path("/proc/sys/net/ipv4/ip_local_port_range").read_text().split()[0])
+    rng = random.Random()
+    for _ in range(200):
+        base = rng.randrange(20000, min(lo, 32768) - span)
+        try:
+            for k in range(span):
+                with socket.socket() as s:
+                    s.bind(("127.0.0.1", base + k))
+        except OSError:
+            continue
+        return base
+    raise RuntimeError("no free run of ports below the ephemeral range")
+
+
+def _port_holders(ports: list[int]) -> list[str]:
+    """The sockets on these local ports, with their processes, from ``ss``
+    (Linux) or ``lsof``; empty when neither is there."""
+    import shutil
+    import subprocess
+
+    want = {f":{p}" for p in ports}
+    if shutil.which("ss"):
+        cmd = ["ss", "-tanp"]
+    elif shutil.which("lsof"):
+        cmd = ["lsof", "-nP", "-iTCP"]
+    else:
+        return []
+    try:
+        out = subprocess.run(cmd, capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return [
+        " ".join(line.split())
+        for line in out.splitlines()
+        if any(f"{w} " in line + " " or f"{w}->" in line for w in want)
+    ]
+
+
 @pytest.mark.skipif(not _built(), reason="se-shard, se-coordinator and se-loadgen not built")
 def test_a_small_run_end_to_end_with_local_shard_roles(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -268,9 +316,7 @@ def test_a_small_run_end_to_end_with_local_shard_roles(
     write_queries(tmp_path / "q")
     counts = tmp_path / "counts.json"
     counts.write_text(json.dumps({f"msmarco_passage_{f:02d}.gz": PER_FILE for f in range(FILES)}))
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        base = 20000 + s.getsockname()[1] % 20000
+    base = _quiet_base(24)
     ports = [base, base + 10, base + 20]  # each role j adds j to every port
     args = shard_hosts.parser().parse_args(["hub", "--local"])
     args = argparse.Namespace(
@@ -301,7 +347,27 @@ def test_a_small_run_end_to_end_with_local_shard_roles(
             "out": "shard_hosts_e2e",
         }
     )
-    r = shard_hosts.run_hub(args)
+    fixed = [p + j for p in ports for j in range(4)]
+    seen: list[str] = []
+    done = threading.Event()
+
+    def watch() -> None:  # who holds a role's port while the hub waits
+        while not done.wait(5):
+            seen[:] = _port_holders(fixed)
+
+    threading.Thread(target=watch, daemon=True).start()
+    try:
+        r = shard_hosts.run_hub(args)
+    except Exception as e:
+        # on macOS the cleanup's killpg can raise EPERM over the timeout; find it
+        cause: BaseException | None = e
+        while cause is not None and not isinstance(cause, TimeoutError):
+            cause = cause.__context__
+        if cause is None:
+            raise
+        raise AssertionError(f"{cause}; the roles' ports {fixed} were last held by: {seen}") from e
+    finally:
+        done.set()
     assert r["phase"] == "done" and r["shard_docs"] == [30] * 4
     # every query, not only the judged ones
     assert sum(r["queries"].values()) == r["one_client"]["done"] > 0
