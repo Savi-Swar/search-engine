@@ -1,0 +1,949 @@
+{
+ "about": "Every shard-hosts attempt whose slots' tunnel records were kept, slot by slot, from copies taken before the next rerun replaced the run's artifacts. single_mapping: one public mapping from both STUN servers, the condition a hole punch needs. Region null: the record predates runner_facts.",
+ "attempts": [
+  {
+   "run": 50805372885,
+   "attempt": 1,
+   "branch": "profile/try-shard-hosts-tunnel",
+   "head_sha": "a3d88069e0a0678edc9921baf906b245253db38e",
+   "run_started_at": "2026-12-21T12:55:56Z",
+   "conclusion": "success",
+   "records_kept": 10,
+   "in_time": null,
+   "elected_region": null,
+   "aborted": null,
+   "errors": [],
+   "usable_by_region": {},
+   "slots": [
+    {
+     "slot": 0,
+     "cloud": null,
+     "region": null,
+     "cpu_model": null,
+     "cpus": null,
+     "single_mapping": true,
+     "role": "hub"
+    },
+    {
+     "slot": 1,
+     "cloud": null,
+     "region": null,
+     "cpu_model": null,
+     "cpus": null,
+     "single_mapping": true,
+     "role": "shard0"
+    },
+    {
+     "slot": 2,
+     "cloud": null,
+     "region": null,
+     "cpu_model": null,
+     "cpus": null,
+     "single_mapping": true,
+     "role": "shard1"
+    },
+    {
+     "slot": 3,
+     "cloud": null,
+     "region": null,
+     "cpu_model": null,
+     "cpus": null,
+     "single_mapping": true,
+     "role": "shard2"
+    },
+    {
+     "slot": 4,
+     "cloud": null,
+     "region": null,
+     "cpu_model": null,
+     "cpus": null,
+     "single_mapping": true,
+     "role": "shard3"
+    },
+    {
+     "slot": 5,
+     "cloud": null,
+     "region": null,
+     "cpu_model": null,
+     "cpus": null,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 6,
+     "cloud": null,
+     "region": null,
+     "cpu_model": null,
+     "cpus": null,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 7,
+     "cloud": null,
+     "region": null,
+     "cpu_model": null,
+     "cpus": null,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 8,
+     "cloud": null,
+     "region": null,
+     "cpu_model": null,
+     "cpus": null,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 9,
+     "cloud": null,
+     "region": null,
+     "cpu_model": null,
+     "cpus": null,
+     "single_mapping": true,
+     "role": "spare"
+    }
+   ]
+  },
+  {
+   "run": 50807842156,
+   "attempt": 1,
+   "branch": "profile/try-shard-hosts-tunnel",
+   "head_sha": "e66a441ad9c88c6ca322cffcfd4948f2691f5140",
+   "run_started_at": "2026-12-21T13:09:57Z",
+   "conclusion": "success",
+   "records_kept": 10,
+   "in_time": null,
+   "elected_region": null,
+   "aborted": null,
+   "errors": [],
+   "usable_by_region": {
+    "centralus": 2,
+    "eastus": 2,
+    "eastus2": 2,
+    "northcentralus": 1,
+    "westus": 1,
+    "westus2": 1,
+    "westus3": 1
+   },
+   "slots": [
+    {
+     "slot": 0,
+     "cloud": "azure",
+     "region": "westus2",
+     "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "hub"
+    },
+    {
+     "slot": 1,
+     "cloud": "azure",
+     "region": "eastus",
+     "cpu_model": "AMD EPYC 7763 64-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "shard0"
+    },
+    {
+     "slot": 2,
+     "cloud": "azure",
+     "region": "eastus",
+     "cpu_model": "AMD EPYC 7763 64-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "shard1"
+    },
+    {
+     "slot": 3,
+     "cloud": "azure",
+     "region": "WestUS3",
+     "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "shard2"
+    },
+    {
+     "slot": 4,
+     "cloud": "azure",
+     "region": "northcentralus",
+     "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "shard3"
+    },
+    {
+     "slot": 5,
+     "cloud": "azure",
+     "region": "eastus2",
+     "cpu_model": "AMD EPYC 7763 64-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 6,
+     "cloud": "azure",
+     "region": "eastus2",
+     "cpu_model": "INTEL(R) XEON(R) PLATINUM 8573C",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 7,
+     "cloud": "azure",
+     "region": "westus",
+     "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 8,
+     "cloud": "azure",
+     "region": "centralus",
+     "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 9,
+     "cloud": "azure",
+     "region": "centralus",
+     "cpu_model": "AMD EPYC 9V45 96-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    }
+   ]
+  },
+  {
+   "run": 50812695430,
+   "attempt": 1,
+   "branch": "profile/try-shard-hosts-tunnel",
+   "head_sha": "5ae98f04b43f2c846f88f9749a4987fc867f1889",
+   "run_started_at": "2026-12-21T13:36:30Z",
+   "conclusion": "success",
+   "records_kept": 6,
+   "in_time": null,
+   "elected_region": "centralus",
+   "aborted": null,
+   "errors": [
+    "a peer does not answer through the tunnel"
+   ],
+   "usable_by_region": {
+    "centralus": 6,
+    "southcentralus": 2,
+    "eastus": 1,
+    "northcentralus": 1,
+    "westcentralus": 1,
+    "westus2": 1,
+    "westus3": 1
+   },
+   "slots": [
+    {
+     "slot": 0,
+     "cloud": "azure",
+     "region": "centralus",
+     "cpu_model": "AMD EPYC 9V45 96-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "hub"
+    },
+    {
+     "slot": 1,
+     "cloud": "azure",
+     "region": "centralus",
+     "cpu_model": "AMD EPYC 9V45 96-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "shard0"
+    },
+    {
+     "slot": 2,
+     "cloud": "azure",
+     "region": "centralus",
+     "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "shard1"
+    },
+    {
+     "slot": 3,
+     "cloud": "azure",
+     "region": "eastus",
+     "cpu_model": "AMD EPYC 9V45 96-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 4,
+     "cloud": "azure",
+     "region": "southcentralus",
+     "cpu_model": "AMD EPYC 9V45 96-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 5,
+     "cloud": "azure",
+     "region": "northcentralus",
+     "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 6,
+     "cloud": "azure",
+     "region": "centralus",
+     "cpu_model": "AMD EPYC 9V45 96-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "shard2"
+    },
+    {
+     "slot": 7,
+     "cloud": "azure",
+     "region": "westcentralus",
+     "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 8,
+     "cloud": "aws",
+     "region": "us-east-1",
+     "cpu_model": "Intel(R) Xeon(R) 6975P-C",
+     "cpus": 4,
+     "single_mapping": false,
+     "role": "spare"
+    },
+    {
+     "slot": 9,
+     "cloud": "azure",
+     "region": "southcentralus",
+     "cpu_model": "INTEL(R) XEON(R) PLATINUM 8573C",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 10,
+     "cloud": "azure",
+     "region": "WestUS3",
+     "cpu_model": "AMD EPYC 9V45 96-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 11,
+     "cloud": "azure",
+     "region": "centralus",
+     "cpu_model": "Intel(R) Xeon(R) 6973P-C",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "shard3"
+    },
+    {
+     "slot": 12,
+     "cloud": "azure",
+     "region": "westus2",
+     "cpu_model": "AMD EPYC 7763 64-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 13,
+     "cloud": "aws",
+     "region": "us-west-2",
+     "cpu_model": "Intel(R) Xeon(R) 6975P-C",
+     "cpus": 4,
+     "single_mapping": false,
+     "role": "spare"
+    },
+    {
+     "slot": 14,
+     "cloud": "aws",
+     "region": "us-west-2",
+     "cpu_model": "Intel(R) Xeon(R) 6975P-C",
+     "cpus": 4,
+     "single_mapping": false,
+     "role": "spare"
+    },
+    {
+     "slot": 15,
+     "cloud": "azure",
+     "region": "centralus",
+     "cpu_model": "AMD EPYC 9V45 96-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    }
+   ]
+  },
+  {
+   "run": 50823155021,
+   "attempt": 2,
+   "branch": "claude/shard-hosts-dry",
+   "head_sha": "c5bba449d1c964196c1eddf3e37f76d6eccc4114",
+   "run_started_at": "2026-12-21T14:32:55Z",
+   "conclusion": "success",
+   "records_kept": 16,
+   "in_time": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15
+   ],
+   "elected_region": "eastus2",
+   "aborted": null,
+   "errors": [],
+   "usable_by_region": {
+    "eastus2": 6,
+    "westus3": 2,
+    "eastus3": 1,
+    "northcentralus": 1,
+    "southcentralus": 1,
+    "westus": 1,
+    "westus2": 1
+   },
+   "slots": [
+    {
+     "slot": 0,
+     "cloud": "aws",
+     "region": "us-east-1",
+     "cpu_model": "Intel(R) Xeon(R) 6975P-C",
+     "cpus": 4,
+     "single_mapping": false,
+     "role": "spare"
+    },
+    {
+     "slot": 1,
+     "cloud": "azure",
+     "region": "westus2",
+     "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 2,
+     "cloud": "azure",
+     "region": "eastus2",
+     "cpu_model": "AMD EPYC 7763 64-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "hub"
+    },
+    {
+     "slot": 3,
+     "cloud": "azure",
+     "region": "westus",
+     "cpu_model": "AMD EPYC 7763 64-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 4,
+     "cloud": "azure",
+     "region": "WestUS3",
+     "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 5,
+     "cloud": "azure",
+     "region": "eastus2",
+     "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "shard0"
+    },
+    {
+     "slot": 6,
+     "cloud": "azure",
+     "region": "eastus2",
+     "cpu_model": "AMD EPYC 9V45 96-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "shard1"
+    },
+    {
+     "slot": 7,
+     "cloud": "azure",
+     "region": "WestUS3",
+     "cpu_model": "AMD EPYC 9V45 96-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 8,
+     "cloud": "azure",
+     "region": "southcentralus",
+     "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 9,
+     "cloud": "azure",
+     "region": "EastUS3",
+     "cpu_model": "INTEL(R) XEON(R) PLATINUM 8573C",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 10,
+     "cloud": "aws",
+     "region": "us-east-1",
+     "cpu_model": "Intel(R) Xeon(R) 6975P-C",
+     "cpus": 4,
+     "single_mapping": false,
+     "role": "spare"
+    },
+    {
+     "slot": 11,
+     "cloud": "azure",
+     "region": "eastus2",
+     "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "shard2"
+    },
+    {
+     "slot": 12,
+     "cloud": "azure",
+     "region": "northcentralus",
+     "cpu_model": "AMD EPYC 9V45 96-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 13,
+     "cloud": "azure",
+     "region": "eastus2",
+     "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "shard3"
+    },
+    {
+     "slot": 14,
+     "cloud": "aws",
+     "region": "us-east-1",
+     "cpu_model": "Intel(R) Xeon(R) 6975P-C",
+     "cpus": 4,
+     "single_mapping": false,
+     "role": "spare"
+    },
+    {
+     "slot": 15,
+     "cloud": "azure",
+     "region": "eastus2",
+     "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    }
+   ]
+  },
+  {
+   "run": 50825647395,
+   "attempt": 2,
+   "branch": "claude/shard-hosts-run",
+   "head_sha": "ec0a49576983317b76c4fd2e1815511eeec7eb40",
+   "run_started_at": "2026-12-21T14:54:21Z",
+   "conclusion": "success",
+   "records_kept": 16,
+   "in_time": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15
+   ],
+   "elected_region": null,
+   "aborted": "no region with 5 slots a punch can reach",
+   "errors": [],
+   "usable_by_region": {
+    "centralus": 4,
+    "eastus": 3,
+    "eastus2": 3,
+    "northcentralus": 2,
+    "westus3": 2,
+    "westus": 1
+   },
+   "slots": [
+    {
+     "slot": 0,
+     "cloud": "azure",
+     "region": "eastus2",
+     "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 1,
+     "cloud": "azure",
+     "region": "eastus2",
+     "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 2,
+     "cloud": "azure",
+     "region": "westus",
+     "cpu_model": "AMD EPYC 7763 64-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 3,
+     "cloud": "azure",
+     "region": "centralus",
+     "cpu_model": "AMD EPYC 9V45 96-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 4,
+     "cloud": "aws",
+     "region": "us-west-2",
+     "cpu_model": "Intel(R) Xeon(R) 6975P-C",
+     "cpus": 4,
+     "single_mapping": false,
+     "role": "spare"
+    },
+    {
+     "slot": 5,
+     "cloud": "azure",
+     "region": "eastus",
+     "cpu_model": "AMD EPYC 7763 64-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 6,
+     "cloud": "azure",
+     "region": "WestUS3",
+     "cpu_model": "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 7,
+     "cloud": "azure",
+     "region": "WestUS3",
+     "cpu_model": "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 8,
+     "cloud": "azure",
+     "region": "eastus2",
+     "cpu_model": "AMD EPYC 7763 64-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 9,
+     "cloud": "azure",
+     "region": "centralus",
+     "cpu_model": "INTEL(R) XEON(R) PLATINUM 8573C",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 10,
+     "cloud": "azure",
+     "region": "eastus",
+     "cpu_model": "AMD EPYC 9V45 96-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 11,
+     "cloud": "azure",
+     "region": "northcentralus",
+     "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 12,
+     "cloud": "azure",
+     "region": "centralus",
+     "cpu_model": "AMD EPYC 9V45 96-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 13,
+     "cloud": "azure",
+     "region": "northcentralus",
+     "cpu_model": "AMD EPYC 7763 64-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 14,
+     "cloud": "azure",
+     "region": "eastus",
+     "cpu_model": "AMD EPYC 7763 64-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 15,
+     "cloud": "azure",
+     "region": "centralus",
+     "cpu_model": "AMD EPYC 7763 64-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    }
+   ]
+  },
+  {
+   "run": 50825647395,
+   "attempt": 3,
+   "branch": "claude/shard-hosts-run",
+   "head_sha": "ec0a49576983317b76c4fd2e1815511eeec7eb40",
+   "run_started_at": "2026-12-22T00:01:24Z",
+   "conclusion": "success",
+   "records_kept": 16,
+   "in_time": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15
+   ],
+   "elected_region": null,
+   "aborted": "no region with 5 slots a punch can reach",
+   "errors": [],
+   "usable_by_region": {
+    "centralus": 3,
+    "westus2": 3,
+    "eastus2": 2,
+    "westus3": 2,
+    "eastus": 1,
+    "southcentralus": 1,
+    "westcentralus": 1
+   },
+   "slots": [
+    {
+     "slot": 0,
+     "cloud": "aws",
+     "region": "us-east-1",
+     "cpu_model": "Intel(R) Xeon(R) 6975P-C",
+     "cpus": 4,
+     "single_mapping": false,
+     "role": "spare"
+    },
+    {
+     "slot": 1,
+     "cloud": "azure",
+     "region": "southcentralus",
+     "cpu_model": "AMD EPYC 7763 64-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 2,
+     "cloud": "azure",
+     "region": "westcentralus",
+     "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 3,
+     "cloud": "aws",
+     "region": "us-west-2",
+     "cpu_model": "Intel(R) Xeon(R) 6975P-C",
+     "cpus": 4,
+     "single_mapping": false,
+     "role": "spare"
+    },
+    {
+     "slot": 4,
+     "cloud": "azure",
+     "region": "eastus2",
+     "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 5,
+     "cloud": "azure",
+     "region": "centralus",
+     "cpu_model": "Intel(R) Xeon(R) 6973P-C",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 6,
+     "cloud": "azure",
+     "region": "centralus",
+     "cpu_model": "AMD EPYC 7763 64-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 7,
+     "cloud": "azure",
+     "region": "westus2",
+     "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 8,
+     "cloud": "azure",
+     "region": "eastus2",
+     "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 9,
+     "cloud": "azure",
+     "region": "westus2",
+     "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 10,
+     "cloud": "aws",
+     "region": "us-west-2",
+     "cpu_model": "Intel(R) Xeon(R) 6975P-C",
+     "cpus": 4,
+     "single_mapping": false,
+     "role": "spare"
+    },
+    {
+     "slot": 11,
+     "cloud": "azure",
+     "region": "WestUS3",
+     "cpu_model": "AMD EPYC 9V45 96-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 12,
+     "cloud": "azure",
+     "region": "eastus",
+     "cpu_model": "AMD EPYC 7763 64-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 13,
+     "cloud": "azure",
+     "region": "centralus",
+     "cpu_model": "AMD EPYC 9V45 96-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 14,
+     "cloud": "azure",
+     "region": "westus2",
+     "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    },
+    {
+     "slot": 15,
+     "cloud": "azure",
+     "region": "WestUS3",
+     "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+     "cpus": 4,
+     "single_mapping": true,
+     "role": "spare"
+    }
+   ]
+  }
+ ]
+}

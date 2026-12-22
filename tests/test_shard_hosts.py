@@ -660,3 +660,34 @@ def test_the_addendum_names_the_frozen_prediction_and_the_harness_as_run() -> No
         assert failed in add["why"]
     for dry in ("50805372885", "50807842156", "50812695430"):
         assert dry in add["listed_in_the_outcome"]
+
+
+def test_every_kept_election_replays_through_assign():
+    """results/shard_hosts_runs.json (scripts/shard_hosts_runs.py) keeps each
+    attempt's slots, since a rerun replaces the run's artifacts. Every attempt
+    run under the one-region election must give the same hub and shards, or
+    the same stand-down, when its slots go through tunnel.assign again."""
+    runs = json.loads((Path(__file__).parents[1] / "results/shard_hosts_runs.json").read_text())
+    one_region = [x for x in runs["attempts"] if x["elected_region"] or x["aborted"]]
+    assert {(x["run"], x["attempt"]) for x in one_region} >= {
+        (50812695430, 1),
+        (50823155021, 2),
+        (50825647395, 2),
+        (50825647395, 3),
+    }
+    for x in one_region:
+        assert len(x["slots"]) == 16
+        cards = {
+            s["slot"]: {"facts": {"region": s["region"]}}
+            | ({"public_ip": "ip", "mapped_port": 1, "wg_pub": "k"} if s["single_mapping"] else {})
+            for s in x["slots"]
+        }
+        roles = tunnel.assign(cards, 4)
+        recorded = {s["slot"]: s["role"] for s in x["slots"] if s["role"] != "spare"}
+        assert {k: v for k, v in roles.items() if v != "spare"} == recorded, x["run"]
+        assert bool(x["aborted"]) == (not roles)
+        assert (max(x["usable_by_region"].values()) >= 5) == bool(roles)
+        if roles:
+            assert {s["region"].lower() for s in x["slots"] if s["role"] != "spare"} == {
+                x["elected_region"].lower()
+            }
