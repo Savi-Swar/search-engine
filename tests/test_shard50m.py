@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import gzip
 import json
 from pathlib import Path
 
@@ -199,6 +200,42 @@ def test_each_claim_fails_past_its_bound(claim: str) -> None:
     assert failed == [claim]
 
 
+@pytest.mark.parametrize(
+    ("claim", "change"),
+    [
+        # every term of exact counts on its own
+        ("exact", lambda r: r["one_client"]["check"].update(not_200=1)),
+        ("exact", lambda r: r["one_client"]["check"].update(w_not_equal_to_in_process=1)),
+        # one shard a passage over and one under do not cancel
+        (
+            "shard_docs",
+            lambda r: r.update(shard_docs=[12_500_001, 12_499_999, 12_500_000, 12_500_000]),
+        ),
+        # a first-timing p99 below the second's counts as much as one above it
+        (
+            "p99_repeat",
+            lambda r: r["one_client"]["arms"]["S1"].update(
+                p99_first_ms=0.85 * r["one_client"]["arms"]["S1"]["p99_second_ms"]
+            ),
+        ),
+    ],
+)
+def test_each_part_of_a_claim_counts_on_its_own(claim: str, change) -> None:
+    r = _run()
+    change(r)
+    assert [c["id"] for c in score(r) if not c["held"]] == [claim]
+
+
+def test_the_runs_one_client_summary_is_summarize_pass_of_its_raw_times() -> None:
+    r = json.loads((util.RESULTS_DIR / "shard50m.json").read_text())
+    with gzip.open(util.RESULTS_DIR / "shard50m_raw.json.gz", "rt") as f:
+        raw = json.load(f)
+    again = summarize_pass(raw["ms"])
+    assert again["arms"] == r["one_client"]["arms"]
+    assert again["paired"] == r["one_client"]["paired"]
+    assert {a: len(v) for a, v in raw["ms"].items()} == {a: 5777 for a in shard50m.ARMS}
+
+
 def test_unknown_faults_fail_their_claim() -> None:
     r = _run()
     r["one_client"]["major_faults"] = None
@@ -329,6 +366,12 @@ def outcome_fragments() -> list[str]:
     a, pr, ld = oc["arms"], oc["paired"], r["loaded_summary"]
     n = sum(r["queries"].values())
     lo, hi = p["model"]["s1_p99_ms_estimate_range"]
+    base = [
+        json.loads((util.RESULTS_DIR / f"{b}.json").read_text())["queries"]
+        for b in ("marco_v2_cost", "marco_v2_ranges", "marco_v2_ranges2")
+    ]
+    assert base[0] == base[1] == base[2]
+    every = sum(base[0].values())
     return [
         f"a p99 of {a['S1']['p99_ms']:.1f} ms against {a['W']['p99_ms']:.1f} ms",
         f"{pr['S1']['p99_ratio_to_w']:.3f} of it, over {n:,} queries",
@@ -346,6 +389,8 @@ def outcome_fragments() -> list[str]:
         f"the harness keeps those with a judged passage in the prefix, {n:,} "
         f"({r['queries']['dev']:,} dev and {r['queries']['dev2']:,} dev2",
         f"S1's one-client p99 is {a['S1']['p99_ms']:.1f} ms on the kept {n:,} queries",
+        f"time every dev and dev2 query, {every:,}, while the harness",
+        f"The full {every:,} were not timed",
     ]
 
 
