@@ -1,0 +1,420 @@
+{
+ "role": "shard3",
+ "machine": {
+  "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+  "python": "3.12.16",
+  "machine": "x86_64",
+  "cpu_busy_at_start": 0.2,
+  "loadavg_at_start": [
+   2.2138671875,
+   0.69482421875,
+   0.24658203125
+  ],
+  "rayon_threads": "all",
+  "extension_build": "release",
+  "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+  "cores": 4,
+  "cpu_simd_flags": [
+   "sse4_2",
+   "avx",
+   "avx2",
+   "fma",
+   "avx512f",
+   "avx512bw",
+   "avx512vl"
+  ],
+  "memory_gb": 15.607440948486328,
+  "lscpu": {
+   "CPU(s)": "4",
+   "Model name": "INTEL(R) XEON(R) PLATINUM 8573C",
+   "Thread(s) per core": "2",
+   "Core(s) per socket": "2",
+   "Socket(s)": "1",
+   "Hypervisor vendor": "Microsoft",
+   "L1d cache": "96 KiB (2 instances)",
+   "L1i cache": "64 KiB (2 instances)",
+   "L2 cache": "4 MiB (2 instances)",
+   "L3 cache": "260 MiB (1 instance)"
+  },
+  "cpu_topology": [
+   "CPU NODE SOCKET CORE L1d:L1i:L2:L3 ONLINE    MAXMHZ   MINMHZ       MHZ",
+   "  0    0      0    0 0:0:0:0          yes 2300.0000 800.0000 3593.8120",
+   "  1    0      0    0 0:0:0:0          yes 2300.0000 800.0000 3572.8960",
+   "  2    0      0    1 1:1:1:0          yes 2300.0000 800.0000 3599.8181",
+   "  3    0      0    1 1:1:1:0          yes 2300.0000 800.0000 3534.2451"
+  ],
+  "heavy_processes": []
+ },
+ "facts": {
+  "cpu_model": "INTEL(R) XEON(R) PLATINUM 8573C",
+  "cpus": 4,
+  "region": "centralus"
+ },
+ "phase": "done",
+ "shard": {
+  "build": {
+   "bounds": [
+    [
+     37500000,
+     41000000
+    ],
+    [
+     41000000,
+     44000000
+    ],
+    [
+     44000000,
+     47000000
+    ],
+    [
+     47000000,
+     50000000
+    ]
+   ],
+   "wall_s": 125.56493693700003,
+   "workers": [
+    {
+     "shard": 300,
+     "fetch_s": 9.545292991000025,
+     "members": [
+      {
+       "name": "msmarco_passage_18.gz",
+       "skip": 1500000,
+       "take": 500000,
+       "lines": 2000000
+      },
+      {
+       "name": "msmarco_passage_19.gz",
+       "skip": 0,
+       "take": 2000000,
+       "lines": 2000000
+      },
+      {
+       "name": "msmarco_passage_20.gz",
+       "skip": 0,
+       "take": 1000000,
+       "lines": 1000000
+      }
+     ],
+     "part_records": [
+      {
+       "part": 0,
+       "docs": 500000,
+       "file_bytes": 63831520,
+       "add_s": 24.822152846999984,
+       "build_s": 0.34291301900000803,
+       "save_s": 0.5071866739999962
+      },
+      {
+       "part": 1,
+       "docs": 500000,
+       "file_bytes": 64592256,
+       "add_s": 19.309874400000012,
+       "build_s": 0.48768515099999377,
+       "save_s": 0.4269050309999898
+      },
+      {
+       "part": 2,
+       "docs": 500000,
+       "file_bytes": 64040960,
+       "add_s": 16.53343634699999,
+       "build_s": 0.4297655230000146,
+       "save_s": 0.49623368400000345
+      },
+      {
+       "part": 3,
+       "docs": 500000,
+       "file_bytes": 65566240,
+       "add_s": 15.303648923999987,
+       "build_s": 0.40889264099999423,
+       "save_s": 0.5896950030000028
+      },
+      {
+       "part": 4,
+       "docs": 500000,
+       "file_bytes": 67847112,
+       "add_s": 16.598016379,
+       "build_s": 0.3656608310000138,
+       "save_s": 0.546679628999982
+      },
+      {
+       "part": 5,
+       "docs": 500000,
+       "file_bytes": 64772744,
+       "add_s": 16.463916503000007,
+       "build_s": 0.3254737489999684,
+       "save_s": 0.3780069590000039
+      },
+      {
+       "part": 6,
+       "docs": 500000,
+       "file_bytes": 65096416,
+       "add_s": 10.225996169999974,
+       "build_s": 0.3073151660000235,
+       "save_s": 0.37552157900000793
+      }
+     ],
+     "docs": 3500000,
+     "wall_s": 125.29843164400003,
+     "cpu_s": 113.887124641,
+     "peak_rss_bytes": 485593088
+    },
+    {
+     "shard": 301,
+     "fetch_s": 6.433274670999992,
+     "members": [
+      {
+       "name": "msmarco_passage_20.gz",
+       "skip": 1000000,
+       "take": 1000000,
+       "lines": 2000000
+      },
+      {
+       "name": "msmarco_passage_21.gz",
+       "skip": 0,
+       "take": 2000000,
+       "lines": 2000000
+      }
+     ],
+     "part_records": [
+      {
+       "part": 0,
+       "docs": 500000,
+       "file_bytes": 63941840,
+       "add_s": 23.739969919000004,
+       "build_s": 0.4923553819999995,
+       "save_s": 0.788618831000008
+      },
+      {
+       "part": 1,
+       "docs": 500000,
+       "file_bytes": 64778112,
+       "add_s": 15.951466721000003,
+       "build_s": 0.43878265199998623,
+       "save_s": 0.42334988700000054
+      },
+      {
+       "part": 2,
+       "docs": 500000,
+       "file_bytes": 63207104,
+       "add_s": 19.524278461999984,
+       "build_s": 0.45351221600000713,
+       "save_s": 0.5231832780000047
+      },
+      {
+       "part": 3,
+       "docs": 500000,
+       "file_bytes": 62765456,
+       "add_s": 15.963665884000022,
+       "build_s": 0.30294568399997956,
+       "save_s": 0.5601860790000046
+      },
+      {
+       "part": 4,
+       "docs": 500000,
+       "file_bytes": 64616064,
+       "add_s": 16.35313622900003,
+       "build_s": 0.4538377920000016,
+       "save_s": 0.49159682900000234
+      },
+      {
+       "part": 5,
+       "docs": 500000,
+       "file_bytes": 63593248,
+       "add_s": 16.141042656000025,
+       "build_s": 0.303639961999977,
+       "save_s": 0.4426890380000259
+      }
+     ],
+     "docs": 3000000,
+     "wall_s": 113.403402358,
+     "cpu_s": 104.753501319,
+     "peak_rss_bytes": 483299328
+    },
+    {
+     "shard": 302,
+     "fetch_s": 6.218691205000027,
+     "members": [
+      {
+       "name": "msmarco_passage_22.gz",
+       "skip": 0,
+       "take": 2000000,
+       "lines": 2000000
+      },
+      {
+       "name": "msmarco_passage_23.gz",
+       "skip": 0,
+       "take": 1000000,
+       "lines": 1000000
+      }
+     ],
+     "part_records": [
+      {
+       "part": 0,
+       "docs": 500000,
+       "file_bytes": 55976416,
+       "add_s": 19.705970616000002,
+       "build_s": 0.35420476800001666,
+       "save_s": 0.4572697619999815
+      },
+      {
+       "part": 1,
+       "docs": 500000,
+       "file_bytes": 55725400,
+       "add_s": 15.72045419700001,
+       "build_s": 0.3505146919999902,
+       "save_s": 1.2164555520000135
+      },
+      {
+       "part": 2,
+       "docs": 500000,
+       "file_bytes": 55174728,
+       "add_s": 14.735675229999998,
+       "build_s": 0.3496471960000065,
+       "save_s": 0.3691429969999831
+      },
+      {
+       "part": 3,
+       "docs": 500000,
+       "file_bytes": 59871192,
+       "add_s": 15.834275673999997,
+       "build_s": 0.44075837400001205,
+       "save_s": 0.5604165799999805
+      },
+      {
+       "part": 4,
+       "docs": 500000,
+       "file_bytes": 57061672,
+       "add_s": 19.788210442000036,
+       "build_s": 0.4055055149999589,
+       "save_s": 0.5705836559999966
+      },
+      {
+       "part": 5,
+       "docs": 500000,
+       "file_bytes": 58755744,
+       "add_s": 15.914332781999974,
+       "build_s": 0.5132800200000247,
+       "save_s": 0.45925409299997
+      }
+     ],
+     "docs": 3000000,
+     "wall_s": 107.80675425999999,
+     "cpu_s": 98.648342895,
+     "peak_rss_bytes": 460439552
+    },
+    {
+     "shard": 303,
+     "fetch_s": 6.212470288999981,
+     "members": [
+      {
+       "name": "msmarco_passage_23.gz",
+       "skip": 1000000,
+       "take": 1000000,
+       "lines": 2000000
+      },
+      {
+       "name": "msmarco_passage_24.gz",
+       "skip": 0,
+       "take": 2000000,
+       "lines": 2000000
+      }
+     ],
+     "part_records": [
+      {
+       "part": 0,
+       "docs": 500000,
+       "file_bytes": 56253184,
+       "add_s": 24.066076858999992,
+       "build_s": 0.3704784980000113,
+       "save_s": 0.5992079399999852
+      },
+      {
+       "part": 1,
+       "docs": 500000,
+       "file_bytes": 56141536,
+       "add_s": 14.968212925000017,
+       "build_s": 0.3457151879999856,
+       "save_s": 0.4581918860000087
+      },
+      {
+       "part": 2,
+       "docs": 500000,
+       "file_bytes": 49818336,
+       "add_s": 18.42515513700002,
+       "build_s": 0.3020474459999889,
+       "save_s": 0.6450936850000062
+      },
+      {
+       "part": 3,
+       "docs": 500000,
+       "file_bytes": 55928184,
+       "add_s": 16.937008641000006,
+       "build_s": 0.3760711689999994,
+       "save_s": 1.655777626999992
+      },
+      {
+       "part": 4,
+       "docs": 500000,
+       "file_bytes": 55329816,
+       "add_s": 15.954477963000016,
+       "build_s": 0.324069135000002,
+       "save_s": 0.446780638000007
+      },
+      {
+       "part": 5,
+       "docs": 500000,
+       "file_bytes": 49732304,
+       "add_s": 15.481429464999962,
+       "build_s": 0.2715839059999894,
+       "save_s": 0.3992142320000198
+      }
+     ],
+     "docs": 3000000,
+     "wall_s": 112.09610248199999,
+     "cpu_s": 102.348099326,
+     "peak_rss_bytes": 469651456
+    }
+   ],
+   "samples": 1253,
+   "sampled_low_mem_available_bytes": 13609009152,
+   "sampled_low_swap_free_bytes": 3221221376
+  },
+  "merge": {
+   "parts": 25,
+   "docs": 12500000,
+   "terms": 2583157,
+   "postings": 348591745,
+   "blocks": 5193865,
+   "file_bytes": 29614080,
+   "longest_list": 2537804,
+   "wall_s": 16.35310971199999,
+   "cpu_s": 9.591606677,
+   "peak_is_phase": true,
+   "peak_rss_bytes": 2359169024,
+   "rss_bytes": 63438848,
+   "anon_bytes": 33824768,
+   "swap_bytes": 0
+  },
+  "docs": 12500000,
+  "file_bytes": 1312736616,
+  "sha256": "2c72e657aeae79cb309f51382ba4c342c9c8ab5a7be663da81ad02e93c5b79ab"
+ },
+ "calibration": {
+  "queries": 8184,
+  "total_ms": 46395.502743,
+  "p50_ms": 3.266642,
+  "p99_ms": 34.08853
+ },
+ "ready_s": 1.0811555000000226,
+ "program": "se-shard",
+ "stopped_by_hub": true,
+ "faults_end": {
+  "minflt": 61303,
+  "majflt": 0,
+  "VmRSS": 1367080960,
+  "RssAnon": 50913280,
+  "RssFile": 1316167680
+ },
+ "cpu_s_end": 447.89
+}

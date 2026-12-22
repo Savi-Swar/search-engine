@@ -1,0 +1,111 @@
+{
+ "what": "Scored from results/shard_hosts.json (the hub's record of attempt 5 of run 50825647395) against results/shard_hosts_prediction.json, frozen at 8832578, under the dated addendum results/shard_hosts_prediction_addendum.json (pushed at ec0a495 before any timed attempt); `python -m search_engine.bench.shard_hosts outcome` rewrites claims/held/of and keeps the other keys.",
+ "run": {
+  "workflow_run": 50825647395,
+  "attempt": 5,
+  "sha": "ec0a49576983317b76c4fd2e1815511eeec7eb40",
+  "run_started_at": "2026-12-22T05:33:18Z",
+  "completed_at": "2026-12-22T06:08:21Z",
+  "region": "azure centralus",
+  "hub_cpu": "AMD EPYC 9V74 80-Core Processor",
+  "shard_cpus": [
+   "AMD EPYC 9V45 96-Core Processor",
+   "AMD EPYC 9V74 80-Core Processor",
+   "Intel(R) Xeon(R) 6973P-C",
+   "INTEL(R) XEON(R) PLATINUM 8573C"
+  ]
+ },
+ "reading": "With one client, four shards on their own runners (S1R) answered in a p99 of 37.5 ms gross and 36.7 ms net of the slowest tunnel's median ping-pong (0.84 ms), over all 8,184 dev and dev2 queries, against 53.2 ms for the same four shards on the hub (S1L) and 94.9 ms for the whole index (W): under the 50 ms target, gross and net, with every answer equal to the whole index's up to tied scores (14 queries differ only in which tied passage came back). The prediction's estimate, 33 to 41 ms net, held, as the model assumed a shard search with a core of its own would run near a lone thread's speed. S1R took 0.690 of S1L's p99 net. Gross is close to net because all five runners were elected in one region; the prediction had expected gross 45 to 105 ms from cross-region round trips. Loaded at 4 clients S1R served 388 q/s with a p99 of 48.6 ms (47.7 net), against W 159 q/s and 135.7 ms and S1L 123 q/s and 166.0 ms; at 8 clients S1R served 492 q/s at a p99 of 60.5 ms. The tunnel retransmitted 2 TCP segments in the one-client pass, and the servers took 0 major faults.",
+ "disclosures": [
+  "Mixed CPUs. Hub AMD EPYC 9V74 80-Core Processor; shard runners AMD EPYC 9V45 96-Core Processor, AMD EPYC 9V74 80-Core Processor, Intel(R) Xeon(R) 6973P-C, INTEL(R) XEON(R) PLATINUM 8573C. Each shard's in-process pass on its runner took 0.90, 1.12, 0.95, 0.76 times the same pass on the hub, so the slowest shard runner was 1.48 times the fastest; the slowest is the hub's own model. A query's S1R time waits on its slowest shard, so the p99 leans on the slowest runner (not measured per shard), and another draw of runners would give another figure.",
+  "Runner selection. The pool hands out Azure runners, whose NAT keeps one mapping per source port, and AWS runners (us-west-2, us-east-1), which map per destination and no hole punch reaches. The election keeps only single-mapping slots and needs five in one region, so the result holds for five Azure runners in one region (centralus here), not for any five hosted runners.",
+  "Every attempt, in order (results/shard_hosts_runs.json keeps the per-slot facts of each one whose records were kept): run 50797964126 at 8832578, failed: the shards pinged only about 4 s while the hub still punched; run 50801234697 at 593df65, failed: 3 of 5 runners were AWS us-west-2; dry runs 50805372885 (a3d8806), 50807842156 (e66a441) and 50812695430 (5ae98f0, failed: one slot queued 26 min at the account's 20-job cap) on profile/try-shard-hosts-tunnel, whose pushes also started wand-profile runs 50805377209, 50807842111 and 50812695563 (the last two cancelled); dry run 50823155021 at c5bba44 (attempt 1 skipped, attempt 2 connected in eastus2); then run 50825647395 at ec0a495: attempt 1 skipped by the gate, attempts 2, 3 and 4 stood down (largest region 4, 3 and 4 usable slots), attempt 5 elected centralus and is the scored try. No timed attempt before it.",
+  "Unused slots: each attempt starts 16 slot jobs; the scored attempt used 5 and stood 11 down as spares after the election, each stand-down attempt used none past the election.",
+  "The harness changed after the prediction (equal punches, the 16-slot one-region election, the card deadline, the attempt-1 gate); the addendum states it and fixes which attempt scores before any timed attempt. shard_hosts.py, shard50m.py and the prediction are byte for byte as frozen at 8832578."
+ ],
+ "decision": "By the prediction's rule both decisive claims hold: one client's p99 at 50M through four shard hosts is 36.7 ms net of the network (37.5 ms gross), under 50 ms, with exact answers. The README states it with the gross figure, the tunnel and the CPUs beside it; the loaded claim held at 4 clients.",
+ "claims": [
+  {
+   "id": "exact",
+   "what": "answers not equal up to tied scores: S1L, S1R against W, W against in-process",
+   "op": "eq",
+   "bound": 0,
+   "value": 0,
+   "held": true
+  },
+  {
+   "id": "queries",
+   "what": "every dev and dev2 query",
+   "op": "eq",
+   "bound": 8184,
+   "value": 8184,
+   "held": true
+  },
+  {
+   "id": "same_files",
+   "what": "remote shard files whose sha256 differs from the hub's",
+   "op": "eq",
+   "bound": 0,
+   "value": 0,
+   "held": true
+  },
+  {
+   "id": "s1r_net_p99_ms",
+   "what": "one client's p99 through four shard runners, net of the slowest tunnel's median ping-pong",
+   "op": "lt",
+   "bound": 50.0,
+   "value": 36.701314999999994,
+   "held": true
+  },
+  {
+   "id": "s1r_net_over_s1l_p99",
+   "what": "that net p99 over the p99 through four shards on the hub",
+   "op": "le",
+   "bound": 0.9,
+   "value": 0.6903673708180353,
+   "held": true
+  },
+  {
+   "id": "s1l_p99_ms",
+   "what": "one client's p99 through four shards on the hub",
+   "op": "le",
+   "bound": 70.0,
+   "value": 53.162007,
+   "held": true
+  },
+  {
+   "id": "w_p99_ms",
+   "what": "one client's p99 through the whole index on the hub",
+   "op": "le",
+   "bound": 140.0,
+   "value": 94.8921915,
+   "held": true
+  },
+  {
+   "id": "s1r_loaded_net_p99_ms",
+   "what": "S1R's p99 at 4 clients (median of rounds), net of the slowest tunnel's median ping-pong",
+   "op": "le",
+   "bound": 65.0,
+   "value": 47.73623600000009,
+   "held": true
+  },
+  {
+   "id": "p99_repeat",
+   "what": "|S1R's p99 from first timings over from second timings - 1|",
+   "op": "le",
+   "bound": 0.1,
+   "value": 0.0016229628369847093,
+   "held": true
+  },
+  {
+   "id": "major_faults",
+   "what": "major faults of the hub's servers during the one-client pass",
+   "op": "le",
+   "bound": 100,
+   "value": 0,
+   "held": true
+  }
+ ],
+ "held": 10,
+ "of": 10
+}

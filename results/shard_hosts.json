@@ -1,0 +1,2540 @@
+{
+  "generated_at": "2026-12-22T06:08:09+00:00",
+  "phase": "done",
+  "bench": "shard_hosts",
+  "where": "gha",
+  "argv": [
+    "hub"
+  ],
+  "machine": {
+    "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+    "python": "3.12.16",
+    "machine": "x86_64",
+    "cpu_busy_at_start": 0.0,
+    "loadavg_at_start": [
+      2.8388671875,
+      0.923828125,
+      0.3408203125
+    ],
+    "rayon_threads": "all",
+    "extension_build": "release",
+    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "cores": 4,
+    "cpu_simd_flags": [
+      "sse4_2",
+      "avx",
+      "avx2",
+      "fma",
+      "avx512f",
+      "avx512bw",
+      "avx512vl"
+    ],
+    "memory_gb": 15.608409881591797,
+    "lscpu": {
+      "CPU(s)": "4",
+      "Model name": "AMD EPYC 9V74 80-Core Processor",
+      "Thread(s) per core": "2",
+      "Core(s) per socket": "2",
+      "Socket(s)": "1",
+      "Hypervisor vendor": "Microsoft",
+      "L1d cache": "64 KiB (2 instances)",
+      "L1i cache": "64 KiB (2 instances)",
+      "L2 cache": "2 MiB (2 instances)",
+      "L3 cache": "32 MiB (1 instance)"
+    },
+    "cpu_topology": [
+      "CPU NODE SOCKET CORE L1d:L1i:L2:L3 ONLINE",
+      "  0    0      0    0 0:0:0:0          yes",
+      "  1    0      0    0 0:0:0:0          yes",
+      "  2    0      0    1 1:1:1:0          yes",
+      "  3    0      0    1 1:1:1:0          yes"
+    ],
+    "heavy_processes": []
+  },
+  "facts": {
+    "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+    "cpus": 4,
+    "region": "centralus"
+  },
+  "limit": 50000000,
+  "shards": 4,
+  "part_docs": 500000,
+  "k": 10,
+  "local_shards": false,
+  "arms": {
+    "W": "se-coordinator over one se-shard holding the whole index, on the hub",
+    "S1L": "se-coordinator over the four shards on the hub (shard50m's S1)",
+    "S1R": "se-coordinator on the hub over the four shards on their own runners"
+  },
+  "servers": "se-shard, SE_SHARD_THREADS=3 on the hub, 4 on a shard runner, SE_NORM_TABLE=1, SE_PREFETCH=8",
+  "coordinator": "se-coordinator, SE_COORD_ONE_TRIP=1, SE_COORD_THREADS=1, SE_COORD_LEAD=0",
+  "memory": {
+    "start": {
+      "peak_rss_bytes": 64458752,
+      "rss_bytes": 61865984,
+      "anon_bytes": 33722368,
+      "file_bytes": 28143616,
+      "swap_bytes": 0
+    }
+  },
+  "disk": {
+    "start": {
+      "paths": {
+        "/": {
+          "probed": "/",
+          "device": 66305,
+          "total_bytes": 154993672192,
+          "used_bytes": 63700062208,
+          "free_bytes": 91276832768
+        },
+        "/home/runner/work/search-engine/search-engine": {
+          "probed": "/home/runner/work/search-engine/search-engine",
+          "device": 66305,
+          "total_bytes": 154993672192,
+          "used_bytes": 63700062208,
+          "free_bytes": 91276832768
+        },
+        "data/msmarco_v2/shard_hosts": {
+          "probed": ".",
+          "device": 66305,
+          "total_bytes": 154993672192,
+          "used_bytes": 63700062208,
+          "free_bytes": 91276832768
+        },
+        "data/indexes/shard_hosts": {
+          "probed": ".",
+          "device": 66305,
+          "total_bytes": 154993672192,
+          "used_bytes": 63700062208,
+          "free_bytes": 91276832768
+        }
+      },
+      "df_k": "Filesystem      1K-blocks     Used Available Use% Mounted on\n/dev/root       151361008 62207092  89137532  42% /\ntmpfs             8183300        0   8183300   0% /dev/shm\ntmpfs             3273324     1040   3272284   1% /run\nefivarfs           131072       32    131036   1% /sys/firmware/efi/efivars\nnone                 1024        0      1024   0% /run/credentials/systemd-journald.service\nnone                 1024        0      1024   0% /run/credentials/systemd-resolved.service\n/dev/nvme0n1p13   1012140    81880    861500   9% /boot\n/dev/nvme0n1p15    106832     6414    100418   7% /boot/efi\nnone                 1024        0      1024   0% /run/credentials/systemd-networkd.service\ntmpfs             1636660        8   1636652   1% /run/user/1001\nnone                 1024        0      1024   0% /run/credentials/serial-getty@ttyS0.service\nnone                 1024        0      1024   0% /run/credentials/getty@tty1.service\n"
+    },
+    "end": {
+      "paths": {
+        "/": {
+          "probed": "/",
+          "device": 66305,
+          "total_bytes": 154993672192,
+          "used_bytes": 63701929984,
+          "free_bytes": 91274964992
+        },
+        "/home/runner/work/search-engine/search-engine": {
+          "probed": "/home/runner/work/search-engine/search-engine",
+          "device": 66305,
+          "total_bytes": 154993672192,
+          "used_bytes": 63701929984,
+          "free_bytes": 91274964992
+        },
+        "data/msmarco_v2/shard_hosts": {
+          "probed": "data/msmarco_v2",
+          "device": 66305,
+          "total_bytes": 154993672192,
+          "used_bytes": 63701929984,
+          "free_bytes": 91274964992
+        },
+        "data/indexes/shard_hosts": {
+          "probed": "data/indexes",
+          "device": 66305,
+          "total_bytes": 154993672192,
+          "used_bytes": 63701929984,
+          "free_bytes": 91274964992
+        }
+      },
+      "df_k": "Filesystem      1K-blocks     Used Available Use% Mounted on\n/dev/root       151361008 62208916  89135708  42% /\ntmpfs             8183300        0   8183300   0% /dev/shm\ntmpfs             3273324     1036   3272288   1% /run\nefivarfs           131072       32    131036   1% /sys/firmware/efi/efivars\nnone                 1024        0      1024   0% /run/credentials/systemd-journald.service\nnone                 1024        0      1024   0% /run/credentials/systemd-resolved.service\n/dev/nvme0n1p13   1012140    81880    861500   9% /boot\n/dev/nvme0n1p15    106832     6414    100418   7% /boot/efi\nnone                 1024        0      1024   0% /run/credentials/systemd-networkd.service\ntmpfs             1636660        8   1636652   1% /run/user/1001\nnone                 1024        0      1024   0% /run/credentials/serial-getty@ttyS0.service\nnone                 1024        0      1024   0% /run/credentials/getty@tty1.service\n"
+    }
+  },
+  "phases": {
+    "build": {
+      "wall_s": 407.961713596,
+      "workers": [
+        {
+          "shard": 0,
+          "fetch_s": 23.742703825000092,
+          "members": [
+            {
+              "name": "msmarco_passage_00.gz",
+              "skip": 0,
+              "take": 2000000,
+              "lines": 2000000
+            },
+            {
+              "name": "msmarco_passage_01.gz",
+              "skip": 0,
+              "take": 2000000,
+              "lines": 2000000
+            },
+            {
+              "name": "msmarco_passage_02.gz",
+              "skip": 0,
+              "take": 2000000,
+              "lines": 2000000
+            },
+            {
+              "name": "msmarco_passage_03.gz",
+              "skip": 0,
+              "take": 2000000,
+              "lines": 2000000
+            },
+            {
+              "name": "msmarco_passage_04.gz",
+              "skip": 0,
+              "take": 2000000,
+              "lines": 2000000
+            },
+            {
+              "name": "msmarco_passage_05.gz",
+              "skip": 0,
+              "take": 2000000,
+              "lines": 2000000
+            },
+            {
+              "name": "msmarco_passage_06.gz",
+              "skip": 0,
+              "take": 500000,
+              "lines": 500000
+            }
+          ],
+          "part_records": [
+            {
+              "part": 0,
+              "docs": 500000,
+              "file_bytes": 61415232,
+              "add_s": 18.724470607,
+              "build_s": 0.5593190120000031,
+              "save_s": 0.4825093089999939
+            },
+            {
+              "part": 1,
+              "docs": 500000,
+              "file_bytes": 59562600,
+              "add_s": 14.436798437000022,
+              "build_s": 0.4635936699999661,
+              "save_s": 1.458019886000045
+            },
+            {
+              "part": 2,
+              "docs": 500000,
+              "file_bytes": 59507904,
+              "add_s": 14.039220579000016,
+              "build_s": 0.46219884399999955,
+              "save_s": 0.7560270129999935
+            },
+            {
+              "part": 3,
+              "docs": 500000,
+              "file_bytes": 60228384,
+              "add_s": 14.050392052999996,
+              "build_s": 0.4593306410000082,
+              "save_s": 0.5583384139999907
+            },
+            {
+              "part": 4,
+              "docs": 500000,
+              "file_bytes": 62003696,
+              "add_s": 17.949501236000003,
+              "build_s": 0.585733155000014,
+              "save_s": 0.46097539099997675
+            },
+            {
+              "part": 5,
+              "docs": 500000,
+              "file_bytes": 61353248,
+              "add_s": 14.366786290999983,
+              "build_s": 0.48207916600000544,
+              "save_s": 0.8082027330000301
+            },
+            {
+              "part": 6,
+              "docs": 500000,
+              "file_bytes": 57256384,
+              "add_s": 13.79621340899996,
+              "build_s": 0.27982989900004895,
+              "save_s": 0.3926207309999654
+            },
+            {
+              "part": 7,
+              "docs": 500000,
+              "file_bytes": 60466400,
+              "add_s": 14.468564103999995,
+              "build_s": 0.4447614319999502,
+              "save_s": 0.5592622200000505
+            },
+            {
+              "part": 8,
+              "docs": 500000,
+              "file_bytes": 59448912,
+              "add_s": 17.904351842999972,
+              "build_s": 0.5629410620000499,
+              "save_s": 0.6270817379999585
+            },
+            {
+              "part": 9,
+              "docs": 500000,
+              "file_bytes": 60708368,
+              "add_s": 14.987699991999989,
+              "build_s": 0.4540517979999663,
+              "save_s": 0.5644807310000033
+            },
+            {
+              "part": 10,
+              "docs": 500000,
+              "file_bytes": 59241000,
+              "add_s": 13.904288092999991,
+              "build_s": 0.3946855549999668,
+              "save_s": 0.6417992150000487
+            },
+            {
+              "part": 11,
+              "docs": 500000,
+              "file_bytes": 60374840,
+              "add_s": 14.445616226000027,
+              "build_s": 0.4092621639999834,
+              "save_s": 0.47189184000001205
+            },
+            {
+              "part": 12,
+              "docs": 500000,
+              "file_bytes": 55973552,
+              "add_s": 16.401187537999988,
+              "build_s": 0.46391244300002654,
+              "save_s": 0.4388587749999715
+            },
+            {
+              "part": 13,
+              "docs": 500000,
+              "file_bytes": 59089800,
+              "add_s": 14.216823364999982,
+              "build_s": 0.4445892870000421,
+              "save_s": 0.47471966199998406
+            },
+            {
+              "part": 14,
+              "docs": 500000,
+              "file_bytes": 61784072,
+              "add_s": 14.52909751499999,
+              "build_s": 0.5286057150000261,
+              "save_s": 0.5147227489999864
+            },
+            {
+              "part": 15,
+              "docs": 500000,
+              "file_bytes": 60257768,
+              "add_s": 13.785028528999987,
+              "build_s": 0.488832369000022,
+              "save_s": 0.48925805900000796
+            },
+            {
+              "part": 16,
+              "docs": 500000,
+              "file_bytes": 58941856,
+              "add_s": 16.137963851999984,
+              "build_s": 0.5253206350000141,
+              "save_s": 0.44773267099998293
+            },
+            {
+              "part": 17,
+              "docs": 500000,
+              "file_bytes": 60772072,
+              "add_s": 13.980867247000049,
+              "build_s": 0.5463402379999707,
+              "save_s": 1.0817810659999623
+            },
+            {
+              "part": 18,
+              "docs": 500000,
+              "file_bytes": 58727088,
+              "add_s": 13.6602176130001,
+              "build_s": 0.4330220009999266,
+              "save_s": 0.4643832440000324
+            },
+            {
+              "part": 19,
+              "docs": 500000,
+              "file_bytes": 58356008,
+              "add_s": 12.86082512300004,
+              "build_s": 0.511067073999925,
+              "save_s": 0.6279992199999924
+            },
+            {
+              "part": 20,
+              "docs": 500000,
+              "file_bytes": 60933136,
+              "add_s": 16.604291072000024,
+              "build_s": 0.5663622799999075,
+              "save_s": 0.4645342439999922
+            },
+            {
+              "part": 21,
+              "docs": 500000,
+              "file_bytes": 58917216,
+              "add_s": 13.142591555000081,
+              "build_s": 0.4732637639999666,
+              "save_s": 0.622704696000028
+            },
+            {
+              "part": 22,
+              "docs": 500000,
+              "file_bytes": 59634872,
+              "add_s": 14.160145983999996,
+              "build_s": 0.5389278810000633,
+              "save_s": 0.47332077099997605
+            },
+            {
+              "part": 23,
+              "docs": 500000,
+              "file_bytes": 55474256,
+              "add_s": 13.533819342000015,
+              "build_s": 0.3583577910000031,
+              "save_s": 0.5213584309999533
+            },
+            {
+              "part": 24,
+              "docs": 500000,
+              "file_bytes": 57280144,
+              "add_s": 18.166951578999942,
+              "build_s": 0.518034129000057,
+              "save_s": 0.44761959199990997
+            }
+          ],
+          "docs": 12500000,
+          "wall_s": 401.40512643,
+          "cpu_s": 365.815750238,
+          "peak_rss_bytes": 462319616
+        },
+        {
+          "shard": 1,
+          "fetch_s": 27.65909293900006,
+          "members": [
+            {
+              "name": "msmarco_passage_06.gz",
+              "skip": 500000,
+              "take": 1500000,
+              "lines": 2000000
+            },
+            {
+              "name": "msmarco_passage_07.gz",
+              "skip": 0,
+              "take": 2000000,
+              "lines": 2000000
+            },
+            {
+              "name": "msmarco_passage_08.gz",
+              "skip": 0,
+              "take": 2000000,
+              "lines": 2000000
+            },
+            {
+              "name": "msmarco_passage_09.gz",
+              "skip": 0,
+              "take": 2000000,
+              "lines": 2000000
+            },
+            {
+              "name": "msmarco_passage_10.gz",
+              "skip": 0,
+              "take": 2000000,
+              "lines": 2000000
+            },
+            {
+              "name": "msmarco_passage_11.gz",
+              "skip": 0,
+              "take": 2000000,
+              "lines": 2000000
+            },
+            {
+              "name": "msmarco_passage_12.gz",
+              "skip": 0,
+              "take": 1000000,
+              "lines": 1000000
+            }
+          ],
+          "part_records": [
+            {
+              "part": 0,
+              "docs": 500000,
+              "file_bytes": 59201768,
+              "add_s": 17.884324020999998,
+              "build_s": 0.47938703399998417,
+              "save_s": 0.476184064000023
+            },
+            {
+              "part": 1,
+              "docs": 500000,
+              "file_bytes": 60574952,
+              "add_s": 14.496234174999984,
+              "build_s": 0.4682157860000302,
+              "save_s": 2.1470392269999934
+            },
+            {
+              "part": 2,
+              "docs": 500000,
+              "file_bytes": 57349088,
+              "add_s": 14.33006676299999,
+              "build_s": 0.38771255500000734,
+              "save_s": 0.698907088999988
+            },
+            {
+              "part": 3,
+              "docs": 500000,
+              "file_bytes": 58302384,
+              "add_s": 16.85307372699998,
+              "build_s": 0.4971410410000203,
+              "save_s": 0.46891594599998143
+            },
+            {
+              "part": 4,
+              "docs": 500000,
+              "file_bytes": 58367832,
+              "add_s": 14.304059209999991,
+              "build_s": 0.4905505680000033,
+              "save_s": 0.7860040759999833
+            },
+            {
+              "part": 5,
+              "docs": 500000,
+              "file_bytes": 60207040,
+              "add_s": 13.728164506999974,
+              "build_s": 0.48375312699999995,
+              "save_s": 0.46683899399999973
+            },
+            {
+              "part": 6,
+              "docs": 500000,
+              "file_bytes": 57159432,
+              "add_s": 13.813536537000005,
+              "build_s": 0.40622930800003587,
+              "save_s": 0.44055571999996346
+            },
+            {
+              "part": 7,
+              "docs": 500000,
+              "file_bytes": 56528864,
+              "add_s": 17.98330469199999,
+              "build_s": 0.3830404629999862,
+              "save_s": 0.4464865760000407
+            },
+            {
+              "part": 8,
+              "docs": 500000,
+              "file_bytes": 60239616,
+              "add_s": 14.337989709999988,
+              "build_s": 0.44900861000002124,
+              "save_s": 0.8449330429999691
+            },
+            {
+              "part": 9,
+              "docs": 500000,
+              "file_bytes": 58736632,
+              "add_s": 14.207302173000016,
+              "build_s": 0.4455169999999953,
+              "save_s": 0.6568966400000136
+            },
+            {
+              "part": 10,
+              "docs": 500000,
+              "file_bytes": 58277496,
+              "add_s": 12.648946625000008,
+              "build_s": 0.4254935719999935,
+              "save_s": 0.46717185400001426
+            },
+            {
+              "part": 11,
+              "docs": 500000,
+              "file_bytes": 60080960,
+              "add_s": 17.67688143700002,
+              "build_s": 0.5485301859999936,
+              "save_s": 0.6224056350000069
+            },
+            {
+              "part": 12,
+              "docs": 500000,
+              "file_bytes": 61094904,
+              "add_s": 13.682492858000046,
+              "build_s": 0.4665624279999747,
+              "save_s": 1.7026918149999801
+            },
+            {
+              "part": 13,
+              "docs": 500000,
+              "file_bytes": 58657680,
+              "add_s": 14.159503605999987,
+              "build_s": 0.43812012999995886,
+              "save_s": 0.4485407930000065
+            },
+            {
+              "part": 14,
+              "docs": 500000,
+              "file_bytes": 58432848,
+              "add_s": 13.163413066999965,
+              "build_s": 0.4498304520000147,
+              "save_s": 0.5486964810000359
+            },
+            {
+              "part": 15,
+              "docs": 500000,
+              "file_bytes": 65996184,
+              "add_s": 20.640174113,
+              "build_s": 0.53533971600001,
+              "save_s": 0.5004406839999547
+            },
+            {
+              "part": 16,
+              "docs": 500000,
+              "file_bytes": 60786992,
+              "add_s": 14.345408888000009,
+              "build_s": 0.4680638450000174,
+              "save_s": 0.6211400560000016
+            },
+            {
+              "part": 17,
+              "docs": 500000,
+              "file_bytes": 59868520,
+              "add_s": 14.151131013999986,
+              "build_s": 0.4361700329999394,
+              "save_s": 0.4635031610000624
+            },
+            {
+              "part": 18,
+              "docs": 500000,
+              "file_bytes": 55236304,
+              "add_s": 14.908212719999938,
+              "build_s": 0.41583721000006335,
+              "save_s": 0.449433671999941
+            },
+            {
+              "part": 19,
+              "docs": 500000,
+              "file_bytes": 58118032,
+              "add_s": 17.183459148999987,
+              "build_s": 0.48285693999991963,
+              "save_s": 0.45121296400009214
+            },
+            {
+              "part": 20,
+              "docs": 500000,
+              "file_bytes": 58284296,
+              "add_s": 14.438310563999948,
+              "build_s": 0.2801053379999985,
+              "save_s": 1.7409078670000326
+            },
+            {
+              "part": 21,
+              "docs": 500000,
+              "file_bytes": 58971632,
+              "add_s": 13.017811330000086,
+              "build_s": 0.47415729399995143,
+              "save_s": 0.4637516479999704
+            },
+            {
+              "part": 22,
+              "docs": 500000,
+              "file_bytes": 57478680,
+              "add_s": 13.68317648599998,
+              "build_s": 0.39899727599993184,
+              "save_s": 0.46904468100001395
+            },
+            {
+              "part": 23,
+              "docs": 500000,
+              "file_bytes": 56262376,
+              "add_s": 17.261482461000014,
+              "build_s": 0.4549476270000241,
+              "save_s": 0.668326320999995
+            },
+            {
+              "part": 24,
+              "docs": 500000,
+              "file_bytes": 57614712,
+              "add_s": 13.466410021000002,
+              "build_s": 0.26110470999992685,
+              "save_s": 0.38399461400001655
+            }
+          ],
+          "docs": 12500000,
+          "wall_s": 405.14608722599996,
+          "cpu_s": 362.459160588,
+          "peak_rss_bytes": 472186880
+        },
+        {
+          "shard": 2,
+          "fetch_s": 29.961570108000046,
+          "members": [
+            {
+              "name": "msmarco_passage_12.gz",
+              "skip": 1000000,
+              "take": 1000000,
+              "lines": 2000000
+            },
+            {
+              "name": "msmarco_passage_13.gz",
+              "skip": 0,
+              "take": 2000000,
+              "lines": 2000000
+            },
+            {
+              "name": "msmarco_passage_14.gz",
+              "skip": 0,
+              "take": 2000000,
+              "lines": 2000000
+            },
+            {
+              "name": "msmarco_passage_15.gz",
+              "skip": 0,
+              "take": 2000000,
+              "lines": 2000000
+            },
+            {
+              "name": "msmarco_passage_16.gz",
+              "skip": 0,
+              "take": 2000000,
+              "lines": 2000000
+            },
+            {
+              "name": "msmarco_passage_17.gz",
+              "skip": 0,
+              "take": 2000000,
+              "lines": 2000000
+            },
+            {
+              "name": "msmarco_passage_18.gz",
+              "skip": 0,
+              "take": 1500000,
+              "lines": 1500000
+            }
+          ],
+          "part_records": [
+            {
+              "part": 0,
+              "docs": 500000,
+              "file_bytes": 56880264,
+              "add_s": 26.307126235999988,
+              "build_s": 0.28853252800001883,
+              "save_s": 0.43458091200000126
+            },
+            {
+              "part": 1,
+              "docs": 500000,
+              "file_bytes": 55509872,
+              "add_s": 13.713651949999985,
+              "build_s": 0.41161366300002555,
+              "save_s": 0.48235310699999445
+            },
+            {
+              "part": 2,
+              "docs": 500000,
+              "file_bytes": 54034928,
+              "add_s": 17.207749275000026,
+              "build_s": 0.4278477479999765,
+              "save_s": 1.9387215760000345
+            },
+            {
+              "part": 3,
+              "docs": 500000,
+              "file_bytes": 54510016,
+              "add_s": 14.084087588999978,
+              "build_s": 0.3781347670000059,
+              "save_s": 0.4664504620000116
+            },
+            {
+              "part": 4,
+              "docs": 500000,
+              "file_bytes": 54530272,
+              "add_s": 14.594910130000017,
+              "build_s": 0.27431038999998236,
+              "save_s": 0.3844281780000074
+            },
+            {
+              "part": 5,
+              "docs": 500000,
+              "file_bytes": 55061704,
+              "add_s": 15.215343469999993,
+              "build_s": 0.38200384200001736,
+              "save_s": 0.43063541399999394
+            },
+            {
+              "part": 6,
+              "docs": 500000,
+              "file_bytes": 57436328,
+              "add_s": 19.14155213800001,
+              "build_s": 0.4922037289999821,
+              "save_s": 0.45030032599999004
+            },
+            {
+              "part": 7,
+              "docs": 500000,
+              "file_bytes": 54411368,
+              "add_s": 14.117619383999966,
+              "build_s": 0.35191618900000776,
+              "save_s": 0.4731749510000327
+            },
+            {
+              "part": 8,
+              "docs": 500000,
+              "file_bytes": 53505488,
+              "add_s": 12.995008316999986,
+              "build_s": 0.3273287559999858,
+              "save_s": 0.44544419500005006
+            },
+            {
+              "part": 9,
+              "docs": 500000,
+              "file_bytes": 55845408,
+              "add_s": 14.10536711200001,
+              "build_s": 0.382981798000003,
+              "save_s": 0.6186929969999824
+            },
+            {
+              "part": 10,
+              "docs": 500000,
+              "file_bytes": 56555672,
+              "add_s": 17.072466028999997,
+              "build_s": 0.4597677800000497,
+              "save_s": 0.5229421359999833
+            },
+            {
+              "part": 11,
+              "docs": 500000,
+              "file_bytes": 57815256,
+              "add_s": 13.874392543999988,
+              "build_s": 0.44034244499999886,
+              "save_s": 1.6882612649999942
+            },
+            {
+              "part": 12,
+              "docs": 500000,
+              "file_bytes": 53690616,
+              "add_s": 13.402918726999985,
+              "build_s": 0.331909765999967,
+              "save_s": 0.4132599210000194
+            },
+            {
+              "part": 13,
+              "docs": 500000,
+              "file_bytes": 56521968,
+              "add_s": 14.243272112999989,
+              "build_s": 0.39269165400003203,
+              "save_s": 0.4670963099999881
+            },
+            {
+              "part": 14,
+              "docs": 500000,
+              "file_bytes": 56939552,
+              "add_s": 15.581647773000043,
+              "build_s": 0.48574996599995757,
+              "save_s": 0.7927400330000296
+            },
+            {
+              "part": 15,
+              "docs": 500000,
+              "file_bytes": 56297216,
+              "add_s": 13.002075700000034,
+              "build_s": 0.3898199770000019,
+              "save_s": 0.4505259649999971
+            },
+            {
+              "part": 16,
+              "docs": 500000,
+              "file_bytes": 52226840,
+              "add_s": 12.379379005000033,
+              "build_s": 0.29182813999995005,
+              "save_s": 0.4805582030000437
+            },
+            {
+              "part": 17,
+              "docs": 500000,
+              "file_bytes": 54910608,
+              "add_s": 13.175653154999964,
+              "build_s": 0.24121462400000837,
+              "save_s": 0.4173899200000051
+            },
+            {
+              "part": 18,
+              "docs": 500000,
+              "file_bytes": 55640232,
+              "add_s": 17.243353775999935,
+              "build_s": 0.450267714000006,
+              "save_s": 0.6821504700000105
+            },
+            {
+              "part": 19,
+              "docs": 500000,
+              "file_bytes": 57827520,
+              "add_s": 14.221044301999996,
+              "build_s": 0.3643042850000029,
+              "save_s": 1.0323656709999796
+            },
+            {
+              "part": 20,
+              "docs": 500000,
+              "file_bytes": 63309280,
+              "add_s": 14.384279078999953,
+              "build_s": 0.5409975420000137,
+              "save_s": 2.29133737199993
+            },
+            {
+              "part": 21,
+              "docs": 500000,
+              "file_bytes": 64293840,
+              "add_s": 14.125288891999958,
+              "build_s": 0.4978165420000096,
+              "save_s": 0.5338309049999452
+            },
+            {
+              "part": 22,
+              "docs": 500000,
+              "file_bytes": 64723792,
+              "add_s": 17.478728422000017,
+              "build_s": 0.5590186099999528,
+              "save_s": 1.638740471999995
+            },
+            {
+              "part": 23,
+              "docs": 500000,
+              "file_bytes": 64594552,
+              "add_s": 13.524887091000096,
+              "build_s": 0.5266475019999461,
+              "save_s": 0.48415895100004036
+            },
+            {
+              "part": 24,
+              "docs": 500000,
+              "file_bytes": 63501064,
+              "add_s": 13.646631486999922,
+              "build_s": 0.3317752750000409,
+              "save_s": 0.4180455969999457
+            }
+          ],
+          "docs": 12500000,
+          "wall_s": 407.59073946999996,
+          "cpu_s": 362.047417075,
+          "peak_rss_bytes": 482414592
+        },
+        {
+          "shard": 3,
+          "fetch_s": 24.10792009299996,
+          "members": [
+            {
+              "name": "msmarco_passage_18.gz",
+              "skip": 1500000,
+              "take": 500000,
+              "lines": 2000000
+            },
+            {
+              "name": "msmarco_passage_19.gz",
+              "skip": 0,
+              "take": 2000000,
+              "lines": 2000000
+            },
+            {
+              "name": "msmarco_passage_20.gz",
+              "skip": 0,
+              "take": 2000000,
+              "lines": 2000000
+            },
+            {
+              "name": "msmarco_passage_21.gz",
+              "skip": 0,
+              "take": 2000000,
+              "lines": 2000000
+            },
+            {
+              "name": "msmarco_passage_22.gz",
+              "skip": 0,
+              "take": 2000000,
+              "lines": 2000000
+            },
+            {
+              "name": "msmarco_passage_23.gz",
+              "skip": 0,
+              "take": 2000000,
+              "lines": 2000000
+            },
+            {
+              "name": "msmarco_passage_24.gz",
+              "skip": 0,
+              "take": 2000000,
+              "lines": 2000000
+            }
+          ],
+          "part_records": [
+            {
+              "part": 0,
+              "docs": 500000,
+              "file_bytes": 63831520,
+              "add_s": 22.662567112000005,
+              "build_s": 0.5991640569999959,
+              "save_s": 0.4917125260000148
+            },
+            {
+              "part": 1,
+              "docs": 500000,
+              "file_bytes": 64592256,
+              "add_s": 17.77410782000001,
+              "build_s": 0.6324237249999669,
+              "save_s": 0.44994758199999296
+            },
+            {
+              "part": 2,
+              "docs": 500000,
+              "file_bytes": 64040960,
+              "add_s": 12.920223636000003,
+              "build_s": 0.5629206190000104,
+              "save_s": 0.4930415480000079
+            },
+            {
+              "part": 3,
+              "docs": 500000,
+              "file_bytes": 65566240,
+              "add_s": 13.92778533400002,
+              "build_s": 0.5610980019999943,
+              "save_s": 0.5027985250000029
+            },
+            {
+              "part": 4,
+              "docs": 500000,
+              "file_bytes": 67847112,
+              "add_s": 14.544636132999983,
+              "build_s": 0.6225130209999747,
+              "save_s": 0.5237570269999878
+            },
+            {
+              "part": 5,
+              "docs": 500000,
+              "file_bytes": 64772744,
+              "add_s": 18.531756185000006,
+              "build_s": 0.6180385790000287,
+              "save_s": 0.5570944269999814
+            },
+            {
+              "part": 6,
+              "docs": 500000,
+              "file_bytes": 65096416,
+              "add_s": 11.809813405,
+              "build_s": 0.5417271919999962,
+              "save_s": 0.49124438699999473
+            },
+            {
+              "part": 7,
+              "docs": 500000,
+              "file_bytes": 63941840,
+              "add_s": 14.046630683999979,
+              "build_s": 0.3972130880000009,
+              "save_s": 0.49095994700002166
+            },
+            {
+              "part": 8,
+              "docs": 500000,
+              "file_bytes": 64778112,
+              "add_s": 14.302956414999983,
+              "build_s": 0.5762221060000456,
+              "save_s": 0.7236493349999478
+            },
+            {
+              "part": 9,
+              "docs": 500000,
+              "file_bytes": 63207104,
+              "add_s": 17.254708672999982,
+              "build_s": 0.5902477390000058,
+              "save_s": 0.4772390670000277
+            },
+            {
+              "part": 10,
+              "docs": 500000,
+              "file_bytes": 62765456,
+              "add_s": 14.587351208999962,
+              "build_s": 0.4939324940000347,
+              "save_s": 0.4651177949999692
+            },
+            {
+              "part": 11,
+              "docs": 500000,
+              "file_bytes": 64616064,
+              "add_s": 13.813354167,
+              "build_s": 0.40550853899998174,
+              "save_s": 0.46136345299998993
+            },
+            {
+              "part": 12,
+              "docs": 500000,
+              "file_bytes": 63593248,
+              "add_s": 14.454629522000005,
+              "build_s": 0.5205943880000063,
+              "save_s": 0.4593323739999846
+            },
+            {
+              "part": 13,
+              "docs": 500000,
+              "file_bytes": 55976416,
+              "add_s": 17.286449774000005,
+              "build_s": 0.439694094999993,
+              "save_s": 1.406062253000016
+            },
+            {
+              "part": 14,
+              "docs": 500000,
+              "file_bytes": 55725400,
+              "add_s": 13.150219904999972,
+              "build_s": 0.3974802600000089,
+              "save_s": 0.43506300900003225
+            },
+            {
+              "part": 15,
+              "docs": 500000,
+              "file_bytes": 55174728,
+              "add_s": 14.178484803999993,
+              "build_s": 0.35939022600001636,
+              "save_s": 0.4010053869999979
+            },
+            {
+              "part": 16,
+              "docs": 500000,
+              "file_bytes": 59871192,
+              "add_s": 14.232682936999993,
+              "build_s": 0.4356293609999966,
+              "save_s": 0.4569997780000108
+            },
+            {
+              "part": 17,
+              "docs": 500000,
+              "file_bytes": 57061672,
+              "add_s": 17.04082631199998,
+              "build_s": 0.3855062850000195,
+              "save_s": 0.46242043999995985
+            },
+            {
+              "part": 18,
+              "docs": 500000,
+              "file_bytes": 58755744,
+              "add_s": 14.250347617999978,
+              "build_s": 0.3505128000000468,
+              "save_s": 0.663626307999948
+            },
+            {
+              "part": 19,
+              "docs": 500000,
+              "file_bytes": 56253184,
+              "add_s": 13.878458437000063,
+              "build_s": 0.4078703499999392,
+              "save_s": 1.329451572000039
+            },
+            {
+              "part": 20,
+              "docs": 500000,
+              "file_bytes": 56141536,
+              "add_s": 14.642402801000003,
+              "build_s": 0.384124474000032,
+              "save_s": 2.0654948840000316
+            },
+            {
+              "part": 21,
+              "docs": 500000,
+              "file_bytes": 49818336,
+              "add_s": 17.917087847999937,
+              "build_s": 0.34281025200004933,
+              "save_s": 0.4210489280000047
+            },
+            {
+              "part": 22,
+              "docs": 500000,
+              "file_bytes": 55928184,
+              "add_s": 13.557010368999954,
+              "build_s": 0.278311226000028,
+              "save_s": 0.9271368189999976
+            },
+            {
+              "part": 23,
+              "docs": 500000,
+              "file_bytes": 55329816,
+              "add_s": 13.127181002999919,
+              "build_s": 0.35482551200004764,
+              "save_s": 0.5238557889999811
+            },
+            {
+              "part": 24,
+              "docs": 500000,
+              "file_bytes": 49732304,
+              "add_s": 14.057352745000003,
+              "build_s": 0.18977011099991614,
+              "save_s": 0.33358665600007953
+            }
+          ],
+          "docs": 12500000,
+          "wall_s": 405.72028947700005,
+          "cpu_s": 367.883271039,
+          "peak_rss_bytes": 486092800
+        }
+      ],
+      "samples": 4061,
+      "sampled_low_mem_available_bytes": 13776441344,
+      "sampled_low_swap_free_bytes": 3221221376
+    },
+    "merge_shards": [
+      {
+        "parts": 25,
+        "docs": 12500000,
+        "terms": 2551836,
+        "postings": 345717901,
+        "blocks": 5152048,
+        "file_bytes": 1309314064,
+        "longest_list": 2369619,
+        "wall_s": 18.70424780099995,
+        "cpu_s": 9.896236927,
+        "peak_is_phase": true,
+        "peak_rss_bytes": 2388516864,
+        "rss_bytes": 63553536,
+        "anon_bytes": 33837056,
+        "swap_bytes": 0,
+        "sha256": "e916d03de2595d919322be56de0e85420af44c81ec7305f521c1a0f2c533f9ed"
+      },
+      {
+        "parts": 25,
+        "docs": 12500000,
+        "terms": 2467004,
+        "postings": 350740896,
+        "blocks": 5108862,
+        "file_bytes": 1306818792,
+        "longest_list": 2840908,
+        "wall_s": 16.511845003000076,
+        "cpu_s": 9.656146079,
+        "peak_is_phase": true,
+        "peak_rss_bytes": 2356113408,
+        "rss_bytes": 63553536,
+        "anon_bytes": 33837056,
+        "swap_bytes": 0,
+        "sha256": "19769d2843720f4c110eb30ebf40c8b46ed5606434521aa95783f306e938d5a4"
+      },
+      {
+        "parts": 25,
+        "docs": 12500000,
+        "terms": 2307986,
+        "postings": 344035238,
+        "blocks": 4898480,
+        "file_bytes": 1284188376,
+        "longest_list": 2901237,
+        "wall_s": 16.365786063999963,
+        "cpu_s": 9.363276363,
+        "peak_is_phase": true,
+        "peak_rss_bytes": 2308190208,
+        "rss_bytes": 63553536,
+        "anon_bytes": 33837056,
+        "swap_bytes": 0,
+        "sha256": "2d1473a84e349d35e4b0be286ec409433b7af491954806a30fa36cc2cb706de1"
+      },
+      {
+        "parts": 25,
+        "docs": 12500000,
+        "terms": 2583157,
+        "postings": 348591745,
+        "blocks": 5193865,
+        "file_bytes": 1312736616,
+        "longest_list": 2537804,
+        "wall_s": 16.861596572000053,
+        "cpu_s": 9.769860571000002,
+        "peak_is_phase": true,
+        "peak_rss_bytes": 2358882304,
+        "rss_bytes": 63553536,
+        "anon_bytes": 33837056,
+        "swap_bytes": 0,
+        "sha256": "2c72e657aeae79cb309f51382ba4c342c9c8ab5a7be663da81ad02e93c5b79ab"
+      }
+    ],
+    "merge_whole": {
+      "parts": 100,
+      "docs": 50000000,
+      "terms": 6751727,
+      "postings": 1389085780,
+      "blocks": 17342901,
+      "file_bytes": 29716480,
+      "longest_list": 10109227,
+      "wall_s": 70.36422580500005,
+      "cpu_s": 45.634304510999996,
+      "peak_is_phase": true,
+      "peak_rss_bytes": 8766140416,
+      "rss_bytes": 63553536,
+      "anon_bytes": 33837056,
+      "swap_bytes": 0
+    },
+    "load": {
+      "wall_s": 1.8760364249999384,
+      "cpu_s": 1.875843068999984,
+      "peak_is_phase": true,
+      "peak_rss_bytes": 4787036160,
+      "rss_bytes": 4787036160,
+      "anon_bytes": 37564416,
+      "file_bytes": 4749471744,
+      "swap_bytes": 0
+    },
+    "reference": {
+      "wall_s": 70.29407620300003,
+      "cpu_s": 275.722332118,
+      "peak_is_phase": true,
+      "peak_rss_bytes": 5142605824,
+      "rss_bytes": 5142605824,
+      "anon_bytes": 59817984,
+      "file_bytes": 5082787840,
+      "swap_bytes": 0
+    }
+  },
+  "shard_docs": [
+    12500000,
+    12500000,
+    12500000,
+    12500000
+  ],
+  "whole": {
+    "file_bytes": 5056590656,
+    "sha256": "6eadacc3072d6f7dc5f766cd931bad2c78f6f1eb44d5741e7430a80478fe764e"
+  },
+  "queries": {
+    "dev": 3903,
+    "dev2": 4281
+  },
+  "calibration_local": [
+    {
+      "queries": 8184,
+      "total_ms": 55937.316987,
+      "p50_ms": 4.16371,
+      "p99_ms": 31.74516
+    },
+    {
+      "queries": 8184,
+      "total_ms": 54342.915185,
+      "p50_ms": 4.08321,
+      "p99_ms": 32.069441
+    },
+    {
+      "queries": 8184,
+      "total_ms": 54532.989702,
+      "p50_ms": 4.054309,
+      "p99_ms": 31.369042
+    },
+    {
+      "queries": 8184,
+      "total_ms": 61330.508974,
+      "p50_ms": 4.964102,
+      "p99_ms": 32.588184
+    }
+  ],
+  "remotes": [
+    {
+      "role": "shard0",
+      "ready": true,
+      "url": "http://10.99.0.11:8100",
+      "facts": {
+        "cpu_model": "AMD EPYC 9V45 96-Core Processor",
+        "cpus": 4,
+        "region": "centralus"
+      },
+      "cpu": "AMD EPYC 9V45 96-Core Processor",
+      "shard": {
+        "docs": 12500000,
+        "file_bytes": 1309314064,
+        "sha256": "e916d03de2595d919322be56de0e85420af44c81ec7305f521c1a0f2c533f9ed"
+      },
+      "build_wall_s": 86.80122798799994,
+      "calibration": {
+        "queries": 8184,
+        "total_ms": 50499.922209,
+        "p50_ms": 3.899593,
+        "p99_ms": 26.322076
+      },
+      "waited_s": 0.006478151999999682,
+      "control": "http://10.99.0.11:40200",
+      "echo_port": 40100
+    },
+    {
+      "role": "shard1",
+      "ready": true,
+      "url": "http://10.99.0.12:8100",
+      "facts": {
+        "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+        "cpus": 4,
+        "region": "centralus"
+      },
+      "cpu": "AMD EPYC 9V74 80-Core Processor",
+      "shard": {
+        "docs": 12500000,
+        "file_bytes": 1306818792,
+        "sha256": "19769d2843720f4c110eb30ebf40c8b46ed5606434521aa95783f306e938d5a4"
+      },
+      "build_wall_s": 125.35981510600001,
+      "calibration": {
+        "queries": 8184,
+        "total_ms": 60914.528877,
+        "p50_ms": 4.666492,
+        "p99_ms": 34.176108
+      },
+      "waited_s": 0.013705691000041043,
+      "control": "http://10.99.0.12:40200",
+      "echo_port": 40100
+    },
+    {
+      "role": "shard2",
+      "ready": true,
+      "url": "http://10.99.0.13:8100",
+      "facts": {
+        "cpu_model": "Intel(R) Xeon(R) 6973P-C",
+        "cpus": 4,
+        "region": "centralus"
+      },
+      "cpu": "Intel(R) Xeon(R) 6973P-C",
+      "shard": {
+        "docs": 12500000,
+        "file_bytes": 1284188376,
+        "sha256": "2d1473a84e349d35e4b0be286ec409433b7af491954806a30fa36cc2cb706de1"
+      },
+      "build_wall_s": 107.38399488999997,
+      "calibration": {
+        "queries": 8184,
+        "total_ms": 51809.218585,
+        "p50_ms": 3.99167,
+        "p99_ms": 30.890321
+      },
+      "waited_s": 0.006394612999883975,
+      "control": "http://10.99.0.13:40200",
+      "echo_port": 40100
+    },
+    {
+      "role": "shard3",
+      "ready": true,
+      "url": "http://10.99.0.14:8100",
+      "facts": {
+        "cpu_model": "INTEL(R) XEON(R) PLATINUM 8573C",
+        "cpus": 4,
+        "region": "centralus"
+      },
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "shard": {
+        "docs": 12500000,
+        "file_bytes": 1312736616,
+        "sha256": "2c72e657aeae79cb309f51382ba4c342c9c8ab5a7be663da81ad02e93c5b79ab"
+      },
+      "build_wall_s": 125.56493693700003,
+      "calibration": {
+        "queries": 8184,
+        "total_ms": 46395.502743,
+        "p50_ms": 3.266642,
+        "p99_ms": 34.08853
+      },
+      "waited_s": 0.006860762000087561,
+      "control": "http://10.99.0.14:40200",
+      "echo_port": 40100
+    }
+  ],
+  "same_files": [
+    true,
+    true,
+    true,
+    true
+  ],
+  "programs": {
+    "whole": "se-shard",
+    "local0": "se-shard",
+    "local1": "se-shard",
+    "local2": "se-shard",
+    "local3": "se-shard",
+    "W": "se-coordinator",
+    "S1L": "se-coordinator",
+    "S1R": "se-coordinator"
+  },
+  "warm": {
+    "W": {
+      "queries": 8184,
+      "not_200": 0,
+      "seconds": 82.07727235199991
+    },
+    "S1L": {
+      "queries": 8184,
+      "not_200": 0,
+      "seconds": 92.08627847900016
+    },
+    "S1R": {
+      "queries": 8184,
+      "not_200": 0,
+      "seconds": 33.13555802300016
+    }
+  },
+  "network_before": {
+    "pingpong": {
+      "shard0": {
+        "n": 200,
+        "min_ms": 0.605,
+        "p50_ms": 0.654,
+        "p99_ms": 1.649,
+        "max_ms": 1.652
+      },
+      "shard1": {
+        "n": 200,
+        "min_ms": 0.774,
+        "p50_ms": 0.819,
+        "p99_ms": 1.311,
+        "max_ms": 1.337
+      },
+      "shard2": {
+        "n": 200,
+        "min_ms": 0.55,
+        "p50_ms": 0.604,
+        "p99_ms": 1.21,
+        "max_ms": 2.28
+      },
+      "shard3": {
+        "n": 200,
+        "min_ms": 0.684,
+        "p50_ms": 0.752,
+        "p99_ms": 4.041,
+        "max_ms": 4.506
+      }
+    },
+    "health": {
+      "shard0": {
+        "n": 200,
+        "min_ms": 0.854,
+        "p50_ms": 0.956,
+        "p99_ms": 1.707,
+        "max_ms": 1.961
+      },
+      "shard1": {
+        "n": 200,
+        "min_ms": 1.035,
+        "p50_ms": 1.11,
+        "p99_ms": 1.963,
+        "max_ms": 2.003
+      },
+      "shard2": {
+        "n": 200,
+        "min_ms": 0.775,
+        "p50_ms": 0.868,
+        "p99_ms": 1.518,
+        "max_ms": 1.706
+      },
+      "shard3": {
+        "n": 200,
+        "min_ms": 0.964,
+        "p50_ms": 1.074,
+        "p99_ms": 2.554,
+        "max_ms": 3.448
+      }
+    },
+    "health_local": {
+      "shard0": {
+        "n": 200,
+        "min_ms": 0.208,
+        "p50_ms": 0.244,
+        "p99_ms": 0.452,
+        "max_ms": 1.04
+      },
+      "shard1": {
+        "n": 200,
+        "min_ms": 0.185,
+        "p50_ms": 0.208,
+        "p99_ms": 1.14,
+        "max_ms": 1.791
+      },
+      "shard2": {
+        "n": 200,
+        "min_ms": 0.192,
+        "p50_ms": 0.231,
+        "p99_ms": 0.879,
+        "max_ms": 1.122
+      },
+      "shard3": {
+        "n": 200,
+        "min_ms": 0.189,
+        "p50_ms": 0.221,
+        "p99_ms": 0.433,
+        "max_ms": 1.615
+      }
+    }
+  },
+  "one_client": {
+    "done": 8184,
+    "check": {
+      "identical_to_w": {
+        "S1L": 8170,
+        "S1R": 8170
+      },
+      "not_equal_to_w": {
+        "S1L": 0,
+        "S1R": 0
+      },
+      "w_identical_to_in_process": 8118,
+      "w_not_equal_to_in_process": 0,
+      "not_200": 0
+    },
+    "arms": {
+      "W": {
+        "queries": 8184,
+        "p50_ms": 7.5881225,
+        "p99_ms": 94.8921915,
+        "p99.9_ms": 193.736314,
+        "mean_ms": 15.174193280241935,
+        "p99_first_ms": 95.036547,
+        "p99_second_ms": 94.871907
+      },
+      "S1L": {
+        "queries": 8184,
+        "p50_ms": 6.295667,
+        "p99_ms": 53.162007,
+        "p99.9_ms": 103.087177,
+        "mean_ms": 10.051980085593842,
+        "p99_first_ms": 53.341489,
+        "p99_second_ms": 52.333146
+      },
+      "S1R": {
+        "queries": 8184,
+        "p50_ms": 5.0618435,
+        "p99_ms": 37.540814999999995,
+        "p99.9_ms": 69.6593715,
+        "mean_ms": 7.672941070931086,
+        "p99_first_ms": 37.382479,
+        "p99_second_ms": 37.443248
+      }
+    },
+    "paired": {
+      "S1L": {
+        "median_ratio_to_w": 0.7720677623860918,
+        "p99_ratio_to_w": 0.5602358440631019,
+        "p50_ratio_to_w": 0.8296738751911293
+      },
+      "S1R": {
+        "median_ratio_to_w": 0.6609088360527826,
+        "p99_ratio_to_w": 0.39561542848338577,
+        "p50_ratio_to_w": 0.6670745629106541
+      }
+    },
+    "major_faults": 0,
+    "minor_faults": 11
+  },
+  "tcp_during_pass": {
+    "hub": {
+      "out_segs": 393261,
+      "retrans_segs": 1
+    },
+    "remotes": [
+      {
+        "out_segs": 18839,
+        "retrans_segs": 0
+      },
+      {
+        "out_segs": 18926,
+        "retrans_segs": 1
+      },
+      {
+        "out_segs": 18869,
+        "retrans_segs": 0
+      },
+      {
+        "out_segs": 18942,
+        "retrans_segs": 0
+      }
+    ]
+  },
+  "network_after": {
+    "pingpong": {
+      "shard0": {
+        "n": 200,
+        "min_ms": 0.614,
+        "p50_ms": 0.68,
+        "p99_ms": 1.429,
+        "max_ms": 2.616
+      },
+      "shard1": {
+        "n": 200,
+        "min_ms": 0.808,
+        "p50_ms": 0.86,
+        "p99_ms": 3.939,
+        "max_ms": 4.476
+      },
+      "shard2": {
+        "n": 200,
+        "min_ms": 0.564,
+        "p50_ms": 0.647,
+        "p99_ms": 1.043,
+        "max_ms": 1.922
+      },
+      "shard3": {
+        "n": 200,
+        "min_ms": 0.735,
+        "p50_ms": 0.778,
+        "p99_ms": 1.748,
+        "max_ms": 2.975
+      }
+    },
+    "health": {
+      "shard0": {
+        "n": 200,
+        "min_ms": 0.946,
+        "p50_ms": 1.032,
+        "p99_ms": 3.028,
+        "max_ms": 4.324
+      },
+      "shard1": {
+        "n": 200,
+        "min_ms": 1.097,
+        "p50_ms": 1.203,
+        "p99_ms": 3.926,
+        "max_ms": 4.837
+      },
+      "shard2": {
+        "n": 200,
+        "min_ms": 0.858,
+        "p50_ms": 0.982,
+        "p99_ms": 3.3,
+        "max_ms": 4.117
+      },
+      "shard3": {
+        "n": 200,
+        "min_ms": 1.008,
+        "p50_ms": 1.123,
+        "p99_ms": 4.215,
+        "max_ms": 5.473
+      }
+    },
+    "health_local": {
+      "shard0": {
+        "n": 200,
+        "min_ms": 0.229,
+        "p50_ms": 0.242,
+        "p99_ms": 0.423,
+        "max_ms": 1.228
+      },
+      "shard1": {
+        "n": 200,
+        "min_ms": 0.207,
+        "p50_ms": 0.249,
+        "p99_ms": 0.91,
+        "max_ms": 1.331
+      },
+      "shard2": {
+        "n": 200,
+        "min_ms": 0.195,
+        "p50_ms": 0.242,
+        "p99_ms": 0.621,
+        "max_ms": 1.423
+      },
+      "shard3": {
+        "n": 200,
+        "min_ms": 0.201,
+        "p50_ms": 0.26,
+        "p99_ms": 0.868,
+        "max_ms": 1.308
+      }
+    }
+  },
+  "loaded": [
+    {
+      "mode": "bm25",
+      "interleave": null,
+      "k": 10,
+      "concurrency": 4,
+      "seconds": 20,
+      "requests": 3156,
+      "errors": 0,
+      "qps": 157.43038370144572,
+      "external_latency_ms": {
+        "p50": 15.885211999998816,
+        "p90": 57.62957499999999,
+        "p99": 137.05949100000004,
+        "max": 391.9219910000003,
+        "n": 3156
+      },
+      "server_took_ms": {
+        "p50": 15.669353000000001,
+        "p90": 57.380286000000005,
+        "p99": 136.948407,
+        "max": 391.810236,
+        "n": 3156
+      },
+      "client_cpu_pct": 0.8926471616885868,
+      "generator": "rust",
+      "generator_cpus": null,
+      "generator_threads": 1,
+      "generator_core_share": null,
+      "generator_retries": 0,
+      "server_cpu_s": 69.68000000000006,
+      "server_cpu_cores": 3.0108491998962723,
+      "coordinator_cpu_s_each": [
+        0.6600000000000001
+      ],
+      "coordinator_cpu_s": 0.6600000000000001,
+      "paths_each": [
+        {
+          "floored": 0,
+          "lead": 0,
+          "one_trip": 3663,
+          "stale": 0,
+          "stats_fetches": 0,
+          "two_phase": 0
+        }
+      ],
+      "paths": {
+        "one_trip": 3663,
+        "two_phase": 0,
+        "stale": 0,
+        "stats_fetches": 0
+      },
+      "arm": "W",
+      "round": 0,
+      "clients": 4
+    },
+    {
+      "mode": "bm25",
+      "interleave": null,
+      "k": 10,
+      "concurrency": 8,
+      "seconds": 20,
+      "requests": 3227,
+      "errors": 0,
+      "qps": 160.97004805314887,
+      "external_latency_ms": {
+        "p50": 41.05195900000069,
+        "p90": 89.26625799999854,
+        "p99": 162.6038819999991,
+        "max": 422.67443300000093,
+        "n": 3227
+      },
+      "server_took_ms": {
+        "p50": 40.95437,
+        "p90": 89.17514299999999,
+        "p99": 162.47816600000002,
+        "max": 422.597961,
+        "n": 3227
+      },
+      "client_cpu_pct": 0.7188853485731116,
+      "generator": "rust",
+      "generator_cpus": null,
+      "generator_threads": 1,
+      "generator_core_share": null,
+      "generator_retries": 0,
+      "server_cpu_s": 69.91999999999985,
+      "server_cpu_cores": 3.021357386563889,
+      "coordinator_cpu_s_each": [
+        0.5499999999999998
+      ],
+      "coordinator_cpu_s": 0.5499999999999998,
+      "paths_each": [
+        {
+          "floored": 0,
+          "lead": 0,
+          "one_trip": 3739,
+          "stale": 0,
+          "stats_fetches": 0,
+          "two_phase": 0
+        }
+      ],
+      "paths": {
+        "one_trip": 3739,
+        "two_phase": 0,
+        "stale": 0,
+        "stats_fetches": 0
+      },
+      "arm": "W",
+      "round": 0,
+      "clients": 8
+    },
+    {
+      "mode": "bm25",
+      "interleave": null,
+      "k": 10,
+      "concurrency": 4,
+      "seconds": 20,
+      "requests": 2465,
+      "errors": 0,
+      "qps": 122.75133597927874,
+      "external_latency_ms": {
+        "p50": 21.70969300000003,
+        "p90": 73.95496000000001,
+        "p99": 169.67680800000016,
+        "max": 343.14895199999995,
+        "n": 2465
+      },
+      "server_took_ms": {
+        "p50": 21.027868,
+        "p90": 73.347966,
+        "p99": 169.574466,
+        "max": 342.82790800000004,
+        "n": 2465
+      },
+      "client_cpu_pct": 0.7609120670073637,
+      "generator": "rust",
+      "generator_cpus": null,
+      "generator_threads": 1,
+      "generator_core_share": null,
+      "generator_retries": 0,
+      "server_cpu_s": 89.37000000000012,
+      "server_cpu_cores": 3.8563260441797595,
+      "coordinator_cpu_s_each": [
+        1.1799999999999997
+      ],
+      "coordinator_cpu_s": 1.1799999999999997,
+      "paths_each": [
+        {
+          "floored": 0,
+          "lead": 0,
+          "one_trip": 2852,
+          "stale": 0,
+          "stats_fetches": 0,
+          "two_phase": 0
+        }
+      ],
+      "paths": {
+        "one_trip": 2852,
+        "two_phase": 0,
+        "stale": 0,
+        "stats_fetches": 0
+      },
+      "arm": "S1L",
+      "round": 0,
+      "clients": 4
+    },
+    {
+      "mode": "bm25",
+      "interleave": null,
+      "k": 10,
+      "concurrency": 8,
+      "seconds": 20,
+      "requests": 2470,
+      "errors": 0,
+      "qps": 123.31917009635885,
+      "external_latency_ms": {
+        "p50": 53.99712599999873,
+        "p90": 117.97765599999899,
+        "p99": 220.75092699999743,
+        "max": 387.9458069999995,
+        "n": 2470
+      },
+      "server_took_ms": {
+        "p50": 53.783307,
+        "p90": 117.807405,
+        "p99": 220.14339999999999,
+        "max": 387.747434,
+        "n": 2470
+      },
+      "client_cpu_pct": 0.7705565992095341,
+      "generator": "rust",
+      "generator_cpus": null,
+      "generator_threads": 1,
+      "generator_core_share": null,
+      "generator_retries": 0,
+      "server_cpu_s": 89.54999999999995,
+      "server_cpu_cores": 3.872964712437496,
+      "coordinator_cpu_s_each": [
+        1.209999999999999
+      ],
+      "coordinator_cpu_s": 1.209999999999999,
+      "paths_each": [
+        {
+          "floored": 0,
+          "lead": 0,
+          "one_trip": 2862,
+          "stale": 0,
+          "stats_fetches": 0,
+          "two_phase": 0
+        }
+      ],
+      "paths": {
+        "one_trip": 2862,
+        "two_phase": 0,
+        "stale": 0,
+        "stats_fetches": 0
+      },
+      "arm": "S1L",
+      "round": 0,
+      "clients": 8
+    },
+    {
+      "mode": "bm25",
+      "interleave": null,
+      "k": 10,
+      "concurrency": 4,
+      "seconds": 20,
+      "requests": 7685,
+      "errors": 0,
+      "qps": 383.9041660744585,
+      "external_latency_ms": {
+        "p50": 7.201822999999941,
+        "p90": 21.00656500000042,
+        "p99": 48.797665999998685,
+        "max": 128.6968299999991,
+        "n": 7685
+      },
+      "server_took_ms": {
+        "p50": 7.073378,
+        "p90": 20.870805,
+        "p99": 48.667944,
+        "max": 128.59535499999998,
+        "n": 7685
+      },
+      "client_cpu_pct": 2.0531047768794997,
+      "generator": "rust",
+      "generator_cpus": null,
+      "generator_threads": 1,
+      "generator_core_share": null,
+      "generator_retries": 0,
+      "server_cpu_s": 2.9200000000000728,
+      "server_cpu_cores": 0.12632096239451127,
+      "coordinator_cpu_s_each": [
+        2.92
+      ],
+      "coordinator_cpu_s": 2.92,
+      "paths_each": [
+        {
+          "floored": 0,
+          "lead": 0,
+          "one_trip": 8807,
+          "stale": 0,
+          "stats_fetches": 0,
+          "two_phase": 0
+        }
+      ],
+      "paths": {
+        "one_trip": 8807,
+        "two_phase": 0,
+        "stale": 0,
+        "stats_fetches": 0
+      },
+      "arm": "S1R",
+      "round": 0,
+      "clients": 4
+    },
+    {
+      "mode": "bm25",
+      "interleave": null,
+      "k": 10,
+      "concurrency": 8,
+      "seconds": 20,
+      "requests": 9941,
+      "errors": 0,
+      "qps": 495.47488578402,
+      "external_latency_ms": {
+        "p50": 13.109437000000668,
+        "p90": 29.41212400000026,
+        "p99": 59.95683100000093,
+        "max": 155.84382599999813,
+        "n": 9941
+      },
+      "server_took_ms": {
+        "p50": 12.983725999999999,
+        "p90": 29.265113999999997,
+        "p99": 59.769609,
+        "max": 155.658521,
+        "n": 9941
+      },
+      "client_cpu_pct": 2.42682185695728,
+      "generator": "rust",
+      "generator_cpus": null,
+      "generator_threads": 1,
+      "generator_core_share": null,
+      "generator_retries": 0,
+      "server_cpu_s": 3.5499999999999545,
+      "server_cpu_cores": 0.1532661120116475,
+      "coordinator_cpu_s_each": [
+        3.5500000000000007
+      ],
+      "coordinator_cpu_s": 3.5500000000000007,
+      "paths_each": [
+        {
+          "floored": 0,
+          "lead": 0,
+          "one_trip": 11372,
+          "stale": 0,
+          "stats_fetches": 0,
+          "two_phase": 0
+        }
+      ],
+      "paths": {
+        "one_trip": 11372,
+        "two_phase": 0,
+        "stale": 0,
+        "stats_fetches": 0
+      },
+      "arm": "S1R",
+      "round": 0,
+      "clients": 8
+    },
+    {
+      "mode": "bm25",
+      "interleave": null,
+      "k": 10,
+      "concurrency": 4,
+      "seconds": 20,
+      "requests": 7842,
+      "errors": 0,
+      "qps": 391.94198872442547,
+      "external_latency_ms": {
+        "p50": 7.040134000000364,
+        "p90": 20.522593999999117,
+        "p99": 48.3538060000015,
+        "max": 127.19761399999996,
+        "n": 7842
+      },
+      "server_took_ms": {
+        "p50": 6.8948409999999996,
+        "p90": 20.384949,
+        "p99": 48.193345,
+        "max": 127.07917499999999,
+        "n": 7842
+      },
+      "client_cpu_pct": 2.0901020661596204,
+      "generator": "rust",
+      "generator_cpus": null,
+      "generator_threads": 1,
+      "generator_core_share": null,
+      "generator_retries": 0,
+      "server_cpu_s": 2.9700000000000273,
+      "server_cpu_cores": 0.12854641336704578,
+      "coordinator_cpu_s_each": [
+        2.969999999999999
+      ],
+      "coordinator_cpu_s": 2.969999999999999,
+      "paths_each": [
+        {
+          "floored": 0,
+          "lead": 0,
+          "one_trip": 9008,
+          "stale": 0,
+          "stats_fetches": 0,
+          "two_phase": 0
+        }
+      ],
+      "paths": {
+        "one_trip": 9008,
+        "two_phase": 0,
+        "stale": 0,
+        "stats_fetches": 0
+      },
+      "arm": "S1R",
+      "round": 1,
+      "clients": 4
+    },
+    {
+      "mode": "bm25",
+      "interleave": null,
+      "k": 10,
+      "concurrency": 8,
+      "seconds": 20,
+      "requests": 9779,
+      "errors": 0,
+      "qps": 488.39130410833707,
+      "external_latency_ms": {
+        "p50": 13.193547999999833,
+        "p90": 30.023647000000153,
+        "p99": 61.112597000001045,
+        "max": 154.3723729999993,
+        "n": 9779
+      },
+      "server_took_ms": {
+        "p50": 13.0522,
+        "p90": 29.896451000000003,
+        "p99": 60.972424,
+        "max": 154.254114,
+        "n": 9779
+      },
+      "client_cpu_pct": 2.226124714458806,
+      "generator": "rust",
+      "generator_cpus": null,
+      "generator_threads": 1,
+      "generator_core_share": null,
+      "generator_retries": 0,
+      "server_cpu_s": 3.3299999999999272,
+      "server_cpu_cores": 0.1440259339605075,
+      "coordinator_cpu_s_each": [
+        3.330000000000002
+      ],
+      "coordinator_cpu_s": 3.330000000000002,
+      "paths_each": [
+        {
+          "floored": 0,
+          "lead": 0,
+          "one_trip": 11208,
+          "stale": 0,
+          "stats_fetches": 0,
+          "two_phase": 0
+        }
+      ],
+      "paths": {
+        "one_trip": 11208,
+        "two_phase": 0,
+        "stale": 0,
+        "stats_fetches": 0
+      },
+      "arm": "S1R",
+      "round": 1,
+      "clients": 8
+    },
+    {
+      "mode": "bm25",
+      "interleave": null,
+      "k": 10,
+      "concurrency": 4,
+      "seconds": 20,
+      "requests": 2474,
+      "errors": 0,
+      "qps": 123.57620422557474,
+      "external_latency_ms": {
+        "p50": 21.338423999999634,
+        "p90": 71.18566800000181,
+        "p99": 162.32938500000049,
+        "max": 339.8014330000017,
+        "n": 2474
+      },
+      "server_took_ms": {
+        "p50": 21.009672,
+        "p90": 70.907307,
+        "p99": 162.233384,
+        "max": 339.4678,
+        "n": 2474
+      },
+      "client_cpu_pct": 0.6103422376576125,
+      "generator": "rust",
+      "generator_cpus": null,
+      "generator_threads": 1,
+      "generator_core_share": null,
+      "generator_retries": 0,
+      "server_cpu_s": 88.77999999999997,
+      "server_cpu_cores": 3.840883676625896,
+      "coordinator_cpu_s_each": [
+        1.0099999999999998
+      ],
+      "coordinator_cpu_s": 1.0099999999999998,
+      "paths_each": [
+        {
+          "floored": 0,
+          "lead": 0,
+          "one_trip": 2867,
+          "stale": 0,
+          "stats_fetches": 0,
+          "two_phase": 0
+        }
+      ],
+      "paths": {
+        "one_trip": 2867,
+        "two_phase": 0,
+        "stale": 0,
+        "stats_fetches": 0
+      },
+      "arm": "S1L",
+      "round": 1,
+      "clients": 4
+    },
+    {
+      "mode": "bm25",
+      "interleave": null,
+      "k": 10,
+      "concurrency": 8,
+      "seconds": 20,
+      "requests": 2487,
+      "errors": 0,
+      "qps": 124.04173952544235,
+      "external_latency_ms": {
+        "p50": 53.420230999999596,
+        "p90": 116.92502299999941,
+        "p99": 229.00932499999982,
+        "max": 450.054647,
+        "n": 2487
+      },
+      "server_took_ms": {
+        "p50": 53.05478,
+        "p90": 116.767547,
+        "p99": 228.187836,
+        "max": 449.934168,
+        "n": 2487
+      },
+      "client_cpu_pct": 0.6306805857139892,
+      "generator": "rust",
+      "generator_cpus": null,
+      "generator_threads": 1,
+      "generator_core_share": null,
+      "generator_retries": 0,
+      "server_cpu_s": 89.95000000000005,
+      "server_cpu_cores": 3.8868995641133495,
+      "coordinator_cpu_s_each": [
+        1.0700000000000003
+      ],
+      "coordinator_cpu_s": 1.0700000000000003,
+      "paths_each": [
+        {
+          "floored": 0,
+          "lead": 0,
+          "one_trip": 2880,
+          "stale": 0,
+          "stats_fetches": 0,
+          "two_phase": 0
+        }
+      ],
+      "paths": {
+        "one_trip": 2880,
+        "two_phase": 0,
+        "stale": 0,
+        "stats_fetches": 0
+      },
+      "arm": "S1L",
+      "round": 1,
+      "clients": 8
+    },
+    {
+      "mode": "bm25",
+      "interleave": null,
+      "k": 10,
+      "concurrency": 4,
+      "seconds": 20,
+      "requests": 3216,
+      "errors": 0,
+      "qps": 160.412565676217,
+      "external_latency_ms": {
+        "p50": 15.3978100000014,
+        "p90": 56.29885700000159,
+        "p99": 134.37752599999976,
+        "max": 395.164531999999,
+        "n": 3216
+      },
+      "server_took_ms": {
+        "p50": 15.30014,
+        "p90": 56.174324,
+        "p99": 134.287123,
+        "max": 395.074168,
+        "n": 3216
+      },
+      "client_cpu_pct": 0.7140655327681307,
+      "generator": "rust",
+      "generator_cpus": null,
+      "generator_threads": 1,
+      "generator_core_share": null,
+      "generator_retries": 0,
+      "server_cpu_s": 69.76999999999998,
+      "server_cpu_cores": 3.0150916107252437,
+      "coordinator_cpu_s_each": [
+        0.5499999999999998
+      ],
+      "coordinator_cpu_s": 0.5499999999999998,
+      "paths_each": [
+        {
+          "floored": 0,
+          "lead": 0,
+          "one_trip": 3724,
+          "stale": 0,
+          "stats_fetches": 0,
+          "two_phase": 0
+        }
+      ],
+      "paths": {
+        "one_trip": 3724,
+        "two_phase": 0,
+        "stale": 0,
+        "stats_fetches": 0
+      },
+      "arm": "W",
+      "round": 1,
+      "clients": 4
+    },
+    {
+      "mode": "bm25",
+      "interleave": null,
+      "k": 10,
+      "concurrency": 8,
+      "seconds": 20,
+      "requests": 3214,
+      "errors": 0,
+      "qps": 160.4680614617905,
+      "external_latency_ms": {
+        "p50": 41.146066999999675,
+        "p90": 90.16087300000208,
+        "p99": 162.1051350000009,
+        "max": 425.61907400000007,
+        "n": 3214
+      },
+      "server_took_ms": {
+        "p50": 41.054899999999996,
+        "p90": 90.04184699999999,
+        "p99": 161.969335,
+        "max": 425.515451,
+        "n": 3214
+      },
+      "client_cpu_pct": 0.7351195368466783,
+      "generator": "rust",
+      "generator_cpus": null,
+      "generator_threads": 1,
+      "generator_core_share": null,
+      "generator_retries": 0,
+      "server_cpu_s": 69.80999999999995,
+      "server_cpu_cores": 3.0192546288378153,
+      "coordinator_cpu_s_each": [
+        0.5599999999999996
+      ],
+      "coordinator_cpu_s": 0.5599999999999996,
+      "paths_each": [
+        {
+          "floored": 0,
+          "lead": 0,
+          "one_trip": 3727,
+          "stale": 0,
+          "stats_fetches": 0,
+          "two_phase": 0
+        }
+      ],
+      "paths": {
+        "one_trip": 3727,
+        "two_phase": 0,
+        "stale": 0,
+        "stats_fetches": 0
+      },
+      "arm": "W",
+      "round": 1,
+      "clients": 8
+    }
+  ],
+  "loaded_summary": {
+    "W": {
+      "4": {
+        "rounds": 2,
+        "qps": 158.92147468883138,
+        "p50_ms": 15.641511000000108,
+        "p99_ms": 135.7185084999999,
+        "p99_ms_each": [
+          137.05949100000004,
+          134.37752599999976
+        ],
+        "errors": 0
+      },
+      "8": {
+        "rounds": 2,
+        "qps": 160.71905475746968,
+        "p50_ms": 41.099013000000184,
+        "p99_ms": 162.3545085,
+        "p99_ms_each": [
+          162.6038819999991,
+          162.1051350000009
+        ],
+        "errors": 0
+      }
+    },
+    "S1L": {
+      "4": {
+        "rounds": 2,
+        "qps": 123.16377010242674,
+        "p50_ms": 21.524058499999832,
+        "p99_ms": 166.0030965000003,
+        "p99_ms_each": [
+          169.67680800000016,
+          162.32938500000049
+        ],
+        "errors": 0
+      },
+      "8": {
+        "rounds": 2,
+        "qps": 123.6804548109006,
+        "p50_ms": 53.708678499999166,
+        "p99_ms": 224.88012599999863,
+        "p99_ms_each": [
+          220.75092699999743,
+          229.00932499999982
+        ],
+        "errors": 0
+      }
+    },
+    "S1R": {
+      "4": {
+        "rounds": 2,
+        "qps": 387.923077399442,
+        "p50_ms": 7.120978500000152,
+        "p99_ms": 48.57573600000009,
+        "p99_ms_each": [
+          48.797665999998685,
+          48.3538060000015
+        ],
+        "errors": 0
+      },
+      "8": {
+        "rounds": 2,
+        "qps": 491.9330949461785,
+        "p50_ms": 13.15149250000025,
+        "p99_ms": 60.53471400000099,
+        "p99_ms_each": [
+          59.95683100000093,
+          61.112597000001045
+        ],
+        "errors": 0
+      }
+    }
+  },
+  "remote_end": [
+    {
+      "faults": {
+        "minflt": 61261,
+        "majflt": 0,
+        "VmRSS": 1364164608,
+        "RssAnon": 50884608,
+        "RssFile": 1313280000
+      },
+      "cpu_s": 322.23,
+      "tcp": {
+        "out_segs": 168599,
+        "retrans_segs": 1
+      }
+    },
+    {
+      "faults": {
+        "minflt": 61258,
+        "majflt": 0,
+        "VmRSS": 1361489920,
+        "RssAnon": 50905088,
+        "RssFile": 1310584832
+      },
+      "cpu_s": 438.75,
+      "tcp": {
+        "out_segs": 150584,
+        "retrans_segs": 2
+      }
+    },
+    {
+      "faults": {
+        "minflt": 61013,
+        "majflt": 0,
+        "VmRSS": 1338826752,
+        "RssAnon": 50896896,
+        "RssFile": 1287929856
+      },
+      "cpu_s": 377.29,
+      "tcp": {
+        "out_segs": 196472,
+        "retrans_segs": 1
+      }
+    },
+    {
+      "faults": {
+        "minflt": 61303,
+        "majflt": 0,
+        "VmRSS": 1367080960,
+        "RssAnon": 50913280,
+        "RssFile": 1316167680
+      },
+      "cpu_s": 447.89,
+      "tcp": {
+        "out_segs": 157282,
+        "retrans_segs": 1
+      }
+    }
+  ],
+  "summary": {
+    "slowest_tunnel_pingpong_p50_ms": 0.8394999999999999,
+    "s1r_gross_p99_ms": 37.540814999999995,
+    "s1r_net_p99_ms": 36.701314999999994,
+    "s1r_loaded_gross_p99_ms": 48.57573600000009,
+    "s1r_loaded_net_p99_ms": 47.73623600000009,
+    "remote_over_hub_cpu_time": [
+      0.9027948591230489,
+      1.1209286191148966,
+      0.9500527821437214,
+      0.7564832498401173
+    ],
+    "remote_cpus": [
+      "AMD EPYC 9V45 96-Core Processor",
+      "AMD EPYC 9V74 80-Core Processor",
+      "Intel(R) Xeon(R) 6973P-C",
+      "INTEL(R) XEON(R) PLATINUM 8573C"
+    ],
+    "hub_cpu": "AMD EPYC 9V74 80-Core Processor"
+  }
+}

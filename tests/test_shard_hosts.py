@@ -691,3 +691,90 @@ def test_every_kept_election_replays_through_assign():
             assert {s["region"].lower() for s in x["slots"] if s["role"] != "spare"} == {
                 x["elected_region"].lower()
             }
+
+
+def test_usable_by_region_is_counted_from_the_slots():
+    runs = json.loads((Path(__file__).parents[1] / "results/shard_hosts_runs.json").read_text())
+    for x in runs["attempts"]:
+        want: dict[str, int] = {}
+        for s in x["slots"]:
+            if s["single_mapping"] and s["region"]:
+                want[s["region"].lower()] = want.get(s["region"].lower(), 0) + 1
+        assert x["usable_by_region"] == want, (x["run"], x["attempt"])
+
+
+def _scored() -> tuple[dict, dict, dict]:
+    res = Path(__file__).parents[1] / "results"
+    return tuple(
+        json.loads((res / f"shard_hosts{s}.json").read_text()) for s in ("", "_outcome", "_runs")
+    )
+
+
+def test_the_outcome_is_the_scored_attempts_score():
+    """The scored attempt, by the addendum's rule, is the first on the run branch
+    whose hub got to 'warm': every earlier attempt stood down or was skipped."""
+    r, o, runs = _scored()
+    assert r["phase"] == "done" and r["machine"]["extension_build"] == "release"
+    assert o["claims"] == shard_hosts.score(r)
+    assert (o["held"], o["of"]) == (sum(c["held"] for c in o["claims"]), len(o["claims"]))
+    tries = [x for x in runs["attempts"] if x["branch"] == "claude/shard-hosts-run"]
+    assert [x["attempt"] for x in tries] == [2, 3, 4, 5]
+    assert all(x["aborted"] for x in tries[:-1]) and not tries[-1]["aborted"]
+    last = tries[-1]
+    assert (last["run"], last["attempt"], last["head_sha"]) == (
+        o["run"]["workflow_run"],
+        o["run"]["attempt"],
+        o["run"]["sha"],
+    )
+    assert last["run_started_at"] == o["run"]["run_started_at"]
+    hub = next(s for s in last["slots"] if s["role"] == "hub")
+    assert hub["cpu_model"] == r["machine"]["cpu"] == o["run"]["hub_cpu"]
+    shards = sorted(
+        (s for s in last["slots"] if s["role"].startswith("shard")), key=lambda s: s["role"]
+    )
+    assert [s["cpu_model"] for s in shards] == [x["cpu"] for x in r["remotes"]]
+    assert {s["region"].lower() for s in [*shards, hub]} == {last["elected_region"]}
+
+
+def outcome_fragments() -> list[str]:
+    """Every number in the outcome's reading, disclosures and decision, rebuilt
+    from the run, the prediction and the runs table."""
+    r, _, runs = _scored()
+    p = json.loads((Path(__file__).parents[1] / "results/shard_hosts_prediction.json").read_text())
+    oc, s = r["one_client"], r["summary"]
+    a, ld, cal = oc["arms"], r["loaded_summary"], s["remote_over_hub_cpu_time"]
+    lo, hi = p["model"]["s1r_net_p99_ms_estimate_range"]
+    n = sum(r["queries"].values())
+    rt = r["tcp_during_pass"]["hub"]["retrans_segs"] + sum(
+        x["retrans_segs"] for x in r["tcp_during_pass"]["remotes"]
+    )
+    stood = [max(x["usable_by_region"].values()) for x in runs["attempts"] if x["aborted"]]
+    return [
+        f"a p99 of {a['S1R']['p99_ms']:.1f} ms gross and {s['s1r_net_p99_ms']:.1f} ms net",
+        f"median ping-pong ({s['slowest_tunnel_pingpong_p50_ms']:.2f} ms), over all {n:,}",
+        f"against {a['S1L']['p99_ms']:.1f} ms for the same four shards on the hub",
+        f"and {a['W']['p99_ms']:.1f} ms for the whole index",
+        f"({n - oc['check']['identical_to_w']['S1R']} queries differ only in which tied passage",
+        f"{lo:.0f} to {hi:.0f} ms net, held",
+        f"S1R took {s['s1r_net_p99_ms'] / a['S1L']['p99_ms']:.3f} of S1L's p99 net",
+        f"S1R served {ld['S1R']['4']['qps']:.0f} q/s with a p99 of "
+        f"{ld['S1R']['4']['p99_ms']:.1f} ms "
+        f"({s['s1r_loaded_net_p99_ms']:.1f} net)",
+        f"W {ld['W']['4']['qps']:.0f} q/s and {ld['W']['4']['p99_ms']:.1f} ms",
+        f"S1L {ld['S1L']['4']['qps']:.0f} q/s and {ld['S1L']['4']['p99_ms']:.1f} ms",
+        f"{ld['S1R']['8']['qps']:.0f} q/s at a p99 of {ld['S1R']['8']['p99_ms']:.1f} ms",
+        f"retransmitted {rt} TCP segments",
+        f"took {oc['major_faults']} major faults",
+        f"took {', '.join(f'{x:.2f}' for x in cal)} times the same pass on the hub",
+        f"was {max(cal) / min(cal):.2f} times the fastest",
+        f"(largest region {', '.join(map(str, stood[:-1]))} and {stood[-1]} usable slots)",
+        f"one client's p99 at 50M through four shard hosts is {s['s1r_net_p99_ms']:.1f} ms net",
+        f"({a['S1R']['p99_ms']:.1f} ms gross)",
+    ]
+
+
+def test_the_outcome_reading_matches_the_run():
+    _, o, _ = _scored()
+    text = " ".join([o["reading"], *o["disclosures"], o["decision"]])
+    missing = [x for x in outcome_fragments() if x not in text]
+    assert missing == [], missing

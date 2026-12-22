@@ -1856,6 +1856,32 @@ def shard50m() -> str:
     return "\n".join(rows)
 
 
+def shard_hosts() -> str:
+    """One client's latency at 50M with each shard on its own runner, against the
+    same four shards on one runner and the whole index, plus 4 clients."""
+    r = J("shard_hosts")
+    a, ld, s = r["one_client"]["arms"], r["loaded_summary"], r["summary"]
+    rows = [
+        "| Arm | One client p50 | One client p99 | p99.9 | 4 clients q/s | 4 clients p99 |",
+        "|---|---:|---:|---:|---:|---:|",
+    ]
+    for arm, label in (
+        ("W", "W: whole index, hub"),
+        ("S1L", "S1L: four shards, hub"),
+        ("S1R", "S1R: four shard runners, gross"),
+    ):
+        x, l4 = a[arm], ld[arm]["4"]
+        rows.append(
+            f"| {label} | {x['p50_ms']:.2f} ms | {x['p99_ms']:.1f} ms | {x['p99.9_ms']:.1f} ms "
+            f"| {l4['qps']:.0f} | {l4['p99_ms']:.1f} ms |"
+        )
+    rows.append(
+        f"| S1R net of the tunnel ({s['slowest_tunnel_pingpong_p50_ms']:.2f} ms) | - "
+        f"| {s['s1r_net_p99_ms']:.1f} ms | - | - | {s['s1r_loaded_net_p99_ms']:.1f} ms |"
+    )
+    return "\n".join(rows)
+
+
 def bp_cost() -> str:
     """What BP costs and saves per dataset, on both runners that ran it."""
     rows = [
@@ -2064,6 +2090,7 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "bp_order": bp_order,
     "bp_cost": bp_cost,
     "shard50m": shard50m,
+    "shard_hosts": shard_hosts,
     "marco_v2_ties_claims": marco_v2_ties_claims,
     "packed_v3_claims": packed_v3_claims,
     "packed_v3_repeat_claims": packed_v3_repeat_claims,
