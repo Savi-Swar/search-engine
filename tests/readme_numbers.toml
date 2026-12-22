@@ -9486,3 +9486,105 @@ fmt = ".1f"
 near = "the roadmap's 10,000 q/s is not claimed"
 kind = "target"
 reason = "the Distributed index row's rate target"
+
+# -- 10,000 queries a second at 50M: not reachable (qps10k explorations) --------
+
+[[n]]
+near = "#### 10,000 queries a second at 50M: not reachable"
+kind = "target"
+reason = "the Distributed index row's rate and collection size (10k QPS, 50M passages)"
+
+[[n]]
+near = "at most about 15 runners of 4 vCPUs at once, so at 10,000 queries a second"
+kind = "definition"
+reason = "budget constants: about 15 of the account's 20 concurrent jobs, 4 vCPUs a hosted runner, and the row's 10k QPS target"
+
+[[n]]
+near = "each query gets 6.0 vCPU-ms in all"
+text = "6.0"
+# the budget constants above: 15 runners x 4 vCPUs x 1,000 ms over 10,000 queries a second
+expr = "15 * 4 * 1000 / 10000"
+fmt = ".1f"
+
+[[n]]
+near = "against 16.3 for the whole index on one runner"
+text = "16.3"
+# server vCPUs busy over q/s for W at 4 clients, mean of both rounds (shard50m)
+expr = "sum(r['server_cpu_cores'] / r['qps'] for r in J('shard50m')['loaded'] if r['arm'] == 'W' and r['clients'] == 4) / 2 * 1000"
+fmt = ".1f"
+
+[[n]]
+near = "whose one-client p99 of 94.9 ms misses"
+text = "94.9"
+expr = "J('shard50m')['one_client']['arms']['W']['p99_ms']"
+fmt = ".1f"
+
+[[n]]
+near = "and 24.4 summed over the four shard runners above"
+text = "24.4"
+# the four shard processes' CPU seconds over the requests each served: warm pass, two one-client timings, loaded rows
+expr = "sum(x['cpu_s'] for x in J('shard_hosts')['remote_end']) / (J('shard_hosts')['warm']['S1R']['queries'] + 2 * J('shard_hosts')['one_client']['done'] + sum(p['one_trip'] for r in J('shard_hosts')['loaded'] if r['arm'] == 'S1R' for p in r['paths_each'])) * 1000"
+fmt = ".1f"
+
+[[n]]
+near = "at most 3 to 6 usable"
+text = "3"
+# the largest one-region group of usable runners, over the attempts with all 16 slots' records kept
+expr = "min(max(a['usable_by_region'].values()) for a in J('shard_hosts_runs')['attempts'] if a['records_kept'] == 16)"
+
+[[n]]
+near = "3 to 6 usable runners turned up"
+text = "6"
+expr = "max(max(a['usable_by_region'].values()) for a in J('shard_hosts_runs')['attempts'] if a['records_kept'] == 16)"
+
+[[n]]
+near = "top out at about 1.35 times"
+text = "1.35"
+# one over the oracle floor's time ratio on the 12.5M shard, both passes of each arm
+expr = "(J('qps10k_sizes_explore')['sizes']['25']['base1']['total_ms'] + J('qps10k_sizes_explore')['sizes']['25']['base2']['total_ms']) / (J('qps10k_sizes_explore')['sizes']['25']['oracle1']['total_ms'] + J('qps10k_sizes_explore')['sizes']['25']['oracle2']['total_ms'])"
+fmt = ".2f"
+
+[[n]]
+near = "the most any exact floor can do, took 0.739 of"
+text = "0.739"
+expr = "(J('qps10k_sizes_explore')['sizes']['25']['oracle1']['total_ms'] + J('qps10k_sizes_explore')['sizes']['25']['oracle2']['total_ms']) / (J('qps10k_sizes_explore')['sizes']['25']['base1']['total_ms'] + J('qps10k_sizes_explore')['sizes']['25']['base2']['total_ms'])"
+fmt = ".3f"
+
+[[n]]
+near = "took 0.739 of a 12.5M shard's time"
+text = "12.5"
+expr = "J('qps10k_sizes_explore')['sizes']['25']['docs'] / 1e6"
+fmt = ".1f"
+
+[[n]]
+near = "found in more than 3% of the documents"
+kind = "definition"
+reason = "the df03 pruning rule's threshold (a setting, qps10k_explore.RULES)"
+
+[[n]]
+near = "of the documents took 0.357 of the time"
+text = "0.357"
+expr = "J('qps10k_prune_explore')['summary']['df03']['time_over_base']"
+fmt = ".3f"
+
+[[n]]
+near = "at 0.961 of MRR@10"
+text = "0.961"
+expr = "J('qps10k_prune_explore')['summary']['df03']['mrr_at_10'] / J('qps10k_prune_explore')['summary']['base']['mrr_at_10']"
+fmt = ".3f"
+
+[[n]]
+near = "an unscored exploration on one 12.5M shard"
+text = "12.5"
+expr = "J('qps10k_prune_explore')['limit'] / 1e6"
+fmt = ".1f"
+
+[[n]]
+near = "are in DESIGN.md section 9 (\"Plan: 10k QPS at 50M\")"
+kind = "definition"
+reason = "a section number and the title of the plan it names"
+
+[[n]]
+near = "| 10k QPS not reachable on this account's free runners (see \"10,000 queries a second at 50M\"); p99 needs a cluster, not claimed here (the 50M p99 rows are under \"What one query costs at 50M passages\") |"
+kind = "target"
+reason = "the Distributed index row's rate and collection size, and the titles of the sections it points to"
