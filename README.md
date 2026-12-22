@@ -683,6 +683,10 @@ The same row with each shard on its own GitHub runner (`bench/shard_hosts.py`, `
 
 The runners' CPUs differ: the hub was an AMD EPYC 9V74 and the shard runners an EPYC 9V45, an EPYC 9V74, a Xeon 6973P-C and a Xeon Platinum 8573C, whose in-process pass over their shard took 0.76 to 1.12 times the hub's, so another draw of runners would give another p99. The result needs five Azure runners in one region (centralus here): the hosted pool also hands out AWS runners whose NAT no hole punch reaches, and three attempts stood down before the scored one because no region had five (every run and attempt is listed in the outcome, and each slot's cloud, region and CPU in `results/shard_hosts_runs.json`). Under load S1R served 388 q/s at 4 clients, 2.4 times W, since each shard search has a runner to itself; the roadmap's 10,000 q/s is not claimed.
 
+#### 10,000 queries a second at 50M: not reachable on this account's free runners
+
+The account runs at most about 15 runners of 4 vCPUs at once, so at 10,000 queries a second each query gets 6.0 vCPU-ms in all, against 16.3 for the whole index on one runner (whose one-client p99 of 94.9 ms misses the target anyway) and 24.4 summed over the four shard runners above. Nor can the account gather a cluster in one region: at most 3 to 6 usable runners turned up in one region per attempt (`results/shard_hosts_runs.json`). Levers that keep results exact top out at about 1.35 times: starting each query at its own k-th score, the most any exact floor can do, took 0.739 of a 12.5M shard's time. Dropping the query terms found in more than 3% of the documents took 0.357 of the time at 0.961 of MRR@10, but that is an unscored exploration on one 12.5M shard with its own statistics, not a claim. The plan, the cost model and every lever are in DESIGN.md section 9 ("Plan: 10k QPS at 50M"); the explorations' raw files are `results/qps10k_sizes_explore.json` and `results/qps10k_prune_explore.json`.
+
 ### Hybrid fusion and reranking on BEIR (nDCG@10)
 
 Dense retrieval: `BAAI/bge-small-en-v1.5` (`384`-dimensional) encoded on MPS, served from our HNSW (`M = 16`, `ef_construction = 200`, `ef = 256`, `k = 100`). Fusion: reciprocal rank fusion, `k = 60`, over the BM25 and dense top-100. Convex fusion is implemented and unit-tested but not tuned or reported. Reranker: zero-shot `cross-encoder/ms-marco-MiniLM-L-6-v2` over the top-100 of the list named. Deltas are nDCG@10 points over our BM25. Quality numbers are deterministic given the model weights; no timing is claimed here.
@@ -1470,7 +1474,7 @@ From the roadmap. The first block is this quarter's scope; the rest are later ro
 | Live index (later row) | updates visible within 60 s | none |
 | Learned sparse retrieval (later row) | +4 nDCG@10 over BM25 on 13 BEIR datasets | our BM25 |
 | Interleaving (later row) | a click-trained ranker wins ≥ 55% of comparisons | the offline ranker |
-| Distributed index (later row) | 50M documents, 10k QPS, p99 < 50 ms | needs a cluster; not claimed here (per-node rate under Distributed index) |
+| Distributed index (later row) | 50M documents, 10k QPS, p99 < 50 ms | 10k QPS not reachable on this account's free runners (see "10,000 queries a second at 50M"); p99 needs a cluster, not claimed here (the 50M p99 rows are under "What one query costs at 50M passages") |
 
 ## How to run
 
