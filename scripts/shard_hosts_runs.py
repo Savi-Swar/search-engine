@@ -38,6 +38,7 @@ def attempt_meta(run: int, attempt: int) -> dict:
         "head_sha": d["head_sha"],
         "run_started_at": d["run_started_at"],
         "conclusion": d["conclusion"],
+        "updated_at": d["updated_at"],
     }
 
 

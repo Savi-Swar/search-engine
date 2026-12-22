@@ -779,3 +779,70 @@ def test_the_outcome_reading_matches_the_run():
     text = " ".join([o["reading"], *o["disclosures"], o["decision"]])
     missing = [x for x in outcome_fragments() if x not in text]
     assert missing == [], missing
+
+
+def test_the_records_summaries_recompute_from_their_inputs():
+    """The one-client arms from the raw timings, the loaded rows' summary and
+    the hub's summary, each by the harness's own function."""
+    import gzip
+
+    r, _, _ = _scored()
+    res = Path(__file__).parents[1] / "results"
+    raw = json.loads(gzip.decompress((res / "shard_hosts_raw.json.gz").read_bytes()))
+    assert len(raw["qid"]) == len(set(raw["qid"])) == sum(r["queries"].values())
+    assert all(len(v) == len(raw["qid"]) for v in raw["ms"].values())
+    got = shard50m.summarize_pass(raw["ms"])
+    assert got["arms"] == r["one_client"]["arms"]
+    assert got["paired"] == r["one_client"]["paired"]
+    assert shard50m.loaded_summary(r["loaded"], shard_hosts.ARMS) == r["loaded_summary"]
+    assert shard_hosts.summary(r) == r["summary"]
+
+
+def test_the_outcome_run_block_is_the_scored_attempts():
+    r, o, runs = _scored()
+    last = next(
+        x
+        for x in runs["attempts"]
+        if x["attempt"] == o["run"]["attempt"] and x["run"] == o["run"]["workflow_run"]
+    )
+    hub = next(s for s in last["slots"] if s["role"] == "hub")
+    shards = sorted(
+        (s for s in last["slots"] if s["role"].startswith("shard")), key=lambda s: s["role"]
+    )
+    assert o["run"]["region"] == f"{hub['cloud']} {last['elected_region']}"
+    assert o["run"]["hub_cpu"] == hub["cpu_model"]
+    assert o["run"]["shard_cpus"] == [s["cpu_model"] for s in shards] == r["summary"]["remote_cpus"]
+    assert o["run"]["completed_at"] == last["updated_at"]
+    assert o["run"]["run_started_at"] == last["run_started_at"]
+
+
+def _counts() -> tuple[dict[str, int], int, str, int]:
+    """Dispatches per day (every kept attempt is one dispatch), stand-downs
+    before the scored attempt, the first two dry runs' gap and the shortest gap
+    after them."""
+    from datetime import datetime
+
+    _, o, runs = _scored()
+    at = sorted(runs["attempts"], key=lambda x: x["run_started_at"])
+    days: dict[str, int] = {}
+    for x in at:
+        days[x["run_started_at"][:10]] = days.get(x["run_started_at"][:10], 0) + 1
+    tries = [x for x in at if x["branch"] == "claude/shard-hosts-run"]
+    stood = sum(1 for x in tries if x["attempt"] < o["run"]["attempt"] and x["aborted"])
+    t = [datetime.fromisoformat(x["run_started_at"].replace("Z", "+00:00")) for x in at]
+    first = int((t[1] - t[0]).total_seconds())
+    later = min((b - a).total_seconds() for a, b in itertools.pairwise(t[1:])) // 60
+    return days, stood, f"{first // 60} min {first % 60} s", int(later)
+
+
+def test_the_counts_in_the_prose_come_from_the_runs_table():
+    _, o, _ = _scored()
+    days, stood, first_gap, later = _counts()
+    text = " ".join(o["disclosures"])
+    assert f"2026-12-21 saw {days['2026-12-21']} dispatches" in text
+    assert f"2026-12-22 saw {days['2026-12-22']} (attempts 3 to 5)" in text
+    assert f"the first two dry runs, {first_gap} apart" in text
+    assert f"every later gap was at least {later} minutes" in text
+    words = {2: "two", 3: "three", 4: "four"}
+    readme = (Path(__file__).parents[1] / "README.md").read_text()
+    assert f"and {words[stood]} attempts stood down before the scored one" in readme
