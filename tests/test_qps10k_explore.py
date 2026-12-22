@@ -217,3 +217,152 @@ def test_the_draft_prediction_is_marked_not_frozen_and_its_basis_is_the_explorat
     assert b["estimate_df03_p99_one_ms"] == round(
         b["base_one_thread_p99_ms_50m"] * b["df03_p99_over_base_p99_12_5m"], 1
     )
+
+
+def test_a_term_at_exactly_the_cut_is_kept() -> None:
+    # "more than NN%": df equal to the cut stays, one more is dropped
+    terms = [("at", 30), ("over", 31), ("rare", 1)]
+    assert qx.kept_terms("df03", terms, 1000) == {"at", "rare"}
+    assert qx.kept_terms("df10", [("at", 100), ("over", 101)], 1000) == {"at"}
+
+
+def test_the_slowest_share_is_one_percent_of_a_long_list() -> None:
+    ms = [float(i) for i in range(300)]
+    assert qx.slowest(ms) == [299, 298, 297]
+    assert len(qx.slowest([1.0] * 250)) == 2
+
+
+def test_overlap_divides_by_the_longer_list() -> None:
+    assert qx.overlap([1, 2], [1, 2, 3, 4]) == 0.5
+    assert qx.overlap([1, 2, 3, 4], [1]) == 0.25
+    assert qx.overlap([], [7]) == 0.0
+
+
+def _note_figures() -> list[str]:
+    """The cost model's and the lever table's cross-file and derived figures
+    in DESIGN.md's 10k QPS plan, rebuilt from the committed results."""
+    import math
+
+    def j(name: str) -> dict:
+        return json.loads((ROOT / "results" / f"{name}.json").read_text())
+
+    budget = 15 * 4 * 1000 / 10_000  # runners x vCPUs, ms over q/s
+    s50 = j("shard50m")
+
+    def vcpu_ms(arm: str) -> float:
+        rows = [r for r in s50["loaded"] if r["arm"] == arm and r["clients"] == 4]
+        assert len(rows) == 2
+        return sum(r["server_cpu_cores"] / r["qps"] for r in rows) / 2 * 1000
+
+    def qps(d: dict, arm: str, clients: str = "4") -> float:
+        return d["loaded_summary"][arm][clients]["qps"]
+
+    w, s1, s2 = vcpu_ms("W"), vcpu_ms("S1"), vcpu_ms("S2")
+    w_qps = qps(s50, "W")
+    h = j("shard_hosts")
+    hub_rows = [r for r in h["loaded"] if r["arm"] == "W" and r["clients"] == 4]
+    hub_w = sum(r["server_cpu_cores"] / r["qps"] for r in hub_rows) / 2 * 1000
+    s1r_rows = [r for r in h["loaded"] if r["arm"] == "S1R"]
+    loaded = sum(p["one_trip"] for r in s1r_rows for p in r["paths_each"])
+    timed = sum(r["requests"] for r in s1r_rows)
+    warm, one = h["warm"]["S1R"]["queries"], 2 * h["one_client"]["done"]
+    cpu = sum(x["cpu_s"] for x in h["remote_end"])
+    s1r = cpu / (warm + one + loaded) * 1000
+    coord = [r["coordinator_cpu_s"] / r["seconds"] / r["qps"] * 1000 for r in s1r_rows]
+    s1r_all = s1r + sum(coord) / len(coord)
+    gap = s1r_all / budget
+    q4, q8 = qps(h, "S1R"), qps(h, "S1R", "8")
+    groups = math.ceil(10_000 / q4)
+    three = (15 - 1) // 4 * q4
+    remote_cal = sum(r["calibration"]["total_ms"] for r in h["remotes"]) / 8184
+    hub_cal = sum(c["total_ms"] for c in h["calibration_local"]) / 8184
+    largest = [
+        max(a["usable_by_region"].values())
+        for a in j("shard_hosts_runs")["attempts"]
+        if a["records_kept"] == 16
+    ]
+    sz = j("qps10k_sizes_explore")
+    z = sz["sizes"]
+
+    def mean(n: str) -> float:
+        return z[n]["base1"]["total_ms"] + z[n]["base2"]["total_ms"]
+
+    oracle = (z["25"]["oracle1"]["total_ms"] + z["25"]["oracle2"]["total_ms"]) / mean("25")
+    rep = sz["repeats"]
+    exps = [
+        math.log(mean(a) / mean(b)) / math.log(z[a]["docs"] / z[b]["docs"])
+        for a, b in (("25", "12"), ("12", "6"))
+    ]
+    cover3 = z["25"]["docs"] / z["6"]["docs"] * mean("6") / mean("25")
+    lead = [
+        s["two_over_one"]["shard_cpu_ms_per_query"] for s in j("lead_served_nq_outcome")["summary"]
+    ]
+    one_client = s50["one_client"]["arms"]
+    r2 = j("marco_v2_ranges2_outcome")["ranges_over_base"]
+    split = {c["id"]: c["value"] for c in j("shard_rs_nq_outcome")["claims"]}["split_cost_4"]
+    fp = {c["id"]: c["value"] for c in j("marco_v2_fp_outcome")["claims"]}["fp_alone_faster"]
+    pr = j("qps10k_prune_explore")["summary"]
+    df03 = pr["df03"]["time_over_base"]
+    per_runner = w_qps / df03
+    p99_ratio = pr["df03"]["p99_ms"] / pr["base"]["p99_ms"]
+    fleet = 15 * per_runner
+    ratio = h["summary"]["remote_over_hub_cpu_time"]
+    words = dict(enumerate(["no", "one", "two", "three", "four", "five", "six"]))
+    return [
+        f"that is {budget:.1f} vCPU-ms per query",
+        f"{w:.1f} at {w_qps:.0f} q/s (`shard50m.json`",
+        f"{hub_w:.1f} at {qps(h, 'W'):.0f} q/s (`shard_hosts.json`",
+        f"(`S1`) {s1:.1f} at {qps(s50, 'S1'):.0f} q/s",
+        f"(`S2`) {s2:.1f} at {qps(s50, 'S2'):.0f} q/s",
+        f"used {cpu:,.0f} CPU seconds over the {warm + one + loaded:,} searches",
+        f"{s1r:.1f} vCPU-ms per query summed over the shards",
+        f"the coordinator {min(coord):.2f} to {max(coord):.2f} more",
+        f"warm pass ({warm:,}), two one-client timings ({one:,}) and {loaded:,} in the loaded rows",
+        f"the load generator's own count, {timed:,}, leaves the warmups out,",
+        f"took {remote_cal:.1f} ms a query summed on the shard runners and "
+        f"{hub_cal:.1f} on the hub",
+        f"S1R served {q4:.0f} q/s at a {h['loaded_summary']['S1R']['4']['p99_ms']:.1f} ms p99",
+        f"and {q8:.0f} q/s at {h['loaded_summary']['S1R']['8']['p99_ms']:.1f} ms (8 clients), "
+        f"about {q4 / 4:.0f} and {q8 / 4:.0f} q/s per shard runner",
+        f"S1R needs {s1r_all:.1f} vCPU-ms a query ({s1r:.1f} plus the coordinator's mean, "
+        f"{sum(coord) / len(coord):.2f}) against {budget:.1f}: {gap:.1f} times too much",
+        f"about {groups} groups of four shard runners ({4 * groups} runners",
+        f"about {round(three, -1):,.0f} q/s, {10_000 / three:.1f} times short",
+        f"({w:.1f} vCPU-ms, {w / budget:.1f} times the budget, "
+        f"{math.ceil(10_000 / w_qps)} runners at {w_qps:.0f} q/s)",
+        f"one client's p99 is {one_client['W']['p99_ms']:.1f} ms",
+        f"No exact layout measured so far comes within {w / budget:.1f} times",
+        f"was {', '.join(str(x) for x in largest[:-1])} and {largest[-1]}",
+        f"a group of five or more in {words[sum(x >= 5 for x in largest)]} of the "
+        f"{words[len(largest)]}",
+        f"a hit rate of at most {(rep['queries'] - rep['terms']['distinct']) / rep['queries']:.2%}",
+        f"Closing a {gap:.1f}x gap needs about {1 - 1 / gap:.0%} of queries",
+        f"{s2 / s1:.2f} of S1's vCPU per query at 50M",
+        f"{min(lead):.2f} to {max(lead):.2f} of the shard CPU per query served on NQ",
+        f"at {one_client['S2']['p99_ms'] / one_client['S1']['p99_ms']:.2f} times one client's p99 "
+        f"({one_client['S2']['p99_ms']:.1f} against {one_client['S1']['p99_ms']:.1f} ms). "
+        f"At most {1 / oracle:.2f}x.",
+        f"to the power {min(exps):.2f} to {max(exps):.2f}",
+        f"{cover3:.2f}x for 3M",
+        f"four NQ shards cost {split:.2f} times one index in process",
+        f"four 12.5M shards {s1 / w:.2f} times the whole index's vCPU per query",
+        f"{s1:.1f} against {w:.1f})",
+        f"one client's p99 {r2['one_client_p99_ms']:.2f} of the base's at "
+        f"{r2['one_client_cpu_ms_per_query']:.2f} times the CPU",
+        f"fused pivot {fp:.2f}",
+        f"took {min(ratio):.2f} to {max(ratio):.2f} times the hub's time",
+        f"at least {w * oracle / budget:.1f} times over the budget ({w:.1f} x {oracle:.3f} = "
+        f"{w * oracle:.1f} vCPU-ms against {budget:.1f})",
+        f"about {w_qps:.0f} / {df03:.3f} = {per_runner:.0f} q/s a runner",
+        f"near {one_client['W']['p99_ms']:.1f} x {p99_ratio:.2f} = "
+        f"{one_client['W']['p99_ms'] * p99_ratio:.0f} ms",
+        f"at most about {round(fleet, -2):,.0f} q/s",
+        f"about {math.ceil(10_000 / per_runner)} runners",
+        f"a further {10_000 / fleet:.1f}x cut",
+    ]
+
+
+def test_the_design_note_s_cross_file_figures_follow_from_the_results() -> None:
+    note = (ROOT / "DESIGN.md").read_text()
+    missing = [f for f in _note_figures() if f not in note]
+    assert not missing, missing
