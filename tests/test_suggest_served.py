@@ -157,7 +157,25 @@ def outcome_fragments() -> list[str]:
         f"took {v['lookup_1_p99_ms']:.3f} ms at p99 inside the server",
         f"p50 {min(lag):.2f} to {max(lag):.2f} ms in these rows",
         "AMD EPYC 7763 one uvicorn worker",
+        f"explorations on a {short_cpu(e1)} and an {short_cpu(e2)})",
     ]
+
+
+def short_cpu(r: dict) -> str:
+    """The CPU as the prose names it: 'Intel(R) Xeon(R) 6973P-C' is 'Xeon 6973P-C',
+    'AMD EPYC 9V45 96-Core Processor' is 'EPYC 9V45'."""
+    words = r["machine"]["cpu"].replace("(R)", "").split()
+    words = [w for w in words if w not in ("Intel", "AMD", "Processor") and not w.endswith("-Core")]
+    return " ".join(words)
+
+
+def test_the_readme_quotes_the_runs_largest_range_openings() -> None:
+    r = j("suggest_served")
+    quoted = ", ".join(f'"{r["worst"][n]["prefix"]}"' for n in sorted(r["worst"], key=int))
+    readme = (ROOT / "README.md").read_text()
+    assert f"plus the openings with the largest ranges ({quoted})" in readme
+    for e in (j("suggest_served_explore"), j("suggest_served_explore2")):
+        assert e["worst"] == r["worst"]
 
 
 def test_the_outcome_prose_follows_from_the_runs() -> None:
