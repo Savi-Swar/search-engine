@@ -5,7 +5,7 @@ served live index and finding it with ``/search`` over HTTP.
         --docs data/arxiv/train-0.parquet --base 200000 --preload 50000 \\
         --seconds 90 --write-rate 10 --search-rate 50 --out freshness_rate10_explore
 
-The plan this feeds is DESIGN.md section 9, "Plan: updates visible within 60 s".
+The plan this feeds is DESIGN.md section 10, "Plan: updates visible within 60 s".
 
 Documents are arXiv metadata (title and abstract, CC0) from the pinned 2021
 snapshot (``scripts/fetch_arxiv.py``), papers with a ``cs.*`` primary category,
@@ -27,7 +27,8 @@ app (``serve.create_app`` over ``Engine.from_env`` with ``SE_LIVE_INDEX`` and
   time, and a request that waits (behind a merge, say) is late, not skipped;
 - refresh policy per arm: ``each`` sends ``refresh: true`` with every write
   (serve's only automatic refresh); ``interval`` sends ``refresh: false`` and a
-  refresher calls ``POST /refresh`` every ``--refresh-interval`` seconds;
+  refresher calls ``POST /refresh`` every ``--refresh-interval`` seconds
+  (``--refresher``: after the last one returned, or on a fixed grid);
 - merge policy per arm: ``none``, or ``merge8``: after a refresh, merge when
   more than 8 segments sit on the base (``Crawler.poll``'s rule, the only
   merge policy in the code);
@@ -404,6 +405,11 @@ def run_arm(
             if arm.merge == "merge8" and out["segments"] - 1 > MAX_SEGMENTS:
                 # out["segments"] counts the base too
                 maybe_merge(c)
+            if args.refresher == "fixed-delay":
+                # as crawl.Poller: the next tick is an interval after this one
+                # (and its merge) returned, so ticks missed during a long
+                # merge are not made up back to back
+                nxt = run.now() + args.refresh_interval
 
     def maybe_merge(c: Client) -> None:
         t = run.now()
@@ -672,7 +678,7 @@ def run_main(args: argparse.Namespace) -> dict[str, Any]:
 
     out: dict[str, Any] = {
         "kind": "exploration, not scored",
-        "plan": "DESIGN.md section 9, 'Plan: updates visible within 60 s'",
+        "plan": "DESIGN.md section 10, 'Plan: updates visible within 60 s'",
         "machine": machine(),
         "config": {
             k: v
@@ -759,6 +765,14 @@ def main(argv: list[str] | None = None) -> dict[str, Any] | None:
     r.add_argument("--batch", type=int, default=1, help="documents per POST /index")
     r.add_argument("--search-rate", type=float, default=50.0, help="background searches a second")
     r.add_argument("--refresh-interval", type=float, default=1.0)
+    r.add_argument(
+        "--refresher",
+        choices=("fixed-delay", "fixed-rate"),
+        default="fixed-delay",
+        help="fixed-delay: next refresh an interval after the last returned (crawl.Poller's "
+        "rule); fixed-rate: on a fixed grid, missed ticks made up at once (the runs at "
+        "aec8e56, before this option)",
+    )
     r.add_argument("--probe-ms", type=float, default=50.0)
     r.add_argument("--drain", type=float, default=60.0)
     r.add_argument(
