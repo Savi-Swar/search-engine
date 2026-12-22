@@ -1,0 +1,104 @@
+{
+ "status": "draft, not yet frozen",
+ "why_not_frozen": "The scored run's harness is not built: qps10k_explore prune has no 4-thread latency pass and scores quality with one shard's statistics. Freeze (rename without _draft and push unchanged after that) only once the 50M harness exists and its smoke run passes; until then any value here may change.",
+ "written": "2026-12-22",
+ "plan": "DESIGN.md section 9, 'Plan: 10k QPS at 50M'",
+ "run": {
+  "runners": 1,
+  "index": "MS MARCO v2's first 50,000,000 passages, one whole index, built as bench/shard50m.py builds its whole file",
+  "evaluator": "maxscore+nt+pf8, whole-collection statistics",
+  "arms": {
+   "base": "every analyzed query term",
+   "df10": "drop the distinct query terms in more than 10% of the documents (keep the rarest if all are)",
+   "df03": "the same at 3%"
+  },
+  "queries": "every dev and dev2 query (8,184) for time; for quality the queries with a judged passage in the 50M prefix (5,777 in results/marco_v2_scale.json)",
+  "passes": "one-thread passes base, df10, df03, df03, df10, base; then 4 client threads per arm in the same order",
+  "k": 10
+ },
+ "claims": [
+  {
+   "id": "exact_base",
+   "what": "base top 10s not equal to the in-process exact search, up to tied scores",
+   "op": "eq",
+   "bound": 0
+  },
+  {
+   "id": "base_repeat",
+   "what": "|base's second one-thread pass over its first - 1|",
+   "op": "le",
+   "bound": 0.03
+  },
+  {
+   "id": "df03_time",
+   "what": "df03's one-thread time over base's, summed over queries",
+   "op": "le",
+   "bound": 0.5
+  },
+  {
+   "id": "df03_mrr10",
+   "what": "df03's MRR@10 over base's, judged queries",
+   "op": "ge",
+   "bound": 0.95
+  },
+  {
+   "id": "df03_overlap",
+   "what": "df03's mean top-10 overlap with base",
+   "op": "ge",
+   "bound": 0.6
+  },
+  {
+   "id": "df03_p99_one",
+   "what": "df03's one-thread p99, ms",
+   "op": "lt",
+   "bound": 50.0
+  },
+  {
+   "id": "df03_qps_4",
+   "what": "df03's q/s with 4 client threads over base's",
+   "op": "ge",
+   "bound": 2.0
+  },
+  {
+   "id": "df03_p99_4",
+   "what": "df03's p99 with 4 client threads, ms",
+   "op": "lt",
+   "bound": 50.0
+  },
+  {
+   "id": "df10_time",
+   "what": "df10's one-thread time over base's",
+   "op": "le",
+   "bound": 0.97
+  },
+  {
+   "id": "df10_mrr10",
+   "what": "df10's MRR@10 over base's",
+   "op": "ge",
+   "bound": 0.99
+  }
+ ],
+ "decisive": [
+  "df03_mrr10",
+  "df03_p99_4"
+ ],
+ "basis": {
+  "exploration": "results/qps10k_prune_explore.json (offload 51141379518, Xeon 6975P-C, 12.5M shard 0, its own statistics; exploration, not scored)",
+  "df03_time_over_base_12_5m": 0.3566,
+  "df03_mrr10_over_base_12_5m": 0.9605,
+  "df03_overlap_12_5m": 0.6563,
+  "df03_p99_over_base_p99_12_5m": 0.3675,
+  "df10_time_over_base_12_5m": 0.9224,
+  "df10_mrr10_over_base_12_5m": 0.9946,
+  "base_one_thread_p99_ms_50m": 94.9,
+  "base_one_thread_p99_source": "results/shard_hosts.json one_client W (served, whole index)",
+  "base_4_thread_p99_ms_50m": [
+   143.4,
+   145.5
+  ],
+  "base_4_thread_p99_source": "results/marco_v2_fp_outcome.json and marco_v2_arms_outcome.json, maxscore+nt+pf8",
+  "estimate_df03_p99_one_ms": 34.9,
+  "estimate_df03_p99_4_ms": 53.0,
+  "note": "The 4-thread p99 estimate (base's 4-thread p99 times the 12.5M shard's df03 p99 ratio) is just over the bound, so df03_p99_4 is close to a coin flip; the bound stays at the row's 50 ms."
+ }
+}
