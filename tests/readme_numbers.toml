@@ -9382,3 +9382,107 @@ near = "Building the four ranges at once took 460 s against 1,088 s for the seri
 text = "1,088"
 expr = "J('marco_v2_scale')['phases']['parts']['wall_s']"
 fmt = ",.0f"
+
+# -- Four shard runners at 50M (shard_hosts) ---------------------------------------
+
+[[n]]
+near = "#### Four shard runners at 50M: one client's p99 at 36.7 ms net"
+text = "36.7"
+expr = "J('shard_hosts')['summary']['s1r_net_p99_ms']"
+fmt = ".1f"
+
+[[n]]
+near = "#### Four shard runners at 50M:"
+kind = "target"
+reason = "the Distributed index row's collection size (50M passages)"
+
+[[n]]
+near = "one workflow run starts 16 runners"
+text = "16"
+expr = "len(J('shard_hosts_runs')['attempts'][-1]['slots'])"
+
+[[n]]
+near = "every dev and dev2 query (8,184) through W, S1L"
+text = "8,184"
+expr = "sum(J('shard_hosts')['queries'].values())"
+fmt = ","
+
+[[n]]
+near = "(`results/shard_hosts_outcome.json`, 10 of"
+text = "10"
+expr = "J('shard_hosts_outcome')['held']"
+
+[[n]]
+near = "shard_hosts_outcome.json`, 10 of 10 held)"
+text = "10 held"
+expr = "f\"{J('shard_hosts_outcome')['of']} held\""
+fmt = ""
+
+[[n]]
+near = "S1R's p99 was 37.5 ms gross"
+text = "37.5"
+expr = "J('shard_hosts')['summary']['s1r_gross_p99_ms']"
+fmt = ".1f"
+
+[[n]]
+near = "gross and 36.7 ms net of the slowest tunnel's"
+text = "36.7"
+expr = "J('shard_hosts')['summary']['s1r_net_p99_ms']"
+fmt = ".1f"
+
+[[n]]
+near = "median round trip (0.84 ms)"
+text = "0.84"
+expr = "J('shard_hosts')['summary']['slowest_tunnel_pingpong_p50_ms']"
+fmt = ".2f"
+
+[[n]]
+near = "against 53.2 ms for S1L"
+text = "53.2"
+expr = "J('shard_hosts')['one_client']['arms']['S1L']['p99_ms']"
+fmt = ".1f"
+
+[[n]]
+near = "for S1L and 94.9 ms for W."
+text = "94.9"
+expr = "J('shard_hosts')['one_client']['arms']['W']['p99_ms']"
+fmt = ".1f"
+
+[[n]]
+near = "the hub was an AMD EPYC 9V74 and the shard runners an EPYC 9V45, an EPYC 9V74, a Xeon 6973P-C and a Xeon Platinum 8573C"
+kind = "definition"
+reason = "CPU model names of the hub and the shard runners"
+
+[[n]]
+near = "over their shard took 0.76 to"
+text = "0.76"
+expr = "min(J('shard_hosts')['summary']['remote_over_hub_cpu_time'])"
+fmt = ".2f"
+
+[[n]]
+near = "0.76 to 1.12 times the hub's"
+text = "1.12"
+expr = "max(J('shard_hosts')['summary']['remote_over_hub_cpu_time'])"
+fmt = ".2f"
+
+[[n]]
+near = "Under load S1R served 388 q/s"
+text = "388"
+expr = "J('shard_hosts')['loaded_summary']['S1R']['4']['qps']"
+fmt = ".0f"
+
+[[n]]
+near = "388 q/s at 4 clients"
+kind = "definition"
+reason = "the client count of the loaded row (a setting)"
+
+[[n]]
+near = "at 4 clients, 2.4 times W"
+text = "2.4"
+expr = "J('shard_hosts')['loaded_summary']['S1R']['4']['qps'] / J('shard_hosts')['loaded_summary']['W']['4']['qps']"
+fmt = ".1f"
+
+[[n]]
+near = "the roadmap's 10,000 q/s is not claimed"
+kind = "target"
+reason = "the Distributed index row's rate target"

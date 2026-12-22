@@ -668,6 +668,21 @@ The roadmap row's own setup, measured on one runner (`bench/shard50m.py`, Intel 
 
 The query set is not the base's. The prediction said the run would time the 8,184 queries behind the in-process p99s above; those time every dev and dev2 query, while this harness kept the 5,777 with a judged passage in the 50M prefix, so the p99s here are over that subset and the full set was not timed. The split pays in the tail, not the middle: the median query took 0.749 of its whole-index time. Two rounds lengthen one client's path (S2's p99 1.27 times S1's) but serve the most under load: at 4 clients S2 188 q/s with a p99 of 119 ms, W 184 q/s and 123 ms, S1 142 q/s and 137 ms, so with every vCPU busy no arm comes near 50 ms. Building the four ranges at once took 460 s against 1,088 s for the serial build, and the servers took no major faults while timed, so both copies of the index stayed in memory.
 
+#### Four shard runners at 50M: one client's p99 at 36.7 ms net, under the target
+
+The same row with each shard on its own GitHub runner (`bench/shard_hosts.py`, `results/shard_hosts.json`): one workflow run starts 16 runners and elects five in one region, a hub and four shard runners, joined by a WireGuard star over UDP hole punches. The hub times every dev and dev2 query (8,184) through W, S1L (the four shards on the hub, as S1 above) and S1R (the four shard runners), one client, each query twice in a mirrored order, and every answer matched the whole index's up to tied scores. Against a prediction frozen before the run, with a dated addendum that fixed which attempt scores before any was timed (`results/shard_hosts_outcome.json`, 10 of 10 held), S1R's p99 was 37.5 ms gross and 36.7 ms net of the slowest tunnel's median round trip (0.84 ms), against 53.2 ms for S1L and 94.9 ms for W.
+
+<!-- BEGIN GENERATED: shard_hosts -->
+| Arm | One client p50 | One client p99 | p99.9 | 4 clients q/s | 4 clients p99 |
+|---|---:|---:|---:|---:|---:|
+| W: whole index, hub | 7.59 ms | 94.9 ms | 193.7 ms | 159 | 135.7 ms |
+| S1L: four shards, hub | 6.30 ms | 53.2 ms | 103.1 ms | 123 | 166.0 ms |
+| S1R: four shard runners, gross | 5.06 ms | 37.5 ms | 69.7 ms | 388 | 48.6 ms |
+| S1R net of the tunnel (0.84 ms) | - | 36.7 ms | - | - | 47.7 ms |
+<!-- END GENERATED: shard_hosts -->
+
+The runners' CPUs differ: the hub was an AMD EPYC 9V74 and the shard runners an EPYC 9V45, an EPYC 9V74, a Xeon 6973P-C and a Xeon Platinum 8573C, whose in-process pass over their shard took 0.76 to 1.12 times the hub's, so another draw of runners would give another p99. The result needs five Azure runners in one region (centralus here): the hosted pool also hands out AWS runners whose NAT no hole punch reaches, and three attempts stood down before the scored one because no region had five (every run and attempt is listed in the outcome, and each slot's cloud, region and CPU in `results/shard_hosts_runs.json`). Under load S1R served 388 q/s at 4 clients, 2.4 times W, since each shard search has a runner to itself; the roadmap's 10,000 q/s is not claimed.
+
 ### Hybrid fusion and reranking on BEIR (nDCG@10)
 
 Dense retrieval: `BAAI/bge-small-en-v1.5` (`384`-dimensional) encoded on MPS, served from our HNSW (`M = 16`, `ef_construction = 200`, `ef = 256`, `k = 100`). Fusion: reciprocal rank fusion, `k = 60`, over the BM25 and dense top-100. Convex fusion is implemented and unit-tested but not tuned or reported. Reranker: zero-shot `cross-encoder/ms-marco-MiniLM-L-6-v2` over the top-100 of the list named. Deltas are nDCG@10 points over our BM25. Quality numbers are deterministic given the model weights; no timing is claimed here.

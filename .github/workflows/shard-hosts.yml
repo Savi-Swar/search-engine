@@ -1,0 +1,156 @@
+# Four shard runners and a hub (DESIGN.md section 9, "Plan: four shard runners";
+# src/search_engine/bench/shard_hosts.py). A WireGuard star over UDP hole punches
+# (src/search_engine/bench/tunnel.py, after exchange-engine PR 136): each runner
+# makes its key as root, only public keys travel, as run artifacts.
+# Runs only on pushes to claude/shard-hosts-run (or by hand), never on PRs or main.
+# A push to claude/shard-hosts-dry is the tunnel-only dry run: the election
+# and the tunnel, held a minute, no build; its jobs may fail without failing the run.
+# A push only registers the run: attempt 1 skips every job and takes no runner.
+# The run starts with `gh run rerun`, once the account has 16 free runner slots
+# (the 20 concurrent jobs are shared with other repositories' offload runs).
+# MS MARCO v2 terms: no passage text or index leaves a runner; the artifacts
+# are address cards and results JSON only.
+name: shard-hosts
+on:
+  push:
+    branches: [claude/shard-hosts-run, claude/shard-hosts-dry]
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  run:
+    strategy:
+      fail-fast: false
+      matrix:
+        # sixteen slots elect a hub and four shards in one region among those whose
+        # NAT keeps one public mapping per source port (tunnel.py elect); the rest
+        # are spares, and with no such region every slot stands down before a build
+        slot: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    continue-on-error: ${{ github.ref_name == 'claude/shard-hosts-dry' }}
+    if: github.run_attempt != '1'
+    env:
+      SLOT: ${{ matrix.slot }}
+      SLOTS: 16
+      CARD_DEADLINE_S: 600
+      ATTEMPT: ${{ github.run_attempt }}
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      RUN: ${{ github.run_id }}
+      OUT: ${{ github.workspace }}/out
+      SE_WHERE: gha
+      TUNNEL_ONLY: ${{ github.ref_name == 'claude/shard-hosts-dry' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Runner facts
+        run: |
+          grep -m1 'model name' /proc/cpuinfo; nproc; free -g; df -h / .
+      - name: WireGuard tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq wireguard-tools > /dev/null
+      - name: Start the tunnel election (background)
+        run: |
+          mkdir -p cards peers "$OUT"
+          nohup python3 -I src/search_engine/bench/tunnel.py elect --slot "$SLOT" --slots "$SLOTS" \
+            --addr-out "cards/slot$SLOT.json" --peer-dir peers --out "$OUT/tunnel_slot$SLOT.json" \
+            --peer-wait-s 2400 --seconds 30 > tunnel.log 2>&1 &
+          echo $! > tunnel.pid
+          for _ in $(seq 1 120); do test -s "cards/slot$SLOT.json" && break; sleep 1; done
+          test -s "cards/slot$SLOT.json" || { cat tunnel.log; exit 1; }
+          cat "cards/slot$SLOT.json"; echo
+      - name: Upload this slot's card
+        uses: actions/upload-artifact@v4
+        with:
+          name: card-slot${{ matrix.slot }}-a${{ github.run_attempt }}
+          path: cards/slot${{ matrix.slot }}.json
+          if-no-files-found: error
+      - name: Fetch the slots' cards made before the deadline
+        run: |
+          # every slot must elect from the same cards. The set is fixed by GitHub's
+          # own clock: the cards uploaded within CARD_DEADLINE_S of the run's start.
+          # A slot still queued then (the account's 20 concurrent jobs are shared)
+          # is left out and stands down; nobody waits on it (dry run 50812695430:
+          # one slot queued 26 min, the rest gave up, the elected hub with them).
+          start=$(gh api "repos/$REPO/actions/runs/$RUN" --jq .run_started_at)
+          deadline=$(( $(date -d "$start" +%s) + CARD_DEADLINE_S ))
+          echo "cards count when uploaded before $(date -u -d "@$deadline" +%FT%TZ)"
+          while :; do
+            now=$(date +%s)
+            if gh api "repos/$REPO/actions/runs/$RUN/artifacts?per_page=100" \
+              --jq '.artifacts[] | select(.name | startswith("card-slot") and endswith("-a\(env.ATTEMPT)")) | "\(.name) \(.id) \(.created_at)"' \
+              > all.txt 2> ids.err; then
+              # all in, or the deadline passed a minute ago (listing settles by then)
+              [ "$(wc -l < all.txt)" -ge "$SLOTS" ] || [ "$now" -gt $(( deadline + 60 )) ] && break
+            fi
+            [ "$now" -gt $(( deadline + 900 )) ] && { echo "cannot list the cards: $(cat ids.err)"; exit 1; }
+            echo "$(wc -l < all.txt) of $SLOTS cards $(cat ids.err)"; sleep 10
+          done
+          : > ids.txt
+          while read -r name id created; do
+            [ "$(date -d "$created" +%s)" -lt "$deadline" ] && echo "$name $id" >> ids.txt
+          done < all.txt
+          echo "$(wc -l < ids.txt) of $(wc -l < all.txt) cards were in time"
+          while read -r name id; do
+            # a just-listed artifact's zip can 404 for a moment: retry
+            for j in $(seq 1 20); do
+              if gh api "repos/$REPO/actions/artifacts/$id/zip" > "$name.zip" 2> zip.err \
+                && unzip -o -q "$name.zip" -d "dl-$name"; then break; fi
+              echo "download $j: $(cat zip.err)"; sleep 3
+            done
+            slot=${name#card-}; slot=${slot%-a*}  # card-slot<k>-a<attempt> holds slot<k>.json
+            f="dl-$name/$slot.json"
+            test -s "$f"
+            cp "$f" "peers/$slot.tmp" && mv "peers/$slot.tmp" "peers/$slot.json"
+          done < ids.txt
+          # the slots in the election, for tunnel.py elect
+          python3 -I -c "import json,sys; print(json.dumps(sorted(int(l.split()[0][len('card-slot'):].split('-a')[0]) for l in open(sys.argv[1]) if l.strip())))" ids.txt > peers/COMPLETE.tmp
+          mv peers/COMPLETE.tmp peers/COMPLETE
+          cat peers/COMPLETE
+      - name: Wait for the tunnel and take the elected role
+        run: |
+          pid=$(cat tunnel.pid)
+          for _ in $(seq 1 600); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+          cat tunnel.log
+          role=$(python3 -I -c "import json,sys; d=json.load(open(sys.argv[1])); print(d.get('role') or ''); sys.exit('error' in d)" "$OUT/tunnel_slot$SLOT.json")
+          echo "role: $role"
+          python3 -I -c "import json,sys; d=json.load(open(sys.argv[1])); print('region:', d.get('region'), '| aborted:', d.get('aborted'))" "$OUT/tunnel_slot$SLOT.json"
+          echo "ROLE=$role" >> "$GITHUB_ENV"
+          if [ "$role" != spare ]; then ip -brief addr show wg0; fi
+      - name: Hold the tunnel (dry run), so every peer's pings find it up
+        if: env.ROLE != 'spare' && env.TUNNEL_ONLY == 'true'
+        run: sleep 60
+      - uses: dtolnay/rust-toolchain@stable
+        if: env.ROLE != 'spare' && env.TUNNEL_ONLY != 'true'
+      - uses: Swatinem/rust-cache@v2
+        if: env.ROLE != 'spare' && env.TUNNEL_ONLY != 'true'
+      - uses: astral-sh/setup-uv@v5
+        if: env.ROLE != 'spare' && env.TUNNEL_ONLY != 'true'
+        with:
+          enable-cache: true
+      - run: uv python install 3.12
+        if: env.ROLE != 'spare' && env.TUNNEL_ONLY != 'true'
+      - name: Build (the extension, then se-shard, se-coordinator and se-loadgen)
+        if: env.ROLE != 'spare' && env.TUNNEL_ONLY != 'true'
+        run: |
+          uv sync
+          cargo build --release -p shard -p coordinator -p loadgen
+      - name: Run the hub
+        if: env.ROLE == 'hub' && env.TUNNEL_ONLY != 'true'
+        run: uv run --no-sync python -m search_engine.bench.shard_hosts hub
+      - name: Run the shard
+        if: startsWith(env.ROLE, 'shard') && env.TUNNEL_ONLY != 'true'
+        run: uv run --no-sync python -m search_engine.bench.shard_hosts shard --index "${ROLE#shard}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: result-slot${{ matrix.slot }}-a${{ github.run_attempt }}
+          path: out/
+          if-no-files-found: warn
+      - name: Remove the WireGuard interface and key
+        if: always()
+        run: |
+          # root made the private key into a root-only file; only public keys were
+          # exchanged, nothing prints it, and no artifact includes it
+          python3 -I src/search_engine/bench/tunnel.py down
+          sudo test ! -e /etc/wireguard/shard-hosts.key
