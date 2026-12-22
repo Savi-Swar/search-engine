@@ -1,0 +1,145 @@
+{
+  "what": "Autocomplete served over HTTP: GET /suggest?q=...&k=8 (the demo page's request) answered by serve under uvicorn, one worker, holding only the demo's 2M-title autocomplete table, timed with the compiled load generator over loopback on one GitHub-hosted runner (4 vCPUs; server on vCPUs 0-1, generator on 3). The roadmap row: autocomplete p99 under 10 ms.",
+  "frozen": "This file is frozen once pushed; corrections go in a dated addendum.",
+  "run": {
+    "runner": "one standard GitHub-hosted runner via offload (ubuntu-24.04), any CPU model; the first run at the commit that freezes this file is the scored one, failed runs disclosed",
+    "command": "uv sync --reinstall-package search-engine && cargo build --release -p loadgen && uv pip install pyarrow && uv run --no-sync python scripts/fetch_arxiv.py && uv run --no-sync python -m search_engine.bench.suggest_served --build --server-cpus 0-1 --client-cpus 3 --clients 1 4 --rates 500 1000 2000 --seconds 30 --out suggest_served",
+    "table": "rebuilt on the runner from the pinned arXiv parquet exactly as build_demo --fill-other builds it; must hash to the demo's file",
+    "strings": "typed: every 2- to 12-character prefix of 2,000 seeded titles of the table's source; worst: for 2 to 5 characters the opening with the largest range in the table, 50 times each",
+    "order": "warm pass with every answer checked against the in-process table; closed-loop rows at 1 and 4 clients forward then back; open-loop rows at 500, 1,000 and 2,000 q/s (Poisson) forward then back; 30 s each after 3 s of warm-up"
+  },
+  "claims": [
+    {
+      "name": "table_is_the_demos",
+      "value": "table_sha256",
+      "op": "==",
+      "bound": "e3ff61d3402e87da338de0359b6d9c3f3b45e83d8a5489b084e10c7165d5ee84"
+    },
+    {
+      "name": "no_wrong_answers",
+      "value": "wrong_answers",
+      "op": "==",
+      "bound": 0
+    },
+    {
+      "name": "no_failed_requests",
+      "value": "failed_requests",
+      "op": "==",
+      "bound": 0
+    },
+    {
+      "name": "target_one_client",
+      "value": "typed_1_p99_ms",
+      "op": "<",
+      "bound": 10.0
+    },
+    {
+      "name": "one_client_under_1ms",
+      "value": "typed_1_p99_ms",
+      "op": "<",
+      "bound": 1.0
+    },
+    {
+      "name": "largest_ranges_one_client",
+      "value": "worst_1_p99_ms",
+      "op": "<",
+      "bound": 1.0
+    },
+    {
+      "name": "four_clients_p99",
+      "value": "typed_4_p99_ms",
+      "op": "<",
+      "bound": 5.0
+    },
+    {
+      "name": "four_clients_qps",
+      "value": "typed_4_qps",
+      "op": ">=",
+      "bound": 2500.0
+    },
+    {
+      "name": "target_at_1000_per_s",
+      "value": "open_1000_p99_ms",
+      "op": "<",
+      "bound": 10.0
+    },
+    {
+      "name": "p99_at_2000_per_s",
+      "value": "open_2000_p99_ms",
+      "op": "<",
+      "bound": 20.0
+    },
+    {
+      "name": "rates_sustained",
+      "value": "open_sustained",
+      "op": ">=",
+      "bound": 0.999
+    },
+    {
+      "name": "lookup_is_small",
+      "value": "lookup_1_p99_ms",
+      "op": "<",
+      "bound": 0.2
+    }
+  ],
+  "measures": {
+    "p99 of a closed-loop or open-loop set": "the largest p99 over that set's blocks (each block is a separate 30 s row)",
+    "open-loop latency": "from each request's scheduled send time to its full response, so the generator's own send lag counts against the server: in exploration 2 its p50 was 1.03 ms at 500 q/s (tokio's 1 ms timer), which makes the open-loop rows read high",
+    "lookup_1_p99_ms": "the server's own took_ms (time inside complete()) p99 at one client, typed set"
+  },
+  "decisive": [
+    "table_is_the_demos",
+    "no_wrong_answers",
+    "target_one_client",
+    "target_at_1000_per_s"
+  ],
+  "decision": "The row is met if the four decisive claims hold: the table is the demo's, no answer differs from the in-process table, one client's p99 is under 10 ms, and at 1,000 q/s offered the p99 is under 10 ms. The other claims are scored and reported, not part of the decision.",
+  "basis": {
+    "exploration_1": {
+      "offload_run": 51140789906,
+      "commit": "a791f9f5176fb569e6872985258f917fe374b830",
+      "cpu": "Intel(R) Xeon(R) 6973P-C",
+      "file": "results/suggest_served_explore.json",
+      "typed_1_p99_ms": [
+        0.418,
+        0.395
+      ],
+      "typed_4_p99_ms": [
+        2.268,
+        2.334
+      ],
+      "typed_4_qps": [
+        3140,
+        3089
+      ],
+      "lookup_1_p99_ms": 0.112,
+      "note": "no open-loop rows; also ran 16 clients (p99 8.0-8.5 ms, the worker saturated)"
+    },
+    "exploration_2": {
+      "offload_run": 51144206554,
+      "commit": "eeeccd8abdbb553132b6fb0e05b3d6ca62713d05",
+      "cpu": "AMD EPYC 9V45 96-Core Processor",
+      "file": "results/suggest_served_explore2.json",
+      "scored_against_these_claims": "12 of 12",
+      "open_1000_p99_ms": [
+        3.067,
+        3.356
+      ],
+      "open_2000_p99_ms": [
+        7.668,
+        8.346
+      ],
+      "open_2800_p99_ms": [
+        35.517,
+        65.953
+      ]
+    },
+    "why_these_bounds": "one client stayed under 0.42 ms on both CPUs, so 1 ms leaves twice that; one uvicorn worker served 3,100 to 4,100 q/s at 4 clients, so 2,500 leaves for a slower CPU; at 2,000 q/s offered (49 to 65 percent of those capacities) the p99 was 7.7 to 8.3 ms on the faster CPU, so the 2,000 claim is set at 20 ms and the 10 ms target is claimed only at 1,000 q/s"
+  },
+  "disclosures": [
+    "The public demo runs this serve process on a laptop behind a tunnel; this measures the same server code and table on a runner over loopback, not the public URL, so network time to a visitor is not in it.",
+    "SE_PUBLIC is off: its per-client rate limit would refuse a load test. Public mode adds a query-length and k check and a rate-limit lookup per request.",
+    "One uvicorn worker, as the demo runs it.",
+    "Two explorations ran before this file (listed in basis); both are disclosed and neither is scored."
+  ]
+}

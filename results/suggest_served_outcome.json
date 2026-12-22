@@ -1,0 +1,100 @@
+{
+  "run": {
+    "offload_run": 51149132296,
+    "commit": "7e03de4f9caface9326ee76f2ce234890192d7fd",
+    "cpu": "AMD EPYC 7763 64-Core Processor",
+    "generated_at": "2026-12-22T19:37:57+00:00",
+    "file": "results/suggest_served.json",
+    "raw": "results/suggest_served_raw.json.gz"
+  },
+  "reading": "The row is met: the rebuilt table hashed to the demo's file, no served answer differed from the in-process table, one client's p99 was 0.59 ms against the 10 ms target, and at 1,000 q/s offered the p99 was 5.53 ms. 10 of 12 claims held. Both misses follow this runner's slower CPU: on the AMD EPYC 7763 one uvicorn worker served 1,827 q/s at 4 clients, against the 2,500 claimed (3,089 to 4,116 in the explorations on a Xeon 6973P-C and an EPYC 9V45), so 2,000 q/s offered was above the rate it served with 4 clients waiting and its p99 was 39.8 ms against the 20 ms claimed. The lookup itself took 0.134 ms at p99 inside the server; the rest of one client's time is HTTP and the Python server.",
+  "disclosures": [
+    "Attempts at the frozen commit: offload 51149046603 ran an empty command (a zsh modifier ate the path when the command was read out of the prediction file); bash stopped on a syntax error at 0 s, before anything was built or timed. Offload 51149132296 is the first run that ran the command, and is the scored one.",
+    "Two explorations ran before the prediction (offload 51140789906 and 51144206554, summaries committed as results/suggest_served_explore.json and results/suggest_served_explore2.json); neither is scored.",
+    "Open-loop latency counts from each request's scheduled send time, so the generator's own send lag is in it: p50 0.84 to 1.02 ms in these rows (tokio's 1 ms timer). The open-loop rows read high by about that much.",
+    "Measured on a runner over loopback, not through the public demo URL, which runs the same server code on a laptop behind a tunnel; SE_PUBLIC is off (its rate limit would refuse a load test)."
+  ],
+  "claims": {
+    "table_is_the_demos": {
+      "value": "e3ff61d3402e87da338de0359b6d9c3f3b45e83d8a5489b084e10c7165d5ee84",
+      "op": "==",
+      "bound": "e3ff61d3402e87da338de0359b6d9c3f3b45e83d8a5489b084e10c7165d5ee84",
+      "held": true
+    },
+    "no_wrong_answers": {
+      "value": 0,
+      "op": "==",
+      "bound": 0,
+      "held": true
+    },
+    "no_failed_requests": {
+      "value": 0,
+      "op": "==",
+      "bound": 0,
+      "held": true
+    },
+    "target_one_client": {
+      "value": 0.5890529999987848,
+      "op": "<",
+      "bound": 10.0,
+      "held": true
+    },
+    "one_client_under_1ms": {
+      "value": 0.5890529999987848,
+      "op": "<",
+      "bound": 1.0,
+      "held": true
+    },
+    "largest_ranges_one_client": {
+      "value": 0.6384770000025242,
+      "op": "<",
+      "bound": 1.0,
+      "held": true
+    },
+    "four_clients_p99": {
+      "value": 4.749211000000031,
+      "op": "<",
+      "bound": 5.0,
+      "held": true
+    },
+    "four_clients_qps": {
+      "value": 1827.006296501065,
+      "op": ">=",
+      "bound": 2500.0,
+      "held": false
+    },
+    "target_at_1000_per_s": {
+      "value": 5.527821921358367,
+      "op": "<",
+      "bound": 10.0,
+      "held": true
+    },
+    "p99_at_2000_per_s": {
+      "value": 39.81525046487988,
+      "op": "<",
+      "bound": 20.0,
+      "held": false
+    },
+    "rates_sustained": {
+      "value": 0.9998336604677468,
+      "op": ">=",
+      "bound": 0.999,
+      "held": true
+    },
+    "lookup_is_small": {
+      "value": 0.1344920000008187,
+      "op": "<",
+      "bound": 0.2,
+      "held": true
+    }
+  },
+  "held": 10,
+  "of": 12,
+  "decisive": [
+    "table_is_the_demos",
+    "no_wrong_answers",
+    "target_one_client",
+    "target_at_1000_per_s"
+  ],
+  "row_met": true
+}
