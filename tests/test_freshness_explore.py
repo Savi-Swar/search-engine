@@ -119,3 +119,128 @@ def test_a_small_run_end_to_end(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
 def test_out_must_name_an_exploration() -> None:
     with pytest.raises(SystemExit):
         fx.main(["run", "--out", "freshness"])
+
+
+def _j(name: str) -> dict:
+    return json.loads((ROOT / "results" / f"freshness_{name}_explore.json").read_text())
+
+
+def _arm(name: str, arm: str) -> dict:
+    return next(a for a in _j(name)["arms"] if a["arm"] == arm)
+
+
+def _fragments() -> list[str]:
+    """The exploration numbers DESIGN.md's freshness plan quotes, rebuilt from
+    the committed raw files."""
+    idle, each, grid50 = (_arm("rate10", a) for a in ("idle_each", "each", "interval"))
+    nomerge, grid200 = _arm("preload200k", "interval_none"), _arm("preload200k", "interval")
+    d50, d200 = _arm("rate10_delay", "interval"), _arm("preload200k_delay", "interval")
+
+    def vis(a: dict) -> str:
+        v = a["visible_s"]["scheduled_to_seen"]
+        return f"{v['p50']:.3f} / {v['p99']:.3f} / {v['max']:.3f}"
+
+    def srch(a: dict) -> str:
+        s = a["search_ms"]["service"]
+        return f"{s['p50']:.1f} / {s['p99']:.1f} ms"
+
+    def merges(a: dict) -> str:
+        e = a["events"]
+        return f"{e['merges']}, median {e['merge_server_s']['p50']:.2f} s"
+
+    bins = each["search_ms"]["service_by_10s"]
+    m50, m200 = d50["search_ms"], d200["search_ms"]
+    idle_v, each_v = (a["visible_s"]["scheduled_to_seen"] for a in (idle, each))
+    demo_base = json.loads((ROOT / "results" / "freshness.json").read_text())["base_docs"]
+    return [
+        f"| 50k crawled | refresh in every write, idle | {vis(idle)} | - | none |",
+        f"| 50k crawled | refresh in every write | {vis(each)} | {srch(each)} | none "
+        f"({each['events']['segments_max']} segments at the end) |",
+        f"| 50k crawled | refresh every 1 s, crawler's merge rule | {vis(d50)} | {srch(d50)} | "
+        f"{merges(d50)} |",
+        f"| 200k crawled | refresh every 1 s, no merge | {vis(nomerge)} | {srch(nomerge)} | none "
+        f"({nomerge['events']['segments_max']} segments) |",
+        f"| 200k crawled | refresh every 1 s, crawler's merge rule | {vis(d200)} | {srch(d200)} | "
+        f"{merges(d200)} |",
+        f"its p99 was {d200['visible_s']['accepted_to_seen']['p99']:.3f} s while the honest one "
+        f"was {d200['visible_s']['scheduled_to_seen']['p99']:.3f} s",
+        f"within {each_v['max']:.3f} s loaded and {idle_v['max']:.3f} s idle",
+        f"{nomerge['visible_s']['scheduled_to_seen']['p99']:.3f} s at the p99 with no merge",
+        f"held {each['events']['segments_max']} segments after 90 s",
+        f"rose from {bins[0]['ms']['p99']:.1f} ms (at most {bins[0]['segments_max']} segments) to "
+        f"{bins[-1]['ms']['p99']:.1f} ms (at most {bins[-1]['segments_max']}), the p50 from "
+        f"{bins[0]['ms']['p50']:.2f} to {bins[-1]['ms']['p50']:.2f} ms",
+        f"({d50['visible_s']['scheduled_to_seen']['max']:.3f} s with merges of "
+        f"{d50['events']['merge_server_s']['p50']:.2f} s, "
+        f"{d200['visible_s']['scheduled_to_seen']['max']:.3f} s with merges of "
+        f"{d200['events']['merge_server_s']['p50']:.2f} s)",
+        f"took {m50['service_during_merge']['p50']:.1f} ms at the median against "
+        f"{m50['service_otherwise']['p50']:.2f} ms otherwise (50k), and "
+        f"{m200['service_during_merge']['p50']:.1f} against "
+        f"{m200['service_otherwise']['p50']:.2f} ms (200k), where "
+        f"{m200['service_during_merge']['n']:,} of {m200['n_ok']:,} searches overlapped one",
+        f"that ran {grid200['events']['merges']} merges back to back",
+        f"{grid200['visible_s']['over_60s']} of {grid200['docs']} documents took over 60 s",
+        f"at 50k: {grid50['visible_s']['scheduled_to_seen']['p99']:.3f} s at the p99",
+        f"(the slowest refresh took {nomerge['events']['refresh_server_s']['max']:.3f} s)",
+        f"the demo's base has {demo_base:,})",
+        f"the first {_j('preload200k')['config']['base']:,} records",
+    ]
+
+
+def test_the_design_note_numbers_follow_from_the_explorations() -> None:
+    note = (ROOT / "DESIGN.md").read_text()
+    missing = [f for f in _fragments() if f not in note]
+    assert not missing, missing
+
+
+def test_the_explorations_ran_the_setup_the_note_states() -> None:
+    for name, preload, refresher, cpu in (
+        ("rate10", 50_000, None, "EPYC 9V74"),
+        ("preload200k", 200_000, None, "Xeon(R) 6975P-C"),
+        ("rate10_delay", 50_000, "fixed-delay", "EPYC 9V74"),
+        ("preload200k_delay", 200_000, "fixed-delay", "EPYC 9V45"),
+    ):
+        r = _j(name)
+        c = r["config"]
+        assert r["phase"] == "done" and r["kind"] == "exploration, not scored"
+        assert r["machine"]["extension_build"] == "release" and cpu in r["machine"]["cpu"]
+        assert (c["base"], c["preload"], c["write_rate"], c["batch"]) == (1_000_000, preload, 10, 1)
+        assert (c["search_rate"], c["seconds"], c["refresh_interval"], c["probe_ms"]) == (
+            50,
+            90,
+            1,
+            50,
+        )
+        assert c.get("refresher") == refresher  # absent before the option: fixed grid
+        assert c["server_cpus"] == "0-2" and c["client_cpus"] == "3" and not c["cs_only"]
+        assert r["setup"]["base_docs"] == 1_000_000
+        for a in r["arms"]:
+            assert a["docs_seen"] == a["docs"] == 900 and a["errors"] in ({}, {"search": 1}), a
+    # the demo's base, as the note quotes it
+    assert json.loads((ROOT / "results" / "freshness.json").read_text())["base_docs"] == 1_999_486
+    # "near a million crawled documents if it stays linear"
+    merge = _arm("preload200k_delay", "interval")["events"]["merge_server_s"]["p50"]
+    assert round(60 / merge * 200_000, -5) == 1_000_000
+
+
+def test_the_draft_prediction_is_marked_not_frozen_and_its_basis_is_the_exploration() -> None:
+    d = json.loads((ROOT / "results" / "freshness60_prediction_draft.json").read_text())
+    assert d["status"] == "draft, not yet frozen"
+    cur, nm = _arm("preload200k_delay", "interval"), _arm("preload200k", "interval_none")
+    b = d["basis"]
+    assert b["current_p99_due_to_seen_s_200k"] == round(
+        cur["visible_s"]["scheduled_to_seen"]["p99"], 3
+    )
+    assert b["current_max_due_to_seen_s_200k"] == round(
+        cur["visible_s"]["scheduled_to_seen"]["max"], 3
+    )
+    assert b["current_merge_s_median_200k"] == round(cur["events"]["merge_server_s"]["p50"], 3)
+    assert b["current_search_p99_ms_200k"] == round(cur["search_ms"]["service"]["p99"], 1)
+    assert b["no_merge_p99_due_to_seen_s_200k"] == round(
+        nm["visible_s"]["scheduled_to_seen"]["p99"], 3
+    )
+    assert b["no_merge_search_p99_ms_200k"] == round(nm["search_ms"]["service"]["p99"], 1)
+    # the control's bound sits under what the current code showed
+    control = next(c for c in d["claims"] if c["id"] == "current_control")
+    assert control["bound"] < b["current_p99_due_to_seen_s_200k"]

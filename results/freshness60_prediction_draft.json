@@ -1,0 +1,61 @@
+{
+ "status": "draft, not yet frozen",
+ "why_not_frozen": "The tiered arm needs code that is not built: a server-side refresh timer (SE_REFRESH_INTERVAL), merges built outside the write lock and the GIL, and a tiered merge policy. Freeze (rename without _draft and push unchanged after that) only once that code exists and the harness's smoke run passes on it; until then any value here may change.",
+ "written": "2026-12-22",
+ "plan": "DESIGN.md section 10, 'Plan: updates visible within 60 s'",
+ "run": {
+  "runners": 1,
+  "harness": "bench/freshness_explore.py run, extended with a tiered arm and blocks",
+  "base": "the first 1,000,000 records of the arXiv 2021 snapshot (every category, file order)",
+  "crawled": 200000,
+  "writes": "10 documents a second, one per POST /index, open loop",
+  "searches": "50 a second, Poisson, base titles, k = 10",
+  "refresh": "every 1 s, fixed delay",
+  "arms": {
+   "current": "today's code: refresh by POST /refresh, the crawler's merge rule (more than 8 segments on the base)",
+   "tiered": "server-side refresh timer, merges outside the write lock and the GIL, tiered merge policy"
+  },
+  "blocks": "current, tiered, tiered, current; 120 s of writes each, fresh server over a copy of the same directory",
+  "measure": "due-to-seen: from the write's scheduled time to the first /search response over HTTP holding its token (50 ms probe)"
+ },
+ "basis": {
+  "current_p99_due_to_seen_s_200k": 12.631,
+  "current_max_due_to_seen_s_200k": 13.018,
+  "current_merge_s_median_200k": 11.828,
+  "current_search_p99_ms_200k": 747.3,
+  "no_merge_p99_due_to_seen_s_200k": 1.046,
+  "no_merge_search_p99_ms_200k": 12.9
+ },
+ "claims": [
+  {
+   "id": "seen_all",
+   "what": "documents never seen within the drain, summed over all blocks",
+   "op": "eq",
+   "bound": 0
+  },
+  {
+   "id": "tiered_max_60",
+   "what": "largest due-to-seen in each tiered block, s",
+   "op": "lt",
+   "bound": 60
+  },
+  {
+   "id": "tiered_p99_2",
+   "what": "p99 due-to-seen in each tiered block, s",
+   "op": "lt",
+   "bound": 2.0
+  },
+  {
+   "id": "tiered_search_p99",
+   "what": "background search service p99 in each tiered block, ms",
+   "op": "lt",
+   "bound": 50
+  },
+  {
+   "id": "current_control",
+   "what": "p99 due-to-seen in each current block, s (the setup still shows the merge stall)",
+   "op": "gt",
+   "bound": 8.0
+  }
+ ]
+}
