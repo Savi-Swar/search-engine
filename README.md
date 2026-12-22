@@ -1020,6 +1020,24 @@ Both are in the Rust core and work on surface words, not stems. The speller is S
 
 The autocomplete target (p99 under 10 ms) is met with a margin of 2,376x for precomputed prefixes and 264x for the three-character range scan, the slowest length in that sample. The titles come from 100k abstracts, the strings are not what anyone types, and these lookups ran before the table had block maxima (below). On the demo's table of 1,989,500 entries (its titles, trimmed, lower-cased and with duplicates merged), timed on the first characters of real titles, the old plain range scan has a p99 of 1.13 ms at three characters, where "the" alone begins 130,441 entries and takes 1.10 ms at the median. The table now keeps the largest weight of every 256 entries and skips any block that cannot change the top `10`, with the same completions as the plain scan. Over title prefixes p99 is then 0.070 ms at the slowest length, three characters, a margin of 143x, and "the", the largest three-character range in the table, takes 0.067 ms at the median and at most 0.15 ms in 1,000 lookups. Each length was timed on up to 2,000 title starts from 20,000 sampled titles over 5 rounds, with a release build, on AC power and with no other heavy process running (`results/autocomplete_demo.json`, `bench/autocomplete_demo.py`). The speller's misses are mostly typos that land on, or one edit from, a more frequent real word (`model` with one substitution becomes `models` or `modal`); this is what a frequency-ranked corrector does without a language model, and the baseline a context-aware corrector has to beat. Served as `/correct?q=` and `/suggest?q=&k=`; `/search?...&correct=true` corrects before ranking. Script: `uv run python -m search_engine.bench.query_understanding` writes `results/query_understanding.json`.
 
+#### Autocomplete served over HTTP: the target met with one client and at 1,000 q/s
+
+The numbers above are the lookup in process. What the demo page waits for is `GET /suggest?q=...&k=8`, which it sends from the second character typed, answered by `serve` under uvicorn with one worker. `bench/suggest_served.py` times exactly that on one GitHub runner: the demo's table rebuilt from the pinned arXiv data (it hashed to the demo's own file), only the table loaded, the server on two vCPUs and the compiled load generator on a third, over loopback. The strings are every 2- to 12-character prefix of 2,000 seeded titles, plus the openings with the largest ranges ("th", "the", "the ", "on th"), and every answer was first checked against the in-process table. Each row ran twice, 30 s each, in the order forward then back; a cell gives both runs.
+
+<!-- BEGIN GENERATED: suggest_served -->
+| Load | Strings | q/s | p50 | p99 | p99.9 | Server CPU per request |
+|---|---|---:|---:|---:|---:|---:|
+| 1 client, closed loop | typed prefixes | 2,110 to 2,120 | 0.46 to 0.47 ms | 0.58 to 0.59 ms | 1.02 to 1.24 ms | 0.53 to 0.54 ms |
+| 1 client, closed loop | largest ranges | 1,861 to 1,871 | 0.56 ms | 0.63 to 0.64 ms | 1.02 to 1.03 ms | 0.60 to 0.61 ms |
+| 4 clients, closed loop | typed prefixes | 1,827 to 1,832 | 1.98 to 1.99 ms | 4.69 to 4.75 ms | 6.09 to 6.17 ms | 0.68 ms |
+| 4 clients, closed loop | largest ranges | 1,635 to 1,637 | 2.21 to 2.22 ms | 5.31 to 5.32 ms | 6.85 to 7.11 ms | 0.75 ms |
+| 500 q/s offered, open loop | typed prefixes | 500 | 1.84 to 1.86 ms | 3.80 ms | 5.27 to 5.57 ms | - |
+| 1,000 q/s offered, open loop | typed prefixes | 1,002 | 2.19 to 2.21 ms | 5.49 to 5.53 ms | 19.13 to 23.75 ms | - |
+| 2,000 q/s offered, open loop | typed prefixes | 1,988 | 5.27 to 5.29 ms | 38.54 to 39.82 ms | 49.66 to 57.28 ms | - |
+<!-- END GENERATED: suggest_served -->
+
+One client's p99 was 0.59 ms, against the 10 ms target; inside the server the lookup took 0.134 ms of it, and the rest is HTTP and the Python server. At 1,000 requests a second offered the p99 was 5.53 ms; the open-loop rows count from each request's scheduled send, so they include about 1 ms of the generator's own timer lag. One worker is the limit under load: on this runner's AMD EPYC 7763 it served 1,827 q/s at 4 clients, and at 2,000 q/s offered the p99 reached 39.8 ms. Of the 12 claims written before the run (`results/suggest_served_prediction.json`), 10 held, including the four the row is decided on (`results/suggest_served_outcome.json`); the two misses were 2,500 q/s at 4 clients and a p99 under 20 ms at 2,000 q/s, set from two explorations on faster CPUs (a Xeon 6973P-C and an EPYC 9V45, both disclosed). This is the server on a runner, not the public URL, which adds the tunnel and the visitor's network, and public mode's rate limit is off.
+
 ### Live index: freshness and the cost of segments
 
 The lexical index can be updated while serving (`search_engine.live.LiveIndex`, behind `SE_LIVE_INDEX` with `POST /index`, `POST /refresh`, `DELETE /index/{id}`): added documents sit in a buffer until a refresh turns them into a new immutable segment; deletes are tombstones; every segment is scored with the global collection statistics, so scores equal a single index's to `1e-5` (tested). A refresh or a merge builds its segment first and publishes it with one list assignment, so a concurrent search sees the old segments or the new ones, never an empty or partial set (tested for merge). Measured on the first 100,000 arXiv CS abstracts as the base segment plus 20 batches of 1,000, 500 title queries, `k = 10`, single thread, one-minute load average 3.7 at start.
@@ -1448,7 +1466,7 @@ From the roadmap. The first block is this quarter's scope; the rest are later ro
 | Answer layer with citations | 90% citation precision on 200 questions | model judge, itself measured against public human labels (none ours) |
 | Answer layer v2 (later row) | under 2% unsupported claims, 1,000 questions | two model judges and a bound from constructed negatives; not met |
 | arXiv demo, 2M documents | end-to-end p99 < 100 ms | load generator |
-| Query understanding (later row) | autocomplete p99 < 10 ms | none |
+| Query understanding (later row) | autocomplete p99 < 10 ms | met served over HTTP with one client and at 1,000 q/s (see "Autocomplete served over HTTP") |
 | Live index (later row) | updates visible within 60 s | none |
 | Learned sparse retrieval (later row) | +4 nDCG@10 over BM25 on 13 BEIR datasets | our BM25 |
 | Interleaving (later row) | a click-trained ranker wins ≥ 55% of comparisons | the offline ranker |

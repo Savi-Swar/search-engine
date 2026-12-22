@@ -1882,6 +1882,42 @@ def shard_hosts() -> str:
     return "\n".join(rows)
 
 
+def suggest_served() -> str:
+    """/suggest over HTTP on the demo's 2M-title table: closed loop at 1 and 4
+    clients, open loop at set rates; each cell spans the row's blocks."""
+    r = J("suggest_served")
+
+    def span(vals: list[float], f: str) -> str:
+        lo, hi = min(vals), max(vals)
+        return f"{lo:{f}}" if f"{lo:{f}}" == f"{hi:{f}}" else f"{lo:{f}} to {hi:{f}}"
+
+    rows = [
+        "| Load | Strings | q/s | p50 | p99 | p99.9 | Server CPU per request |",
+        "|---|---|---:|---:|---:|---:|---:|",
+    ]
+    for c in (1, 4):
+        for name, label in (("typed", "typed prefixes"), ("worst", "largest ranges")):
+            xs = [x for x in r["rows"] if x["set"] == name and x["concurrency"] == c]
+            rows.append(
+                f"| {c} client{'s' if c > 1 else ''}, closed loop | {label} "
+                f"| {span([x['qps'] for x in xs], ',.0f')} "
+                f"| {span([x['external_latency_ms']['p50'] for x in xs], '.2f')} ms "
+                f"| {span([x['external_latency_ms']['p99'] for x in xs], '.2f')} ms "
+                f"| {span([x['external_p999_ms'] for x in xs], '.2f')} ms "
+                f"| {span([x['server_cpu_ms_per_request'] for x in xs], '.2f')} ms |"
+            )
+    for rate in sorted({x["offered_qps"] for x in r["open_rows"]}):
+        xs = [x for x in r["open_rows"] if x["offered_qps"] == rate]
+        rows.append(
+            f"| {rate:,.0f} q/s offered, open loop | typed prefixes "
+            f"| {span([x['achieved_qps'] for x in xs], ',.0f')} "
+            f"| {span([x['latency_ms']['p50'] for x in xs], '.2f')} ms "
+            f"| {span([x['latency_ms']['p99'] for x in xs], '.2f')} ms "
+            f"| {span([x['latency_p999_ms'] for x in xs], '.2f')} ms | - |"
+        )
+    return "\n".join(rows)
+
+
 def bp_cost() -> str:
     """What BP costs and saves per dataset, on both runners that ran it."""
     rows = [
@@ -2091,6 +2127,7 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "bp_cost": bp_cost,
     "shard50m": shard50m,
     "shard_hosts": shard_hosts,
+    "suggest_served": suggest_served,
     "marco_v2_ties_claims": marco_v2_ties_claims,
     "packed_v3_claims": packed_v3_claims,
     "packed_v3_repeat_claims": packed_v3_repeat_claims,

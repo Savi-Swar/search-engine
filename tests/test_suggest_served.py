@@ -131,3 +131,45 @@ def test_a_small_run_end_to_end(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
         "bound": 10.0,
         "held": False,
     }  # no 1,000 q/s row in this run
+
+
+def test_the_outcome_is_the_scored_runs_score() -> None:
+    o, r = j("suggest_served_outcome"), j("suggest_served")
+    assert {k: o[k] for k in ("claims", "held", "of", "decisive", "row_met")} == s.score(r)
+    assert o["row_met"] and (o["held"], o["of"]) == (10, 12)
+    assert o["run"]["cpu"] == r["machine"]["cpu"] and o["run"]["generated_at"] == r["generated_at"]
+
+
+def outcome_fragments() -> list[str]:
+    """Every number in the outcome's prose, rebuilt from the run files."""
+    r, e1, e2 = j("suggest_served"), j("suggest_served_explore"), j("suggest_served_explore2")
+    v = s.values(r)
+    explored = [x["qps"] for e in (e1, e2) for x in s.closed_rows(e, "typed", 4)]
+    lag = [x["send_lag_ms"]["p50"] for x in r["open_rows"]]
+    o = s.score(r)
+    return [
+        f"one client's p99 was {v['typed_1_p99_ms']:.2f} ms against the 10 ms target",
+        f"at 1,000 q/s offered the p99 was {v['open_1000_p99_ms']:.2f} ms",
+        f"{o['held']} of {o['of']} claims held",
+        f"served {v['typed_4_qps']:,.0f} q/s at 4 clients, against the 2,500 claimed",
+        f"({min(explored):,.0f} to {max(explored):,.0f} in the explorations",
+        f"its p99 was {v['open_2000_p99_ms']:.1f} ms against the 20 ms claimed",
+        f"took {v['lookup_1_p99_ms']:.3f} ms at p99 inside the server",
+        f"p50 {min(lag):.2f} to {max(lag):.2f} ms in these rows",
+        "AMD EPYC 7763 one uvicorn worker",
+    ]
+
+
+def test_the_outcome_prose_follows_from_the_runs() -> None:
+    o = j("suggest_served_outcome")
+    text = o["reading"] + " ".join(o["disclosures"])
+    missing = [f for f in outcome_fragments() if f not in text]
+    assert not missing, missing
+    assert j("suggest_served")["machine"]["cpu"].startswith("AMD EPYC 7763")
+
+
+def test_the_scored_run_is_the_frozen_commits_first_real_run() -> None:
+    o = j("suggest_served_outcome")
+    assert o["run"]["offload_run"] == 51149132296
+    assert o["run"]["commit"] == "7e03de4f9caface9326ee76f2ce234890192d7fd"
+    assert "51149046603" in o["disclosures"][0] and "0 s" in o["disclosures"][0]
