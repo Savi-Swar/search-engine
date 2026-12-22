@@ -48,7 +48,7 @@ import httpx
 
 from search_engine import Autocomplete
 from search_engine.bench import loadgen
-from search_engine.bench.load import closed_summary
+from search_engine.bench.load import arrivals, closed_summary, open_summary
 from search_engine.bench.util import RESULTS_DIR, machine, percentiles, save
 from search_engine.bench.xproc_scale import Procs, proc_cpu_s, wait_healthy
 
@@ -162,6 +162,44 @@ def closed(url: str, ps: list[str], clients: int, args: argparse.Namespace) -> t
     return row, [round(x, 4) for x in ext]
 
 
+def open_row(url: str, ps: list[str], rate: float, args: argparse.Namespace) -> tuple[dict, list]:
+    """Poisson arrivals at ``rate``; latency from each request's scheduled send
+    time, so a queue in front of the server counts (``load.open_summary``)."""
+    rng = random.Random(args.seed + int(rate))
+    offsets = arrivals(rate, args.warmup + args.seconds, rng)
+    spec = {
+        "kind": "open",
+        "addr": loadgen.addr(url),
+        "paths": ps,
+        "offsets": offsets,
+        "picks": [rng.randrange(len(ps)) for _ in offsets],
+        "warmup": args.warmup,
+        "seconds": args.seconds,
+        "max_in_flight": 512,
+        "drain": 5.0,
+    }
+    out, cpu = loadgen.execute(spec, args.client_cpus)
+    records = [(off, lat, status) for off, lat, status in out["records"]]
+    row = open_summary(
+        "suggest",
+        K,
+        rate,
+        args.seconds,
+        args.seed,
+        512,
+        records,
+        out["finished_at"],
+        out["send_lag_ms"],
+        out["took_ms"],
+        out["wall_s"],
+        cpu,
+    )
+    ok = sorted(lat for _, lat, status in records if status == 200 and lat is not None)
+    row["latency_p999_ms"] = ok[min(len(ok) - 1, round(0.999 * (len(ok) - 1)))] if ok else None
+    row = loadgen.generator_fields(row, args.client_cpus, 1, out.get("retries"))
+    return row, [round(x, 4) for x in ok]
+
+
 def in_process(ac: Autocomplete, strings: list[str], rounds: int) -> dict:
     per = {s: [] for s in dict.fromkeys(strings)}
     for _ in range(rounds):
@@ -183,6 +221,7 @@ def main() -> None:
     ap.add_argument("--worst-reps", type=int, default=50)
     ap.add_argument("--candidates", type=int, default=50)
     ap.add_argument("--clients", type=int, nargs="+", default=[1, 4, 16])
+    ap.add_argument("--rates", type=float, nargs="*", default=[1000, 2000])
     ap.add_argument("--seconds", type=float, default=30)
     ap.add_argument("--warmup", type=float, default=3)
     ap.add_argument("--rounds", type=int, default=5)
@@ -240,6 +279,24 @@ def main() -> None:
                     f"p99.9 {row['external_p999_ms']:.3f} ms, errors {row['errors']}",
                     flush=True,
                 )
+        payload["open_rows"] = []
+        for block, rate in enumerate(args.rates + args.rates[::-1]):
+            pids = procs.pids()
+            c0 = proc_cpu_s(pids)
+            row, ok = open_row(url, paths(sets["typed"]), rate, args)
+            c1 = proc_cpu_s(pids)
+            row["server_cpu_s"] = None if c0 is None or c1 is None else c1 - c0
+            row.update(set="typed", block=block)
+            payload["open_rows"].append(row)
+            raw[f"open:{block}:typed:{rate:g}"] = ok
+            save(args.out, payload)
+            lat = row["latency_ms"] or {}
+            print(
+                f"open typed {rate:g}/s block={block}: achieved {row['achieved_qps']:.0f}, "
+                f"p50 {lat.get('p50', float('nan')):.3f} p99 {lat.get('p99', float('nan')):.3f} "
+                f"p99.9 {row['latency_p999_ms'] or float('nan'):.3f} ms, failed {row['failed']}",
+                flush=True,
+            )
     payload["in_process"] = {k: in_process(ac, v, args.rounds) for k, v in sets.items()}
     payload["machine_after"] = machine()
     save(args.out, payload)
