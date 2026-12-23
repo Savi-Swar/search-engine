@@ -315,7 +315,9 @@ def test_phase(
         health = c.call("GET", "/health") or {}
         for q in visits:
             r = c.call("GET", search_path(world["test_q"][q], interleave=",".join(pair)))
-            if r is None or not r.get("query_id"):
+            if r is None or not r.get("query_id") or r.get("interleave") != list(pair):
+                if r is not None:
+                    c.errors += 1  # answered, but not as this arm's interleaving
                 continue
             shown = [h["doc_id"] for h in r["hits"]]
             teams = [h["team"] for h in r["hits"]]
@@ -843,8 +845,10 @@ def merge(out: str, parts: Sequence[str], results: Path | None = None) -> Path:
     runs = [json.loads((res / f"{n}.json").read_text()) for n in parts]
     if not runs:
         raise ValueError("nothing to merge")
+    if missing := [k for k in SHARED if k not in runs[0]]:
+        raise ValueError(f"{parts[0]} lacks {missing}")
     for n, r in zip(parts, runs, strict=True):
-        differ = [k for k in SHARED if r.get(k) != runs[0].get(k)]
+        differ = [k for k in SHARED if k not in r or r[k] != runs[0].get(k)]
         if differ:
             raise ValueError(f"{n} differs from {parts[0]} in {differ}")
     seen: dict[str, str] = {}

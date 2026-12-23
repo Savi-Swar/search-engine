@@ -182,7 +182,63 @@ def test_a_seeded_interleaving_draws_the_same_coins_as_before(corpus, tmp_path) 
         assert [h["team"] for h in got["hits"]] == teams
 
 
+def test_interleaving_two_modes_credits_each_team_with_its_own_list(corpus, tmp_path) -> None:
+    """``interleave=ltr,bm25`` with a model that ranks unlike BM25: the draft is
+    team_draft(ltr's list, bm25's list) with the seeded coin, so every team-a
+    document comes from the first mode's list and every team-b one from the
+    second's."""
+    from search_engine.clicks import team_draft
+
+    path = tmp_path / "m.json"
+    model_file(path, [-1.0, 0, 0, 0, 0, 0, 0])  # the pool by ascending BM25
+    e = engine(corpus, tmp_path, ltr=LtrModel.load(path), ltr_path=str(path))
+    e.rng = random.Random("teams")
+    rng = random.Random("teams")
+    c = TestClient(create_app(e))
+    only_in_a = only_in_b = 0
+    for q in QUERIES[:4]:
+        a = [d for d, _ in e.search(q, "ltr", 10)]
+        b = [d for d, _ in corpus["ix"].search(q, 10)]
+        assert a != b
+        r = c.get("/search", params={"q": q, "interleave": "ltr,bm25", "k": 10}).json()
+        assert r["interleave"] == ["ltr", "bm25"] and r["query_id"]
+        docs, teams = team_draft(a, b, 10, rng)
+        assert [h["doc_id"] for h in r["hits"]] == docs
+        assert [h["team"] for h in r["hits"]] == teams
+        for h in r["hits"]:
+            assert h["doc_id"] in (a if h["team"] == "a" else b)
+            only_in_a += h["team"] == "a" and h["doc_id"] not in b
+            only_in_b += h["team"] == "b" and h["doc_id"] not in a
+    assert only_in_a > 0 and only_in_b > 0  # the lists really differ in what is shown
+
+
 # --- FairPairs logging -------------------------------------------------------------
+
+
+def test_with_fair_pairs_and_a_model_mode_ltr_is_ranked_by_the_model_unlogged(
+    corpus, tmp_path
+) -> None:
+    """FairPairs presents only plain bm25 searches: a mode=ltr search on the
+    same server is the model's ranking, with no query_id and nothing logged."""
+    path = tmp_path / "m.json"
+    model_file(path, [-1.0, 0, 0, 0, 0, 0, 0])
+    e = engine(
+        corpus, tmp_path, fair_pairs="swap", seed=SEED, ltr=LtrModel.load(path), ltr_path=str(path)
+    )
+    c = TestClient(create_app(e))
+    for q in QUERIES[:4]:
+        r = c.get("/search", params={"q": q, "mode": "ltr", "k": 10}).json()
+        assert r["mode"] == "ltr" and r["query_id"] is None and r["interleave"] is None
+        want = e.search(q, "ltr", 10)
+        assert [(h["doc_id"], h["score"]) for h in r["hits"]] == want
+        assert [h["doc_id"] for h in r["hits"]] != [d for d, _ in corpus["ix"].search(q, 10)]
+    assert (
+        not (tmp_path / "clicks.jsonl").exists()
+        or not ClickLog(tmp_path / "clicks.jsonl").presentations()
+    )
+    # the same server still presents a plain bm25 search
+    assert c.get("/search", params={"q": QUERIES[0], "k": 10}).json()["query_id"]
+    assert len(ClickLog(tmp_path / "clicks.jsonl").presentations()) == 1
 
 
 def test_fair_pairs_show_the_offline_top_k_one_swap_away_and_log_it(corpus, tmp_path) -> None:
@@ -396,6 +452,29 @@ def test_a_bad_model_file_is_refused(tmp_path, edit, problem) -> None:
         LtrModel.load(tmp_path / "m.json")
 
 
+def test_the_train_command_refuses_a_log_with_nothing_to_train_from(tmp_path, capsys) -> None:
+    from search_engine import ltr
+
+    empty = tmp_path / "empty.jsonl"
+    empty.write_text("")
+    only = ClickLog(tmp_path / "impressions.jsonl")
+    only.log_impression("q", "bm25", "bm25", ["d1"], ["a"])
+    for log in (empty, tmp_path / "impressions.jsonl"):
+        out = tmp_path / f"{log.stem}.model.json"
+        with pytest.raises(SystemExit, match="no presentations to train from"):
+            ltr.main(["train", str(log), "--out", str(out)])
+        assert not out.exists()
+    # one presentation with a click is enough: the model it writes loads
+    log = ClickLog(tmp_path / "one.jsonl")
+    feats = [[1.0, 0, 0, 0, 0, 0, 0], [0.0, 1, 0, 0, 0, 0, 0]]
+    qid = log.log_presentation("q", "bm25", ["d1", "d2"], [(0, 1)], "lexical", feats)
+    log.log_click(qid, "d2")
+    ltr.main(["train", str(tmp_path / "one.jsonl"), "--out", str(tmp_path / "one.model.json")])
+    printed = json.loads(capsys.readouterr().out)
+    assert printed["presentations"] == 1 and printed["clicks"] == 1
+    assert LtrModel.load(tmp_path / "one.model.json").sha256 == printed["sha256"]
+
+
 def test_a_dense_model_needs_a_dense_server(corpus, tmp_path) -> None:
     model_file(tmp_path / "m.json", [1, 0, 0, 1, 0, 0, 0], "dense")
     with pytest.raises(ValueError, match="trained on 'dense'"):
@@ -537,6 +616,29 @@ def test_unset_settings_are_off(monkeypatch) -> None:
     assert ltr_config() == (None, None, "auto")
     monkeypatch.setenv("SE_FAIRPAIRS", "0")
     assert ltr_config()[0] is None
+
+
+def test_with_the_flags_off_no_second_index_is_loaded(corpus, tmp_path, monkeypatch) -> None:
+    """The b = 0 copy of the index (the bm25_b0 feature) is loaded only for
+    FairPairs or a model; with the flags off the engine is as before."""
+    for k in ("SE_FAIRPAIRS", "SE_LTR_MODEL", "SE_LTR_FEATURES", "SE_LIVE_INDEX"):
+        monkeypatch.delenv(k, raising=False)
+    for k in ("SE_DENSE_INDEX", "SE_SPELLER", "SE_AUTOCOMPLETE", "SE_INTERLEAVE"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("SE_LEXICAL_INDEX", str(corpus["index"]))
+    monkeypatch.setenv("SE_DOCS", str(corpus["dir"] / "corpus.jsonl"))
+    monkeypatch.setenv("SE_CLICK_LOG", str(tmp_path / "c.jsonl"))
+    e = Engine.from_env()
+    assert e.lexical_b0 is None and e.ltr is None and e.fair_pairs is None
+    monkeypatch.setenv("SE_FAIRPAIRS", "1")
+    e = Engine.from_env()
+    assert e.lexical_b0 is not None and e.fair_pairs == "swap"
+    path = tmp_path / "m.json"
+    model_file(path, [1.0, 0, 0, 0, 0, 0, 0])
+    monkeypatch.setenv("SE_FAIRPAIRS", "0")
+    monkeypatch.setenv("SE_LTR_MODEL", str(path))
+    e = Engine.from_env()
+    assert e.lexical_b0 is not None and e.ltr is not None and e.fair_pairs is None
 
 
 # --- the harness, end to end over HTTP ---------------------------------------------
@@ -711,6 +813,67 @@ def test_training_and_its_features_never_read_the_qrels(tiny_run, monkeypatch) -
         (data / "qrels").mkdir(exist_ok=True)
         for p, text in saved.items():
             p.write_text(text)
+
+
+def test_the_logged_features_match_an_independent_recompute(tiny_run) -> None:
+    """Every logged feature vector, both seeds and both logs, recomputed with
+    nothing the harness or the server wrote: the BEIR corpus indexed afresh,
+    ltr_sim's ``candidates`` over plain ``search_batch`` lists. A server that
+    let anything qrels-derived into a feature would differ here."""
+    data, work = tiny_run["data"], tiny_run["work"]
+    docs = dict(iter_corpus(data))
+    ix, ix0 = InvertedIndex(0.9, 0.4), InvertedIndex(0.9, 0.0)
+    for i, t in docs.items():
+        ix.add(i, t)
+        ix0.add(i, t)
+    ix.build()
+    ix0.build()
+    titles = {}
+    with (data / "corpus.jsonl").open() as f:
+        for line in f:
+            row = json.loads(line)
+            titles[row["_id"]] = row.get("title") or ""
+    lengths = {i: len(t.split()) for i, t in docs.items()}
+    checked = 0
+    for seed in (7, 8):
+        for rule in ("fair_pairs", "skip_above"):
+            recs = ClickLog(work / f"clicks-{seed}-{rule}.jsonl").presentations()
+            assert len(recs) == 60
+            for rec, _ in recs:
+                q = rec["query"]
+                (la,), (lb,) = ix.search_batch([q], k=50), ix0.search_batch([q], k=50)
+                want = {
+                    c.doc_id: c.features.tolist()
+                    for c in candidates(q, {"bm25": la, "bm25_b0": lb}, titles, lengths, 50)
+                }
+                assert rec["docs"] == [d for d, _ in la][: len(rec["docs"])] or rule == "fair_pairs"
+                assert rec["features"] == [want[d] for d in rec["docs"]]
+                checked += 1
+    assert checked == 240
+
+
+def test_the_harness_writes_only_these_files(tiny_run) -> None:
+    """Nothing else lands beside the index and logs (a qrels-derived file in
+    the work directory would show here)."""
+    work = tiny_run["work"]
+    got = sorted(str(p.relative_to(work)) for p in work.rglob("*") if p.is_file())
+    want = sorted(
+        ["docs.jsonl", "docs.jsonl.ids", "lexical.idx"]  # .ids: DocStore's offsets
+        + [
+            f"{kind}-{seed}-{name}.{ext}"
+            for seed in (7, 8)
+            for kind, name, ext in [
+                ("clicks", "fair_pairs", "jsonl"),
+                ("clicks", "skip_above", "jsonl"),
+                ("clicks", "test-null", "jsonl"),
+                ("clicks", "test-fair_pairs", "jsonl"),
+                ("clicks", "test-skip_above", "jsonl"),
+                ("model", "fair_pairs", "json"),
+                ("model", "skip_above", "json"),
+            ]
+        ]
+    )
+    assert got == want, (sorted(set(got) - set(want)), sorted(set(want) - set(got)))
 
 
 def test_a_server_is_never_given_a_qrels_path() -> None:
@@ -1056,6 +1219,37 @@ def test_merge_refuses_parts_that_differ_or_repeat_a_dataset(tmp_path) -> None:
     assert not (tmp_path / "m.json").exists()
 
 
+# written out, not read from lsv.SHARED, so dropping a key there fails here
+MERGE_KEYS = ["scope", "offline_ranker", "click_model", "features", "shown", "train_users"]
+MERGE_KEYS += ["test_users", "seeds", "twin_seeds", "limit"]
+
+
+@pytest.mark.parametrize("key", MERGE_KEYS)
+@pytest.mark.parametrize("how", ["changed", "missing"])
+def test_merge_refuses_a_part_whose_setting_differs(tmp_path, key, how) -> None:
+    b = part("nfcorpus")
+    if how == "missing":
+        del b[key]
+    else:
+        b[key] = {"changed": b[key]}
+    (tmp_path / "a.json").write_text(json.dumps(part("scifact")))
+    (tmp_path / "b.json").write_text(json.dumps(b))
+    with pytest.raises(ValueError, match=f"differs from a in \\['{key}'\\]"):
+        lsv.merge("m", ["a", "b"], tmp_path)
+    assert not (tmp_path / "m.json").exists()
+    if how == "missing":  # also as the first part
+        with pytest.raises(ValueError, match=f"b lacks \\['{key}'\\]"):
+            lsv.merge("m", ["b", "a"], tmp_path)
+
+
+def test_a_merged_run_keeps_every_setting(tmp_path) -> None:
+    for d in ("scifact", "nfcorpus"):
+        (tmp_path / f"{d}.json").write_text(json.dumps(part(d)))
+    lsv.merge("m", ["scifact", "nfcorpus"], tmp_path)
+    m = json.loads((tmp_path / "m.json").read_text())
+    assert {k: m[k] for k in MERGE_KEYS} == {k: part("scifact")[k] for k in MERGE_KEYS}
+
+
 # --- the harness's own checks ----------------------------------------------------------
 
 
@@ -1081,6 +1275,44 @@ def test_a_search_answered_without_a_presentation_is_an_error(tiny_world, monkey
     row = lsv.log_phase(tiny_world, 7, "fair_pairs", 20, CLICK, tiny_world["work"])
     assert row["requests"] == 20 and row["errors"] == 20 and row["clicks_sent"] == 0
     assert row["model_sha256"] is None and row["training"]["presentations"] == 0
+
+
+def strip_query_id(monkeypatch) -> None:
+    """Every /search answer arrives as a 200 without its query_id."""
+    real = lsv.Client.call
+
+    def call(self, method, path, body=None):
+        r = real(self, method, path, body)
+        if path.startswith("/search") and r is not None:
+            r["query_id"] = None
+        return r
+
+    monkeypatch.setattr(lsv.Client, "call", call)
+
+
+@pytest.mark.parametrize("phase", ["log", "test"])
+def test_a_200_without_a_query_id_is_an_error_in_both_phases(
+    tiny_world, monkeypatch, phase
+) -> None:
+    strip_query_id(monkeypatch)
+    if phase == "log":
+        row = lsv.log_phase(tiny_world, 7, "fair_pairs", 20, CLICK, tiny_world["work"])
+    else:
+        row, wins = lsv.test_phase(tiny_world, 7, "null", 20, CLICK, tiny_world["work"], None)
+        assert wins == {}
+    assert row["errors"] == 20 and row["clicks_sent"] == 0
+
+
+def test_the_client_counts_any_answer_but_a_200_as_an_error(tiny_world) -> None:
+    env = lsv.server_env(tiny_world)
+    with lsv.serve(env) as port:
+        c = lsv.Client(port)
+        assert c.call("GET", "/search?q=topic1") is not None
+        assert c.call("GET", "/search?q=topic1&k=0") is None  # 400
+        assert c.call("GET", "/search?q=topic1&mode=nope") is None  # 422
+        assert c.call("GET", "/nope") is None  # 404
+        assert (c.requests, c.errors) == (4, 3)
+        c.close()
 
 
 def test_the_harness_stops_when_the_server_counts_other_wins(tiny_world, monkeypatch) -> None:

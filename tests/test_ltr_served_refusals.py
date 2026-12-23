@@ -25,6 +25,12 @@ from search_engine.serve import Engine, create_app
 FIXTURE = Path(__file__).parent / "fixtures" / "serve_main_answers.json"
 EPOCH = "0123456789abcdef"
 EXTRA = [
+    "/search?q=x&mode=nope",
+    "/search?q=x&mode=",
+    "/search?mode=nope",
+    "/answer?q=x&mode=nope",
+    "/answer?q=x&mode=",
+    "/answer?mode=ltr",
     "/search?q=x&mode=ltr",
     "/search?q=x&mode=LTR",
     "/search?q=x&mode=ltr&k=0",
@@ -61,6 +67,46 @@ CLICK_PATHS = [
 ]
 
 
+# an engine with dense, hybrid and a click log (bag-of-words vectors): only
+# refusals, which never reach the vectors or the log, and /health
+DENSE_PATHS = [
+    "/search?q=x&mode=nope",
+    "/search?q=x&mode=",
+    "/search?q=x&mode=BM25",
+    "/search?mode=nope",
+    "/search?q=x&mode=ltr",
+    "/search?q=x&mode=ltr&k=0",
+    "/search?q=x&mode=hybrid&k=0",
+    "/search?q=x&interleave=ltr,dense",
+    "/search?q=x&interleave=hybrid,ltr",
+    "/answer?q=x&mode=ltr",
+    "/answer?q=x&mode=nope",
+    "/health",
+    "/ltr/reload",
+]
+
+
+def dense_parts(root: Path):
+    """The tiny lexical engine's parts plus a bag-of-words Hnsw and encoder."""
+    from test_ltr_served import FakeEncoder
+
+    from search_engine import Hnsw
+
+    lexical, docs = tiny_engine_parts(root)
+    texts = dict(iter_corpus(root / "tiny"))
+    ids = list(texts)
+    enc = FakeEncoder()
+    return {
+        "lexical": lexical,
+        "docs": docs,
+        "dense": Hnsw(enc.encode([texts[i] for i in ids])),
+        "dense_ids": ids,
+        "encoder": enc,
+        # logs clicks, so the interleave refusals list three modes; nothing is logged
+        "clicks": ClickLog(root / "dense_clicks.jsonl"),
+    }
+
+
 def tiny_engine_parts(root: Path):
     d = root / "tiny"
     if not d.exists():
@@ -88,6 +134,19 @@ def answers(make_app, engine) -> dict:
         r = c.request(method, path)
         out.append([method, path, r.status_code, r.headers.get("allow"), masked(r.text)])
     return {"answers": out}
+
+
+def dense_answers(make_app, engine) -> dict:
+    engine.epoch = EPOCH
+    c = TestClient(make_app(engine), raise_server_exceptions=False)
+    out = []
+    for path in DENSE_PATHS:
+        r = c.get(path)
+        out.append(["GET", path, r.status_code, r.headers.get("content-type"), masked(r.text)])
+    for method in ("POST", "PUT", "DELETE"):
+        r = c.request(method, "/ltr/reload")
+        out.append([method, "/ltr/reload", r.status_code, r.headers.get("allow"), masked(r.text)])
+    return {"dense_answers": out}
 
 
 def click_answers(make_app, engine) -> dict:
@@ -123,6 +182,22 @@ def test_flags_off_interleave_refusals_are_mains(tmp_path) -> None:
     assert not log.exists() or log.read_text() == ""  # nothing was logged
     by_path = {w[1]: w for w in want}
     assert "ltr" not in by_path["/search?q=x&interleave=ltr,bm25"][4]
+
+
+def test_flags_off_with_dense_and_hybrid_every_refusal_is_mains(tmp_path) -> None:
+    want = json.loads(FIXTURE.read_text())["dense_answers"]
+    got = dense_answers(create_app, Engine(**dense_parts(tmp_path)))["dense_answers"]
+    assert got == want
+    by_path = {(w[0], w[1]): w for w in want}
+    assert '"modes":["bm25","dense","hybrid"]' in by_path[("GET", "/health")][4]
+    two_of = "interleave needs two of ['bm25', 'dense', 'hybrid']"
+    assert two_of in by_path[("GET", "/search?q=x&interleave=ltr,dense")][4]
+    for path in ("/search?q=x&mode=ltr", "/answer?q=x&mode=ltr", "/search?q=x&mode=nope"):
+        status, body = by_path[("GET", path)][2], by_path[("GET", path)][4]
+        assert status == 422 and "'ltr'" not in body
+    assert {by_path[(m, "/ltr/reload")][2] for m in ("GET", "POST", "PUT", "DELETE")} == {404}
+    log = tmp_path / "dense_clicks.jsonl"
+    assert not log.exists() or log.read_text() == ""
 
 
 def test_flags_off_from_the_environment_too(tmp_path, monkeypatch) -> None:

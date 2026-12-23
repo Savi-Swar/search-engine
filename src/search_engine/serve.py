@@ -66,8 +66,10 @@ presentation, and requests with ``stats``/``gen`` (a coordinator's), another
 mode or a larger ``k`` are not FairPairs either. ``SE_LTR_MODEL`` (a JSON file
 from ``python -m search_engine.ltr train``) serves the trained ranker as mode
 ``ltr`` (also in ``interleave=ltr,bm25``; without ``SE_LTR_MODEL`` ``mode`` is
-validated as before and ``/ltr/reload`` does not exist, so every answer,
-422s included, is unchanged); ``POST /ltr/reload`` reads the file
+validated as before and ``/ltr/reload`` does not exist, so with these flags
+unset ``/search``, ``/answer`` and ``/health`` answer byte for byte as before,
+refusals included; only ``/openapi.json`` lists ``ltr`` among the response's
+modes); ``POST /ltr/reload`` reads the file
 again and swaps the model in one assignment, so a search uses the old or the
 new model, never a mix, and a file that does not load leaves the old one.
 ``SE_LTR_FEATURES`` (``auto`` default, ``lexical`` or ``dense``) picks the
@@ -75,8 +77,9 @@ feature set; ``dense`` needs ``SE_DENSE_INDEX`` and its encoder and is
 searched exactly (``Hnsw.brute_force_batch``). ``SE_RANDOM_SEED`` seeds the
 coin of the swaps and of team-draft interleaving, so a client that sends its
 requests one at a time sees a reproducible sequence. ``/health`` gains an
-``ltr`` entry only when one of these is on. The clicks this was measured with
-come from simulated users; the real-user win rate is not claimed.
+``ltr`` entry only when one of these is on. Nothing has been measured with
+these yet; the planned measurement (``bench/ltr_served.py``) uses simulated
+users, and the real-user win rate is not claimed.
 ``SE_PUBLIC=1`` is for exposing the API to the internet (the demo tunnel sets
 it): only ``/health``, ``/search``, ``/suggest``, ``/correct`` and ``POST /click``
 answer, with capped query length and ``k``, a per-client rate limit, a size cap

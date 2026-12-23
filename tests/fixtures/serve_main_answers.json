@@ -618,6 +618,48 @@
   ],
   [
    "GET",
+   "/search?q=x&mode=nope",
+   422,
+   "application/json",
+   "{\"detail\":[{\"type\":\"literal_error\",\"loc\":[\"query\",\"mode\"],\"msg\":\"Input should be 'bm25', 'dense' or 'hybrid'\",\"input\":\"nope\",\"ctx\":{\"expected\":\"'bm25', 'dense' or 'hybrid'\"}}]}"
+  ],
+  [
+   "GET",
+   "/search?q=x&mode=",
+   422,
+   "application/json",
+   "{\"detail\":[{\"type\":\"literal_error\",\"loc\":[\"query\",\"mode\"],\"msg\":\"Input should be 'bm25', 'dense' or 'hybrid'\",\"input\":\"\",\"ctx\":{\"expected\":\"'bm25', 'dense' or 'hybrid'\"}}]}"
+  ],
+  [
+   "GET",
+   "/search?mode=nope",
+   422,
+   "application/json",
+   "{\"detail\":[{\"type\":\"missing\",\"loc\":[\"query\",\"q\"],\"msg\":\"Field required\",\"input\":null},{\"type\":\"literal_error\",\"loc\":[\"query\",\"mode\"],\"msg\":\"Input should be 'bm25', 'dense' or 'hybrid'\",\"input\":\"nope\",\"ctx\":{\"expected\":\"'bm25', 'dense' or 'hybrid'\"}}]}"
+  ],
+  [
+   "GET",
+   "/answer?q=x&mode=nope",
+   422,
+   "application/json",
+   "{\"detail\":[{\"type\":\"literal_error\",\"loc\":[\"query\",\"mode\"],\"msg\":\"Input should be 'bm25', 'dense' or 'hybrid'\",\"input\":\"nope\",\"ctx\":{\"expected\":\"'bm25', 'dense' or 'hybrid'\"}}]}"
+  ],
+  [
+   "GET",
+   "/answer?q=x&mode=",
+   422,
+   "application/json",
+   "{\"detail\":[{\"type\":\"literal_error\",\"loc\":[\"query\",\"mode\"],\"msg\":\"Input should be 'bm25', 'dense' or 'hybrid'\",\"input\":\"\",\"ctx\":{\"expected\":\"'bm25', 'dense' or 'hybrid'\"}}]}"
+  ],
+  [
+   "GET",
+   "/answer?mode=ltr",
+   422,
+   "application/json",
+   "{\"detail\":[{\"type\":\"missing\",\"loc\":[\"query\",\"q\"],\"msg\":\"Field required\",\"input\":null},{\"type\":\"literal_error\",\"loc\":[\"query\",\"mode\"],\"msg\":\"Input should be 'bm25', 'dense' or 'hybrid'\",\"input\":\"ltr\",\"ctx\":{\"expected\":\"'bm25', 'dense' or 'hybrid'\"}}]}"
+  ],
+  [
+   "GET",
    "/search?q=x&mode=ltr",
    422,
    "application/json",
@@ -939,6 +981,120 @@
    200,
    "application/json",
    "{\"queries\":0,\"decided\":0,\"wins_a\":0,\"wins_b\":0,\"ties\":0,\"clicks\":0,\"win_rate_a\":null,\"ci95_low\":null,\"ci95_high\":null}"
+  ]
+ ],
+ "dense_answers": [
+  [
+   "GET",
+   "/search?q=x&mode=nope",
+   422,
+   "application/json",
+   "{\"detail\":[{\"type\":\"literal_error\",\"loc\":[\"query\",\"mode\"],\"msg\":\"Input should be 'bm25', 'dense' or 'hybrid'\",\"input\":\"nope\",\"ctx\":{\"expected\":\"'bm25', 'dense' or 'hybrid'\"}}]}"
+  ],
+  [
+   "GET",
+   "/search?q=x&mode=",
+   422,
+   "application/json",
+   "{\"detail\":[{\"type\":\"literal_error\",\"loc\":[\"query\",\"mode\"],\"msg\":\"Input should be 'bm25', 'dense' or 'hybrid'\",\"input\":\"\",\"ctx\":{\"expected\":\"'bm25', 'dense' or 'hybrid'\"}}]}"
+  ],
+  [
+   "GET",
+   "/search?q=x&mode=BM25",
+   422,
+   "application/json",
+   "{\"detail\":[{\"type\":\"literal_error\",\"loc\":[\"query\",\"mode\"],\"msg\":\"Input should be 'bm25', 'dense' or 'hybrid'\",\"input\":\"BM25\",\"ctx\":{\"expected\":\"'bm25', 'dense' or 'hybrid'\"}}]}"
+  ],
+  [
+   "GET",
+   "/search?mode=nope",
+   422,
+   "application/json",
+   "{\"detail\":[{\"type\":\"missing\",\"loc\":[\"query\",\"q\"],\"msg\":\"Field required\",\"input\":null},{\"type\":\"literal_error\",\"loc\":[\"query\",\"mode\"],\"msg\":\"Input should be 'bm25', 'dense' or 'hybrid'\",\"input\":\"nope\",\"ctx\":{\"expected\":\"'bm25', 'dense' or 'hybrid'\"}}]}"
+  ],
+  [
+   "GET",
+   "/search?q=x&mode=ltr",
+   422,
+   "application/json",
+   "{\"detail\":[{\"type\":\"literal_error\",\"loc\":[\"query\",\"mode\"],\"msg\":\"Input should be 'bm25', 'dense' or 'hybrid'\",\"input\":\"ltr\",\"ctx\":{\"expected\":\"'bm25', 'dense' or 'hybrid'\"}}]}"
+  ],
+  [
+   "GET",
+   "/search?q=x&mode=ltr&k=0",
+   422,
+   "application/json",
+   "{\"detail\":[{\"type\":\"literal_error\",\"loc\":[\"query\",\"mode\"],\"msg\":\"Input should be 'bm25', 'dense' or 'hybrid'\",\"input\":\"ltr\",\"ctx\":{\"expected\":\"'bm25', 'dense' or 'hybrid'\"}}]}"
+  ],
+  [
+   "GET",
+   "/search?q=x&mode=hybrid&k=0",
+   400,
+   "application/json",
+   "{\"detail\":\"k must be in 1..1000\"}"
+  ],
+  [
+   "GET",
+   "/search?q=x&interleave=ltr,dense",
+   400,
+   "application/json",
+   "{\"detail\":\"interleave needs two of ['bm25', 'dense', 'hybrid']\"}"
+  ],
+  [
+   "GET",
+   "/search?q=x&interleave=hybrid,ltr",
+   400,
+   "application/json",
+   "{\"detail\":\"interleave needs two of ['bm25', 'dense', 'hybrid']\"}"
+  ],
+  [
+   "GET",
+   "/answer?q=x&mode=ltr",
+   422,
+   "application/json",
+   "{\"detail\":[{\"type\":\"literal_error\",\"loc\":[\"query\",\"mode\"],\"msg\":\"Input should be 'bm25', 'dense' or 'hybrid'\",\"input\":\"ltr\",\"ctx\":{\"expected\":\"'bm25', 'dense' or 'hybrid'\"}}]}"
+  ],
+  [
+   "GET",
+   "/answer?q=x&mode=nope",
+   422,
+   "application/json",
+   "{\"detail\":[{\"type\":\"literal_error\",\"loc\":[\"query\",\"mode\"],\"msg\":\"Input should be 'bm25', 'dense' or 'hybrid'\",\"input\":\"nope\",\"ctx\":{\"expected\":\"'bm25', 'dense' or 'hybrid'\"}}]}"
+  ],
+  [
+   "GET",
+   "/health",
+   200,
+   "application/json",
+   "{\"status\":\"ok\",\"modes\":[\"bm25\",\"dense\",\"hybrid\"],\"answers\":true,\"lexical_docs\":48,\"evaluator\":{\"norm_table\":false,\"prefetch\":0},\"dense_vectors\":48,\"crawler\":null,\"interleave\":null}"
+  ],
+  [
+   "GET",
+   "/ltr/reload",
+   404,
+   "application/json",
+   "{\"detail\":\"Not Found\"}"
+  ],
+  [
+   "POST",
+   "/ltr/reload",
+   404,
+   null,
+   "{\"detail\":\"Not Found\"}"
+  ],
+  [
+   "PUT",
+   "/ltr/reload",
+   404,
+   null,
+   "{\"detail\":\"Not Found\"}"
+  ],
+  [
+   "DELETE",
+   "/ltr/reload",
+   404,
+   null,
+   "{\"detail\":\"Not Found\"}"
   ]
  ],
  "made_from": "src/search_engine/serve.py at 2bf934c56272704ba809872fe008253291fe48e5 (main before the click-trained ranker), with clicks.py from the same commit, flags off, over test_ltr_served.tiny_dataset with Engine.epoch fixed; regenerate only from that commit"
