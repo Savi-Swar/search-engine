@@ -985,3 +985,57 @@ def test_the_draft_command_is_the_harness_command(draft) -> None:
     assert "--dense scifact nfcorpus" in cmd and "--seeds 5 --seed 17" in cmd
     assert "--train-users 5000 --test-users 5000" in cmd and "--twin-seeds 1" in cmd
     assert draft["run"]["expected_job_minutes"]["ltr_sim_job_seconds"] == 1013
+
+
+# --- the harness's own checks ----------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def tiny_world(tmp_path_factory) -> dict:
+    base = tmp_path_factory.mktemp("world")
+    data = base / "beir" / "tiny"
+    tiny_dataset(data)
+    mp = pytest.MonkeyPatch()
+    mp.setattr("search_engine.beir.download", lambda name: data)
+    try:
+        args = lsv.argparse.Namespace(limit=None, work=str(base / "work"), device="cpu")
+        return lsv.prepare("tiny", args)
+    finally:
+        mp.undo()
+
+
+CLICK = {"p_click": 0.7, "p_noise": 0.05, "p_stop": 0.5}
+
+
+def test_a_search_answered_without_a_presentation_is_an_error(tiny_world, monkeypatch) -> None:
+    monkeypatch.setitem(lsv.FAIRPAIRS_FLAG, "fair_pairs", "0")  # the server logs nothing
+    row = lsv.log_phase(tiny_world, 7, "fair_pairs", 20, CLICK, tiny_world["work"])
+    assert row["requests"] == 20 and row["errors"] == 20 and row["clicks_sent"] == 0
+    assert row["model_sha256"] is None and row["training"]["presentations"] == 0
+
+
+def test_the_harness_stops_when_the_server_counts_other_wins(tiny_world, monkeypatch) -> None:
+    real = lsv.Client.call
+
+    def call(self, method, path, body=None):
+        r = real(self, method, path, body)
+        if path.startswith("/interleaving") and r is not None:
+            r["wins_a"] += 1
+        return r
+
+    monkeypatch.setattr(lsv.Client, "call", call)
+    with pytest.raises(RuntimeError, match="the harness counted"):
+        lsv.test_phase(tiny_world, 7, "null", 20, CLICK, tiny_world["work"], None)
+
+
+def test_a_log_that_mixes_feature_sets_is_refused(tmp_path) -> None:
+    log = ClickLog(tmp_path / "c.jsonl")
+    row = [[0.0] * len(FEATURES)] * 2
+    log.log_presentation("a", "bm25", ["d1", "d2"], [(0, 1)], "lexical", row)
+    log.log_presentation("b", "bm25", ["d1", "d2"], [(0, 1)], "dense", row)
+    with pytest.raises(ValueError, match="mixes feature sets"):
+        log_pairs(tmp_path / "c.jsonl")
+    bad = ClickLog(tmp_path / "bad.jsonl")
+    bad.log_presentation("a", "bm25", ["d1", "d2"], [(0, 1)], "lexical", [[0.0] * 3] * 2)
+    with pytest.raises(ValueError, match="features do not match"):
+        log_pairs(tmp_path / "bad.jsonl")
