@@ -31,7 +31,8 @@ prebuilt index, and ``SE_CRAWL_INTERVAL`` (seconds) starts the arXiv crawler
 reports the crawler's last poll (and, since the backoff, ``last_ok_at``,
 ``last_error``, ``last_error_at``, ``next_poll_at`` and ``backoff_s``, which
 is the current delay while arXiv is refusing and 0 otherwise).
-``SE_REFRESH_INTERVAL`` (seconds, a float; unset or 0 is off) refreshes the
+``SE_REFRESH_INTERVAL`` (seconds, a float, at least 0.01; unset or 0 is off;
+a bad value stops the start, as a bad ``SE_MERGE_POLICY`` does) refreshes the
 live index on a timer (:class:`search_engine.live.RefreshTimer`, fixed delay:
 the next refresh starts one interval after the last returned, and missed
 ticks are not made up), so a document posted without ``refresh`` becomes
@@ -417,16 +418,25 @@ def start_crawler(e: Engine, interval_s: float, source: Any = None) -> None:
     e.crawler_stop = e.crawl_poller.start()
 
 
+# The shortest SE_REFRESH_INTERVAL accepted (0 or unset is off): a shorter one
+# would mostly refresh empty buffers and add a segment per write.
+MIN_REFRESH_INTERVAL_S = 0.01
+
+
 def live_config() -> tuple[float, str | None]:
     """``SE_REFRESH_INTERVAL`` and ``SE_MERGE_POLICY``, checked: a bad value
-    stops the server at start instead of being ignored."""
+    stops the server at start instead of being ignored, with or without a
+    live index."""
     raw = os.environ.get("SE_REFRESH_INTERVAL") or "0"
     try:
         interval = float(raw)
     except ValueError:
         raise ValueError(f"SE_REFRESH_INTERVAL: expected seconds, got {raw!r}") from None
-    if not interval >= 0 or interval == float("inf"):
-        raise ValueError(f"SE_REFRESH_INTERVAL: expected seconds >= 0, got {raw!r}")
+    if not (interval == 0 or MIN_REFRESH_INTERVAL_S <= interval < float("inf")):
+        raise ValueError(
+            f"SE_REFRESH_INTERVAL: expected 0 (off) or seconds >= {MIN_REFRESH_INTERVAL_S}, "
+            f"got {raw!r}"
+        )
     policy = os.environ.get("SE_MERGE_POLICY") or None
     if policy not in (None, "none", "tiered"):
         raise ValueError(f"SE_MERGE_POLICY: expected 'tiered' or 'none', got {policy!r}")
@@ -491,6 +501,8 @@ def create_app(engine: Engine | None = None, public: PublicLimits | None = None)
         # manifest (LiveIndexDamaged) or a directory another writer holds
         # (LiveIndexLocked) stops the server at start instead of failing
         # every request after it.
+        if engine is None:
+            live_config()  # refuse a bad SE_REFRESH_INTERVAL or SE_MERGE_POLICY
         if engine is None and (p := os.environ.get("SE_LIVE_INDEX")):
             check_manifest(p)
             get_engine()
