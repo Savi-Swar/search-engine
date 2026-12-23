@@ -1,0 +1,304 @@
+{
+  "prediction": "ltr_served_prediction.json",
+  "claims": [
+    {
+      "id": "split_disjoint",
+      "what": "test queries sharing an id or text with a training query",
+      "value": 0,
+      "op": "eq",
+      "bound": 0,
+      "held": true
+    },
+    {
+      "id": "zero_errors",
+      "what": "requests answered with anything but a 200, or not at all",
+      "value": 0,
+      "op": "eq",
+      "bound": 0,
+      "held": true
+    },
+    {
+      "id": "served_model_is_trained",
+      "what": "test arms whose served sha256 differs from the file's",
+      "value": 0,
+      "op": "eq",
+      "bound": 0,
+      "held": true
+    },
+    {
+      "id": "served_equals_in_process",
+      "what": "differences from the in-process run at the twin seeds",
+      "value": 0,
+      "op": "eq",
+      "bound": 0,
+      "held": true
+    },
+    {
+      "id": "offline_is_published_bm25",
+      "what": "served offline nDCG@10 against results/beir_bm25.json, largest gap",
+      "value": 0.0,
+      "op": "le",
+      "bound": 0.0005,
+      "held": true
+    },
+    {
+      "id": "null_centred",
+      "what": "null control: median win rate off 0.5, largest over datasets",
+      "value": 0.002301117685733045,
+      "op": "le",
+      "bound": 0.015,
+      "held": true
+    },
+    {
+      "id": "null_intervals",
+      "what": "null control: runs whose 95% interval excludes 0.5",
+      "value": 2,
+      "op": "le",
+      "bound": 2,
+      "held": true
+    },
+    {
+      "id": "near_sim_nfcorpus",
+      "what": "nfcorpus, fair pairs: served median minus ltr_sim's, absolute",
+      "value": 0.013751762166525405,
+      "op": "le",
+      "bound": 0.0326,
+      "held": true
+    },
+    {
+      "id": "near_sim_scifact",
+      "what": "scifact, fair pairs: served median minus ltr_sim's, absolute",
+      "value": 0.004756345415542151,
+      "op": "le",
+      "bound": 0.0159,
+      "held": true
+    },
+    {
+      "id": "served_beats_offline",
+      "what": "fair pairs: share of runs whose by-query interval lies above 0.5",
+      "value": 0.9,
+      "op": "ge",
+      "bound": 0.8,
+      "held": true
+    },
+    {
+      "id": "win55_nfcorpus",
+      "what": "nfcorpus, fair pairs: median win rate",
+      "value": 0.5808186435613982,
+      "op": "ge",
+      "bound": 0.55,
+      "held": true
+    },
+    {
+      "id": "scifact_under_55",
+      "what": "scifact, fair pairs: median win rate",
+      "value": 0.5455338958393948,
+      "op": "lt",
+      "bound": 0.55,
+      "held": true
+    },
+    {
+      "id": "skip_above_reverses",
+      "what": "skip-above: highest median win rate of a dataset",
+      "value": 0.2803433984606276,
+      "op": "le",
+      "bound": 0.35,
+      "held": true
+    },
+    {
+      "id": "fair_over_skip",
+      "what": "fair pairs minus skip-above median win rate, lowest over datasets",
+      "value": 0.3004752451007706,
+      "op": "ge",
+      "bound": 0.05,
+      "held": true
+    },
+    {
+      "id": "ndcg_gain",
+      "what": "fair pairs: served ltr median nDCG@10 minus the served offline's, lowest",
+      "value": 0.04167493049992621,
+      "op": "ge",
+      "bound": 0.02,
+      "held": true
+    }
+  ],
+  "held": 15,
+  "of": 15,
+  "missed": [],
+  "not_called": [],
+  "row_decision": {
+    "met_if_all_hold": [
+      "split_disjoint",
+      "zero_errors",
+      "served_model_is_trained",
+      "served_equals_in_process",
+      "null_centred",
+      "near_sim_nfcorpus",
+      "near_sim_scifact",
+      "served_beats_offline"
+    ],
+    "met": true
+  },
+  "counts": true,
+  "missing": [],
+  "config_check": [],
+  "validity": {
+    "valid": true,
+    "rule": "The result counts only if config_check is empty (every job from its frozen command, finished), every planned dataset, seed and phase is there, and every job file was written at the cleared head (a full 40-character lowercase SHA, --cleared-head) from a clean checkout (commit_dirty false: no tracked file differed from the commit, staged or not; untracked files do not count); both jobs therefore share one commit.",
+    "commit": "da6d7c41d17c56560389cd9ffd79e37d2759c98b",
+    "commit_source": "git rev-parse HEAD",
+    "commit_dirty": false,
+    "part_commits": {
+      "ltr_served_scifact": "da6d7c41d17c56560389cd9ffd79e37d2759c98b",
+      "ltr_served_nfcorpus": "da6d7c41d17c56560389cd9ffd79e37d2759c98b"
+    },
+    "cleared_head": "da6d7c41d17c56560389cd9ffd79e37d2759c98b",
+    "reasons": []
+  },
+  "summary": {
+    "arms": [
+      {
+        "dataset": "scifact",
+        "arm": "null",
+        "seeds": 5,
+        "win_rate": {
+          "median": 0.5004389815627743,
+          "min": 0.4871641791044776,
+          "max": 0.5150693188667872
+        },
+        "decided": {
+          "median": 3379,
+          "min": 3318,
+          "max": 3452
+        },
+        "by_query_interval_above_half": 0,
+        "by_query_interval_below_half": 0,
+        "interval_excludes_half": 0,
+        "ndcg@10": {
+          "median": 0.6776773829324201,
+          "min": 0.6776773829324201,
+          "max": 0.6776773829324201
+        }
+      },
+      {
+        "dataset": "scifact",
+        "arm": "fair_pairs",
+        "seeds": 5,
+        "win_rate": {
+          "median": 0.5455338958393948,
+          "min": 0.5306064073226545,
+          "max": 0.5571966406023747
+        },
+        "decided": {
+          "median": 3453,
+          "min": 3429,
+          "max": 3496
+        },
+        "by_query_interval_above_half": 4,
+        "by_query_interval_below_half": 0,
+        "interval_excludes_half": 5,
+        "ndcg@10": {
+          "median": 0.7292565368132575,
+          "min": 0.7220745236077585,
+          "max": 0.7310093760842149
+        }
+      },
+      {
+        "dataset": "scifact",
+        "arm": "skip_above",
+        "seeds": 5,
+        "win_rate": {
+          "median": 0.17321219226260257,
+          "min": 0.17045790251107829,
+          "max": 0.18742514970059881
+        },
+        "decided": {
+          "median": 3379,
+          "min": 3340,
+          "max": 3412
+        },
+        "by_query_interval_above_half": 0,
+        "by_query_interval_below_half": 5,
+        "interval_excludes_half": 5,
+        "ndcg@10": {
+          "median": 0.023807369183331567,
+          "min": 0.023352900698337863,
+          "max": 0.02408656359349275
+        }
+      },
+      {
+        "dataset": "nfcorpus",
+        "arm": "null",
+        "seeds": 5,
+        "win_rate": {
+          "median": 0.49769888231426695,
+          "min": 0.47697478991596637,
+          "max": 0.5110233629483383
+        },
+        "decided": {
+          "median": 3027,
+          "min": 2975,
+          "max": 3042
+        },
+        "by_query_interval_above_half": 0,
+        "by_query_interval_below_half": 2,
+        "interval_excludes_half": 2,
+        "ndcg@10": {
+          "median": 0.32064930019307614,
+          "min": 0.32064930019307614,
+          "max": 0.32064930019307614
+        }
+      },
+      {
+        "dataset": "nfcorpus",
+        "arm": "fair_pairs",
+        "seeds": 5,
+        "win_rate": {
+          "median": 0.5808186435613982,
+          "min": 0.5688622754491018,
+          "max": 0.6004693458492226
+        },
+        "decided": {
+          "median": 3340,
+          "min": 3322,
+          "max": 3409
+        },
+        "by_query_interval_above_half": 5,
+        "by_query_interval_below_half": 0,
+        "interval_excludes_half": 5,
+        "ndcg@10": {
+          "median": 0.36232423069300235,
+          "min": 0.3596863341140543,
+          "max": 0.3629077002128993
+        }
+      },
+      {
+        "dataset": "nfcorpus",
+        "arm": "skip_above",
+        "seeds": 5,
+        "win_rate": {
+          "median": 0.2803433984606276,
+          "min": 0.2639623750734862,
+          "max": 0.30493537015276145
+        },
+        "decided": {
+          "median": 3400,
+          "min": 3378,
+          "max": 3404
+        },
+        "by_query_interval_above_half": 0,
+        "by_query_interval_below_half": 5,
+        "interval_excludes_half": 5,
+        "ndcg@10": {
+          "median": 0.0782394772562852,
+          "min": 0.06626178622353775,
+          "max": 0.09711887236838163
+        }
+      }
+    ],
+    "requests": 507825,
+    "errors": 0
+  },
+  "cpu": "AMD EPYC 9V74 80-Core Processor",
+  "extension_build": "release"
+}

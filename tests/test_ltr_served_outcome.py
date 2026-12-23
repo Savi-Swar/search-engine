@@ -699,7 +699,9 @@ def test_the_prediction_is_frozen_and_the_draft_is_gone() -> None:
     assert PRED["status"] == "frozen" and PRED["frozen_on"] == "2026-12-23"
     assert "why_not_frozen" not in PRED
     assert not (RESULTS / "ltr_served_prediction_draft.json").exists()
-    assert not (RESULTS / "ltr_served.json").exists()  # no scored run yet
+    # the scored run came after the freeze; its files are pinned by
+    # test_the_committed_result_is_the_scored_jobs_merged_and_rescored
+    assert (RESULTS / "ltr_served.json").exists()
     for smoke in ("51276465179", "51277630129"):
         assert smoke in PRED["frozen"]
     assert "structure only" in PRED["frozen"] and "fb66f62" in PRED["frozen"]
@@ -1006,3 +1008,55 @@ def test_the_addendums_smoke_ran_at_its_parent_commit() -> None:
     assert s["commit"][:7] in ADDENDUM["scored_head"]
     assert sum(s["phase_seconds"].values()) < s["seconds"]["harness"] - s["seconds"]["prepare"]
     assert not (RESULTS / "ltr_served_freeze_dense_smoke.json").exists()
+
+
+SCORED_HEAD = "da6d7c41d17c56560389cd9ffd79e37d2759c98b"
+SCORED_FILES_SHA256 = {
+    # the two jobs' files as offload 51428783201 (SciFact) and 51428811347 (NFCorpus) wrote them
+    "ltr_served_scifact.json": "c80affbe235c46abd332b890164f97e5e77b0baa6c4ba4bf85689dde19e788d5",
+    "ltr_served_scifact_raw.json.gz": (
+        "fe9cca3b97860e7ecfa744e69dd8fced563b0c0e2a66ce9451d9cd68bc7ecf66"
+    ),
+    "ltr_served_nfcorpus.json": "498aa7474d61af441e2f4d0ee051f2824860e020ac4c86c9f317b9697f642b81",
+    "ltr_served_nfcorpus_raw.json.gz": (
+        "0fb074486c7744c464a9069a3ad7774b4d4e713a66172cd62482697b89e93ee9"
+    ),
+    # the merge of the two and its raw series (gzip with a header time, so rebuilt by content)
+    "ltr_served.json": "273e98091ded4fe53f904ec8ee5979f2f920aea6f443261b03033fb9984e3f04",
+    "ltr_served_raw.json.gz": "7d8290608b61d72e9f3f9896517b841efb8dd20adec44d1b60faf938c4db6d7d",
+}
+
+
+def test_the_committed_result_is_the_scored_jobs_merged_and_rescored(tmp_path: Path) -> None:
+    """The committed job files are the offload artifacts byte for byte; merging them
+    and scoring against the frozen prediction at the head Verifier 2 cleared gives the
+    committed merge and outcome, and the result counts."""
+    import gzip
+    import hashlib
+
+    results = RESULTS
+    sha = {n: hashlib.sha256((results / n).read_bytes()).hexdigest() for n in SCORED_FILES_SHA256}
+    assert sha == SCORED_FILES_SHA256
+    for name in (
+        "ltr_served_scifact.json",
+        "ltr_served_scifact_raw.json.gz",
+        "ltr_served_nfcorpus.json",
+        "ltr_served_nfcorpus_raw.json.gz",
+        "ltr_served_prediction.json",
+    ):
+        (tmp_path / name).write_bytes((results / name).read_bytes())
+    lsv.merge("ltr_served", ["ltr_served_scifact", "ltr_served_nfcorpus"], results=tmp_path)
+    assert (tmp_path / "ltr_served.json").read_bytes() == (results / "ltr_served.json").read_bytes()
+    with (
+        gzip.open(tmp_path / "ltr_served_raw.json.gz", "rb") as a,
+        gzip.open(results / "ltr_served_raw.json.gz", "rb") as b,
+    ):
+        assert a.read() == b.read()
+    lsv.outcome("ltr_served", None, tmp_path, SCORED_HEAD)
+    rescored = (tmp_path / "ltr_served_outcome.json").read_bytes()
+    assert rescored == (results / "ltr_served_outcome.json").read_bytes()
+    o = json.loads(rescored)
+    assert o["counts"] is True and o["validity"]["valid"] is True
+    assert o["validity"]["commit"] == SCORED_HEAD and o["validity"]["commit_dirty"] is False
+    assert o["held"] == 15 and o["missed"] == [] and o["not_called"] == []
+    assert o["row_decision"]["met"] is True and o["config_check"] == []
