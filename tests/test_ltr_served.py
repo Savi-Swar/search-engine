@@ -1277,24 +1277,27 @@ def test_a_search_answered_without_a_presentation_is_an_error(tiny_world, monkey
     assert row["model_sha256"] is None and row["training"]["presentations"] == 0
 
 
-def strip_query_id(monkeypatch) -> None:
-    """Every /search answer arrives as a 200 without its query_id."""
+def spoil_search_answers(monkeypatch, how: str) -> None:
+    """Every /search answer arrives as a 200 without its query_id, or as an
+    interleaving of another pair."""
     real = lsv.Client.call
 
     def call(self, method, path, body=None):
         r = real(self, method, path, body)
         if path.startswith("/search") and r is not None:
-            r["query_id"] = None
+            if how == "no_query_id":
+                r["query_id"] = None
+            else:
+                r["interleave"] = ["dense", "bm25"]
         return r
 
     monkeypatch.setattr(lsv.Client, "call", call)
 
 
+@pytest.mark.parametrize("how", ["no_query_id", "other_pair"])
 @pytest.mark.parametrize("phase", ["log", "test"])
-def test_a_200_without_a_query_id_is_an_error_in_both_phases(
-    tiny_world, monkeypatch, phase
-) -> None:
-    strip_query_id(monkeypatch)
+def test_an_answer_that_is_not_the_phases_is_an_error(tiny_world, monkeypatch, phase, how) -> None:
+    spoil_search_answers(monkeypatch, how)
     if phase == "log":
         row = lsv.log_phase(tiny_world, 7, "fair_pairs", 20, CLICK, tiny_world["work"])
     else:
