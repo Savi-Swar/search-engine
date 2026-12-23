@@ -969,7 +969,10 @@ def test_the_scorer_reads_the_tiny_run(tiny_run, tmp_path) -> None:
     assert claims["served_equals_in_process"]["held"]
     # the tiny dataset has no committed reference and is neither scifact nor nfcorpus
     for cid in ("offline_is_published_bm25", "near_sim_nfcorpus", "near_sim_scifact"):
-        assert claims[cid]["value"] is None and not claims[cid]["held"]
+        assert claims[cid]["value"] is None and claims[cid]["held"] is None
+        assert cid in out["not_called"] and cid not in out["missed"]
+    # so the row, which reads both near_sim claims, is not called
+    assert out["row_decision"]["met"] is None
     for cid in ("null_centred", "null_intervals", "skip_above_reverses", "ndcg_gain"):
         assert claims[cid]["value"] is not None
 

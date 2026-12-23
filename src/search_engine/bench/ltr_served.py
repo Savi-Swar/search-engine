@@ -58,9 +58,12 @@ commit it ran at (``util.run_commit``: ``git rev-parse HEAD`` and whether a
 tracked file differed from it) and its own options (``config``).
 
 ``outcome`` scores a merged run against the frozen
-``results/ltr_served_prediction.json``: every claim's value and whether it
-held (a planned dataset, seed or phase that is missing makes every claim
-reading that dataset not held), ``config_check`` (differences from the frozen
+``results/ltr_served_prediction.json`` (with its dated addendum): every
+claim's value and whether it held. A claim with no value (a planned dataset,
+seed or phase that is missing makes every claim reading that dataset
+valueless) is not called: ``held`` None, listed in ``not_called``, never in
+``missed``; ``row_decision.met`` is None when a row claim is not called or the
+file does not count. Then ``config_check`` (differences from the frozen
 commands, read by this harness's own parser), and ``validity``: the file is
 the scored run only with no config difference, every planned dataset and
 seed there, and every job at the cleared head (``--cleared-head``, a full
@@ -942,8 +945,9 @@ def readable(run: dict, prediction: dict) -> tuple[dict, set[str]]:
 
 def claim_list(run: dict, prediction: dict) -> list[dict]:
     """Every claim's value, bound and whether it held. Only planned rows are
-    read; a dataset with anything missing (``missing_cells``) makes every
-    claim that reads it missing, and a missing value never holds."""
+    read; a dataset with anything missing (``missing_cells``) leaves every
+    claim that reads it without a value, and a claim without a value is not
+    called: ``held`` is None, neither held nor missed."""
     check_claims(prediction)
     cells = {(d, s) for d, s, _ in plan_cells(prediction)}
     kept, bad = readable(run, prediction)
@@ -953,7 +957,7 @@ def claim_list(run: dict, prediction: dict) -> list[dict]:
     for cid, what, op, bound in CLAIMS:
         reads = {DATASET_OF[cid]} if cid in DATASET_OF else {c[0] for c in cells}
         v = None if reads & bad else values[cid]
-        held = v is not None and OPS[op](v, bound)
+        held = None if v is None else OPS[op](v, bound)
         out.append(
             {
                 "id": cid,
@@ -1040,6 +1044,14 @@ def validity(
     }
 
 
+def row_met(by: Mapping[str, dict], counts: bool) -> bool | None:
+    """The row decision: None (not called) when the file does not count or
+    any row claim has no value, else whether every row claim held."""
+    if not counts or any(by[c]["held"] is None for c in ROW):
+        return None
+    return all(by[c]["held"] is True for c in ROW)
+
+
 def score(run: dict, prediction: dict, cleared_head: str | None = None) -> dict[str, Any]:
     claims = claim_list(run, prediction)
     by = {c["id"]: c for c in claims}
@@ -1048,10 +1060,12 @@ def score(run: dict, prediction: dict, cleared_head: str | None = None) -> dict[
     valid = validity(run, issues, gaps, cleared_head)
     return {
         "claims": claims,
-        "held": sum(c["held"] for c in claims),
+        "held": sum(c["held"] is True for c in claims),
         "of": len(claims),
-        "missed": [c["id"] for c in claims if not c["held"]],
-        "row_decision": {"met_if_all_hold": ROW, "met": all(by[c]["held"] for c in ROW)},
+        "missed": [c["id"] for c in claims if c["held"] is False],
+        # no value: a planned dataset, seed or phase is missing (see missing)
+        "not_called": [c["id"] for c in claims if c["held"] is None],
+        "row_decision": {"met_if_all_hold": ROW, "met": row_met(by, valid["valid"])},
         # whether this file is the scored run at all (validity.valid)
         "counts": valid["valid"],
         "missing": gaps,
@@ -1220,6 +1234,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         out = outcome(a.name, a.prediction, a.results_dir, a.cleared_head)
         print(
             f"{out['held']} of {out['of']} held; missed {out['missed']}; "
+            f"not called {out['not_called']}; "
             f"row met {out['row_decision']['met']}; counts {out['counts']}"
         )
         return

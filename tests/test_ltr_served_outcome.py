@@ -116,16 +116,21 @@ def claims(run: dict, prediction: dict = PRED) -> dict[str, dict]:
 
 
 def missed(run: dict) -> set[str]:
-    return {cid for cid, c in claims(run).items() if not c["held"]}
+    return {cid for cid, c in claims(run).items() if c["held"] is False}
+
+
+def not_called(run: dict) -> set[str]:
+    return {cid for cid, c in claims(run).items() if c["held"] is None}
 
 
 # --- claims -------------------------------------------------------------------------
 
 
 def test_the_scorer_holds_a_run_that_matches_ltr_sim() -> None:
-    assert missed(fake_run()) == set()
+    assert missed(fake_run()) == set() and not_called(fake_run()) == set()
     out = lsv.score(fake_run(), PRED, HEAD)
-    assert out["held"] == out["of"] == len(lsv.CLAIMS) and out["row_decision"]["met"]
+    assert out["held"] == out["of"] == len(lsv.CLAIMS) and out["row_decision"]["met"] is True
+    assert out["missed"] == out["not_called"] == []
     assert out["counts"] is True and out["validity"]["reasons"] == []
 
 
@@ -227,32 +232,100 @@ def drop(run: dict, dataset: str, seed: int, *path: str) -> dict:
         (lambda r: r["data"]["scifact"].pop("bm25_reference_ndcg@10") and r, "data missing"),
     ],
 )
-def test_a_missing_seed_phase_or_value_makes_its_dataset_not_held(change, gap) -> None:
+def test_a_missing_seed_phase_or_value_leaves_its_dataset_not_called(change, gap) -> None:
     run = change(fake_run())
     gaps = lsv.missing_cells(run, PRED)
     assert len(gaps) == 1 and gap in gaps[0], gaps
     got = claims(run)
-    # every claim reading SciFact (all but NFCorpus's own) is missing, not held
+    # every claim reading SciFact (all but NFCorpus's own) is not called:
+    # neither held nor missed
     for cid in ALL - NFCORPUS_ONLY:
-        assert got[cid]["value"] is None and not got[cid]["held"], cid
+        assert got[cid]["value"] is None and got[cid]["held"] is None, cid
     for cid in NFCORPUS_ONLY:
-        assert got[cid]["held"], cid
+        assert got[cid]["held"] is True, cid
     out = lsv.score(run, PRED, HEAD)
     assert out["counts"] is False and any(gap in x for x in out["validity"]["reasons"])
+    assert out["missed"] == [] and set(out["not_called"]) == ALL - NFCORPUS_ONLY
+    assert out["held"] == len(NFCORPUS_ONLY) and out["row_decision"]["met"] is None
 
 
 def test_a_whole_missing_dataset_leaves_only_the_others_own_claims() -> None:
     run = fake_run()
     run["runs"] = [r for r in run["runs"] if r["dataset"] == "scifact"]
     del run["data"]["nfcorpus"]
-    assert missed(run) == ALL - SCIFACT_ONLY
+    assert not_called(run) == ALL - SCIFACT_ONLY and missed(run) == set()
     assert len(lsv.missing_cells(run, PRED)) == 6  # its data and five seeds
 
 
 def test_an_empty_run_holds_nothing() -> None:
     run = fake_run(runs=[], data={})
-    assert missed(run) == ALL
-    assert lsv.score(run, PRED, HEAD)["counts"] is False
+    assert not_called(run) == ALL and missed(run) == set()
+    out = lsv.score(run, PRED, HEAD)
+    assert out["counts"] is False and out["held"] == 0 and out["missed"] == []
+    assert out["row_decision"]["met"] is None
+
+
+ROW = set(lsv.ROW)
+
+
+def score_with(monkeypatch, values: dict, head: str | None = HEAD, **run_over) -> dict:
+    monkeypatch.setattr(lsv, "claim_values", lambda run: values)
+    return lsv.score(fake_run(**run_over), PRED, head)
+
+
+def test_the_frozen_row_is_the_eight_claims() -> None:
+    assert lsv.ROW == [
+        "split_disjoint",
+        "zero_errors",
+        "served_model_is_trained",
+        "served_equals_in_process",
+        "null_centred",
+        "near_sim_nfcorpus",
+        "near_sim_scifact",
+        "served_beats_offline",
+    ]
+
+
+@pytest.mark.parametrize("cid", [c[0] for c in lsv.CLAIMS])
+def test_the_row_is_met_unless_one_of_its_own_claims_fails(cid, monkeypatch) -> None:
+    """Each row claim failing alone fails the row; each other claim failing
+    alone leaves it met."""
+    op, bound = {c[0]: (c[2], c[3]) for c in lsv.CLAIMS}[cid]
+    out = score_with(monkeypatch, {**base_values(), cid: outside_and_inside(op, bound)[0]})
+    assert out["missed"] == [cid] and out["counts"] is True
+    assert out["row_decision"]["met"] is (cid not in ROW)
+
+
+@pytest.mark.parametrize("cid", [c[0] for c in lsv.CLAIMS])
+def test_a_claim_without_a_value_is_not_called_and_so_is_a_row_it_is_in(cid, monkeypatch) -> None:
+    out = score_with(monkeypatch, {**base_values(), cid: None})
+    (c,) = [c for c in out["claims"] if c["id"] == cid]
+    assert c["value"] is None and c["held"] is None
+    assert out["not_called"] == [cid] and out["missed"] == []
+    assert out["held"] == len(lsv.CLAIMS) - 1
+    assert out["row_decision"]["met"] is (None if cid in ROW else True)
+
+
+def test_a_missing_row_value_beats_a_failed_one(monkeypatch) -> None:
+    """A row with one claim failed and another not called is not called."""
+    values = {**base_values(), "zero_errors": 1, "near_sim_scifact": None}
+    out = score_with(monkeypatch, values)
+    assert out["missed"] == ["zero_errors"] and out["not_called"] == ["near_sim_scifact"]
+    assert out["row_decision"]["met"] is None
+
+
+@pytest.mark.parametrize(
+    "head, over",
+    [(None, {}), ("cd" * 20, {}), (HEAD, {"commit_dirty": True}), (HEAD, {"commit_dirty": None})],
+)
+def test_the_row_is_not_called_when_the_file_does_not_count(head, over, monkeypatch) -> None:
+    """Every claim holds, but the run is not the cleared, clean one."""
+    out = score_with(monkeypatch, base_values(), head, **over)
+    assert out["held"] == out["of"] and out["missed"] == out["not_called"] == []
+    assert out["counts"] is False and out["row_decision"]["met"] is None
+    # and a failed row claim does not turn it into False either
+    values = {**base_values(), "split_disjoint": 1}
+    assert score_with(monkeypatch, values, head, **over)["row_decision"]["met"] is None
 
 
 def test_rows_outside_the_plan_are_not_read() -> None:
@@ -428,11 +501,12 @@ def test_the_frozen_commands_parse_as_the_harness_reads_them() -> None:
     assert lsv.plan_cells(PRED) == [(d, s, s == 17) for d in DATASETS for s in (17, 18, 19, 20, 21)]
 
 
-def test_counts_never_changes_a_claim() -> None:
+def test_counts_never_changes_a_claim_only_whether_the_row_is_called() -> None:
     a = lsv.score(fake_run(), PRED, HEAD)
     b = lsv.score(fake_run(commit_dirty=True), PRED, "cd" * 20)
-    assert a["claims"] == b["claims"] and a["row_decision"] == b["row_decision"]
+    assert a["claims"] == b["claims"] and a["held"] == b["held"]
     assert a["counts"] and not b["counts"]
+    assert a["row_decision"]["met"] is True and b["row_decision"]["met"] is None
 
 
 # --- merge -------------------------------------------------------------------------
@@ -582,14 +656,14 @@ def test_the_outcome_command_keeps_prose_and_runs_as_a_subprocess(tmp_path) -> N
     (tmp_path / "x_outcome.json").write_text(json.dumps({**prose, "junk": 1}))
     p = run_outcome(tmp_path, "--results-dir", str(tmp_path), "--cleared-head", HEAD)
     n = len(lsv.CLAIMS)
-    assert p.stdout.startswith(f"{n} of {n} held; missed []; row met True; counts True")
+    assert p.stdout == f"{n} of {n} held; missed []; not called []; row met True; counts True\n"
     out = json.loads((tmp_path / "x_outcome.json").read_text())
     assert {k: out[k] for k in lsv.PROSE} == prose and "junk" not in out
     assert out["prediction"] == "ltr_served_prediction.json"
     assert out["validity"]["cleared_head"] == HEAD and out["counts"] is True
     # without the head it is scored the same and does not count
     p = run_outcome(tmp_path, "--results-dir", str(tmp_path))
-    assert p.stdout.endswith("counts False\n")
+    assert p.stdout == f"{n} of {n} held; missed []; not called []; row met None; counts False\n"
     out2 = json.loads((tmp_path / "x_outcome.json").read_text())
     assert out2["claims"] == out["claims"] and out2["counts"] is False
     assert {k: out2[k] for k in lsv.PROSE} == prose
