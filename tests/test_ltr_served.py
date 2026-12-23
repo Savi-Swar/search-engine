@@ -297,6 +297,59 @@ def test_the_server_features_are_ltr_sims(corpus, tmp_path) -> None:
             assert np.array_equal(feats[c.doc_id], c.features)
 
 
+class FakeEncoder:
+    """Bag-of-words vectors, so a dense list means something without a model."""
+
+    def encode(self, texts, batch_size: int = 128, query: bool = False) -> np.ndarray:
+        import zlib
+
+        out = np.zeros((len(texts), 32), dtype=np.float32)
+        for i, t in enumerate(texts):
+            for w in t.lower().split():
+                out[i, zlib.crc32(w.encode()) % 32] += 1.0
+            out[i] /= np.linalg.norm(out[i]) or 1.0
+        return out
+
+
+def test_the_dense_features_are_an_exact_search(corpus, tmp_path) -> None:
+    """With ``ltr_features="dense"`` the pool adds the exact top 50 by cosine
+    (ltr_sim's ``exact_top``), up to float32 rounding of the score."""
+    from search_engine import Hnsw
+    from search_engine.bench.ltr_sim import exact_top
+
+    ids = list(corpus["docs"])
+    enc = FakeEncoder()
+    emb = enc.encode([corpus["docs"][i] for i in ids])
+    e = engine(
+        corpus,
+        tmp_path,
+        dense=Hnsw(emb),
+        dense_ids=ids,
+        encoder=enc,
+        fair_pairs="swap",
+        ltr_features="dense",
+    )
+    assert e.ltr_feature_set == "dense"
+    titles = {
+        i: json.loads(x)["title"]
+        for i, x in zip(ids, (corpus["dir"] / "corpus.jsonl").read_text().splitlines(), strict=True)
+    }
+    lengths = {i: len(t.split()) for i, t in corpus["docs"].items()}
+    tops = exact_top(emb, enc.encode(QUERIES, query=True), 50)
+    for q, top in zip(QUERIES, tops, strict=True):
+        lists = {
+            "bm25": corpus["ix"].search(q, 50),
+            "bm25_b0": corpus["ix0"].search(q, 50),
+            "dense": [(ids[j], s) for j, s in top],
+        }
+        want = candidates(q, lists, titles, lengths, 50)
+        _, feats = e.ltr_pool(q)
+        assert set(feats) == {c.doc_id for c in want}
+        for c in want:
+            assert feats[c.doc_id] == pytest.approx(c.features, abs=1e-6)
+        assert any(feats[c.doc_id][3] > 0 for c in want)
+
+
 # --- the model ---------------------------------------------------------------------
 
 
