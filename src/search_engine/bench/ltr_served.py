@@ -1,8 +1,12 @@
 """The click-trained ranker served: FairPairs logging, training and
 interleaving over HTTP, with simulated users.
 
-    uv run --group bench python -m search_engine.bench.ltr_served scifact nfcorpus \\
-        --dense scifact nfcorpus --seeds 5 --out ltr_served
+    uv run --group bench python -m search_engine.bench.ltr_served scifact \\
+        --dense scifact --seeds 5 --out ltr_served_scifact     # one runner job
+    uv run --group bench python -m search_engine.bench.ltr_served nfcorpus \\
+        --dense nfcorpus --seeds 5 --out ltr_served_nfcorpus   # another
+    uv run python -m search_engine.bench.ltr_served merge ltr_served \\
+        ltr_served_scifact ltr_served_nfcorpus
     uv run python -m search_engine.bench.ltr_served outcome ltr_served [DIR]
 
 Simulated users, not real traffic: the users' clicks come from the BEIR qrels
@@ -823,8 +827,67 @@ def persist(name: str, payload: dict, raw: dict) -> Path:
     return path
 
 
+# settings every part of a merged run must share
+SHARED = ("scope", "offline_ranker", "click_model", "features", "shown", "train_users")
+SHARED += ("test_users", "seeds", "twin_seeds", "limit")
+
+
+def merge(out: str, parts: Sequence[str], results: Path | None = None) -> Path:
+    """Join the per-dataset runs (one runner job each) into ``<out>.json``:
+    the same settings in every part, no dataset twice; each part's machine is
+    kept under ``machines``, and the summary is recomputed. The raw files are
+    joined the same way."""
+    from search_engine.bench.util import RESULTS_DIR
+
+    res = results or RESULTS_DIR
+    runs = [json.loads((res / f"{n}.json").read_text()) for n in parts]
+    if not runs:
+        raise ValueError("nothing to merge")
+    for n, r in zip(parts, runs, strict=True):
+        differ = [k for k in SHARED if r.get(k) != runs[0].get(k)]
+        if differ:
+            raise ValueError(f"{n} differs from {parts[0]} in {differ}")
+    seen: dict[str, str] = {}
+    for n, r in zip(parts, runs, strict=True):
+        for d in r["datasets"]:
+            if d in seen:
+                raise ValueError(f"{d} is in both {seen[d]} and {n}")
+            seen[d] = n
+    merged = {k: runs[0][k] for k in SHARED}
+    merged.update(
+        {
+            "parts": list(parts),
+            "machine": runs[0]["machine"],
+            "machines": {n: r["machine"] for n, r in zip(parts, runs, strict=True)},
+            "where": [r.get("where") for r in runs],
+            "datasets": [d for r in runs for d in r["datasets"]],
+            "dense_datasets": sorted(d for r in runs for d in r["dense_datasets"]),
+            "encoder": next((r["encoder"] for r in runs if r.get("encoder")), None),
+            "data": {d: v for r in runs for d, v in r["data"].items()},
+            "runs": [row for r in runs for row in r["runs"]],
+        }
+    )
+    merged["summary"] = summary(merged)
+    path = res / f"{out}.json"
+    path.write_text(json.dumps(merged, indent=2) + "\n")
+    raw: dict = {}
+    for n in parts:
+        rp = res / f"{n}_raw.json.gz"
+        if rp.exists():
+            with gzip.open(rp, "rt") as f:
+                raw.update(json.load(f)["wins_by_query"])
+    with gzip.open(res / f"{out}_raw.json.gz", "wt") as f:
+        json.dump({"wins_by_query": raw, "columns": ["team_a", "team_b"]}, f)
+    return path
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["merge"]:
+        if len(argv) < 3:
+            raise SystemExit("usage: ltr_served merge OUT PART [PART ...]")
+        print(f"wrote {merge(argv[1], argv[2:])}")
+        return
     if argv[:1] == ["outcome"]:
         rest = argv[1:]
         o = outcome(rest[0] if rest else "ltr_served", Path(rest[1]) if len(rest) > 1 else None)

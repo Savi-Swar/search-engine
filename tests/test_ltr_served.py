@@ -979,12 +979,81 @@ def test_the_draft_basis_is_ltr_sims_committed_outcome(draft) -> None:
         assert bounds[mine] == ltr_sim_bounds[theirs], mine
 
 
-def test_the_draft_command_is_the_harness_command(draft) -> None:
-    cmd = draft["run"]["command"]
-    assert "python -m search_engine.bench.ltr_served scifact nfcorpus" in cmd
-    assert "--dense scifact nfcorpus" in cmd and "--seeds 5 --seed 17" in cmd
-    assert "--train-users 5000 --test-users 5000" in cmd and "--twin-seeds 1" in cmd
-    assert draft["run"]["expected_job_minutes"]["ltr_sim_job_seconds"] == 1013
+def test_the_draft_command_is_one_harness_job_per_dataset(draft) -> None:
+    run = draft["run"]
+    assert len(run["command"]) == 2
+    for cmd, d in zip(run["command"], ("scifact", "nfcorpus"), strict=True):
+        assert cmd.startswith("uv sync --group bench && ")
+        assert f"python -m search_engine.bench.ltr_served {d} --dense {d} " in cmd
+        assert "--seeds 5 --seed 17 --twin-seeds 1" in cmd
+        assert "--train-users 5000 --test-users 5000" in cmd and cmd.endswith(
+            f"--out ltr_served_{d}"
+        )
+        est = run["expected_job_minutes"][d]
+        assert est["range"][0] <= est["estimate"] <= est["range"][1]
+    assert run["merge"].endswith("merge ltr_served ltr_served_scifact ltr_served_nfcorpus")
+    assert run["expected_job_minutes"]["ltr_sim_job_seconds"] == 1013
+    assert run["expected_job_minutes"]["encode_seconds"] == {
+        d: round(basis_numbers()[f"{d}_encode_seconds"]) for d in ("scifact", "nfcorpus")
+    }
+
+
+def part(dataset: str, **over) -> dict:
+    """One job's results file: a dataset's rows from ``fake_run``."""
+    run = fake_run()
+    shared = {
+        "scope": "simulated users on BEIR qrels over HTTP, not real traffic",
+        "offline_ranker": "our BM25, k1 = 0.9, b = 0.4, top 10",
+        "click_model": {"cascade": True},
+        "features": list(FEATURES),
+        "shown": 10,
+        "train_users": 5000,
+        "test_users": 5000,
+        "seeds": [17, 18, 19, 20, 21],
+        "twin_seeds": [17],
+        "limit": None,
+    }
+    out = {
+        **shared,
+        "machine": {"cpu": dataset},
+        "where": "runner",
+        "datasets": [dataset],
+        "dense_datasets": [dataset],
+        "encoder": {"model": "m"},
+        "data": {dataset: run["data"][dataset]},
+        "runs": [r for r in run["runs"] if r["dataset"] == dataset],
+    }
+    out.update(over)
+    return out
+
+
+def test_merge_joins_one_job_per_dataset_and_scores_as_one_run(tmp_path) -> None:
+    import gzip
+
+    for d in ("scifact", "nfcorpus"):
+        (tmp_path / f"p_{d}.json").write_text(json.dumps(part(d)))
+        with gzip.open(tmp_path / f"p_{d}_raw.json.gz", "wt") as f:
+            json.dump({"wins_by_query": {f"{d}/null/17": {"q": [1, 0]}}}, f)
+    lsv.merge("m", ["p_scifact", "p_nfcorpus"], tmp_path)
+    m = json.loads((tmp_path / "m.json").read_text())
+    assert m["datasets"] == ["scifact", "nfcorpus"] and len(m["runs"]) == 10
+    assert m["machines"] == {"p_scifact": {"cpu": "scifact"}, "p_nfcorpus": {"cpu": "nfcorpus"}}
+    assert lsv.score(m) == lsv.score(fake_run())
+    with gzip.open(tmp_path / "m_raw.json.gz", "rt") as f:
+        assert set(json.load(f)["wins_by_query"]) == {"scifact/null/17", "nfcorpus/null/17"}
+    out = lsv.outcome("m", tmp_path)
+    assert out["held"] == out["of"]
+
+
+def test_merge_refuses_parts_that_differ_or_repeat_a_dataset(tmp_path) -> None:
+    (tmp_path / "a.json").write_text(json.dumps(part("scifact")))
+    (tmp_path / "b.json").write_text(json.dumps(part("nfcorpus", seeds=[17])))
+    (tmp_path / "c.json").write_text(json.dumps(part("scifact", machine={"cpu": "x"})))
+    with pytest.raises(ValueError, match="differs from a in \\['seeds'\\]"):
+        lsv.merge("m", ["a", "b"], tmp_path)
+    with pytest.raises(ValueError, match="scifact is in both a and c"):
+        lsv.merge("m", ["a", "c"], tmp_path)
+    assert not (tmp_path / "m.json").exists()
 
 
 # --- the harness's own checks ----------------------------------------------------------

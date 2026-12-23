@@ -52,19 +52,36 @@
   "with_ltr_sim": "In distribution, not draw for draw. Same click model, features, pair rules, training settings, query split and traffic; but the server's coin (swaps, team draft) is its own stream where ltr_sim drew it from the users' stream, the dense list comes from Hnsw.brute_force_batch over float32 rows with the query encoded alone, not a batched numpy product, and the interleaved offline list is a top-10 search, not the top-50 prefix. So the served medians are another sample of the same quantity: within about ltr_sim's seed range of its medians."
  },
  "run": {
-  "command": "uv sync --group bench && uv run --no-sync python -m search_engine.bench.ltr_served scifact nfcorpus --dense scifact nfcorpus --seeds 5 --seed 17 --twin-seeds 1 --train-users 5000 --test-users 5000 --out ltr_served",
+  "command": [
+   "uv sync --group bench && uv run --no-sync python -m search_engine.bench.ltr_served scifact --dense scifact --seeds 5 --seed 17 --twin-seeds 1 --train-users 5000 --test-users 5000 --out ltr_served_scifact",
+   "uv sync --group bench && uv run --no-sync python -m search_engine.bench.ltr_served nfcorpus --dense nfcorpus --seeds 5 --seed 17 --twin-seeds 1 --train-users 5000 --test-users 5000 --out ltr_served_nfcorpus"
+  ],
   "where": "one GitHub Actions ubuntu-latest runner (4 vCPUs, 16 GB, no GPU) through ~/Projects/bin/offload; nothing is timed and no claim reads a time.",
-  "requests_expected": "about 50,000 a dataset and seed (5,000 searches and about 5,000 clicks in each of 2 logging and 3 test phases, plus the nDCG searches), 500,000 in all",
+  "requests_expected": "about 50,000 a seed in each job (5,000 searches and about 5,000 clicks in each of 2 logging and 3 test phases, plus the nDCG searches), about 250,000 a job",
   "expected_job_minutes": {
-   "estimate": 45,
-   "range": [
-    35,
-    75
-   ],
+   "scifact": {
+    "estimate": 23,
+    "range": [
+     17,
+     30
+    ]
+   },
+   "nfcorpus": {
+    "estimate": 24,
+    "range": [
+     18,
+     32
+    ]
+   },
    "ltr_sim_job_seconds": 1013,
-   "encode_seconds": 856,
-   "reasoning": "ltr_sim's job took 1,013 s, 856 s of it encoding the two corpora (505 s SciFact, 351 s NFCorpus), which this run repeats. On top: about 500,000 HTTP requests at an assumed 1 to 2 ms each (one uvicorn worker served /suggest at 1,827 q/s on the same CPU, results/suggest_served_outcome.json; a search and a Python client cost more), 500 to 1,000 s; query encodes on the servers' cache misses, about 36,000 at an assumed 10 to 20 ms; 50 server starts and 10 in-process engines that each load the encoder, 5 to 10 s each; the in-process twin, about a tenth more. None of these per-request costs is measured; the range covers them. Over the 10-minute guideline for an offload job: either run it as one job with -t 90, or as two jobs, one dataset each (about 25 and 22 minutes, each with its own encode)."
-  }
+   "encode_seconds": {
+    "scifact": 505,
+    "nfcorpus": 351
+   },
+   "reasoning": "ltr_sim's single job took 1,013 s, of which encoding took 505 s for SciFact and 351 s for NFCorpus; each job here repeats its own dataset's encode. On top, per job: installing the bench group (torch), about 1 to 2 minutes; about 250,000 HTTP requests at an assumed 1 to 2 ms each (one uvicorn worker served /suggest at 1,827 q/s on an EPYC 7763, results/suggest_served_outcome.json; a search and a Python client cost more), 250 to 500 s; query encodes on the servers' cache misses at an assumed 10 to 20 ms, about 11,000 for SciFact (807 train and 300 test queries) and 25,000 for NFCorpus (2,586 and 323), so 110 to 220 s and 250 to 500 s; 25 server starts that each load the encoder, 5 to 10 s each; the in-process rerun of the first seed, about a tenth more. None of these per-request costs is measured: the ranges cover them, and the NFCorpus range's top passes 30 minutes only if every cost sits at its assumed top. -t 45 leaves room for both."
+  },
+  "jobs": "one runner job per dataset, each command on its own offload run with -t 45; the two results files are joined by the merge command and scored together",
+  "merge": "uv run --no-sync python -m search_engine.bench.ltr_served merge ltr_served ltr_served_scifact ltr_served_nfcorpus"
  },
  "basis": {
   "sources": [
@@ -201,7 +218,7 @@
    "basis": "ltr_sim's dense fair-pairs nDCG@10 gain medians: SciFact 0.0494, NFCorpus 0.0429; bound as ltr_sim's ndcg_gain_dense (0.02)."
   }
  ],
- "scored_by": "python -m search_engine.bench.ltr_served outcome ltr_served (ltr_served.CLAIMS and score, committed with this file)",
+ "scored_by": "python -m search_engine.bench.ltr_served merge ltr_served ltr_served_scifact ltr_served_nfcorpus, then python -m search_engine.bench.ltr_served outcome ltr_served (ltr_served.CLAIMS and score, committed with this file)",
  "decisions": [
   "If split_disjoint, zero_errors, served_model_is_trained or served_equals_in_process fails, the served path is wrong: no win rate is reported until it is fixed.",
   "If null_centred or null_intervals fails, the harness's interleaving over HTTP is biased: look at the server's coin and the team credit before anything else.",
