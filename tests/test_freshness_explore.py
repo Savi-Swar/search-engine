@@ -394,6 +394,28 @@ def test_search_schedule_is_poisson_inside_the_window() -> None:
     assert fx.search_schedule(random.Random(1), 50.0, 4.0) == t
 
 
+def test_finish_searches_waits_for_the_last_schedule_and_every_answer() -> None:
+    """A search due at 0.3 s whose answer takes 0.4 s: finishing at 0.1 s into
+    a 0.35 s window still waits for it to be sent and answered."""
+    import threading
+    import time
+
+    run = fx.Run(port=1, t0=time.perf_counter())
+    done: list[float] = []
+    stop = threading.Event()
+
+    def slow(c, i):
+        time.sleep(0.4)
+        done.append(run.now())
+
+    ts = fx.open_loop(run, [0.05, 0.3], slow, 2, stop)
+    time.sleep(0.1)
+    fx.finish_searches(run, ts, 0.35)
+    assert len(done) == 2 and min(done) >= 0.4 and max(done) >= 0.7
+    assert not any(t.is_alive() for t in ts)
+    assert not stop.is_set()  # finishing never stops the dispatcher early
+
+
 def test_a_search_to_a_silent_server_is_a_timeout_in_the_summary() -> None:
     import argparse
     import socket
@@ -406,6 +428,7 @@ def test_a_search_to_a_silent_server_is_a_timeout_in_the_summary() -> None:
         run = fx.Run(port=silent.getsockname()[1], t0=time.perf_counter())
         searches: list[list] = [[], []]
         search = fx.background_search(run, [0.0, 0.1], ["graph", "index"], searches)
+        assert fx.Client(run.port).timeout == fx.CLIENT_TIMEOUT_S == 120.0
         c = fx.Client(run.port, timeout=0.6)
         th = threading.Thread(target=search, args=(c, 0))
         th.start()
