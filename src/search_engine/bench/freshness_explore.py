@@ -257,8 +257,9 @@ def reap(p: subprocess.Popen) -> None:
 class Client:
     """One keep-alive HTTP connection (one per thread)."""
 
-    def __init__(self, port: int, timeout: float = CLIENT_TIMEOUT_S) -> None:
-        self.port, self.timeout = port, timeout
+    def __init__(self, port: int, timeout: float | None = None) -> None:
+        self.port = port
+        self.timeout = CLIENT_TIMEOUT_S if timeout is None else timeout
         self.conn: http.client.HTTPConnection | None = None
 
     def request(self, method: str, path: str, body: Any = None) -> tuple[int, Any]:
@@ -487,26 +488,10 @@ def run_arm(
                 run.events.append(ev)
 
     write.__name__ = "write"
-    s_times: list[float] = []
-    if arm.search_rate > 0:
-        # Poisson arrivals at the stated rate, inside the write window only
-        # (the loop used to append the first arrival past it, which a short
-        # drain never sent)
-        t = rng.expovariate(arm.search_rate)
-        while t < args.seconds:
-            s_times.append(t)
-            t += rng.expovariate(arm.search_rate)
-    searches: list[list[float]] = [[] for _ in s_times]
+    s_times = search_schedule(rng, arm.search_rate, args.seconds)
+    searches: list[list[Any]] = [[] for _ in s_times]
     s_queries = [rng.choice(queries) for _ in s_times]
-
-    def search(c: Client, i: int) -> None:
-        t = run.now()
-        status = search_status(c, "/search?" + urllib.parse.urlencode({"q": s_queries[i], "k": 10}))
-        if not isinstance(status, int):
-            run.error("search")  # as before, when the exception reached open_loop
-        searches[i] = [s_times[i], t, run.now(), status]
-
-    search.__name__ = "search"
+    search = background_search(run, s_times, s_queries, searches)
 
     def refresher() -> None:
         c = Client(port)
@@ -613,9 +598,14 @@ def run_arm(
     deadline = writes_done + args.drain
     while not run.stop_all.is_set() and run.now() < deadline:
         time.sleep(0.05)
+    # The writers end at their last write, before the window does; searches
+    # scheduled after it must still go out. Wait for the search dispatcher to
+    # pass its last scheduled time, then for every sent search's answer (or
+    # its timeout, after the client's one reconnect), and only then stop.
+    finish_searches(run, s_threads, args.seconds)
     stop_search.set()
     run.stop_all.set()
-    for t in s_threads + aux:
+    for t in aux:
         t.join(30)
 
     # After the window: what the server's own timer and merge thread did (the
@@ -646,6 +636,38 @@ def run_arm(
     return row
 
 
+def search_schedule(rng: random.Random, rate: float, seconds: float) -> list[float]:
+    """Poisson arrivals at ``rate`` a second, inside the write window
+    ``[0, seconds)`` only (none for rate 0)."""
+    times: list[float] = []
+    if rate > 0:
+        t = rng.expovariate(rate)
+        while t < seconds:
+            times.append(t)
+            t += rng.expovariate(rate)
+    return times
+
+
+def background_search(
+    run: Run, s_times: list[float], s_queries: list[str], searches: list[list[Any]]
+) -> Callable[[Client, int], None]:
+    """The open-loop work for background search ``i``: its row is
+    ``[scheduled, sent, received, status]``, marked ``"in_flight"`` (received
+    None) from its send until its answer, so a search still waiting when the
+    block is summarized is not mistaken for one never sent."""
+
+    def search(c: Client, i: int) -> None:
+        t = run.now()
+        searches[i] = [s_times[i], t, None, "in_flight"]
+        status = search_status(c, "/search?" + urllib.parse.urlencode({"q": s_queries[i], "k": 10}))
+        if not isinstance(status, int):
+            run.error("search")  # as before, when the exception reached open_loop
+        searches[i] = [s_times[i], t, run.now(), status]
+
+    search.__name__ = "search"
+    return search
+
+
 def search_status(c: Client, path: str) -> int | str:
     """One background search's HTTP status, or ``"timeout"`` (no answer within
     the client's timeout, after its one reconnect) or ``"error"`` (refused,
@@ -657,6 +679,17 @@ def search_status(c: Client, path: str) -> int | str:
         return "timeout"
     except (OSError, http.client.HTTPException, ValueError):
         return "error"
+
+
+def finish_searches(run: Run, s_threads: list[threading.Thread], seconds: float) -> None:
+    """Join the search dispatcher (``s_threads[0]``) once it has passed its last
+    scheduled time (it sleeps until each one; nothing stops it before), then
+    its workers, each sent search answered or timed out."""
+    dispatcher, workers = s_threads[0], s_threads[1:]
+    dispatcher.join(max(0.0, seconds - run.now()) + 30)
+    deadline = time.monotonic() + 2 * CLIENT_TIMEOUT_S + 30
+    for t in workers:
+        t.join(max(0.0, deadline - time.monotonic()))
 
 
 def clock_offset(c: Client) -> float | None:
@@ -761,6 +794,7 @@ def summarize(
         "non_200": sum(1 for x in statuses if isinstance(x, int) and x != 200),
         "timeout": statuses.count("timeout"),
         "error": statuses.count("error"),
+        "in_flight": statuses.count("in_flight"),
         "not_sent": statuses.count("not_sent"),
     }
     in_merge = [s for s in done if overlaps(s[1], s[2], merges)]
@@ -787,6 +821,7 @@ def summarize(
         "writes_done_s": round(writes_done, 3),
         "docs": len(docs),
         "docs_seen": len(seen),
+        "docs_not_sent": sum(1 for d in docs if d.sent is None),
         "visible_s": {
             # the honest one: from the time the write was due to the first
             # probe response that held it (a write held up by a merge counts)
@@ -846,7 +881,9 @@ def summarize(
                 for d in docs
             ],
             # scheduled, sent, received, status
-            "searches": [[round(x, 4) for x in s[:3]] + [s[3]] for s in searches if s],
+            "searches": [
+                [None if x is None else round(x, 4) for x in s[:3]] + [s[3]] for s in searches if s
+            ],
             "events": [
                 {k: round(v, 5) if isinstance(v, float) else v for k, v in e.items()}
                 for e in sorted(run.events, key=lambda e: e["start"])
@@ -889,6 +926,38 @@ def save_gz(results: Path, name: str, obj: dict[str, Any]) -> Path:
     tmp.replace(path)
     keep(path)
     return path
+
+
+def run_commit() -> dict[str, Any]:
+    """The search-engine commit this run is: ``git rev-parse HEAD`` in the
+    checkout (an offload runner checks the repository out with git), else
+    ``GITHUB_SHA`` only when the workflow is this repository's own (in an
+    offload run it names the offload repository's commit), else None."""
+    root = Path(__file__).resolve().parents[3]
+    try:
+        r = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "HEAD"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        sha = r.stdout.strip()
+        dirty = subprocess.run(
+            ["git", "-C", str(root), "status", "--porcelain", "--untracked-files=no"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        ).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        sha, dirty = "", ""
+    if re.fullmatch(r"[0-9a-f]{40}", sha):
+        return {"commit": sha, "commit_source": "git rev-parse HEAD", "commit_dirty": bool(dirty)}
+    env = os.environ.get("GITHUB_SHA", "")
+    if os.environ.get("GITHUB_REPOSITORY") == "Savi-Swar/search-engine" and re.fullmatch(
+        r"[0-9a-f]{40}", env
+    ):
+        return {"commit": env, "commit_source": "GITHUB_SHA", "commit_dirty": None}
+    return {"commit": None, "commit_source": None, "commit_dirty": None}
 
 
 def block_plan(args: argparse.Namespace) -> list[Arm]:
@@ -964,6 +1033,7 @@ def run_main(args: argparse.Namespace) -> dict[str, Any]:
         else str(args.docs),
         "max_segments": MAX_SEGMENTS,
         "client_timeout_s": CLIENT_TIMEOUT_S,
+        **run_commit(),
         "phase": "setup",
     }
     if blocks:

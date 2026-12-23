@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import random
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -251,6 +252,7 @@ def test_a_small_blocks_run_end_to_end_is_read_by_the_scorer(
         ]
     )
     assert r is not None and r["client_timeout_s"] == fx.CLIENT_TIMEOUT_S == 120.0
+    assert r["commit"] == fx.run_commit()["commit"]
     assert r["phase"] == "done" and r["order"] == fx.parser().parse_args(["blocks"]).order.split(
         ","
     )
@@ -317,6 +319,7 @@ def test_a_small_blocks_run_end_to_end_is_read_by_the_scorer(
     assert sc["claims"]["seen_all"]["value"] == 0 and sc["claims"]["seen_all"]["held"]
     assert [x["arm"] for x in sc["blocks"]] == r["order"]
     assert any(x.startswith("base:") for x in sc["config_check"])
+    assert sc["commit"] == r["commit"] and not sc["validity"]["valid"]
 
 
 def test_a_killed_block_leaves_the_blocks_before_it(
@@ -351,6 +354,121 @@ def test_a_killed_block_leaves_the_blocks_before_it(
         raw = json.loads(gzip.decompress((d / "fresh_killed_raw.json.gz").read_bytes()))
         assert [x["block"] for x in raw["blocks"]] == [0] and len(raw["blocks"][0]["docs"]) == 20
     assert not any(p.name.startswith("fresh-") for p in tmp_path.iterdir())
+
+
+def test_searches_scheduled_after_the_last_write_are_still_sent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The writers end at their last write (2.5 s here), the window at 3 s.
+    With a refresh in every write the prober sees the last document at once,
+    so the run used to stop the searches about 2.6 s in and the ones due at
+    2.9 s and later were never sent. Now every scheduled search goes out and
+    is answered, and every scheduled write was sent."""
+    monkeypatch.delenv("OUT", raising=False)
+    monkeypatch.delenv("SE_KEEP_DIR", raising=False)
+    late = [0.4, 1.3, 2.9, 2.95, 2.99]
+    monkeypatch.setattr(fx, "search_schedule", lambda rng, rate, seconds: list(late))
+    docs = tmp_path / "docs.jsonl"
+    write_docs(docs, 400)
+    argv = ["run", "--docs", str(docs), "--base", "300", "--preload", "20", "--seconds", "3"]
+    argv += ["--write-rate", "2", "--search-rate", "1", "--drain", "15", "--queries", "20"]
+    argv += ["--warm", "2", "--arms", "late:each:none", "--work-dir", str(tmp_path)]
+    argv += ["--results-dir", str(tmp_path / "results"), "--out", "fresh_late_explore"]
+    r = fx.main(argv)
+    (a,) = r["arms"]
+    assert a["docs"] == a["docs_seen"] == 6 and a["docs_not_sent"] == 0, a["errors"]
+    assert a["writes_done_s"] < 2.9  # the writers ended before the late searches were due
+    s = a["search_ms"]
+    assert (s["n_scheduled"], s["n_ok"], s["n_failed"]) == (5, 5, 0), s["failed"]
+    rows = a["raw"]["searches"]
+    assert [q[0] for q in rows] == late
+    assert all(q[3] == 200 and q[1] >= q[0] - 1e-3 and q[2] >= q[1] for q in rows)
+    assert not any(p.name.startswith("fresh-") for p in tmp_path.iterdir())
+
+
+def test_search_schedule_is_poisson_inside_the_window() -> None:
+    t = fx.search_schedule(random.Random(1), 50.0, 4.0)
+    assert t == sorted(t) and t[0] > 0 and t[-1] < 4.0 and 150 < len(t) < 250
+    assert fx.search_schedule(random.Random(1), 0.0, 4.0) == []
+    # the same stream gives the same schedule
+    assert fx.search_schedule(random.Random(1), 50.0, 4.0) == t
+
+
+def test_a_search_to_a_silent_server_is_a_timeout_in_the_summary() -> None:
+    import argparse
+    import socket
+    import threading
+    import time
+
+    with socket.socket() as silent:  # accepts the connection, never answers
+        silent.bind(("127.0.0.1", 0))
+        silent.listen(4)
+        run = fx.Run(port=silent.getsockname()[1], t0=time.perf_counter())
+        searches: list[list] = [[], []]
+        search = fx.background_search(run, [0.0, 0.1], ["graph", "index"], searches)
+        c = fx.Client(run.port, timeout=0.6)
+        th = threading.Thread(target=search, args=(c, 0))
+        th.start()
+        time.sleep(0.2)
+        # sent and waiting: in flight, not "never sent"
+        assert searches[0][3] == "in_flight" and searches[0][2] is None
+        th.join(10)
+    assert searches[0][3] == "timeout" and searches[0][2] >= searches[0][1]
+    assert run.errors == {"search": 1}
+    args = argparse.Namespace(write_rate=10.0, batch=1, seconds=1.0, probe_ms=50.0)
+    sm = fx.summarize(fx.Arm("a", "each", "none", 1.0), args, [], searches, [], run, [], 0.0)
+    s = sm["search_ms"]
+    assert (s["n_scheduled"], s["n_ok"], s["n_failed"]) == (2, 0, 2)
+    assert s["failed"] == {"non_200": 0, "timeout": 1, "error": 0, "in_flight": 0, "not_sent": 1}
+    # a search still waiting when the block is summarized counts as failed, in flight
+    searches[1] = [0.1, 0.1, None, "in_flight"]
+    s = fx.summarize(fx.Arm("a", "each", "none", 1.0), args, [], searches, [], run, [], 0.0)
+    assert s["search_ms"]["failed"]["in_flight"] == 1 and s["search_ms"]["n_failed"] == 2
+
+
+def test_unsent_and_unseen_documents_have_no_visibility_time() -> None:
+    import argparse
+
+    args = argparse.Namespace(write_rate=10.0, batch=1, seconds=100.0, probe_ms=50.0)
+    docs = [
+        fx.Doc(0, "t0", 0.0, sent=0.5, accepted=0.6, seen=3.0, probe_sent=2.9),
+        fx.Doc(1, "t1", 1.0, sent=1.0, accepted=1.2, seen=2.0, probe_sent=1.9),
+        fx.Doc(2, "t2", 2.0),  # never sent (the run ended first), so never seen
+    ]
+    run = fx.Run(port=0, t0=0.0)
+    r = fx.summarize(fx.Arm("a", "each", "none", 0.0), args, docs, [], [], run, [], 99.0)
+    assert (r["docs"], r["docs_seen"], r["docs_not_sent"]) == (3, 2, 1)
+    v = r["visible_s"]
+    # due-to-seen over the seen documents only: 3.0 and 1.0
+    assert v["scheduled_to_seen"]["max"] == pytest.approx(3.0)
+    assert v["scheduled_to_seen"]["p50"] in (pytest.approx(1.0), pytest.approx(2.0), 3.0)
+    assert v["sent_to_seen"]["max"] == pytest.approx(2.5)
+    assert v["scheduled_to_accepted"]["max"] == pytest.approx(0.6)
+    assert v["over_60s"] == 1  # the unsent one counts against the row
+
+
+def test_the_run_file_records_its_commit(monkeypatch: pytest.MonkeyPatch) -> None:
+    head = subprocess.run(
+        ["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True
+    ).stdout.strip()
+    got = fx.run_commit()
+    if head:
+        assert got["commit"] == head and got["commit_source"] == "git rev-parse HEAD"
+        assert isinstance(got["commit_dirty"], bool)
+
+    def no_git(*a, **k):
+        raise OSError("no git")
+
+    monkeypatch.setattr(fx.subprocess, "run", no_git)
+    sha = "ab" * 20
+    monkeypatch.setenv("GITHUB_SHA", sha)
+    # an offload run's GITHUB_SHA is the offload repository's commit: not used
+    monkeypatch.setenv("GITHUB_REPOSITORY", "Savi-Swar/offload")
+    assert fx.run_commit() == {"commit": None, "commit_source": None, "commit_dirty": None}
+    monkeypatch.setenv("GITHUB_REPOSITORY", "Savi-Swar/search-engine")
+    assert fx.run_commit()["commit"] == sha
+    monkeypatch.setenv("GITHUB_SHA", "not-a-sha")
+    assert fx.run_commit()["commit"] is None
 
 
 def test_a_search_without_an_answer_is_recorded_not_dropped() -> None:
@@ -668,7 +786,11 @@ def test_summarize_counts_from_the_schedule_and_keeps_windows_apart() -> None:
     assert v["over_60s"] == 2  # one late, one never seen
     s = r["search_ms"]
     assert (s["n_scheduled"], s["n_ok"], s["n_failed"]) == (7, 3, 4)
-    assert s["failed"] == {"non_200": 1, "timeout": 1, "error": 1, "not_sent": 1}
+    assert s["failed"] == {"non_200": 1, "timeout": 1, "error": 1, "in_flight": 0, "not_sent": 1}
+    # service time runs from the send, not from the scheduled time ("the time
+    # from sending a GET /search to its response"): 2, 200 and 400 ms answered
+    assert s["service"]["p50"] == pytest.approx(200.0)
+    assert s["from_scheduled"]["p50"] == pytest.approx(300.0)
     assert s["client_timeout_s"] == fx.CLIENT_TIMEOUT_S
     assert s["service"]["max"] == pytest.approx(400.0)
     assert s["service_otherwise"]["n"] == 1

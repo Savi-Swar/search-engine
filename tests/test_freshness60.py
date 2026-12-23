@@ -15,6 +15,7 @@ from search_engine.bench import freshness60 as f60
 
 ROOT = Path(__file__).resolve().parents[1]
 ORDER = ["current", "tiered", "tiered", "current"]
+HEAD = "0123456789abcdef0123456789abcdef01234567"
 
 
 def draft() -> dict:
@@ -46,6 +47,8 @@ def good_run() -> dict:
     return {
         "phase": "done",
         "order": ORDER,
+        "commit": HEAD,
+        "commit_source": "git rev-parse HEAD",
         "config": {k: cfg[k] for k in f60.COMPARED},
         "blocks": [
             block(0, "current", p99=12.0, mx=13.0, search=700.0),
@@ -116,7 +119,10 @@ def test_each_claim_fails_alone_at_its_bound(claim, brk, decides) -> None:
     # current block's due-to-seen once one of its documents is unseen
     also = {"tiered_search_p99_100": {"tiered_search_p99"}, "seen_all": {"current_control"}}
     assert {k for k, v in h.items() if not v} - {claim} == also.get(claim, set())
-    assert f60.score(r, draft())["row_decision"]["met"] is (not decides)
+    s = f60.score(r, draft())
+    assert s["row_decision"]["met"] is (not decides)
+    # held counts the claims that held: all but this one and what fell with it
+    assert s["held"] == s["of"] - 1 - len(also.get(claim, set())) and s["of"] == 7
 
 
 def test_just_inside_each_bound_holds() -> None:
@@ -206,6 +212,8 @@ def test_the_scorer_refuses_a_prediction_it_does_not_match() -> None:
         lambda d: d["claims"][0].update(id="seen_most"),
         lambda d: d["claims"].pop(),
         lambda d: d["row_decision"]["met_if_all_hold"].append("tiered_p99_2"),
+        lambda d: d["claims"].reverse(),  # the same claims in another order
+        lambda d: d["row_decision"]["met_if_all_hold"].reverse(),  # the same row, reordered
     ):
         d = copy.deepcopy(draft())
         change(d)
@@ -231,11 +239,112 @@ def test_outcome_keeps_prose_and_runs_as_a_command(tmp_path: Path) -> None:
     out = tmp_path / "fx60_outcome.json"
     out.write_text(json.dumps({"reading": "kept", "disclosures": ["kept"], "held": -1}))
     cmd = [sys.executable, "-B", "-m", "search_engine.bench.freshness60", "outcome", "fx60"]
-    cmd += ["--prediction", str(pred), "--results-dir", str(tmp_path)]
+    cmd += ["--prediction", str(pred), "--results-dir", str(tmp_path), "--cleared-head", HEAD]
     subprocess.run(cmd, check=True, capture_output=True, cwd=ROOT)
     o = json.loads(out.read_text())
     assert o["reading"] == "kept" and o["disclosures"] == ["kept"]
     assert o["held"] == 7 and o["row_decision"]["met"] and o["prediction"] == "pred.json"
+    assert o["commit"] == HEAD and o["validity"]["valid"] and o["validity"]["cleared_head"] == HEAD
     # with no frozen prediction in the directory it refuses rather than guess
     with pytest.raises(FileNotFoundError):
         f60.outcome("fx60", results=tmp_path)
+
+
+def test_config_check_covers_arms_and_load_settings() -> None:
+    for key, changed in (
+        ("arms", "current:interval:merge8,tiered:server:none"),
+        ("writer_threads", 4),
+        ("search_threads", 8),
+        ("queries", 500),
+        ("warm", 0),
+    ):
+        r = good_run()
+        r["config"][key] = changed
+        got = f60.config_check(r, draft())
+        assert [x.split(":")[0] for x in got] == [key], got
+        assert not f60.score(r, draft(), HEAD)["validity"]["valid"]
+
+
+def test_validity_needs_a_clean_config_every_block_and_the_cleared_head() -> None:
+    v = f60.score(good_run(), draft(), HEAD)["validity"]
+    assert v == {
+        "valid": True,
+        "rule": f60.VALIDITY,
+        "commit": HEAD,
+        "commit_source": "git rev-parse HEAD",
+        "cleared_head": HEAD,
+        "reasons": [],
+    }
+    assert f60.score(good_run(), draft(), HEAD)["commit"] == HEAD
+    # no cleared head given: not valid, whatever else holds
+    v = f60.score(good_run(), draft())["validity"]
+    assert not v["valid"] and v["reasons"] == ["no cleared head given (--cleared-head)"]
+    # another commit
+    r = good_run()
+    r["commit"] = "f" * 40
+    v = f60.score(r, draft(), HEAD)["validity"]
+    assert not v["valid"] and len(v["reasons"]) == 1 and "not the cleared head" in v["reasons"][0]
+    r = good_run()
+    del r["commit"]  # a file without one (the harness before it)
+    assert not f60.score(r, draft(), HEAD)["validity"]["valid"]
+    # an unfinished run, a missing block, a changed setting
+    r = good_run()
+    r["phase"] = "block 3 (current) running"
+    del r["blocks"][3]
+    v = f60.score(r, draft(), HEAD)["validity"]
+    assert not v["valid"] and v["reasons"] == [
+        "phase: 'block 3 (current) running', not 'done'",
+        "blocks missing or misplaced: [3]",
+    ]
+    # the claims are scored the same whatever the validity
+    assert (
+        f60.score(good_run(), draft())["claims"] == f60.score(good_run(), draft(), HEAD)["claims"]
+    )
+
+
+def test_repeated_or_extra_block_numbers_are_refused() -> None:
+    r = good_run()
+    r["blocks"][2]["block"] = 1  # two blocks numbered 1
+    with pytest.raises(ValueError, match="repeats"):
+        f60.score(r, draft())
+    r = good_run()
+    r["blocks"].append(block(4, "tiered", p99=1.0, mx=1.0, search=10.0))  # a fifth block
+    with pytest.raises(ValueError, match="outside"):
+        f60.score(r, draft())
+    r = good_run()
+    r["blocks"][0]["block"] = -1
+    with pytest.raises(ValueError, match="outside"):
+        f60.score(r, draft())
+
+
+@pytest.mark.parametrize("bad", ["0", -1, 1.0, True])
+def test_a_failed_count_that_is_not_a_count_is_refused(bad) -> None:
+    r = good_run()
+    r["blocks"][1]["search_ms"]["n_failed"] = bad
+    with pytest.raises(ValueError, match="not a count"):
+        f60.score(r, draft())
+
+
+def test_block_line_reports_each_block() -> None:
+    b = block(1, "tiered", p99=1.2, mx=1.5, search=20.0)
+    b["search_ms"]["failed"] = {"non_200": 0, "timeout": 2}
+    b["errors"] = {"search": 2}
+    assert f60.block_line(1, "tiered", b) == {
+        "block": 1,
+        "arm": "tiered",
+        "docs": 1200,
+        "docs_seen": 1200,
+        "due_to_seen_s": {"p50": 0.6, "p99": 1.2, "max": 1.5},
+        "search_service_ms": {"p50": 3.0, "p99": 20.0, "max": 40.0},
+        "searches": {"scheduled": 6000, "ok": 6000, "failed": {"non_200": 0, "timeout": 2}},
+        "refreshes": 120,
+        "merges": 5,
+        "merge_errors": 0,
+        "segments_max": 9,
+        "errors": {"search": 2},
+    }
+    assert f60.block_line(2, "tiered", None) == {"block": 2, "arm": "tiered", "missing": True}
+    s = f60.score(good_run(), draft())
+    assert s["blocks"] == [
+        f60.block_line(i, b["arm"], b) for i, b in enumerate(good_run()["blocks"])
+    ]

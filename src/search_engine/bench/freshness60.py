@@ -21,6 +21,9 @@ How a claim is read from the blocks:
   seen (an unseen document has no due-to-seen; ``seen_all`` counts it);
 - ``seen_all`` sums unseen documents over all blocks, and is missing unless
   every predicted block is there;
+- ``validity`` says whether the file is the scored run at all: no
+  ``config_check`` difference, phase ``done``, every block there, and the
+  run's recorded commit equal to ``--cleared-head``; it never changes a claim;
 - the search p99 claims time only searches answered 200, so
   ``tiered_search_failed`` counts the others (non-200, timeout, error, never
   sent) in the worst tiered block, and must be 0.
@@ -60,8 +63,14 @@ def search_p99(block: dict) -> float | None:
 
 def search_failed(block: dict) -> float | None:
     """Searches scheduled in the block's write window without a 200 answer
-    (non-200, timeout, error, never sent); missing in a file without it."""
-    return block["search_ms"].get("n_failed")
+    (non-200, timeout, error, never sent); missing in a file without it. A
+    count that is not a non-negative int (a string, a bool, -1) is refused."""
+    n = block["search_ms"].get("n_failed")
+    if n is None:
+        return None
+    if type(n) is not int or n < 0:
+        raise ValueError(f"block {block.get('block')}: n_failed {n!r} is not a count")
+    return n
 
 
 # (id, arm or None for every block, value of one block, comparison, bound).
@@ -91,7 +100,15 @@ def expected_order(prediction: dict) -> list[str]:
 
 def blocks_present(run: dict, order: list[str]) -> list[dict | None]:
     """The run's block for each predicted position, or None: it must be there,
-    in that place, and run the predicted arm."""
+    in that place, and run the predicted arm. A run file with two blocks of
+    one number, or a block outside the order's places, is refused (it is not
+    the predicted design); a block that never finished is None."""
+    nos = [b["block"] for b in run.get("blocks", [])]
+    if len(nos) != len(set(nos)):
+        raise ValueError(f"run file repeats a block number: {nos}")
+    extra = [n for n in nos if n not in range(len(order))]
+    if extra:
+        raise ValueError(f"run file has blocks {extra} outside the order's {len(order)}")
     by_no = {b["block"]: b for b in run.get("blocks", [])}
     return [
         b if (b := by_no.get(i)) is not None and b["arm"] == arm else None
@@ -130,6 +147,10 @@ def check_claims(prediction: dict) -> None:
 
 
 COMPARED = (
+    "writer_threads",
+    "search_threads",
+    "queries",
+    "warm",
     "docs",
     "base",
     "preload",
@@ -202,7 +223,36 @@ def block_line(i: int, arm: str, b: dict | None) -> dict[str, Any]:
     }
 
 
-def score(run: dict, prediction: dict) -> dict[str, Any]:
+VALIDITY = (
+    "The result counts only if config_check is empty (which includes phase 'done'), every "
+    "block of the order is there, and the run's commit is the cleared head."
+)
+
+
+def validity(
+    run: dict, issues: list[str], blocks: list[dict | None], cleared_head: str | None
+) -> dict[str, Any]:
+    """Whether this run file is the scored run: ``VALIDITY`` in code."""
+    commit = run.get("commit")
+    reasons = list(issues)
+    missing = [i for i, b in enumerate(blocks) if b is None]
+    if missing:
+        reasons.append(f"blocks missing or misplaced: {missing}")
+    if cleared_head is None:
+        reasons.append("no cleared head given (--cleared-head)")
+    elif commit != cleared_head:
+        reasons.append(f"commit {commit!r} is not the cleared head {cleared_head!r}")
+    return {
+        "valid": not reasons,
+        "rule": VALIDITY,
+        "commit": commit,
+        "commit_source": run.get("commit_source"),
+        "cleared_head": cleared_head,
+        "reasons": reasons,
+    }
+
+
+def score(run: dict, prediction: dict, cleared_head: str | None = None) -> dict[str, Any]:
     check_claims(prediction)
     order = expected_order(prediction)
     blocks = blocks_present(run, order)
@@ -225,12 +275,17 @@ def score(run: dict, prediction: dict) -> dict[str, Any]:
         "blocks": [
             block_line(i, arm, b) for i, (b, arm) in enumerate(zip(blocks, order, strict=True))
         ],
-        "config_check": config_check(run, prediction),
+        "config_check": (issues := config_check(run, prediction)),
+        "commit": run.get("commit"),
+        "validity": validity(run, issues, blocks, cleared_head),
     }
 
 
 def outcome(
-    name: str = "freshness60", prediction: Path | None = None, results: Path = RESULTS
+    name: str = "freshness60",
+    prediction: Path | None = None,
+    results: Path = RESULTS,
+    cleared_head: str | None = None,
 ) -> Path:
     pred_path = prediction or results / f"{PREDICTION}.json"
     pred = json.loads(pred_path.read_text())
@@ -239,7 +294,7 @@ def outcome(
     old = json.loads(path.read_text()) if path.exists() else {}
     out = {k: v for k, v in old.items() if k in PROSE_KEYS}
     out["prediction"] = pred_path.name
-    out.update(score(run, pred))
+    out.update(score(run, pred, cleared_head))
     path.write_text(json.dumps(out, indent=2) + "\n")
     return path
 
@@ -253,8 +308,11 @@ def main(argv: list[str] | None = None) -> None:
     o.add_argument("name", nargs="?", default="freshness60")
     o.add_argument("--prediction", type=Path, default=None, help="default: the frozen file")
     o.add_argument("--results-dir", type=Path, default=RESULTS)
+    o.add_argument(
+        "--cleared-head", default=None, help="the reviewed commit the run must be at (full SHA)"
+    )
     args = ap.parse_args(argv)
-    print(outcome(args.name, args.prediction, args.results_dir))
+    print(outcome(args.name, args.prediction, args.results_dir, args.cleared_head))
 
 
 if __name__ == "__main__":
