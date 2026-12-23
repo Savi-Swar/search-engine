@@ -1,0 +1,945 @@
+{
+ "answers": [
+  [
+   "GET",
+   "/search?k=3",
+   422,
+   "application/json",
+   "{\"detail\":[{\"type\":\"missing\",\"loc\":[\"query\",\"q\"],\"msg\":\"Field required\",\"input\":null}]}"
+  ],
+  [
+   "GET",
+   "/search?q=x&k=abc",
+   422,
+   "application/json",
+   "{\"detail\":[{\"type\":\"int_parsing\",\"loc\":[\"query\",\"k\"],\"msg\":\"Input should be a valid integer, unable to parse string as an integer\",\"input\":\"abc\"}]}"
+  ],
+  [
+   "GET",
+   "/search?q=x&k=1.5",
+   422,
+   "application/json",
+   "{\"detail\":[{\"type\":\"int_parsing\",\"loc\":[\"query\",\"k\"],\"msg\":\"Input should be a valid integer, unable to parse string as an integer\",\"input\":\"1.5\"}]}"
+  ],
+  [
+   "GET",
+   "/search?q=x&k=1.0",
+   200,
+   "application/json",
+   "{\"query\":\"x\",\"mode\":\"bm25\",\"hits\":[],\"took_ms\":0,\"query_id\":null,\"interleave\":null}"
+  ],
+  [
+   "GET",
+   "/search?q=x&k=",
+   422,
+   "application/json",
+   "{\"detail\":[{\"type\":\"int_parsing\",\"loc\":[\"query\",\"k\"],\"msg\":\"Input should be a valid integer, unable to parse string as an integer\",\"input\":\"\"}]}"
+  ],
+  [
+   "GET",
+   "/search?q=x&k=%D9%A3",
+   422,
+   "application/json",
+   "{\"detail\":[{\"type\":\"int_parsing\",\"loc\":[\"query\",\"k\"],\"msg\":\"Input should be a valid integer, unable to parse string as an integer\",\"input\":\"٣\"}]}"
+  ],
+  [
+   "GET",
+   "/search?q=x&k=0",
+   400,
+   "application/json",
+   "{\"detail\":\"k must be in 1..1000\"}"
+  ],
+  [
+   "GET",
+   "/search?q=x&k=1001",
+   400,
+   "application/json",
+   "{\"detail\":\"k must be in 1..1000\"}"
+  ],
+  [
+   "GET",
+   "/search?q=x&k=-1",
+   400,
+   "application/json",
+   "{\"detail\":\"k must be in 1..1000\"}"
+  ],
+  [
+   "GET",
+   "/search?q=x&k=99999999999999999999",
+   400,
+   "application/json",
+   "{\"detail\":\"k must be in 1..1000\"}"
+  ],
+  [
+   "GET",
+   "/search?q=x&k=%205%20",
+   200,
+   "application/json",
+   "{\"query\":\"x\",\"mode\":\"bm25\",\"hits\":[],\"took_ms\":0,\"query_id\":null,\"interleave\":null}"
+  ],
+  [
+   "GET",
+   "/search?q=x&k=%2B5",
+   200,
+   "application/json",
+   "{\"query\":\"x\",\"mode\":\"bm25\",\"hits\":[],\"took_ms\":0,\"query_id\":null,\"interleave\":null}"
+  ],
+  [
+   "GET",
+   "/search?q=x&k=1_0",
+   200,
+   "application/json",
+   "{\"query\":\"x\",\"mode\":\"bm25\",\"hits\":[],\"took_ms\":0,\"query_id\":null,\"interleave\":null}"
+  ],
+  [
+   "GET",
+   "/search?q=x&mode=foo",
+   422,
+   "application/json",
+   "{\"detail\":[{\"type\":\"literal_error\",\"loc\":[\"query\",\"mode\"],\"msg\":\"Input should be 'bm25', 'dense' or 'hybrid'\",\"input\":\"foo\",\"ctx\":{\"expected\":\"'bm25', 'dense' or 'hybrid'\"}}]}"
+  ],
+  [
+   "GET",
+   "/search?q=x&mode=BM25",
+   422,
+   "application/json",
+   "{\"detail\":[{\"type\":\"literal_error\",\"loc\":[\"query\",\"mode\"],\"msg\":\"Input should be 'bm25', 'dense' or 'hybrid'\",\"input\":\"BM25\",\"ctx\":{\"expected\":\"'bm25', 'dense' or 'hybrid'\"}}]}"
+  ],
+  [
+   "GET",
+   "/search?q=x&mode=dense",
+   400,
+   "application/json",
+   "{\"detail\":\"mode 'dense' not available; have ['bm25']\"}"
+  ],
+  [
+   "GET",
+   "/search?q=x&mode=hybrid&k=0",
+   400,
+   "application/json",
+   "{\"detail\":\"mode 'hybrid' not available; have ['bm25']\"}"
+  ],
+  [
+   "GET",
+   "/search?mode=foo&k=x&correct=maybe",
+   422,
+   "application/json",
+   "{\"detail\":[{\"type\":\"missing\",\"loc\":[\"query\",\"q\"],\"msg\":\"Field required\",\"input\":null},{\"type\":\"literal_error\",\"loc\":[\"query\",\"mode\"],\"msg\":\"Input should be 'bm25', 'dense' or 'hybrid'\",\"input\":\"foo\",\"ctx\":{\"expected\":\"'bm25', 'dense' or 'hybrid'\"}},{\"type\":\"int_parsing\",\"loc\":[\"query\",\"k\"],\"msg\":\"Input should be a valid integer, unable to parse string as an integer\",\"input\":\"x\"},{\"type\":\"bool_parsing\",\"loc\":[\"query\",\"correct\"],\"msg\":\"Input should be a valid boolean, unable to interpret input\",\"input\":\"maybe\"}]}"
+  ],
+  [
+   "GET",
+   "/search?q=search&correct=true",
+   200,
+   "application/json",
+   "{\"query\":\"search\",\"mode\":\"bm25\",\"hits\":[],\"took_ms\":0,\"query_id\":null,\"interleave\":null}"
+  ],
+  [
+   "GET",
+   "/search?q=search&correct=TRUE",
+   200,
+   "application/json",
+   "{\"query\":\"search\",\"mode\":\"bm25\",\"hits\":[],\"took_ms\":0,\"query_id\":null,\"interleave\":null}"
+  ],
+  [
+   "GET",
+   "/search?q=search&correct=%20true",
+   422,
+   "application/json",
+   "{\"detail\":[{\"type\":\"bool_parsing\",\"loc\":[\"query\",\"correct\"],\"msg\":\"Input should be a valid boolean, unable to interpret input\",\"input\":\" true\"}]}"
+  ],
+  [
+   "GET",
+   "/search?q=search&correct=yes",
+   200,
+   "application/json",
+   "{\"query\":\"search\",\"mode\":\"bm25\",\"hits\":[],\"took_ms\":0,\"query_id\":null,\"interleave\":null}"
+  ],
+  [
+   "GET",
+   "/search?q=search&correct=on",
+   200,
+   "application/json",
+   "{\"query\":\"search\",\"mode\":\"bm25\",\"hits\":[],\"took_ms\":0,\"query_id\":null,\"interleave\":null}"
+  ],
+  [
+   "GET",
+   "/search?q=search&correct=1",
+   200,
+   "application/json",
+   "{\"query\":\"search\",\"mode\":\"bm25\",\"hits\":[],\"took_ms\":0,\"query_id\":null,\"interleave\":null}"
+  ],
+  [
+   "GET",
+   "/search?q=search&correct=0",
+   200,
+   "application/json",
+   "{\"query\":\"search\",\"mode\":\"bm25\",\"hits\":[],\"took_ms\":0,\"query_id\":null,\"interleave\":null}"
+  ],
+  [
+   "GET",
+   "/search?q=search&correct=2",
+   422,
+   "application/json",
+   "{\"detail\":[{\"type\":\"bool_parsing\",\"loc\":[\"query\",\"correct\"],\"msg\":\"Input should be a valid boolean, unable to interpret input\",\"input\":\"2\"}]}"
+  ],
+  [
+   "GET",
+   "/search?q=search&correct=",
+   422,
+   "application/json",
+   "{\"detail\":[{\"type\":\"bool_parsing\",\"loc\":[\"query\",\"correct\"],\"msg\":\"Input should be a valid boolean, unable to interpret input\",\"input\":\"\"}]}"
+  ],
+  [
+   "GET",
+   "/search?q=search&correct=t",
+   200,
+   "application/json",
+   "{\"query\":\"search\",\"mode\":\"bm25\",\"hits\":[],\"took_ms\":0,\"query_id\":null,\"interleave\":null}"
+  ],
+  [
+   "GET",
+   "/search?q=search&correct=Off",
+   200,
+   "application/json",
+   "{\"query\":\"search\",\"mode\":\"bm25\",\"hits\":[],\"took_ms\":0,\"query_id\":null,\"interleave\":null}"
+  ],
+  [
+   "GET",
+   "/search?q=search&correct=No",
+   200,
+   "application/json",
+   "{\"query\":\"search\",\"mode\":\"bm25\",\"hits\":[],\"took_ms\":0,\"query_id\":null,\"interleave\":null}"
+  ],
+  [
+   "GET",
+   "/search?q=x&interleave=bm25,bm25",
+   400,
+   "application/json",
+   "{\"detail\":\"interleaving needs click logging (SE_CLICK_LOG)\"}"
+  ],
+  [
+   "GET",
+   "/search?q=x&interleave=",
+   200,
+   "application/json",
+   "{\"query\":\"x\",\"mode\":\"bm25\",\"hits\":[],\"took_ms\":0,\"query_id\":null,\"interleave\":null}"
+  ],
+  [
+   "GET",
+   "/search?q=x&k=0&interleave=a",
+   400,
+   "application/json",
+   "{\"detail\":\"k must be in 1..1000\"}"
+  ],
+  [
+   "GET",
+   "/search?q=x&gen=",
+   409,
+   "application/json",
+   "{\"detail\":\"stale statistics: generation , now 0123456789abcdef\"}"
+  ],
+  [
+   "GET",
+   "/search?q=x&gen=abc",
+   409,
+   "application/json",
+   "{\"detail\":\"stale statistics: generation abc, now 0123456789abcdef\"}"
+  ],
+  [
+   "GET",
+   "/search?q=x&q=search&k=3&k=2",
+   200,
+   "application/json",
+   "{\"query\":\"search\",\"mode\":\"bm25\",\"hits\":[],\"took_ms\":0,\"query_id\":null,\"interleave\":null}"
+  ],
+  [
+   "GET",
+   "/search?q=na%C3%AFve%20%22quoted%22%5C&k=2",
+   200,
+   "application/json",
+   "{\"query\":\"naïve \\\"quoted\\\"\\\\\",\"mode\":\"bm25\",\"hits\":[],\"took_ms\":0,\"query_id\":null,\"interleave\":null}"
+  ],
+  [
+   "GET",
+   "/search?q=search&stats=",
+   200,
+   "application/json",
+   "{\"query\":\"search\",\"mode\":\"bm25\",\"hits\":[],\"took_ms\":0,\"query_id\":null,\"interleave\":null}"
+  ],
+  [
+   "GET",
+   "/search?q=search&stats=%5B%5D",
+   400,
+   "application/json",
+   "{\"detail\":\"bad stats: list indices must be integers or slices, not str\"}"
+  ],
+  [
+   "GET",
+   "/search?q=search&stats=%22s%22",
+   400,
+   "application/json",
+   "{\"detail\":\"bad stats: string indices must be integers, not 'str'\"}"
+  ],
+  [
+   "GET",
+   "/search?q=search&stats=5",
+   400,
+   "application/json",
+   "{\"detail\":\"bad stats: 'int' object is not subscriptable\"}"
+  ],
+  [
+   "GET",
+   "/search?q=search&stats=5.5",
+   400,
+   "application/json",
+   "{\"detail\":\"bad stats: 'float' object is not subscriptable\"}"
+  ],
+  [
+   "GET",
+   "/search?q=search&stats=null",
+   400,
+   "application/json",
+   "{\"detail\":\"bad stats: 'NoneType' object is not subscriptable\"}"
+  ],
+  [
+   "GET",
+   "/search?q=search&stats=true",
+   400,
+   "application/json",
+   "{\"detail\":\"bad stats: 'bool' object is not subscriptable\"}"
+  ],
+  [
+   "GET",
+   "/search?q=search&stats=%7B%7D",
+   400,
+   "application/json",
+   "{\"detail\":\"bad stats: 'num_docs'\"}"
+  ],
+  [
+   "GET",
+   "/search?q=search&stats=%7B%22num_docs%22%3A3%7D",
+   400,
+   "application/json",
+   "{\"detail\":\"bad stats: 'total_len'\"}"
+  ],
+  [
+   "GET",
+   "/search?q=search&stats=%7B%22num_docs%22%3Anull%2C%22total_len%22%3A1%2C%22df%22%3A%7B%7D%7D",
+   400,
+   "application/json",
+   "{\"detail\":\"bad stats: int() argument must be a string, a bytes-like object or a real number, not 'NoneType'\"}"
+  ],
+  [
+   "GET",
+   "/search?q=search&stats=%7B%22num_docs%22%3A%5B1%5D%2C%22total_len%22%3A1%2C%22df%22%3A%7B%7D%7D",
+   400,
+   "application/json",
+   "{\"detail\":\"bad stats: int() argument must be a string, a bytes-like object or a real number, not 'list'\"}"
+  ],
+  [
+   "GET",
+   "/search?q=search&stats=%7B%22num_docs%22%3A%7B%7D%2C%22total_len%22%3A1%2C%22df%22%3A%7B%7D%7D",
+   400,
+   "application/json",
+   "{\"detail\":\"bad stats: int() argument must be a string, a bytes-like object or a real number, not 'dict'\"}"
+  ],
+  [
+   "GET",
+   "/search?q=search&stats=%7B%22num_docs%22%3A%22abc%22%2C%22total_len%22%3A1%2C%22df%22%3A%7B%7D%7D",
+   400,
+   "application/json",
+   "{\"detail\":\"bad stats: invalid literal for int() with base 10: 'abc'\"}"
+  ],
+  [
+   "GET",
+   "/search?q=search&stats=%7B%22num_docs%22%3A%22it%27s%22%2C%22total_len%22%3A1%2C%22df%22%3A%7B%7D%7D",
+   400,
+   "application/json",
+   "{\"detail\":\"bad stats: invalid literal for int() with base 10: \\\"it's\\\"\"}"
+  ],
+  [
+   "GET",
+   "/search?q=search&stats=%7B%22num_docs%22%3A%22%201_0%20%22%2C%22total_len%22%3A1%2C%22df%22%3A%7B%7D%7D",
+   200,
+   "application/json",
+   "{\"query\":\"search\",\"mode\":\"bm25\",\"hits\":[],\"took_ms\":0,\"query_id\":null,\"interleave\":null}"
+  ],
+  [
+   "GET",
+   "/search?q=search&stats=%7B%22num_docs%22%3A10.7%2C%22total_len%22%3A100%2C%22df%22%3A%7B%7D%7D",
+   200,
+   "application/json",
+   "{\"query\":\"search\",\"mode\":\"bm25\",\"hits\":[],\"took_ms\":0,\"query_id\":null,\"interleave\":null}"
+  ],
+  [
+   "GET",
+   "/search?q=search&stats=%7B%22num_docs%22%3A-1%2C%22total_len%22%3A100%2C%22df%22%3A%7B%7D%7D",
+   500,
+   "text/plain; charset=utf-8",
+   "Internal Server Error"
+  ],
+  [
+   "GET",
+   "/search?q=search&stats=%7B%22num_docs%22%3Atrue%2C%22total_len%22%3A100%2C%22df%22%3A%7B%7D%7D",
+   200,
+   "application/json",
+   "{\"query\":\"search\",\"mode\":\"bm25\",\"hits\":[],\"took_ms\":0,\"query_id\":null,\"interleave\":null}"
+  ],
+  [
+   "GET",
+   "/search?q=search&stats=%7B%22num_docs%22%3A10%2C%22total_len%22%3A100%2C%22df%22%3A5%7D",
+   400,
+   "application/json",
+   "{\"detail\":\"bad stats: 'int' object is not iterable\"}"
+  ],
+  [
+   "GET",
+   "/search?q=search&stats=%7B%22num_docs%22%3A10%2C%22total_len%22%3A100%2C%22df%22%3A%22ab%22%7D",
+   400,
+   "application/json",
+   "{\"detail\":\"bad stats: dictionary update sequence element #0 has length 1; 2 is required\"}"
+  ],
+  [
+   "GET",
+   "/search?q=search&stats=%7B%22num_docs%22%3A10%2C%22total_len%22%3A100%2C%22df%22%3A%22%22%7D",
+   200,
+   "application/json",
+   "{\"query\":\"search\",\"mode\":\"bm25\",\"hits\":[],\"took_ms\":0,\"query_id\":null,\"interleave\":null}"
+  ],
+  [
+   "GET",
+   "/search?q=search&stats=%7B%22num_docs%22%3A10%2C%22total_len%22%3A100%2C%22df%22%3A%5B%5D%7D",
+   200,
+   "application/json",
+   "{\"query\":\"search\",\"mode\":\"bm25\",\"hits\":[],\"took_ms\":0,\"query_id\":null,\"interleave\":null}"
+  ],
+  [
+   "GET",
+   "/search?q=search&stats=%7B%22num_docs%22%3A10%2C%22total_len%22%3A100%2C%22df%22%3A%5B%5B%22search%22%2C2%5D%5D%7D",
+   200,
+   "application/json",
+   "{\"query\":\"search\",\"mode\":\"bm25\",\"hits\":[],\"took_ms\":0,\"query_id\":null,\"interleave\":null}"
+  ],
+  [
+   "GET",
+   "/search?q=search&stats=%7B%22num_docs%22%3A10%2C%22total_len%22%3A100%2C%22df%22%3A%5B%5B%22search%22%2C2%2C3%5D%5D%7D",
+   400,
+   "application/json",
+   "{\"detail\":\"bad stats: dictionary update sequence element #0 has length 3; 2 is required\"}"
+  ],
+  [
+   "GET",
+   "/search?q=search&stats=%7B%22num_docs%22%3A10%2C%22total_len%22%3A100%2C%22df%22%3A%5B5%5D%7D",
+   400,
+   "application/json",
+   "{\"detail\":\"bad stats: cannot convert dictionary update sequence element #0 to a sequence\"}"
+  ],
+  [
+   "GET",
+   "/search?q=search&stats=%7B%22num_docs%22%3A10%2C%22total_len%22%3A100%2C%22df%22%3A%5B%5B%5B1%5D%2C2%5D%5D%7D",
+   400,
+   "application/json",
+   "{\"detail\":\"bad stats: unhashable type: 'list'\"}"
+  ],
+  [
+   "GET",
+   "/search?q=search&stats=%7B%22num_docs%22%3A10%2C%22total_len%22%3A100%2C%22df%22%3A%5B%22abc%22%5D%7D",
+   400,
+   "application/json",
+   "{\"detail\":\"bad stats: dictionary update sequence element #0 has length 3; 2 is required\"}"
+  ],
+  [
+   "GET",
+   "/search?q=search&stats=%7B%22num_docs%22%3A10%2C%22total_len%22%3A100%2C%22df%22%3A%5B%22ab%22%5D%7D",
+   500,
+   "text/plain; charset=utf-8",
+   "Internal Server Error"
+  ],
+  [
+   "GET",
+   "/search?q=search&stats=%7B%22num_docs%22%3A10%2C%22total_len%22%3A100%2C%22df%22%3A%7B%22search%22%3A1.5%7D%7D",
+   500,
+   "text/plain; charset=utf-8",
+   "Internal Server Error"
+  ],
+  [
+   "GET",
+   "/search?q=search&stats=%7B%22num_docs%22%3A10%2C%22total_len%22%3A100%2C%22df%22%3A%7B%22search%22%3Atrue%7D%7D",
+   200,
+   "application/json",
+   "{\"query\":\"search\",\"mode\":\"bm25\",\"hits\":[],\"took_ms\":0,\"query_id\":null,\"interleave\":null}"
+  ],
+  [
+   "GET",
+   "/search?q=search&stats=%7B%22num_docs%22%3A10%2C%22total_len%22%3A100%2C%22df%22%3A%7B%22search%22%3A-1%7D%7D",
+   500,
+   "text/plain; charset=utf-8",
+   "Internal Server Error"
+  ],
+  [
+   "GET",
+   "/search?q=search&stats=%7B%22num_docs%22%3A0%2C%22total_len%22%3A0%2C%22df%22%3A%7B%7D%7D",
+   200,
+   "application/json",
+   "{\"query\":\"search\",\"mode\":\"bm25\",\"hits\":[],\"took_ms\":0,\"query_id\":null,\"interleave\":null}"
+  ],
+  [
+   "GET",
+   "/search?q=search&stats=%7B%22num_docs%22%3A0%2C%22total_len%22%3A0%2C%22df%22%3A%7B%22search%22%3A5%7D%7D",
+   200,
+   "application/json",
+   "{\"query\":\"search\",\"mode\":\"bm25\",\"hits\":[],\"took_ms\":0,\"query_id\":null,\"interleave\":null}"
+  ],
+  [
+   "GET",
+   "/search?q=search&stats=%7B%22num_docs%22%3A0%2C%22total_len%22%3A18446744073709551615%2C%22df%22%3A%7B%22search%22%3A0%7D%7D",
+   200,
+   "application/json",
+   "{\"query\":\"search\",\"mode\":\"bm25\",\"hits\":[],\"took_ms\":0,\"query_id\":null,\"interleave\":null}"
+  ],
+  [
+   "GET",
+   "/search?q=search&stats=%7B%22num_docs%22%3A1%2C%22total_len%22%3A0%2C%22df%22%3A%7B%22search%22%3A18446744073709551615%7D%7D",
+   200,
+   "application/json",
+   "{\"query\":\"search\",\"mode\":\"bm25\",\"hits\":[],\"took_ms\":0,\"query_id\":null,\"interleave\":null}"
+  ],
+  [
+   "GET",
+   "/search?q=search&stats=%7B%22num_docs%22%3A1%2C%22total_len%22%3A18446744073709551615%2C%22df%22%3A%7B%22search%22%3A1%7D%7D",
+   200,
+   "application/json",
+   "{\"query\":\"search\",\"mode\":\"bm25\",\"hits\":[],\"took_ms\":0,\"query_id\":null,\"interleave\":null}"
+  ],
+  [
+   "GET",
+   "/search?q=search&stats=%7B%22num_docs%22%3A18446744073709551615%2C%22total_len%22%3A0%2C%22df%22%3A%7B%22search%22%3A1%7D%7D",
+   200,
+   "application/json",
+   "{\"query\":\"search\",\"mode\":\"bm25\",\"hits\":[],\"took_ms\":0,\"query_id\":null,\"interleave\":null}"
+  ],
+  [
+   "GET",
+   "/search?q=search&stats=%7B%22num_docs%22%3A18446744073709551616%2C%22total_len%22%3A1%2C%22df%22%3A%7B%7D%7D",
+   500,
+   "text/plain; charset=utf-8",
+   "Internal Server Error"
+  ],
+  [
+   "GET",
+   "/search?q=search&stats=%7B%22num_docs%22%3A18446744073709551615%2C%22total_len%22%3A1%2C%22df%22%3A%7B%22search%22%3A3%7D%7D",
+   200,
+   "application/json",
+   "{\"query\":\"search\",\"mode\":\"bm25\",\"hits\":[],\"took_ms\":0,\"query_id\":null,\"interleave\":null}"
+  ],
+  [
+   "GET",
+   "/search?q=search&stats=%7B%7D&gen=zz",
+   400,
+   "application/json",
+   "{\"detail\":\"bad stats: 'num_docs'\"}"
+  ],
+  [
+   "GET",
+   "/stats",
+   400,
+   "application/json",
+   "{\"detail\":\"give exactly one of q and terms\"}"
+  ],
+  [
+   "GET",
+   "/stats?q=a&terms=[]",
+   400,
+   "application/json",
+   "{\"detail\":\"give exactly one of q and terms\"}"
+  ],
+  [
+   "GET",
+   "/stats?terms=[1]",
+   400,
+   "application/json",
+   "{\"detail\":\"bad terms: terms must be a JSON list of strings\"}"
+  ],
+  [
+   "GET",
+   "/stats?terms=%7B%7D",
+   400,
+   "application/json",
+   "{\"detail\":\"bad terms: terms must be a JSON list of strings\"}"
+  ],
+  [
+   "GET",
+   "/stats?q=",
+   200,
+   "application/json",
+   "{\"generation\":\"0123456789abcdef\",\"num_docs\":48,\"total_len\":450,\"df\":{}}"
+  ],
+  [
+   "GET",
+   "/nope",
+   404,
+   "application/json",
+   "{\"detail\":\"Not Found\"}"
+  ],
+  [
+   "GET",
+   "/",
+   404,
+   "application/json",
+   "{\"detail\":\"Not Found\"}"
+  ],
+  [
+   "GET",
+   "/searc/",
+   404,
+   "application/json",
+   "{\"detail\":\"Not Found\"}"
+  ],
+  [
+   "GET",
+   "/search?q=search&stats=x",
+   400,
+   "application/json",
+   "{\"detail\":\"bad stats: Expecting value: line 1 column 1 (char 0)\"}"
+  ],
+  [
+   "GET",
+   "/stats?terms=x",
+   400,
+   "application/json",
+   "{\"detail\":\"bad terms: Expecting value: line 1 column 1 (char 0)\"}"
+  ],
+  [
+   "GET",
+   "/stats?terms=%5B1%2C%5D",
+   400,
+   "application/json",
+   "{\"detail\":\"bad terms: Expecting value: line 1 column 4 (char 3)\"}"
+  ],
+  [
+   "GET",
+   "/search?q=x&mode=ltr",
+   422,
+   "application/json",
+   "{\"detail\":[{\"type\":\"literal_error\",\"loc\":[\"query\",\"mode\"],\"msg\":\"Input should be 'bm25', 'dense' or 'hybrid'\",\"input\":\"ltr\",\"ctx\":{\"expected\":\"'bm25', 'dense' or 'hybrid'\"}}]}"
+  ],
+  [
+   "GET",
+   "/search?q=x&mode=LTR",
+   422,
+   "application/json",
+   "{\"detail\":[{\"type\":\"literal_error\",\"loc\":[\"query\",\"mode\"],\"msg\":\"Input should be 'bm25', 'dense' or 'hybrid'\",\"input\":\"LTR\",\"ctx\":{\"expected\":\"'bm25', 'dense' or 'hybrid'\"}}]}"
+  ],
+  [
+   "GET",
+   "/search?q=x&mode=ltr&k=0",
+   422,
+   "application/json",
+   "{\"detail\":[{\"type\":\"literal_error\",\"loc\":[\"query\",\"mode\"],\"msg\":\"Input should be 'bm25', 'dense' or 'hybrid'\",\"input\":\"ltr\",\"ctx\":{\"expected\":\"'bm25', 'dense' or 'hybrid'\"}}]}"
+  ],
+  [
+   "GET",
+   "/search?q=x&interleave=ltr,bm25",
+   400,
+   "application/json",
+   "{\"detail\":\"interleaving needs click logging (SE_CLICK_LOG)\"}"
+  ],
+  [
+   "GET",
+   "/search?q=x&interleave=bm25,ltr&k=0",
+   400,
+   "application/json",
+   "{\"detail\":\"k must be in 1..1000\"}"
+  ],
+  [
+   "GET",
+   "/answer?q=x&mode=ltr",
+   422,
+   "application/json",
+   "{\"detail\":[{\"type\":\"literal_error\",\"loc\":[\"query\",\"mode\"],\"msg\":\"Input should be 'bm25', 'dense' or 'hybrid'\",\"input\":\"ltr\",\"ctx\":{\"expected\":\"'bm25', 'dense' or 'hybrid'\"}}]}"
+  ],
+  [
+   "GET",
+   "/answer?q=x&mode=foo",
+   422,
+   "application/json",
+   "{\"detail\":[{\"type\":\"literal_error\",\"loc\":[\"query\",\"mode\"],\"msg\":\"Input should be 'bm25', 'dense' or 'hybrid'\",\"input\":\"foo\",\"ctx\":{\"expected\":\"'bm25', 'dense' or 'hybrid'\"}}]}"
+  ],
+  [
+   "GET",
+   "/answer?q=x&k=0",
+   400,
+   "application/json",
+   "{\"detail\":\"k must be in 1..20\"}"
+  ],
+  [
+   "GET",
+   "/health",
+   200,
+   "application/json",
+   "{\"status\":\"ok\",\"modes\":[\"bm25\"],\"answers\":true,\"lexical_docs\":48,\"evaluator\":{\"norm_table\":false,\"prefetch\":0},\"dense_vectors\":0,\"crawler\":null,\"interleave\":null}"
+  ],
+  [
+   "GET",
+   "/stats?q=topic1",
+   200,
+   "application/json",
+   "{\"generation\":\"0123456789abcdef\",\"num_docs\":48,\"total_len\":450,\"df\":{\"topic1\":8}}"
+  ],
+  [
+   "GET",
+   "/interleaving",
+   400,
+   "application/json",
+   "{\"detail\":\"click logging is off (SE_CLICK_LOG)\"}"
+  ],
+  [
+   "GET",
+   "/ltr/reload",
+   404,
+   "application/json",
+   "{\"detail\":\"Not Found\"}"
+  ],
+  [
+   "POST",
+   "/search?q=x",
+   405,
+   "GET",
+   "{\"detail\":\"Method Not Allowed\"}"
+  ],
+  [
+   "POST",
+   "/health",
+   405,
+   "GET",
+   "{\"detail\":\"Method Not Allowed\"}"
+  ],
+  [
+   "POST",
+   "/nope",
+   404,
+   null,
+   "{\"detail\":\"Not Found\"}"
+  ],
+  [
+   "POST",
+   "/ltr/reload",
+   404,
+   null,
+   "{\"detail\":\"Not Found\"}"
+  ],
+  [
+   "POST",
+   "/answer?q=x",
+   405,
+   "GET",
+   "{\"detail\":\"Method Not Allowed\"}"
+  ],
+  [
+   "HEAD",
+   "/search?q=x",
+   405,
+   "GET",
+   ""
+  ],
+  [
+   "HEAD",
+   "/health",
+   405,
+   "GET",
+   ""
+  ],
+  [
+   "HEAD",
+   "/nope",
+   404,
+   null,
+   ""
+  ],
+  [
+   "HEAD",
+   "/ltr/reload",
+   404,
+   null,
+   ""
+  ],
+  [
+   "HEAD",
+   "/answer?q=x",
+   405,
+   "GET",
+   ""
+  ],
+  [
+   "PUT",
+   "/search?q=x",
+   405,
+   "GET",
+   "{\"detail\":\"Method Not Allowed\"}"
+  ],
+  [
+   "PUT",
+   "/health",
+   405,
+   "GET",
+   "{\"detail\":\"Method Not Allowed\"}"
+  ],
+  [
+   "PUT",
+   "/nope",
+   404,
+   null,
+   "{\"detail\":\"Not Found\"}"
+  ],
+  [
+   "PUT",
+   "/ltr/reload",
+   404,
+   null,
+   "{\"detail\":\"Not Found\"}"
+  ],
+  [
+   "PUT",
+   "/answer?q=x",
+   405,
+   "GET",
+   "{\"detail\":\"Method Not Allowed\"}"
+  ],
+  [
+   "OPTIONS",
+   "/search?q=x",
+   405,
+   "GET",
+   "{\"detail\":\"Method Not Allowed\"}"
+  ],
+  [
+   "OPTIONS",
+   "/health",
+   405,
+   "GET",
+   "{\"detail\":\"Method Not Allowed\"}"
+  ],
+  [
+   "OPTIONS",
+   "/nope",
+   404,
+   null,
+   "{\"detail\":\"Not Found\"}"
+  ],
+  [
+   "OPTIONS",
+   "/ltr/reload",
+   404,
+   null,
+   "{\"detail\":\"Not Found\"}"
+  ],
+  [
+   "OPTIONS",
+   "/answer?q=x",
+   405,
+   "GET",
+   "{\"detail\":\"Method Not Allowed\"}"
+  ],
+  [
+   "DELETE",
+   "/search?q=x",
+   405,
+   "GET",
+   "{\"detail\":\"Method Not Allowed\"}"
+  ],
+  [
+   "DELETE",
+   "/health",
+   405,
+   "GET",
+   "{\"detail\":\"Method Not Allowed\"}"
+  ],
+  [
+   "DELETE",
+   "/nope",
+   404,
+   null,
+   "{\"detail\":\"Not Found\"}"
+  ],
+  [
+   "DELETE",
+   "/ltr/reload",
+   404,
+   null,
+   "{\"detail\":\"Not Found\"}"
+  ],
+  [
+   "DELETE",
+   "/answer?q=x",
+   405,
+   "GET",
+   "{\"detail\":\"Method Not Allowed\"}"
+  ]
+ ],
+ "click_answers": [
+  [
+   "GET",
+   "/search?q=x&interleave=ltr,bm25",
+   400,
+   "application/json",
+   "{\"detail\":\"interleave needs two of ['bm25']\"}"
+  ],
+  [
+   "GET",
+   "/search?q=x&interleave=bm25,ltr",
+   400,
+   "application/json",
+   "{\"detail\":\"interleave needs two of ['bm25']\"}"
+  ],
+  [
+   "GET",
+   "/search?q=x&interleave=bm25,foo",
+   400,
+   "application/json",
+   "{\"detail\":\"interleave needs two of ['bm25']\"}"
+  ],
+  [
+   "GET",
+   "/search?q=x&interleave=bm25",
+   400,
+   "application/json",
+   "{\"detail\":\"interleave needs two of ['bm25']\"}"
+  ],
+  [
+   "GET",
+   "/search?q=x&interleave=bm25,bm25,bm25",
+   400,
+   "application/json",
+   "{\"detail\":\"interleave needs two of ['bm25']\"}"
+  ],
+  [
+   "GET",
+   "/search?q=x&interleave=dense,bm25",
+   400,
+   "application/json",
+   "{\"detail\":\"interleave needs two of ['bm25']\"}"
+  ],
+  [
+   "GET",
+   "/search?q=x&mode=ltr&interleave=bm25,bm25",
+   422,
+   "application/json",
+   "{\"detail\":[{\"type\":\"literal_error\",\"loc\":[\"query\",\"mode\"],\"msg\":\"Input should be 'bm25', 'dense' or 'hybrid'\",\"input\":\"ltr\",\"ctx\":{\"expected\":\"'bm25', 'dense' or 'hybrid'\"}}]}"
+  ],
+  [
+   "GET",
+   "/search?q=x&interleave=bm25,bm25&k=0",
+   400,
+   "application/json",
+   "{\"detail\":\"k must be in 1..1000\"}"
+  ],
+  [
+   "GET",
+   "/interleaving?a=ltr&b=bm25",
+   200,
+   "application/json",
+   "{\"queries\":0,\"decided\":0,\"wins_a\":0,\"wins_b\":0,\"ties\":0,\"clicks\":0,\"win_rate_a\":null,\"ci95_low\":null,\"ci95_high\":null}"
+  ]
+ ],
+ "made_from": "src/search_engine/serve.py at 2bf934c56272704ba809872fe008253291fe48e5 (main before the click-trained ranker), with clicks.py from the same commit, flags off, over test_ltr_served.tiny_dataset with Engine.epoch fixed; regenerate only from that commit"
+}

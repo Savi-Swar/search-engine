@@ -424,7 +424,7 @@ def test_reload_swaps_a_good_file_and_keeps_the_old_model_on_a_bad_one(corpus, t
     assert c.post("/ltr/reload").status_code == 400
     assert e.ltr is not None and e.ltr.sha256 == sha_b
     no_model = TestClient(create_app(engine(corpus, tmp_path, fair_pairs="swap")))
-    assert no_model.post("/ltr/reload").status_code == 400
+    assert no_model.post("/ltr/reload").status_code == 404  # no model, no reload path
 
 
 def test_reload_under_concurrent_searches_serves_one_whole_model(corpus, tmp_path) -> None:

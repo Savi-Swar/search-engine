@@ -1,0 +1,180 @@
+"""With no click-trained model configured, serve answers every refusal path
+byte for byte as main did before the ranker existed (``mode`` keeps main's
+Literal, so a bad mode's 422 does not list ``ltr``); with a model, mode=ltr
+is accepted and a bad mode still gets FastAPI's 422. The expected bytes are
+main's own, recorded in ``tests/fixtures/serve_main_answers.json`` from
+serve.py at 2bf934c over the same tiny corpus; this needs no Rust binary,
+unlike ``test_shard_bin.py``, which compares serve with se-shard."""
+
+import json
+import re
+from pathlib import Path
+
+import numpy as np
+from fastapi.testclient import TestClient
+from test_ltr_served import tiny_dataset
+from test_shard_bin import NOT_JSON, STRANGE
+
+from search_engine import InvertedIndex
+from search_engine.beir import iter_corpus
+from search_engine.clicks import ClickLog
+from search_engine.docstore import DocStore
+from search_engine.ltr import LinearRanker, LtrModel, save_model
+from search_engine.serve import Engine, create_app
+
+FIXTURE = Path(__file__).parent / "fixtures" / "serve_main_answers.json"
+EPOCH = "0123456789abcdef"
+EXTRA = [
+    "/search?q=x&mode=ltr",
+    "/search?q=x&mode=LTR",
+    "/search?q=x&mode=ltr&k=0",
+    "/search?q=x&interleave=ltr,bm25",
+    "/search?q=x&interleave=bm25,ltr&k=0",
+    "/answer?q=x&mode=ltr",
+    "/answer?q=x&mode=foo",
+    "/answer?q=x&k=0",
+    "/health",
+    "/stats?q=topic1",
+    "/interleaving",
+    "/ltr/reload",
+]
+PATHS = [p for p in STRANGE if p != "//"] + NOT_JSON + EXTRA
+METHOD_PATHS = [
+    (m, p)
+    for m in ("POST", "HEAD", "PUT", "OPTIONS", "DELETE")
+    for p in ("/search?q=x", "/health", "/nope", "/ltr/reload", "/answer?q=x")
+]
+
+
+# refusals of an engine that logs clicks (interleaving on, nothing logged:
+# every one is refused before a search)
+CLICK_PATHS = [
+    "/search?q=x&interleave=ltr,bm25",
+    "/search?q=x&interleave=bm25,ltr",
+    "/search?q=x&interleave=bm25,foo",
+    "/search?q=x&interleave=bm25",
+    "/search?q=x&interleave=bm25,bm25,bm25",
+    "/search?q=x&interleave=dense,bm25",
+    "/search?q=x&mode=ltr&interleave=bm25,bm25",
+    "/search?q=x&interleave=bm25,bm25&k=0",
+    "/interleaving?a=ltr&b=bm25",
+]
+
+
+def tiny_engine_parts(root: Path):
+    d = root / "tiny"
+    if not d.exists():
+        tiny_dataset(d)
+    ix = InvertedIndex(0.9, 0.4)
+    for i, t in iter_corpus(d):
+        ix.add(i, t)
+    ix.build()
+    ix.save(str(root / "lexical.idx"))
+    return InvertedIndex.load(str(root / "lexical.idx")), DocStore(d / "corpus.jsonl")
+
+
+def masked(text: str) -> str:
+    return re.sub(r'"took_ms":[0-9.e+-]+', '"took_ms":0', text)
+
+
+def answers(make_app, engine) -> dict:
+    engine.epoch = EPOCH
+    c = TestClient(make_app(engine), raise_server_exceptions=False)
+    out = []
+    for path in PATHS:
+        r = c.get(path)
+        out.append(["GET", path, r.status_code, r.headers.get("content-type"), masked(r.text)])
+    for method, path in METHOD_PATHS:
+        r = c.request(method, path)
+        out.append([method, path, r.status_code, r.headers.get("allow"), masked(r.text)])
+    return {"answers": out}
+
+
+def click_answers(make_app, engine) -> dict:
+    engine.epoch = EPOCH
+    c = TestClient(make_app(engine), raise_server_exceptions=False)
+    out = []
+    for path in CLICK_PATHS:
+        r = c.get(path)
+        out.append(["GET", path, r.status_code, r.headers.get("content-type"), masked(r.text)])
+    return {"click_answers": out}
+
+
+def test_flags_off_every_refusal_is_mains_byte_for_byte(tmp_path) -> None:
+    want = json.loads(FIXTURE.read_text())["answers"]
+    lexical, docs = tiny_engine_parts(tmp_path)
+    got = answers(create_app, Engine(lexical=lexical, docs=docs))["answers"]
+    assert [a[:2] for a in got] == [w[:2] for w in want]
+    for g, w in zip(got, want, strict=True):
+        assert g == w, g[:2]
+    by_path = {(w[0], w[1]): w for w in want}
+    # the case the shard comparison caught: a bad mode does not mention ltr
+    assert "'ltr'" not in by_path[("GET", "/search?q=x&mode=foo")][4]
+    assert by_path[("GET", "/search?q=x&mode=ltr")][2] == 422
+
+
+def test_flags_off_interleave_refusals_are_mains(tmp_path) -> None:
+    want = json.loads(FIXTURE.read_text())["click_answers"]
+    lexical, docs = tiny_engine_parts(tmp_path)
+    e = Engine(lexical=lexical, docs=docs, clicks=ClickLog(tmp_path / "clicks.jsonl"))
+    got = click_answers(create_app, e)["click_answers"]
+    assert got == want
+    log = tmp_path / "clicks.jsonl"
+    assert not log.exists() or log.read_text() == ""  # nothing was logged
+    by_path = {w[1]: w for w in want}
+    assert "ltr" not in by_path["/search?q=x&interleave=ltr,bm25"][4]
+
+
+def test_flags_off_from_the_environment_too(tmp_path, monkeypatch) -> None:
+    """An app built from the environment with SE_LTR_MODEL unset validates
+    mode against main's Literal (checked without building the engine)."""
+    monkeypatch.delenv("SE_LTR_MODEL", raising=False)
+    r = TestClient(create_app()).get("/search", params={"q": "x", "mode": "ltr"})
+    want = {(w[0], w[1]): w for w in json.loads(FIXTURE.read_text())["answers"]}
+    assert (r.status_code, masked(r.text)) == tuple(want[("GET", "/search?q=x&mode=ltr")][2:5:2])
+
+
+def test_with_a_model_mode_ltr_is_served_and_a_bad_mode_gets_fastapis_422(tmp_path) -> None:
+    lexical, docs = tiny_engine_parts(tmp_path)
+    path = tmp_path / "m.json"
+    save_model(path, LinearRanker(np.array([1.0, 0, 0, 0, 0, 0, 0])), {"feature_set": "lexical"})
+    idx = str(tmp_path / "lexical.idx")
+    e = Engine(
+        lexical=lexical,
+        lexical_b0=InvertedIndex.load(idx, 0.9, 0.0),
+        docs=docs,
+        ltr=LtrModel.load(path),
+        ltr_path=str(path),
+    )
+    c = TestClient(create_app(e))
+    r = c.get("/search", params={"q": "topic1 word7", "mode": "ltr"})
+    assert r.status_code == 200 and r.json()["mode"] == "ltr" and r.json()["hits"]
+    r = c.get("/search", params={"q": "x", "mode": "foo"})
+    assert r.status_code == 422
+    (err,) = r.json()["detail"]
+    assert err["type"] == "literal_error" and err["loc"] == ["query", "mode"]
+    assert err["msg"] == "Input should be 'bm25', 'dense', 'hybrid' or 'ltr'"
+    assert err["input"] == "foo" and err["ctx"] == {
+        "expected": "'bm25', 'dense', 'hybrid' or 'ltr'"
+    }
+    # the shape of main's 422 for the same request, with 'ltr' added
+    want = {(w[0], w[1]): w for w in json.loads(FIXTURE.read_text())["answers"]}
+    main = json.loads(want[("GET", "/search?q=x&mode=foo")][4])
+    assert main["detail"][0].keys() == err.keys()
+    # /answer never takes ltr: its 422 is main's either way
+    assert (
+        c.get("/answer", params={"q": "x", "mode": "foo"}).text
+        == want[("GET", "/answer?q=x&mode=foo")][4]
+    )
+    # FairPairs alone (no model) keeps main's Literal
+    fair = Engine(
+        lexical=InvertedIndex.load(idx),
+        lexical_b0=InvertedIndex.load(idx, 0.9, 0.0),
+        docs=docs,
+        fair_pairs="swap",
+        clicks=__import__("search_engine.clicks", fromlist=["ClickLog"]).ClickLog(
+            tmp_path / "c.jsonl"
+        ),
+    )
+    r = TestClient(create_app(fair)).get("/search", params={"q": "x", "mode": "foo"})
+    assert masked(r.text) == want[("GET", "/search?q=x&mode=foo")][4]

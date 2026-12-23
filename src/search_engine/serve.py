@@ -65,7 +65,9 @@ interleaved request is logged as an interleaving impression and never as a
 presentation, and requests with ``stats``/``gen`` (a coordinator's), another
 mode or a larger ``k`` are not FairPairs either. ``SE_LTR_MODEL`` (a JSON file
 from ``python -m search_engine.ltr train``) serves the trained ranker as mode
-``ltr`` (also in ``interleave=ltr,bm25``); ``POST /ltr/reload`` reads the file
+``ltr`` (also in ``interleave=ltr,bm25``; without ``SE_LTR_MODEL`` ``mode`` is
+validated as before and ``/ltr/reload`` does not exist, so every answer,
+422s included, is unchanged); ``POST /ltr/reload`` reads the file
 again and swaps the model in one assignment, so a search uses the old or the
 new model, never a mix, and a file that does not load leaves the old one.
 ``SE_LTR_FEATURES`` (``auto`` default, ``lexical`` or ``dense``) picks the
@@ -112,7 +114,10 @@ from search_engine.live import LiveIndex, RefreshTimer, TieredMergePolicy, check
 from search_engine.ltr import FEATURE_SETS, POOL, LtrModel, candidates, fair_pairs_order
 from search_engine.rowids import RowIds, load_row_ids
 
-Mode = Literal["bm25", "dense", "hybrid", "ltr"]
+Mode = Literal["bm25", "dense", "hybrid"]
+# with a click-trained model loaded (SE_LTR_MODEL) /search also takes mode=ltr;
+# without one it validates ``mode`` against ``Mode``, so its 422s stay as they were
+LtrMode = Literal["bm25", "dense", "hybrid", "ltr"]
 SIMILAR_WORDS = 64  # title + start of the abstract used as the more-like-this query
 Stats = tuple[int, int, dict[str, int]]  # (num_docs, total_len, {term: df})
 
@@ -131,7 +136,7 @@ class Engine:
         speller: Speller | None = None,
         autocomplete: Autocomplete | None = None,
         clicks: ClickLog | None = None,
-        interleave: list[Mode] | None = None,
+        interleave: list[LtrMode] | None = None,
         lexical_b0: InvertedIndex | None = None,
         fair_pairs: str | None = None,
         ltr: LtrModel | None = None,
@@ -262,8 +267,8 @@ class Engine:
 
         return surface_words(q)
 
-    def modes(self) -> list[Mode]:
-        out: list[Mode] = []
+    def modes(self) -> list[LtrMode]:
+        out: list[LtrMode] = []
         if self.lexical is not None:
             out.append("bm25")
         if self.dense is not None:
@@ -375,7 +380,9 @@ class Engine:
         score = dict(top)
         return [(d, score[d]) for d in shown], pairs, [feats[d].tolist() for d in shown]
 
-    def interleave_lists(self, q: str, pair: Sequence[Mode], k: int) -> tuple[list[str], list[str]]:
+    def interleave_lists(
+        self, q: str, pair: Sequence[LtrMode], k: int
+    ) -> tuple[list[str], list[str]]:
         """Team draft of the two modes' top ``k`` for ``q``."""
         a = [d for d, _ in self.search(q, pair[0], k)]
         b = [d for d, _ in self.search(q, pair[1], k)]
@@ -422,7 +429,7 @@ class Engine:
         return [(self.dense_ids[i], 1.0 - d) for i, d in zip(ids, dists, strict=True)]
 
     def search(
-        self, q: str, mode: Mode, k: int, stats: Stats | None = None
+        self, q: str, mode: LtrMode, k: int, stats: Stats | None = None
     ) -> list[tuple[str, float]]:
         if mode == "bm25":
             return self.search_bm25(q, k, stats)
@@ -449,11 +456,11 @@ class Hit(BaseModel):
 
 class SearchResponse(BaseModel):
     query: str
-    mode: Mode
+    mode: LtrMode
     hits: list[Hit]
     took_ms: float
     query_id: str | None = None  # set for interleaved responses; send it back with clicks
-    interleave: list[Mode] | None = None
+    interleave: list[LtrMode] | None = None
 
 
 class ClickRequest(BaseModel):
@@ -852,16 +859,6 @@ def create_app(engine: Engine | None = None, public: PublicLimits | None = None)
             ),
         }
 
-    @app.post("/ltr/reload")
-    def ltr_reload() -> dict[str, Any]:
-        """Load ``SE_LTR_MODEL`` again (never in the public demo)."""
-        e = get_engine()
-        try:
-            e.reload_ltr()
-        except (OSError, ValueError) as exc:
-            raise HTTPException(400, f"model not reloaded: {exc}") from exc
-        return ltr_status(e)
-
     @app.post("/index")
     def index_docs(req: IndexRequest) -> dict[str, Any]:
         """Add or replace documents in the live index; visible after a refresh
@@ -1038,7 +1035,6 @@ def create_app(engine: Engine | None = None, public: PublicLimits | None = None)
             raise HTTPException(400, "click logging is off (SE_CLICK_LOG)")
         return e.clicks.evaluate(ranker_a, ranker_b).to_json()
 
-    @app.get("/search", response_model=SearchResponse)
     def search(
         q: str,
         mode: Mode = "bm25",
@@ -1143,6 +1139,31 @@ def create_app(engine: Engine | None = None, public: PublicLimits | None = None)
                 )
             )
         return SearchResponse(query=q, mode=mode, hits=hits, took_ms=took)
+
+    # mode=ltr only where a model can be served: otherwise the parameter keeps
+    # main's Literal, so a bad mode's 422 (and every other /search answer) is
+    # byte for byte what it was before the click-trained ranker existed
+    if engine is not None:
+        ltr_on = engine.ltr is not None or engine.ltr_path is not None
+    else:
+        ltr_on = bool(os.environ.get("SE_LTR_MODEL"))
+    if ltr_on:
+        search.__annotations__["mode"] = LtrMode
+    app.get("/search", response_model=SearchResponse)(search)
+
+    if ltr_on:
+        # only where there is a model to reload: without one the path is a 404
+        # as on main
+
+        @app.post("/ltr/reload")
+        def ltr_reload() -> dict[str, Any]:
+            """Load ``SE_LTR_MODEL`` again (never in the public demo)."""
+            e = get_engine()
+            try:
+                e.reload_ltr()
+            except (OSError, ValueError) as exc:
+                raise HTTPException(400, f"model not reloaded: {exc}") from exc
+            return ltr_status(e)
 
     @app.get("/answer", response_model=AnswerResponse)
     def answer_endpoint(q: str, mode: Mode = "bm25", k: int = 5) -> AnswerResponse:
