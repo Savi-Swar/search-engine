@@ -576,7 +576,30 @@ def test_a_document_answered_only_after_the_drain_is_never_seen(
     assert all(d[4] is None for d in a["raw"]["docs"])
     pr = a["probe"]
     assert pr["until_s"] == pytest.approx(a["writes_done_s"] + 1.0, abs=1e-3)
-    assert pr["requests"] > 0 and pr["last_sent_s"] <= pr["until_s"] + 0.1, pr
+    # the prober ran through the writes (nothing was seen, so it kept probing)
+    assert pr["requests"] > 0 and pr["last_sent_s"] >= a["writes_done_s"], pr
+    # The real check is above: nothing was marked seen after the deadline. In
+    # general a round in progress at the deadline still sends its remaining
+    # chunks, so there is no bound on the last send; here all 6 tokens fit one
+    # chunk, so each send is a round's start, and no round starts once
+    # stop_probe is set, one 50 ms sleep step after the deadline (1 s allows
+    # for scheduling; a prober that kept going would probe until 6 s).
+    assert a["docs"] < fx.PROBE_TOKENS
+    assert pr["last_sent_s"] <= pr["until_s"] + 1.0, pr
+
+
+def test_the_last_probe_sent_is_the_latest_send_time() -> None:
+    import argparse
+
+    args = argparse.Namespace(write_rate=10.0, batch=1, seconds=10.0, probe_ms=50.0)
+    run = fx.Run(port=0, t0=0.0)
+    run.probe_until = 6.0
+    probes = [[1.0, 1.1, 1], [5.9, 6.4, 1], [3.0, 3.05, 1]]  # [sent, answered, tokens]
+    r = fx.summarize(fx.Arm("a", "each", "none", 0.0), args, [], [], probes, run, [], 5.0)
+    assert r["probe"]["last_sent_s"] == 5.9 and r["probe"]["until_s"] == 6.0
+    assert r["probe"]["requests"] == 3
+    r = fx.summarize(fx.Arm("a", "each", "none", 0.0), args, [], [], [], fx.Run(0, 0.0), [], 5.0)
+    assert r["probe"]["last_sent_s"] is None and r["probe"]["until_s"] is None
 
 
 def test_a_probe_answered_after_the_deadline_marks_nothing_seen() -> None:
@@ -641,6 +664,18 @@ def test_dirty_means_a_tracked_file_differs_from_the_commit(tmp_path: Path) -> N
     git("commit", "-q", "-m", "b")
     sha2, dirty = fx.git_state(tmp_path)
     assert sha2 != sha and dirty is False
+    # a corrupt index: rev-parse still answers, status fails, so the state is
+    # unknown (and run_commit records no commit), never "clean"
+    (tmp_path / ".git" / "index").write_bytes(b"not an index")
+    r = subprocess.run(["git", "-C", str(tmp_path), "rev-parse", "HEAD"], capture_output=True)
+    assert r.returncode == 0
+    assert fx.git_state(tmp_path) == ("", None)
+
+
+def test_a_repo_without_commits_has_no_state(tmp_path: Path) -> None:
+    subprocess.run(["git", "-C", str(tmp_path), "init", "-q"], check=True, capture_output=True)
+    # rev-parse HEAD fails (and prints "HEAD"); status alone would say clean
+    assert fx.git_state(tmp_path) == ("", None)
 
 
 def test_a_search_without_an_answer_is_recorded_not_dropped() -> None:

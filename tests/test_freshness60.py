@@ -370,7 +370,8 @@ def test_a_dirty_or_unknown_checkout_does_not_count(dirty) -> None:
 
 
 @pytest.mark.parametrize(
-    "head", [HEAD[:7], HEAD[:12], HEAD.upper(), HEAD + "0", "g" * 40, "refs/heads/claude/x"]
+    "head",
+    [HEAD[:7], HEAD[:12], HEAD.upper(), HEAD + "0", HEAD + "\n", "g" * 40, "refs/heads/claude/x"],
 )
 def test_the_cleared_head_must_be_a_full_sha(head) -> None:
     r = good_run()

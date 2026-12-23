@@ -22,8 +22,10 @@ How a claim is read from the blocks:
 - ``seen_all`` sums unseen documents over all blocks, and is missing unless
   every predicted block is there;
 - ``validity`` says whether the file is the scored run at all: no
-  ``config_check`` difference, phase ``done``, every block there, and the
-  run's recorded commit equal to ``--cleared-head``; it never changes a claim;
+  ``config_check`` difference, phase ``done``, every block there, the run's
+  recorded commit equal to ``--cleared-head`` (a full 40-character SHA), and
+  ``commit_dirty`` false (no tracked file differed from the commit at the
+  start, staged or not); it never changes a claim, and ``counts`` repeats it;
 - the search p99 claims time only searches answered 200, so
   ``tiered_search_failed`` counts the others (non-200, timeout, error, never
   sent) in the worst tiered block, and must be 0.

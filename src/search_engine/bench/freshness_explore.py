@@ -382,8 +382,11 @@ class Run:
     t0: float
     stop_writes: threading.Event = field(default_factory=threading.Event)
     stop_all: threading.Event = field(default_factory=threading.Event)
-    # set when the drain ends: the prober sends nothing after it, and a probe
-    # answered after ``probe_until`` (the drain deadline) marks nothing seen
+    # set when the drain loop ends, up to one 50 ms sleep step after the drain
+    # deadline ``probe_until``: no new probe round starts once it is set, but a
+    # round already in progress finishes its chunks, so probes can still be
+    # sent and answered after the deadline. Any answer that arrives after the
+    # deadline marks nothing seen (mark_seen is the only place that sets seen).
     stop_probe: threading.Event = field(default_factory=threading.Event)
     probe_until: float = float("inf")
     lock: threading.Lock = field(default_factory=threading.Lock)
@@ -887,7 +890,10 @@ def summarize(
         "probe": {
             "requests": len(probes),
             "interval_ms": args.probe_ms,
-            # the prober stops at the drain deadline (or once every document is seen)
+            # the last probe sent: no new round starts once stop_probe is set (up
+            # to 50 ms after until_s, the drain deadline) or every document is
+            # seen, but a round in progress finishes, so this can pass until_s;
+            # answers after until_s mark nothing seen
             "last_sent_s": round(max(p[0] for p in probes), 4) if probes else None,
             "until_s": round(run.probe_until, 4) if run.probe_until != float("inf") else None,
             "service_ms": pct([(p[1] - p[0]) * 1e3 for p in probes]),
