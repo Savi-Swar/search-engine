@@ -286,7 +286,10 @@ def test_a_small_blocks_run_end_to_end_is_read_by_the_scorer(
         if b["arm"] == "tiered":
             # every recorded event is the server's own; none came from the client
             assert server and not client
-            assert len(x["server_merge_log"]) == b["upkeep"]["merges"]
+            assert len(x["server_merge_log"]) == b["upkeep"]["merges"] >= 1
+            # each of the server's merges is in the block's events and summary
+            assert sum(e["kind"] == "merge" for e in server) == b["upkeep"]["merges"]
+            assert b["events"]["merges"] == b["upkeep"]["merges"]
             # moved onto the block's clock: inside the server's life, and the
             # timer refreshed during the writes
             assert all(-60 < e["start"] <= e["end"] < b["block_s"] for e in server)
@@ -708,3 +711,21 @@ def test_the_note_text_follows_from_the_run_configs_and_the_draft() -> None:
     assert not missing, missing
     assert (b["tiered_p99_2"], b["tiered_search_p99"], b["current_control"]) == (2.0, 50, 8.0)
     assert (b["tiered_max_60"], b["tiered_search_p99_100"], b["seen_all"]) == (60, 100, 0)
+
+
+def test_the_runner_smoke_ran_both_arms_in_blocks() -> None:
+    """results/freshness60_smoke.json (offload 51263433356 at 057a4c0): a
+    pipeline check at small scale on Linux; its timings are not read."""
+    r = json.loads((ROOT / "results" / "freshness60_smoke.json").read_text())
+    c = r["config"]
+    assert r["phase"] == "done" and r["machine"]["extension_build"] == "release"
+    assert (c["base"], c["preload"], c["seconds"]) == (20_000, 5_000, 30)
+    assert r["order"] == ["current", "tiered", "tiered", "current"]
+    assert [(b["block"], b["arm"]) for b in r["blocks"]] == list(enumerate(r["order"]))
+    for b in r["blocks"]:
+        u = b["upkeep"]
+        assert b["docs"] == b["docs_seen"] == 300 and b["errors"] == {}
+        assert u["refresh_errors"] == 0 and u["merge_errors"] == 0 and u["merges"] >= 1
+        side = "server" if b["arm"] == "tiered" else "client"
+        assert (u["refresh_source"], u["merge_source"]) == (side, side)
+        assert u["health_live"]["merge_policy"] == ("tiered" if side == "server" else None)

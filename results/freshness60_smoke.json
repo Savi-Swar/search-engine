@@ -1,0 +1,899 @@
+{
+ "kind": "blocks: freshness60 harness (DESIGN.md section 10)",
+ "plan": "DESIGN.md section 10, 'Plan: updates visible within 60 s'",
+ "machine": {
+  "platform": "Linux-7.0.0-1018-aws-x86_64-with-glibc2.39",
+  "python": "3.12.3",
+  "machine": "x86_64",
+  "cpu_busy_at_start": 0.0,
+  "loadavg_at_start": [
+   0.7119140625,
+   0.40234375,
+   0.16845703125
+  ],
+  "rayon_threads": "all",
+  "extension_build": "release",
+  "cpu": "Intel(R) Xeon(R) 6975P-C",
+  "cores": 4,
+  "cpu_simd_flags": [
+   "sse4_2",
+   "avx",
+   "avx2",
+   "fma",
+   "avx512f",
+   "avx512bw",
+   "avx512vl"
+  ],
+  "memory_gb": 15.333549499511719,
+  "lscpu": {
+   "CPU(s)": "4",
+   "Model name": "Intel(R) Xeon(R) 6975P-C",
+   "Thread(s) per core": "2",
+   "Core(s) per socket": "2",
+   "Socket(s)": "1",
+   "Hypervisor vendor": "KVM",
+   "L1d cache": "96 KiB (2 instances)",
+   "L1i cache": "128 KiB (2 instances)",
+   "L2 cache": "4 MiB (2 instances)",
+   "L3 cache": "480 MiB (1 instance)"
+  },
+  "cpu_topology": [
+   "CPU NODE SOCKET CORE L1d:L1i:L2:L3 ONLINE",
+   "  0    0      0    0 0:0:0:0          yes",
+   "  1    0      0    1 1:1:1:0          yes",
+   "  2    0      0    0 0:0:0:0          yes",
+   "  3    0      0    1 1:1:1:0          yes"
+  ],
+  "heavy_processes": []
+ },
+ "config": {
+  "docs": "data/arxiv",
+  "cs_only": false,
+  "base": 20000,
+  "preload": 5000,
+  "seconds": 30.0,
+  "write_rate": 10.0,
+  "batch": 1,
+  "search_rate": 50.0,
+  "refresh_interval": 1.0,
+  "refresher": "fixed-delay",
+  "probe_ms": 50.0,
+  "drain": 60.0,
+  "arms": "current:interval:merge8,tiered:server:tiered",
+  "order": "current,tiered,tiered,current",
+  "writer_threads": 8,
+  "search_threads": 16,
+  "queries": 2000,
+  "warm": 200,
+  "seed": 7,
+  "server_cpus": "0-2",
+  "client_cpus": "3",
+  "start_timeout": 300.0,
+  "out": "freshness60_smoke"
+ },
+ "source": "arXiv metadata 2021 snapshot (CC0), every category, file order",
+ "max_segments": 8,
+ "phase": "done",
+ "command": "blocks",
+ "order": [
+  "current",
+  "tiered",
+  "tiered",
+  "current"
+ ],
+ "raw_file": "freshness60_smoke_raw.json.gz",
+ "blocks": [
+  {
+   "block": 0,
+   "arm": "current",
+   "policy": "interval",
+   "merge": "merge8",
+   "search_rate": 50.0,
+   "write_rate": 10.0,
+   "batch": 1,
+   "seconds": 30.0,
+   "writes_done_s": 29.902,
+   "docs": 300,
+   "docs_seen": 300,
+   "visible_s": {
+    "scheduled_to_seen": {
+     "p50": 0.50494,
+     "p90": 0.919549,
+     "p99": 1.15326,
+     "max": 1.214924,
+     "n": 300
+    },
+    "sent_to_seen": {
+     "p50": 0.504795,
+     "p90": 0.919429,
+     "p99": 1.15315,
+     "max": 1.214781,
+     "n": 300
+    },
+    "accepted_to_seen": {
+     "p50": 0.503401,
+     "p90": 0.917738,
+     "p99": 1.050417,
+     "max": 1.129307,
+     "n": 300
+    },
+    "scheduled_to_accepted": {
+     "p50": 0.001426,
+     "p90": 0.001963,
+     "p99": 0.108262,
+     "max": 0.207866,
+     "n": 300
+    },
+    "over_60s": 0
+   },
+   "search_ms": {
+    "n_scheduled": 1545,
+    "n_ok": 1545,
+    "from_scheduled": {
+     "p50": 1.475399,
+     "p90": 1.982295,
+     "p99": 4.560545,
+     "max": 16.263729,
+     "n": 1545
+    },
+    "service": {
+     "p50": 1.338893,
+     "p90": 1.822286,
+     "p99": 4.484239,
+     "max": 16.17016,
+     "n": 1545
+    },
+    "service_during_merge": {
+     "p50": 1.28128,
+     "p90": 4.162231,
+     "p99": 12.796493,
+     "max": 16.17016,
+     "n": 163
+    },
+    "service_during_refresh": {
+     "p50": 1.39622,
+     "p90": 1.620387,
+     "p99": 1.837328,
+     "max": 1.837328,
+     "n": 15
+    },
+    "service_otherwise": {
+     "p50": 1.345086,
+     "p90": 1.802172,
+     "p99": 2.14075,
+     "max": 2.672417,
+     "n": 1367
+    },
+    "service_by_10s": [
+     {
+      "from_s": 0.0,
+      "ms": {
+       "p50": 1.34287,
+       "p90": 1.795059,
+       "p99": 2.876314,
+       "max": 11.003433,
+       "n": 525
+      },
+      "segments_max": 8
+     },
+     {
+      "from_s": 10.0,
+      "ms": {
+       "p50": 1.366859,
+       "p90": 1.892689,
+       "p99": 5.341721,
+       "max": 16.17016,
+       "n": 493
+      },
+      "segments_max": 9
+     },
+     {
+      "from_s": 20.0,
+      "ms": {
+       "p50": 1.313825,
+       "p90": 1.79303,
+       "p99": 4.142358,
+       "max": 13.883294,
+       "n": 526
+      },
+      "segments_max": 8
+     }
+    ]
+   },
+   "probe": {
+    "requests": 588,
+    "interval_ms": 50.0,
+    "service_ms": {
+     "p50": 1.139489,
+     "p90": 1.597703,
+     "p99": 6.922194,
+     "max": 16.090619,
+     "n": 588
+    }
+   },
+   "events": {
+    "refreshes": 27,
+    "merges": 3,
+    "refresh_server_s": {
+     "p50": 0.001722,
+     "p90": 0.002162,
+     "p99": 0.090334,
+     "max": 0.090334,
+     "n": 27
+    },
+    "merge_server_s": {
+     "p50": 0.966784,
+     "p90": 0.999287,
+     "p99": 0.999287,
+     "max": 0.999287,
+     "n": 3
+    },
+    "merge_list": [
+     {
+      "kind": "merge",
+      "start": 8.0218,
+      "end": 8.9697,
+      "server_s": 0.9471,
+      "segments_before": 9
+     },
+     {
+      "kind": "merge",
+      "start": 16.9932,
+      "end": 17.9607,
+      "server_s": 0.9668,
+      "segments_before": 9
+     },
+     {
+      "kind": "merge",
+      "start": 26.2075,
+      "end": 27.2075,
+      "server_s": 0.9993,
+      "segments_before": 9
+     }
+    ],
+    "segments_max": 9
+   },
+   "errors": {},
+   "upkeep": {
+    "refresh_source": "client",
+    "merge_source": "client",
+    "segments_end": 4,
+    "health_live": {
+     "refresh_interval_s": null,
+     "refreshes": 0,
+     "refresh_errors": 0,
+     "merge_policy": null,
+     "merges": 12,
+     "merge_errors": 0,
+     "segments": 5
+    },
+    "refreshes": 27,
+    "refresh_errors": 0,
+    "merges": 3,
+    "merge_errors": 0
+   },
+   "clock_offset_s": {
+    "start": 0.00011,
+    "end": 0.000336
+   },
+   "server_start_s": 1.077,
+   "block_s": 31.647
+  },
+  {
+   "block": 1,
+   "arm": "tiered",
+   "policy": "server",
+   "merge": "tiered",
+   "search_rate": 50.0,
+   "write_rate": 10.0,
+   "batch": 1,
+   "seconds": 30.0,
+   "writes_done_s": 29.902,
+   "docs": 300,
+   "docs_seen": 300,
+   "visible_s": {
+    "scheduled_to_seen": {
+     "p50": 0.530837,
+     "p90": 0.930021,
+     "p99": 1.045008,
+     "max": 1.051775,
+     "n": 300
+    },
+    "sent_to_seen": {
+     "p50": 0.530688,
+     "p90": 0.929713,
+     "p99": 1.044885,
+     "max": 1.051669,
+     "n": 300
+    },
+    "accepted_to_seen": {
+     "p50": 0.529103,
+     "p90": 0.928022,
+     "p99": 1.043618,
+     "max": 1.050386,
+     "n": 300
+    },
+    "scheduled_to_accepted": {
+     "p50": 0.001528,
+     "p90": 0.001872,
+     "p99": 0.002262,
+     "max": 0.00331,
+     "n": 300
+    },
+    "over_60s": 0
+   },
+   "search_ms": {
+    "n_scheduled": 1499,
+    "n_ok": 1499,
+    "from_scheduled": {
+     "p50": 1.525435,
+     "p90": 1.961717,
+     "p99": 2.447641,
+     "max": 3.906178,
+     "n": 1499
+    },
+    "service": {
+     "p50": 1.391112,
+     "p90": 1.805949,
+     "p99": 2.257166,
+     "max": 3.762468,
+     "n": 1499
+    },
+    "service_during_merge": {
+     "p50": 1.51061,
+     "p90": 3.738216,
+     "p99": 3.738216,
+     "max": 3.738216,
+     "n": 5
+    },
+    "service_during_refresh": {
+     "p50": 1.496234,
+     "p90": 2.44575,
+     "p99": 2.44575,
+     "max": 2.44575,
+     "n": 5
+    },
+    "service_otherwise": {
+     "p50": 1.390083,
+     "p90": 1.80284,
+     "p99": 2.232694,
+     "max": 3.762468,
+     "n": 1489
+    },
+    "service_by_10s": [
+     {
+      "from_s": 0.0,
+      "ms": {
+       "p50": 1.376154,
+       "p90": 1.791222,
+       "p99": 2.050292,
+       "max": 2.329817,
+       "n": 476
+      },
+      "segments_max": 10
+     },
+     {
+      "from_s": 10.0,
+      "ms": {
+       "p50": 1.404092,
+       "p90": 1.816157,
+       "p99": 2.245639,
+       "max": 3.762468,
+       "n": 508
+      },
+      "segments_max": 10
+     },
+     {
+      "from_s": 20.0,
+      "ms": {
+       "p50": 1.397576,
+       "p90": 1.819851,
+       "p99": 2.44575,
+       "max": 3.738216,
+       "n": 514
+      },
+      "segments_max": 11
+     }
+    ]
+   },
+   "probe": {
+    "requests": 607,
+    "interval_ms": 50.0,
+    "service_ms": {
+     "p50": 1.222064,
+     "p90": 1.598843,
+     "p99": 1.919522,
+     "max": 2.786579,
+     "n": 607
+    }
+   },
+   "events": {
+    "refreshes": 31,
+    "merges": 3,
+    "refresh_server_s": {
+     "p50": 0.001676,
+     "p90": 0.00187,
+     "p99": 0.002572,
+     "max": 0.002572,
+     "n": 31
+    },
+    "merge_server_s": {
+     "p50": 0.009028,
+     "p90": 0.011613,
+     "p99": 0.011613,
+     "max": 0.011613,
+     "n": 3
+    },
+    "merge_list": [
+     {
+      "kind": "merge",
+      "start": 9.7815,
+      "end": 9.7882,
+      "server_s": 0.0067,
+      "build_s": 0.006,
+      "input_docs": 98,
+      "inputs": 10,
+      "source": "server"
+     },
+     {
+      "kind": "merge",
+      "start": 18.7979,
+      "end": 18.8095,
+      "server_s": 0.0116,
+      "build_s": 0.0109,
+      "input_docs": 188,
+      "inputs": 10,
+      "source": "server"
+     },
+     {
+      "kind": "merge",
+      "start": 28.8182,
+      "end": 28.8273,
+      "server_s": 0.009,
+      "build_s": 0.0072,
+      "input_docs": 101,
+      "inputs": 10,
+      "source": "server"
+     }
+    ],
+    "segments_max": 11
+   },
+   "errors": {},
+   "upkeep": {
+    "refresh_source": "server",
+    "merge_source": "server",
+    "segments_end": 5,
+    "health_live": {
+     "refresh_interval_s": 1.0,
+     "refreshes": 31,
+     "refresh_errors": 0,
+     "merge_policy": "tiered",
+     "merges": 3,
+     "merge_errors": 0,
+     "segments": 6
+    },
+    "refreshes": 31,
+    "refresh_errors": 0,
+    "merges": 3,
+    "merge_errors": 0
+   },
+   "clock_offset_s": {
+    "start": 0.000153,
+    "end": 0.000405
+   },
+   "server_start_s": 0.839,
+   "block_s": 32.003
+  },
+  {
+   "block": 2,
+   "arm": "tiered",
+   "policy": "server",
+   "merge": "tiered",
+   "search_rate": 50.0,
+   "write_rate": 10.0,
+   "batch": 1,
+   "seconds": 30.0,
+   "writes_done_s": 29.903,
+   "docs": 300,
+   "docs_seen": 300,
+   "visible_s": {
+    "scheduled_to_seen": {
+     "p50": 0.551714,
+     "p90": 0.95004,
+     "p99": 1.047484,
+     "max": 1.053477,
+     "n": 300
+    },
+    "sent_to_seen": {
+     "p50": 0.551602,
+     "p90": 0.94994,
+     "p99": 1.047355,
+     "max": 1.053294,
+     "n": 300
+    },
+    "accepted_to_seen": {
+     "p50": 0.55055,
+     "p90": 0.949107,
+     "p99": 1.046441,
+     "max": 1.050271,
+     "n": 300
+    },
+    "scheduled_to_accepted": {
+     "p50": 0.001524,
+     "p90": 0.00193,
+     "p99": 0.003032,
+     "max": 0.003817,
+     "n": 300
+    },
+    "over_60s": 0
+   },
+   "search_ms": {
+    "n_scheduled": 1500,
+    "n_ok": 1500,
+    "from_scheduled": {
+     "p50": 1.616853,
+     "p90": 2.044874,
+     "p99": 2.585783,
+     "max": 3.580874,
+     "n": 1500
+    },
+    "service": {
+     "p50": 1.471164,
+     "p90": 1.882278,
+     "p99": 2.382824,
+     "max": 3.451548,
+     "n": 1500
+    },
+    "service_during_merge": {
+     "p50": 1.9294,
+     "p90": 1.9294,
+     "p99": 1.9294,
+     "max": 1.9294,
+     "n": 1
+    },
+    "service_during_refresh": {
+     "p50": 1.892556,
+     "p90": 2.271818,
+     "p99": 2.271818,
+     "max": 2.271818,
+     "n": 4
+    },
+    "service_otherwise": {
+     "p50": 1.470934,
+     "p90": 1.878357,
+     "p99": 2.382824,
+     "max": 3.451548,
+     "n": 1495
+    },
+    "service_by_10s": [
+     {
+      "from_s": 0.0,
+      "ms": {
+       "p50": 1.391733,
+       "p90": 1.819842,
+       "p99": 2.334279,
+       "max": 3.233321,
+       "n": 507
+      },
+      "segments_max": 10
+     },
+     {
+      "from_s": 10.0,
+      "ms": {
+       "p50": 1.452483,
+       "p90": 1.859003,
+       "p99": 2.336667,
+       "max": 3.451548,
+       "n": 526
+      },
+      "segments_max": 10
+     },
+     {
+      "from_s": 20.0,
+      "ms": {
+       "p50": 1.538363,
+       "p90": 1.965679,
+       "p99": 2.588568,
+       "max": 3.028312,
+       "n": 466
+      },
+      "segments_max": 11
+     }
+    ]
+   },
+   "probe": {
+    "requests": 615,
+    "interval_ms": 50.0,
+    "service_ms": {
+     "p50": 1.296909,
+     "p90": 1.668464,
+     "p99": 2.028105,
+     "max": 2.365383,
+     "n": 615
+    }
+   },
+   "events": {
+    "refreshes": 31,
+    "merges": 3,
+    "refresh_server_s": {
+     "p50": 0.001711,
+     "p90": 0.002249,
+     "p99": 0.002824,
+     "max": 0.002824,
+     "n": 31
+    },
+    "merge_server_s": {
+     "p50": 0.007376,
+     "p90": 0.011665,
+     "p99": 0.011665,
+     "max": 0.011665,
+     "n": 3
+    },
+    "merge_list": [
+     {
+      "kind": "merge",
+      "start": 9.7803,
+      "end": 9.787,
+      "server_s": 0.0067,
+      "build_s": 0.006,
+      "input_docs": 98,
+      "inputs": 10,
+      "source": "server"
+     },
+     {
+      "kind": "merge",
+      "start": 18.7995,
+      "end": 18.8113,
+      "server_s": 0.0117,
+      "build_s": 0.011,
+      "input_docs": 188,
+      "inputs": 10,
+      "source": "server"
+     },
+     {
+      "kind": "merge",
+      "start": 28.821,
+      "end": 28.8284,
+      "server_s": 0.0074,
+      "build_s": 0.0067,
+      "input_docs": 101,
+      "inputs": 10,
+      "source": "server"
+     }
+    ],
+    "segments_max": 11
+   },
+   "errors": {},
+   "upkeep": {
+    "refresh_source": "server",
+    "merge_source": "server",
+    "segments_end": 5,
+    "health_live": {
+     "refresh_interval_s": 1.0,
+     "refreshes": 31,
+     "refresh_errors": 0,
+     "merge_policy": "tiered",
+     "merges": 3,
+     "merge_errors": 0,
+     "segments": 6
+    },
+    "refreshes": 31,
+    "refresh_errors": 0,
+    "merges": 3,
+    "merge_errors": 0
+   },
+   "clock_offset_s": {
+    "start": 0.000126,
+    "end": 0.000408
+   },
+   "server_start_s": 0.84,
+   "block_s": 32.005
+  },
+  {
+   "block": 3,
+   "arm": "current",
+   "policy": "interval",
+   "merge": "merge8",
+   "search_rate": 50.0,
+   "write_rate": 10.0,
+   "batch": 1,
+   "seconds": 30.0,
+   "writes_done_s": 29.902,
+   "docs": 300,
+   "docs_seen": 300,
+   "visible_s": {
+    "scheduled_to_seen": {
+     "p50": 0.5152,
+     "p90": 0.938058,
+     "p99": 1.126786,
+     "max": 1.226786,
+     "n": 300
+    },
+    "sent_to_seen": {
+     "p50": 0.515087,
+     "p90": 0.937842,
+     "p99": 1.12661,
+     "max": 1.226611,
+     "n": 300
+    },
+    "accepted_to_seen": {
+     "p50": 0.513953,
+     "p90": 0.936629,
+     "p99": 1.041841,
+     "max": 1.050628,
+     "n": 300
+    },
+    "scheduled_to_accepted": {
+     "p50": 0.001542,
+     "p90": 0.002015,
+     "p99": 0.086521,
+     "max": 0.186713,
+     "n": 300
+    },
+    "over_60s": 0
+   },
+   "search_ms": {
+    "n_scheduled": 1505,
+    "n_ok": 1505,
+    "from_scheduled": {
+     "p50": 1.586042,
+     "p90": 2.061977,
+     "p99": 6.185145,
+     "max": 17.27596,
+     "n": 1505
+    },
+    "service": {
+     "p50": 1.443409,
+     "p90": 1.885664,
+     "p99": 6.072886,
+     "max": 17.220214,
+     "n": 1505
+    },
+    "service_during_merge": {
+     "p50": 1.413865,
+     "p90": 6.131376,
+     "p99": 14.872209,
+     "max": 17.220214,
+     "n": 137
+    },
+    "service_during_refresh": {
+     "p50": 1.743187,
+     "p90": 2.149141,
+     "p99": 2.149141,
+     "max": 2.149141,
+     "n": 5
+    },
+    "service_otherwise": {
+     "p50": 1.4445,
+     "p90": 1.859956,
+     "p99": 2.33574,
+     "max": 3.175544,
+     "n": 1363
+    },
+    "service_by_10s": [
+     {
+      "from_s": 0.0,
+      "ms": {
+       "p50": 1.436145,
+       "p90": 1.844523,
+       "p99": 2.463362,
+       "max": 10.055298,
+       "n": 499
+      },
+      "segments_max": 8
+     },
+     {
+      "from_s": 10.0,
+      "ms": {
+       "p50": 1.426694,
+       "p90": 1.950117,
+       "p99": 6.131376,
+       "max": 17.220214,
+       "n": 510
+      },
+      "segments_max": 9
+     },
+     {
+      "from_s": 20.0,
+      "ms": {
+       "p50": 1.474856,
+       "p90": 1.907103,
+       "p99": 6.875143,
+       "max": 14.872209,
+       "n": 495
+      },
+      "segments_max": 9
+     }
+    ]
+   },
+   "probe": {
+    "requests": 591,
+    "interval_ms": 50.0,
+    "service_ms": {
+     "p50": 1.215089,
+     "p90": 1.657703,
+     "p99": 4.530689,
+     "max": 15.420146,
+     "n": 591
+    }
+   },
+   "events": {
+    "refreshes": 27,
+    "merges": 3,
+    "refresh_server_s": {
+     "p50": 0.00162,
+     "p90": 0.001973,
+     "p99": 0.002119,
+     "max": 0.002119,
+     "n": 27
+    },
+    "merge_server_s": {
+     "p50": 0.970895,
+     "p90": 0.994854,
+     "p99": 0.994854,
+     "max": 0.994854,
+     "n": 3
+    },
+    "merge_list": [
+     {
+      "kind": "merge",
+      "start": 8.0201,
+      "end": 8.9757,
+      "server_s": 0.9546,
+      "segments_before": 9
+     },
+     {
+      "kind": "merge",
+      "start": 16.9975,
+      "end": 17.9693,
+      "server_s": 0.9709,
+      "segments_before": 9
+     },
+     {
+      "kind": "merge",
+      "start": 25.9906,
+      "end": 26.9863,
+      "server_s": 0.9949,
+      "segments_before": 9
+     }
+    ],
+    "segments_max": 9
+   },
+   "errors": {},
+   "upkeep": {
+    "refresh_source": "client",
+    "merge_source": "client",
+    "segments_end": 4,
+    "health_live": {
+     "refresh_interval_s": null,
+     "refreshes": 0,
+     "refresh_errors": 0,
+     "merge_policy": null,
+     "merges": 12,
+     "merge_errors": 0,
+     "segments": 5
+    },
+    "refreshes": 27,
+    "refresh_errors": 0,
+    "merges": 3,
+    "merge_errors": 0
+   },
+   "clock_offset_s": {
+    "start": 0.000122,
+    "end": 0.000335
+   },
+   "server_start_s": 0.84,
+   "block_s": 31.204
+  }
+ ],
+ "setup": {
+  "load_docs_s": 1.186,
+  "base_docs": 20000,
+  "base_build_s": 0.784,
+  "base_file_bytes": 12271328,
+  "preload_docs": 5000,
+  "preload_build_s": 0.221,
+  "stream_docs_available": 300,
+  "queries": 2000
+ }
+}
