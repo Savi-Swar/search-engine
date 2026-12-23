@@ -48,7 +48,7 @@ Scoring: BM25 with Lucene's current formula (`idf = ln(1 + (N - n + 0.5) / (n + 
 
 ### 2.3 HNSW
 
-Standard Malkov and Yashunin construction: layered proximity graph, level assigned by `floor(-ln(U) * mL)` with `mL = 1 / ln(M)`, greedy descent through upper layers, beam search with `ef` at layer 0, heuristic neighbour selection (Algorithm 4 with `extendCandidates = false`, `keepPrunedConnections = true`), `M` neighbours per node on upper layers and `2M` on layer 0. Build is parallel over insertions with per-node locks on adjacency lists. Vectors are `f32`, row-major, in one contiguous buffer; distance kernels are hand-unrolled 8-wide loops for inner product, cosine (vectors pre-normalised) and L2 so that the compiler emits NEON on Apple silicon and AVX2 on x86. The graph is stored as fixed-capacity adjacency arrays so that search is pointer-chasing over one allocation. Search holds a visited bitset per query, reused through a pool.
+Standard Malkov and Yashunin construction: layered proximity graph, level assigned by `floor(-ln(U) * mL)` with `mL = 1 / ln(M)`, greedy descent through upper layers, beam search with `ef` at layer 0, heuristic neighbour selection (Algorithm 4 with `extendCandidates = false` and `keepPrunedConnections = false`, as hnswlib does: a candidate closer to an already-selected neighbour than to the new node is dropped, not used to fill the list; `select_heuristic` in `hnsw.rs`), `M` neighbours per node on upper layers and `2M` on layer 0. Build is parallel over insertions with per-node locks on adjacency lists. Vectors are `f32`, row-major, in one contiguous buffer; distance kernels are hand-unrolled 8-wide loops for inner product, cosine (vectors pre-normalised) and L2 so that the compiler emits NEON on Apple silicon and AVX2 on x86. The graph is stored as fixed-capacity adjacency arrays so that search is pointer-chasing over one allocation. Search allocates a visited bitset per query (`Visited::new`, one bit per node; there is no pool).
 
 Nothing in the serving path imports FAISS or hnswlib. They appear only in `bench/` as references.
 
@@ -280,7 +280,7 @@ Built ahead of schedule and no longer out of scope: sharding and replication, qu
 
 The roadmap asks for recall@10 of 0.97 at 100M vectors with memory and build time within 1.5x of hnswlib. This Mac has 16 GB of unified memory shared with other projects, so the study is sized from measured bytes per vector, not from the target.
 
-**Measured cost per vector.** The 100k-vector index reports 166,863,260 bytes (`results/hnsw_100000.json`, `memory_bytes_reported`). The float32 vectors are 100,000 x 384 x 4 = 153,600,000 bytes, so the graph at `M = 16` is 133 bytes per vector: 32 layer-0 links of 4 bytes, a length byte, and about 4 bytes of upper layers. The graph cost does not depend on dimension.
+**Measured cost per vector.** The 100k-vector index reports 166,861,500 bytes (`results/hnsw_100000.json`, `build.ours.memory_bytes_reported`; the file's first run, committed in 4dd74f3, recorded 166,863,260 and c821bb9 replaced it with this rerun; the README quotes neither figure). The float32 vectors are 100,000 x 384 x 4 = 153,600,000 bytes, so the graph at `M = 16` is 133 bytes per vector: 32 layer-0 links of 4 bytes, a length byte, and about 4 bytes of upper layers. The graph cost does not depend on dimension.
 
 | Configuration | Bytes per vector | Fits in a 10 GB budget | 100M vectors need |
 |---|---:|---:|---:|
@@ -302,7 +302,7 @@ Items 2 and 3 run on free Kaggle CPU sessions (4 vCPU, about 30 GB, 12 h), not o
 
 **What does not run here.** The 100M point itself. In RAM it needs about 52 GB for 96-dimensional vectors and 167 GB for 384-dimensional ones. The cheapest way to measure it is one rented memory-optimised machine for an afternoon (priced in `HANDOFF.md`); the free alternative is product quantisation plus an on-disk rerank, which is a new component and a different study. The README reports the scaled study and names the 100M point as not measured until one of those happens.
 
-## 9. Document order for the 50M slow tail (recursive graph bisection)
+## 9. The 50M rows: document order for the slow tail (recursive graph bisection), then the plans for shards and 10k QPS
 
 **Why.** The Distributed index row asks for a p99 under 50 ms at 50M documents. One runner's 50M index answers in a p99 of 93.6 ms on one thread and 130 ms with every vCPU busy (`results/marco_v2_cost.json`). The slowest 1% of queries take about 3.9 million MaxScore steps each, nearly all of them candidates from long essential lists that no non-essential list can lift into the top 10. Two levers on the evaluator have been measured and kept off: block-max MaxScore was slower (1.14 of plain MaxScore's time overall at 50M, 1.60 on the slowest 1%), and high tiers did not move HotpotQA's slowest 1%. Both depend on block bounds, and a block's bound is only as tight as the documents that share it. With documents in arbitrary order, every 128-posting block of a long list holds some high-scoring posting, so the bounds rarely let a block go.
 
