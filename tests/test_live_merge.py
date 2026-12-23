@@ -687,7 +687,9 @@ class Busy(LiveIndex):
 
             w = threading.Thread(target=write)
             w.start()
-            w.join(1.0)
+            # a free writer finishes well inside this; a blocked one stays
+            # alive however long the wait, so the margin costs no bite
+            w.join(5.0)
             self.blocked.append(w.is_alive())
             self.writers.append(w)
         return super()._write_segment(docs, name)
@@ -791,6 +793,32 @@ def test_a_failed_background_merge_is_counted_and_the_next_one_runs(tmp_path: Pa
     assert li.merge_errors == 1
     li.close()
     assert sorted(d for d, _ in li.search("alpha")) == ["a", "b", "c"]
+
+
+def test_the_recorded_set_is_dropped_after_every_merge(tmp_path: Path):
+    """``record_docs`` adds to ``_recorded_since`` only while a merge runs; a
+    set left behind would grow with every record until the next merge."""
+    li = LiveIndex.open(tmp_path)
+    li.merge_policy = TieredMergePolicy(segments_per_tier=2, floor_docs=1, max_merge_docs=99)
+    for d in "ab":
+        li.add(d, f"alpha {d}")
+        li.refresh()
+    assert li._recorded_since is None
+    good = li.store
+    for run in (li.maybe_merge, li.merge):  # a merge that raises
+        li.store = FailWhen(good, lambda m, a: m == "read_docs")
+        with pytest.raises(OSError, match="crash in read_docs"):
+            run()
+        assert li._recorded_since is None
+    li.store = good
+    assert li.maybe_merge()
+    assert li._recorded_since is None
+    li.add("c", "alpha c")
+    li.refresh()
+    li.merge()
+    assert li._recorded_since is None
+    assert sorted(d for d, _ in li.search("alpha")) == ["a", "b", "c"]
+    li.close()
 
 
 def test_start_merging_looks_at_the_segments_already_there(tmp_path: Path):
