@@ -118,6 +118,24 @@ def test_windows_and_bins() -> None:
     assert bins[1]["ms"]["max"] == pytest.approx(200.0)
 
 
+def merge_rule_followed(events: list[dict]) -> int:
+    """The client's merge8 rule, event by event: right after a refresh that
+    left more than 8 crawled segments (``segments`` counts the base too) the
+    next client event is its merge, and after any other refresh it is not.
+    Returns how many refreshes crossed the rule."""
+    ev = [e for e in events if e.get("source") != "server"]
+    crossed = 0
+    for e, nxt in zip(ev, [*ev[1:], None], strict=True):
+        if e["kind"] != "refresh":
+            continue
+        if e["segments"] - 1 > fx.MAX_SEGMENTS:
+            crossed += 1
+            assert nxt is not None and nxt["kind"] == "merge", (e, nxt)
+        else:
+            assert nxt is None or nxt["kind"] == "refresh", (e, nxt)
+    return crossed
+
+
 def write_docs(path: Path, n: int) -> None:
     rng = random.Random(3)
     words = [f"w{i}" for i in range(400)] + ["graph", "neural", "search", "index", "query"]
@@ -183,6 +201,7 @@ def test_a_small_run_end_to_end(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     # had more than 8 (how many refreshes a 3 s run gets depends on the load)
     u = interval["upkeep"]
     assert u["merges"] >= 1 or u["segments_end"] <= fx.MAX_SEGMENTS, u
+    assert merge_rule_followed(interval["raw"]["events"]) == u["merges"]
     assert all(m["segments_before"] > fx.MAX_SEGMENTS for m in interval["events"]["merge_list"])
     assert interval["search_ms"]["n_ok"] > 0
     # seen is the probe's response time, after the probe was sent
@@ -315,6 +334,8 @@ def test_a_small_blocks_run_end_to_end_is_read_by_the_scorer(
             assert any(0 < e["start"] < 3 and e["kind"] == "refresh" for e in server)
         else:
             assert client and not server
+            # each merge followed the refresh that crossed the rule, and only those
+            assert merge_rule_followed(x["events"]) == b["upkeep"]["merges"]
     # both files also went to $OUT, and hold no document text
     for name in ("fresh_blocks_test.json", "fresh_blocks_test_raw.json.gz"):
         assert (tmp_path / "out" / name).read_bytes() == (results / name).read_bytes()
@@ -493,6 +514,17 @@ def test_the_run_file_records_its_commit(monkeypatch: pytest.MonkeyPatch) -> Non
     if head:
         assert got["commit"] == head and got["commit_source"] == "git rev-parse HEAD"
         assert isinstance(got["commit_dirty"], bool)
+
+    # the checkout's state is passed through as it is
+    monkeypatch.setattr(fx, "git_state", lambda root: ("cd" * 20, True))
+    assert fx.run_commit() == {
+        "commit": "cd" * 20,
+        "commit_source": "git rev-parse HEAD",
+        "commit_dirty": True,
+    }
+    monkeypatch.setattr(fx, "git_state", lambda root: ("cd" * 20, False))
+    assert fx.run_commit()["commit_dirty"] is False
+    monkeypatch.undo()
 
     def no_git(*a, **k):
         raise OSError("no git")

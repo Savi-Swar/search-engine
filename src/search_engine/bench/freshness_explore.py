@@ -530,7 +530,13 @@ def run_arm(
             if status != 200:
                 run.error(f"refresh_{status}")
                 continue
-            ev = {"kind": "refresh", "start": t, "end": run.now(), "server_s": out["refresh_s"]}
+            ev = {
+                "kind": "refresh",
+                "start": t,
+                "end": run.now(),
+                "server_s": out["refresh_s"],
+                "segments": out["segments"],  # with the base
+            }
             with run.lock:
                 run.events.append(ev)
             if arm.merge == "merge8" and out["segments"] - 1 > MAX_SEGMENTS:
@@ -570,8 +576,6 @@ def run_arm(
             with run.lock:
                 toks = list(run.sent)
             for lo in range(0, len(toks), PROBE_TOKENS):
-                if not run.probing():
-                    break
                 chunk = toks[lo : lo + PROBE_TOKENS]
                 t = run.now()
                 q = urllib.parse.urlencode({"q": " ".join(chunk), "k": len(chunk)})
