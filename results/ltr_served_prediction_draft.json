@@ -230,8 +230,8 @@
   "Simulated users, not real traffic: clicks come from the qrels through one cascade model with fixed probabilities. Nothing here measures what real users would do.",
   "One client, one request at a time: reproducible, and so not a test of concurrent logging; concurrency is covered by tests (reload under concurrent searches), not by this run.",
   "The in-process twin runs one seed; the others are compared only in distribution.",
-  "Exact agreement assumes the bi-encoder gives the same floats in the server process and the harness process (same weights, CPU, batch of one); torch on one CPU is expected to, not proven to.",
+  "Exact agreement assumes the bi-encoder gives the same floats in the server process and the harness process (same weights, CPU, batch of one). It held bit for bit in the dense smoke run (offload 51277630129 at 55b85a2: SciFact, 30 queries, one seed, torch on the CPU): zero differences in clicks, votes, weights and wins. One small run on one runner shows it can hold, not that it always does.",
   "Two datasets; the opponent is only our BM25; one linear model with fixed settings.",
-  "The tiny end-to-end test (48 documents, lexical features) is the only run so far; its numbers are not a basis for any bound."
+  "Runs so far, all for structure only: the tiny end-to-end test (48 documents, lexical features) and two smoke runs at 55b85a2, NFCorpus lexical (offload 51276465179) and SciFact dense (offload 51277630129), each with 30 queries, one seed and 200 users. No bound comes from any of them; their win rates were seen before this draft was finished and changed nothing in it."
  ]
 }
