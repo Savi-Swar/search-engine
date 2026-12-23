@@ -11,16 +11,20 @@ holding the document; a re-add of an existing id deletes the old copy first.
 :meth:`LiveIndex.merge` rewrites all segments into one, dropping tombstoned
 documents.
 
-Merges block neither writes nor searches. A merge picks its input segments
-under the write lock, builds the merged segment from them outside it (the
-index is built with the GIL released, ``InvertedIndex.from_docs``), and takes
-the lock again only to publish: anything that happened to the inputs
-meanwhile is carried over (a document deleted from, or replaced in, an input
-during the build is tombstoned in the merged segment), and segments that
-refreshes added meanwhile stay. One merge runs at a time. With a merge policy
-(:class:`TieredMergePolicy`, :meth:`LiveIndex.start_merging`) a background
-thread merges segments of similar size after each refresh that adds one, so a
-merge's cost follows the recent write volume, not everything ever added.
+Merges never block searches, and policy merges and the first rounds of
+:meth:`LiveIndex.merge` do not block writes either; the last round of
+``merge()``, run only when writes kept arriving through its first rounds,
+holds the write lock throughout, so writes wait for it. A merge round picks
+its input segments under the write lock, builds the merged segment from them
+outside it (the index is built with the GIL released,
+``InvertedIndex.from_docs``), and takes the lock again only to publish:
+anything that happened to the inputs meanwhile is carried over (a document
+deleted from, or replaced in, an input during the build is tombstoned in the
+merged segment), and segments that refreshes added meanwhile stay. One merge
+runs at a time. With a merge policy (:class:`TieredMergePolicy`,
+:meth:`LiveIndex.start_merging`) a background thread merges segments of
+similar size after each refresh that adds one, so a merge's cost follows the
+recent write volume, not everything ever added.
 :class:`RefreshTimer` refreshes on a fixed delay.
 
 Freshness is the refresh interval: a document is visible to the next search
@@ -280,6 +284,10 @@ class LiveIndex:
         default_factory=lambda: deque(maxlen=256), init=False, repr=False, compare=False
     )
     _doc_log_compacted_bytes: int = field(default=0, init=False, repr=False, compare=False)
+    # Ids record_docs wrote while a merge is under way (None otherwise): the
+    # merge's doc-log rewrite keeps their lines even if their add has not
+    # been refreshed yet, or has not happened yet.
+    _recorded_since: set[str] | None = field(default=None, init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         self.directory = Path(self.directory)
@@ -470,7 +478,7 @@ class LiveIndex:
         merge goes again, and after ``MERGE_ROUNDS`` rounds it finishes under
         the write lock, so it returns with everything in one segment."""
         t0 = time.perf_counter()
-        with self._merge_lock:
+        with self._merge_lock, self._tracking_recorded():
             for _ in range(MERGE_ROUNDS):
                 if self._merge_round(self._everything, fold_pending=True, compact=True) is None:
                     break
@@ -495,8 +503,20 @@ class LiveIndex:
         policy = self.merge_policy
         if policy is None:
             return False
-        with self._merge_lock:
+        with self._merge_lock, self._tracking_recorded():
             return self._merge_round(policy.select, fold_pending=False, compact=False) is not None
+
+    @contextmanager
+    def _tracking_recorded(self) -> Iterator[None]:
+        """Collect the ids record_docs writes from here on (see
+        ``_recorded_since``); the caller holds ``_merge_lock``."""
+        with self._write_lock:
+            self._recorded_since = set()
+        try:
+            yield
+        finally:
+            with self._write_lock:
+                self._recorded_since = None
 
     def _check_open_for_merge(self) -> None:
         if self._closing.is_set():
@@ -611,7 +631,8 @@ class LiveIndex:
             self._merge_wake.set()
 
     def stop_merging(self, timeout: float | None = None) -> None:
-        """Stop the background merges; waits for a merge in progress."""
+        """Stop the background merges; waits for a merge in progress. The
+        policy is dropped too, so the crawler goes back to its own merges."""
         t = self._merger
         if t is None:
             return
@@ -620,6 +641,7 @@ class LiveIndex:
         if t is not threading.current_thread():
             t.join(timeout)
         self._merger = None
+        self.merge_policy = None
 
     def _merge_loop(self) -> None:
         while not self._merge_stop.is_set():
@@ -656,6 +678,8 @@ class LiveIndex:
             for doc_id, d in docs.items()
         )
         with self._writing(), path.open("a+b") as f:
+            if self._recorded_since is not None:
+                self._recorded_since.update(docs)
             # A crash mid-append leaves a last line without its newline; end it
             # first, so the torn line stays one bad line instead of swallowing
             # the next record.
@@ -666,10 +690,12 @@ class LiveIndex:
             f.write(lines.encode())
             f.flush()
 
-    def read_doc_log(self) -> dict[str, dict[str, str]]:
-        """Display fields from the doc log for documents live in this index;
-        the last line for an id wins. A line that does not parse (a crash
-        mid-append) is skipped with a warning rather than failing the load."""
+    def read_doc_log(self, keep: Callable[[str], bool] | None = None) -> dict[str, dict[str, str]]:
+        """Display fields from the doc log for documents live in this index
+        (or, with ``keep``, for the ids it accepts); the last line for an id
+        wins. A line that does not parse (a crash mid-append) is skipped with
+        a warning rather than failing the load."""
+        keep = keep if keep is not None else self._where.__contains__
         path = self._doc_log
         if path is None or not path.exists():
             return {}
@@ -683,7 +709,7 @@ class LiveIndex:
                 except (ValueError, KeyError, AttributeError, TypeError):
                     skipped += 1
                     continue
-                if doc_id in self._where:
+                if keep(doc_id):
                     out[doc_id] = rec
         if skipped:
             log.warning(
@@ -699,13 +725,17 @@ class LiveIndex:
         return size >= DOC_LOG_COMPACT_MIN_BYTES and size > 2 * self._doc_log_compacted_bytes
 
     def _compact_doc_log(self) -> None:
-        """Rewrite the doc log to the documents still live; called by merge,
-        under the write lock (by a policy merge only once the log has
-        doubled, ``_doc_log_grew``)."""
+        """Rewrite the doc log to the documents still live, those still in
+        the pending buffer, and those recorded since the merge began (an add
+        that lands while a merge builds, recorded and refreshed after the
+        publish, keeps its line; so does a record that comes before its add);
+        called by merge, under the write lock (by a policy merge only once
+        the log has doubled, ``_doc_log_grew``)."""
         path = self._doc_log
         if path is None or not path.exists():
             return
-        keep = self.read_doc_log()
+        recorded = self._recorded_since or set()
+        keep = self.read_doc_log(lambda i: i in self._where or i in self.pending or i in recorded)
         tmp = path.with_suffix(".tmp")
         with tmp.open("w") as f:
             for doc_id, rec in keep.items():
