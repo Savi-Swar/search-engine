@@ -9701,3 +9701,164 @@ near = "met served over HTTP with one client and at 1,000 q/s"
 text = "1,000"
 expr = "[x['offered_qps'] for x in J('suggest_served')['open_rows']][1]"
 fmt = ",.0f"
+
+# -- freshness60, the scored Live index row (results/freshness60.json, _outcome.json) --
+
+[[n]]
+near = "Visible within 60 s with writes"
+kind = "target"
+reason = "the Live index row's target (DESIGN.md section 1)"
+
+[[n]]
+near = "first 1,000,000 records of the arXiv"
+text = "1,000,000"
+expr = "J('freshness60')['config']['base']"
+fmt = ","
+
+[[n]]
+near = "arXiv 2021 snapshot plus"
+kind = "definition"
+reason = "the arXiv dataset's snapshot year"
+
+[[n]]
+near = "plus a 200,000-document crawled"
+text = "200,000"
+expr = "J('freshness60')['config']['preload']"
+fmt = ","
+
+[[n]]
+near = "writes 10 new documents a second"
+text = "10"
+expr = "J('freshness60')['config']['write_rate']"
+fmt = ".0f"
+
+[[n]]
+near = "(`POST /index`) for 120 s while"
+text = "120"
+expr = "J('freshness60')['config']['seconds']"
+fmt = ".0f"
+
+[[n]]
+near = "while 50 background title searches"
+text = "50"
+expr = "J('freshness60')['config']['search_rate']"
+fmt = ".0f"
+
+[[n]]
+near = "more than 8 segments on the base, merges"
+text = "8"
+expr = "J('freshness60')['max_segments']"
+
+[[n]]
+near = "all 7 held and the row is met"
+text = "7"
+expr = "J('freshness60_outcome')['held']"
+
+[[n]]
+near = "every one of the 1,200 documents was found"
+text = "1,200"
+expr = "min(b['docs_seen'] for b in [b for b in J('freshness60_outcome')['blocks'] if b['arm'] == 'tiered'])"
+fmt = ","
+
+[[n]]
+near = "found within 1.24 s of its due time"
+text = "1.24"
+expr = "math.ceil(100 * max(b['due_to_seen_s']['max'] for b in [b for b in J('freshness60_outcome')['blocks'] if b['arm'] == 'tiered'])) / 100"
+fmt = ".2f"
+
+[[n]]
+near = "(p99 at most 1.04 s)"
+text = "1.04"
+expr = "max(b['due_to_seen_s']['p99'] for b in [b for b in J('freshness60_outcome')['blocks'] if b['arm'] == 'tiered'])"
+fmt = ".2f"
+
+[[n]]
+near = "search p99 was at most 17.9 ms"
+text = "17.9"
+expr = "max(b['search_service_ms']['p99'] for b in [b for b in J('freshness60_outcome')['blocks'] if b['arm'] == 'tiered'])"
+fmt = ".1f"
+
+[[n]]
+near = "none of their 12,125 searches"
+text = "12,125"
+expr = "sum(b['searches']['scheduled'] for b in [b for b in J('freshness60_outcome')['blocks'] if b['arm'] == 'tiered'])"
+fmt = ","
+
+[[n]]
+near = "found every document within 60 s, but"
+kind = "target"
+reason = "the Live index row's target (DESIGN.md section 1)"
+
+[[n]]
+near = "its slowest took 18.7 s"
+text = "18.7"
+expr = "max(b['due_to_seen_s']['max'] for b in [b for b in J('freshness60_outcome')['blocks'] if b['arm'] == 'current'])"
+fmt = ".1f"
+
+[[n]]
+near = "search p99 reached 1,078 ms"
+text = "1,078"
+expr = "max(b['search_service_ms']['p99'] for b in [b for b in J('freshness60_outcome')['blocks'] if b['arm'] == 'current'])"
+fmt = ",.0f"
+
+[[n]]
+near = "over the demo's 100 ms bound. Each"
+kind = "target"
+reason = "the demo's end-to-end p99 bound (goal 5 of DESIGN.md section 1)"
+
+[[n]]
+near = "runner (4 vCPUs on 2 cores, `Xeon"
+text = "4"
+expr = "J('freshness60')['machine']['cores']"
+
+[[n]]
+near = "on 2 cores, `Xeon Platinum"
+text = "2"
+expr = "int(J('freshness60')['machine']['lscpu']['Core(s) per socket'])"
+
+[[n]]
+near = "the server pinned to 3 vCPUs and the client to 1"
+kind = "definition"
+reason = "the run's --server-cpus 0-2 (three vCPUs) and --client-cpus 3 (one)"
+
+[[n]]
+near = "10 writes a second is the crawler's scale"
+text = "10"
+expr = "J('freshness60')['config']['write_rate']"
+fmt = ".0f"
+
+[[n]]
+near = "merges ran 65.5 to 68.2 s on the server"
+text = "65.5"
+expr = "min(m['server_s'] for b in [b for b in J('freshness60')['blocks'] if b['arm'] == 'current'] for m in b['events']['merge_list'])"
+fmt = ".1f"
+
+[[n]]
+near = "65.5 to 68.2 s on the server, two a block"
+text = "68.2"
+expr = "max(m['server_s'] for b in [b for b in J('freshness60')['blocks'] if b['arm'] == 'current'] for m in b['events']['merge_list'])"
+fmt = ".1f"
+
+[[n]]
+near = "p99 of up to 1,164 ms against"
+text = "1,164"
+expr = "max(b['search_ms']['service_during_merge']['p99'] for b in [b for b in J('freshness60')['blocks'] if b['arm'] == 'current'])"
+fmt = ",.0f"
+
+[[n]]
+near = "at most 18.5 ms outside one"
+text = "18.5"
+expr = "max(b['search_ms']['service_otherwise']['p99'] for b in [b for b in J('freshness60')['blocks'] if b['arm'] == 'current'])"
+fmt = ".1f"
+
+[[n]]
+near = "the base is 1,000,000 documents, about"
+text = "1,000,000"
+expr = "J('freshness60')['config']['base']"
+fmt = ","
+
+[[n]]
+near = "about half the demo's 1,999,486;"
+text = "1,999,486"
+expr = "J('freshness')['base_docs']"
+fmt = ","

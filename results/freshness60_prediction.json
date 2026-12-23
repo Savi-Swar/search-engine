@@ -1,0 +1,130 @@
+{
+ "status": "frozen 2026-12-23, before any scored run",
+ "frozen": "Checked before freezing: the small-scale smoke run of the blocks command on a runner (offload 51263433356 at 057a4c0: rc 0, all four blocks complete, both arms with rows; its numbers were not used for any bound) and the review, which added tiered_search_failed (changes_from_draft). The harness changes made after the smoke (searches without an answer recorded, background searches scheduled inside the write window only) are covered by the local end-to-end test, not by a runner run. Frozen: corrections go in a dated addendum.",
+ "written": "2026-12-22",
+ "plan": "DESIGN.md section 10, 'Plan: updates visible within 60 s'",
+ "run": {
+  "runners": 1,
+  "harness": "bench/freshness_explore.py blocks (the tiered arm and the blocks added to the exploration harness)",
+  "base": "the first 1,000,000 records of the arXiv 2021 snapshot (every category, file order)",
+  "crawled": 200000,
+  "writes": "10 documents a second, one per POST /index, open loop",
+  "searches": "50 a second, Poisson, base titles, k = 10",
+  "refresh": "every 1 s, fixed delay",
+  "arms": {
+   "current": "today's code: refresh by POST /refresh, the crawler's merge rule (more than 8 segments on the base); arm spec current:interval:merge8 (the client calls POST /refresh every 1 s, fixed delay, and POST /_explore/merge, which runs LiveIndex.merge, after a refresh that leaves more than 8 segments on the base)",
+   "tiered": "server-side refresh timer, merges outside the write lock and the GIL, tiered merge policy; arm spec tiered:server:tiered (the server starts with SE_REFRESH_INTERVAL=1.0 and SE_MERGE_POLICY=tiered; the client sends no refresh and triggers no merge)"
+  },
+  "blocks": "current, tiered, tiered, current; 120 s of writes each, fresh server over a copy of the same directory",
+  "measure": "due-to-seen: from the write's scheduled time to the first /search response over HTTP holding its token (50 ms probe)",
+  "command": "uv sync --reinstall-package search-engine && uv pip install 'pyarrow>=18' && uv run --no-sync python scripts/fetch_arxiv.py && uv run --no-sync python -B -m search_engine.bench.freshness_explore blocks --docs data/arxiv --base 1000000 --preload 200000 --seconds 120 --write-rate 10 --batch 1 --search-rate 50 --refresh-interval 1 --refresher fixed-delay --probe-ms 50 --drain 60 --server-cpus 0-2 --client-cpus 3 --arms current:interval:merge8,tiered:server:tiered --order current,tiered,tiered,current --out freshness60",
+  "outcome": "uv run --no-sync python -m search_engine.bench.freshness60 outcome freshness60",
+  "files": "results/freshness60.json (summaries, written after setup and before and after every block) and results/freshness60_raw.json.gz (per-document, per-search and per-event series), also to $OUT",
+  "expected_job": {
+   "minutes": 15,
+   "timeout_minutes": 40,
+   "how": "One 4-vCPU runner. Setup (read 1,200,000 documents, build the 1,000,000-document base, the 200,000-document preload segment) took 63 to 70 s in the four runner explorations (results/freshness_*_explore.json, setup). Each block is 120 s of writes plus the drain (until every document is seen; a current block's last writes can wait out one merge, about 12 s at 200,000 crawled), a fresh copy of the directory, a server start and a 200-query warm pass: about 2.5 minutes, so 4 blocks take about 10 minutes. The whole one-arm exploration jobs at a93be71 (offload 51152884468 and 51152914822), with uv sync, the arXiv download and one 90 s arm, took 206 and 210 s of command time. About 15 minutes in all, well under the 40-minute limit for one job, so no split."
+  }
+ },
+ "basis": {
+  "current_p99_due_to_seen_s_200k": 12.631,
+  "current_max_due_to_seen_s_200k": 13.018,
+  "current_merge_s_median_200k": 11.828,
+  "current_search_p99_ms_200k": 747.3,
+  "no_merge_p99_due_to_seen_s_200k": 1.046,
+  "no_merge_search_p99_ms_200k": 12.9
+ },
+ "claims": [
+  {
+   "id": "seen_all",
+   "what": "documents never seen within the drain, summed over all blocks",
+   "op": "eq",
+   "bound": 0
+  },
+  {
+   "id": "tiered_max_60",
+   "what": "largest due-to-seen in each tiered block, s",
+   "op": "lt",
+   "bound": 60
+  },
+  {
+   "id": "tiered_p99_2",
+   "what": "p99 due-to-seen in each tiered block, s",
+   "op": "lt",
+   "bound": 2.0
+  },
+  {
+   "id": "tiered_search_p99_100",
+   "what": "background search service p99 in each tiered block, ms (the demo's end-to-end bound, goal 5 of DESIGN.md section 1, added to the row)",
+   "op": "lt",
+   "bound": 100
+  },
+  {
+   "id": "tiered_search_p99",
+   "what": "background search service p99 in each tiered block, ms",
+   "op": "lt",
+   "bound": 50
+  },
+  {
+   "id": "current_control",
+   "what": "p99 due-to-seen in each current block, s (the setup still shows the merge stall)",
+   "op": "gt",
+   "bound": 8.0
+  },
+  {
+   "id": "tiered_search_failed",
+   "what": "background searches scheduled in each tiered block's write window that got no 200 answer (errors, non-200 statuses and timeouts, and any never sent), count, worst block",
+   "op": "eq",
+   "bound": 0
+  }
+ ],
+ "row_decision": {
+  "met_if_all_hold": [
+   "seen_all",
+   "tiered_max_60",
+   "tiered_search_p99_100",
+   "tiered_search_failed"
+  ],
+  "why": "The row says updates visible within 60 s; DESIGN.md section 10 ('What the row is scored on') adds that searches stay under the demo's 100 ms p99 while writes and merges run, and scores it at a 1,000,000-document base with 200,000 crawled."
+ },
+ "scoring": [
+  "'In each tiered block' (or current block): the claim must hold in every block of that arm, so a claim with op lt takes the largest value over the arm's blocks and one with op gt the smallest.",
+  "A block the run lacks (by its place in the order and its arm), or a block without the value, makes the claim's value missing, and a missing value is not held.",
+  "A due-to-seen value exists only for a block in which every document was seen; an unseen document has no due-to-seen, and seen_all counts it.",
+  "seen_all sums unseen documents over all four blocks and is missing unless all four are there.",
+  "Background search service time is the time from sending a GET /search to its response, over the searches answered 200 that were scheduled in the block's 120 s of writes (failed searches are reported per block, not timed).",
+  "Scored by bench/freshness60.py (CLAIMS and score), which refuses a prediction whose claims, comparisons, bounds or row decision differ from its own; the outcome also lists every way the run's setup differs from run.command (config_check), which is reported, not scored.",
+  "Failed background searches (scheduled in the write window with no 200 answer: a non-200 status, a timeout after the client's 120 s socket timeout and its one reconnect, an error, or never sent) are counted by tiered_search_failed, per block (search_ms.n_failed), worst tiered block; a file without the count has no value."
+ ],
+ "notes": [
+  "The basis was measured at aec8e56 and a93be71, before PR 135. Since PR 135, LiveIndex.merge (what the current arm's POST /_explore/merge runs) also builds outside the write lock and releases the GIL while building; the current arm's client still waits for the merge before its next refresh (fixed delay), as crawl.Poller does. The control's bound is kept as written and was not re-measured on the new code.",
+  "The 200,000-document preload segment is over half of TieredMergePolicy's max_merge_docs (100,000), so the tiered arm never merges it; its merges are of the segments written during the block.",
+  "The server-side refresh count includes refreshes with nothing pending (the timer runs from the server's start, before the block's writes); the merge count is the server's own."
+ ],
+ "changes_from_draft": [
+  {
+   "what": "why_not_frozen rewritten",
+   "why": "the code it waited for is on main and the harness is built"
+  },
+  {
+   "what": "run.harness names the blocks subcommand; run.arms adds each arm's spec and what the client does",
+   "why": "the run's exact arms as the harness takes them"
+  },
+  {
+   "what": "run.command, run.outcome, run.files and run.expected_job added",
+   "why": "the exact command line, the scoring command, where the data lands and the expected job length (asked for before freezing)"
+  },
+  {
+   "what": "scoring added",
+   "why": "how 'in each block', missing blocks and unseen documents are read, stated before the run; no claim, comparison or bound changed"
+  },
+  {
+   "what": "notes added",
+   "why": "the current arm's merge changed in PR 135 after the basis was measured; disclosed, bound not re-tuned"
+  },
+  {
+   "what": "claim tiered_search_failed (eq 0, worst tiered block) added and made part of row_decision.met_if_all_hold",
+   "why": "added before freezing, from review: the search p99 claims time only answered searches, so a block whose searches fail could pass them; not from any measurement"
+  }
+ ]
+}
