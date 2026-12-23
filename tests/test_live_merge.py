@@ -991,3 +991,25 @@ def test_a_search_thread_runs_while_to_bytes_serialises():
     # leave out both ends of each call, as in the from_docs test
     during = [x for x in done for a, b in spans if a + (b - a) / 4 < x < b - (b - a) / 4]
     assert len(during) > 0, f"no search finished during {took:.2f} s of to_bytes"
+
+
+def test_a_record_kept_through_every_round_of_merge(tmp_path: Path):
+    """merge() tracks records across its rounds: a record during the first
+    round's build, whose add comes after merge() returns, survives the
+    second round's rewrite too."""
+    li = Held.open(tmp_path, store=DirectoryStore(tmp_path))
+    for d in "ab":
+        li.add(d, f"alpha {d}")
+        li.record_docs({d: {"title": d, "text": f"alpha {d}"}})
+        li.refresh()
+    gate, t, errors = held_merge(li, li.merge)
+    li.record_docs({"q": {"title": "Tq", "text": "alpha q"}})
+    li.add("w", "alpha w")  # a refresh during the build: merge() goes round again
+    li.refresh()
+    finish(gate, t, errors)
+    assert li.merges == 2
+    li.add("q", "alpha q")
+    li.refresh()
+    li.close()
+    with LiveIndex.open(tmp_path, store=DirectoryStore(tmp_path)) as back:
+        assert back.read_doc_log()["q"] == {"title": "Tq", "text": "alpha q"}
