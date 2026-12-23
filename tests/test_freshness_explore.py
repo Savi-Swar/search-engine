@@ -34,6 +34,76 @@ def test_arms_parse_and_refuse_unknown_policies() -> None:
         fx.parse_arms("c:sometimes:none", 1.0)
     with pytest.raises(ValueError):
         fx.parse_arms("c:each:always", 1.0)
+    # the scored arms: the server refreshes and merges by itself for tiered
+    cur, tie = fx.parse_arms("current:interval:merge8,tiered:server:tiered", 50.0)
+    assert (cur.server_refresh, cur.server_merge) == (False, False)
+    assert (tie.server_refresh, tie.server_merge) == (True, True)
+    with pytest.raises(ValueError):  # the crawler's rule needs a client refresh
+        fx.parse_arms("x:server:merge8", 1.0)
+
+
+def test_only_server_arms_tell_the_server_to_refresh_or_merge() -> None:
+    import argparse
+
+    args = argparse.Namespace(refresh_interval=1)
+    cur, tie, timer = fx.parse_arms(
+        "current:interval:merge8,tiered:server:tiered,timer:server:none", 50.0
+    )
+    assert fx.server_env(args, cur) == {} and fx.server_env(args, None) == {}
+    assert fx.server_env(args, tie) == {"SE_REFRESH_INTERVAL": "1.0", "SE_MERGE_POLICY": "tiered"}
+    assert fx.server_env(args, timer) == {"SE_REFRESH_INTERVAL": "1.0"}
+    assert fx.server_env(argparse.Namespace(refresh_interval=0.25), tie)["SE_REFRESH_INTERVAL"] == (
+        "0.25"
+    )
+
+
+def test_blocks_follow_the_order_and_run_keeps_each_arm_once() -> None:
+    b = fx.parser().parse_args(["blocks"])
+    assert [a.name for a in fx.block_plan(b)] == ["current", "tiered", "tiered", "current"]
+    assert [(a.policy, a.merge) for a in fx.block_plan(b)[:2]] == [
+        ("interval", "merge8"),
+        ("server", "tiered"),
+    ]
+    assert (b.base, b.preload, b.seconds, b.out) == (1_000_000, 200_000, 120.0, "freshness60")
+    r = fx.parser().parse_args(["run"])
+    assert [a.name for a in fx.block_plan(r)] == ["idle_each", "each", "interval"]
+    assert (r.preload, r.seconds) == (50_000, 90.0)  # the explorations' defaults
+    with pytest.raises(SystemExit):
+        fx.block_plan(fx.parser().parse_args(["blocks", "--order", "current,nope"]))
+    with pytest.raises(SystemExit):
+        fx.block_plan(fx.parser().parse_args(["blocks", "--arms", "a:each:none,a:each:none"]))
+    with pytest.raises(SystemExit):  # blocks write a results name, not an exploration
+        fx.main(["blocks", "--out", "x_explore"])
+
+
+def test_upkeep_reads_the_server_for_server_work_and_the_harness_otherwise() -> None:
+    run = fx.Run(port=0, t0=0.0)
+    run.events = [
+        {"kind": "refresh", "start": 1.0, "end": 1.1, "server_s": 0.1},
+        {"kind": "refresh", "start": 2.0, "end": 2.1, "server_s": 0.1},
+        {"kind": "merge", "start": 2.1, "end": 5.0, "server_s": 2.9},
+        {"kind": "refresh", "start": 3.0, "end": 3.1, "server_s": 0.1, "source": "server"},
+    ]
+    run.errors = {"refresh_500": 1, "merge_500": 2, "search": 3}
+    side = {
+        "live": {"refreshes": 40, "refresh_errors": 0, "merges": 7, "merge_errors": 1},
+        "segments": 4,
+    }
+    cur, tie, mixed = fx.parse_arms("c:interval:merge8,t:server:tiered,m:interval:tiered", 1.0)
+    u = fx.upkeep(cur, run, side)
+    assert (u["refresh_source"], u["merge_source"]) == ("client", "client")
+    assert (u["refreshes"], u["refresh_errors"], u["merges"], u["merge_errors"]) == (2, 1, 1, 2)
+    u = fx.upkeep(tie, run, side)
+    assert (u["refresh_source"], u["merge_source"]) == ("server", "server")
+    assert (u["refreshes"], u["refresh_errors"], u["merges"], u["merge_errors"]) == (40, 0, 7, 1)
+    assert u["segments_end"] == 4 and u["health_live"] == side["live"]
+    u = fx.upkeep(mixed, run, side)
+    assert (u["refreshes"], u["merges"]) == (2, 7)
+    # a server that did not answer: no numbers, not zeros
+    u = fx.upkeep(tie, run, None)
+    assert u["refreshes"] is None and u["merges"] is None and u["health_live"] is None
+    assert fx.mean_offset(None, None) is None and fx.mean_offset(0.25, None) == 0.25
+    assert fx.mean_offset(0.1, 0.3) == pytest.approx(0.2)
 
 
 def test_windows_and_bins() -> None:
@@ -131,6 +201,109 @@ def test_a_small_run_end_to_end(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     # (the input file's own path is recorded as given; nothing else local)
     assert str(tmp_path) not in text.replace(str(docs), "")
     assert not any(p.name.startswith("fresh-") for p in tmp_path.iterdir())
+
+
+def test_a_small_blocks_run_end_to_end_is_read_by_the_scorer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Both scored arms at tiny scale, local, a few seconds; no timing is
+    asserted. The scorer reads the file it writes."""
+    import gzip
+
+    from search_engine.bench import freshness60
+
+    monkeypatch.delenv("SE_KEEP_DIR", raising=False)
+    monkeypatch.setenv("OUT", str(tmp_path / "out"))
+    for k in ("SE_REFRESH_INTERVAL", "SE_MERGE_POLICY"):
+        monkeypatch.delenv(k, raising=False)
+    docs = tmp_path / "docs.jsonl"
+    write_docs(docs, 600)
+    results = tmp_path / "results"
+    r = fx.main(
+        [
+            "blocks",
+            "--docs",
+            str(docs),
+            "--base",
+            "300",
+            "--preload",
+            "120",
+            "--seconds",
+            "3",
+            "--search-rate",
+            "10",
+            "--refresh-interval",
+            "0.25",
+            "--drain",
+            "15",
+            "--queries",
+            "50",
+            "--warm",
+            "5",
+            "--work-dir",
+            str(tmp_path),
+            "--results-dir",
+            str(results),
+            "--out",
+            "fresh_blocks_test",
+        ]
+    )
+    assert (
+        r is not None
+        and r["phase"] == "done"
+        and r["order"] == fx.parser().parse_args(["blocks"]).order.split(",")
+    )
+    blocks = r["blocks"]
+    assert [(b["block"], b["arm"]) for b in blocks] == list(enumerate(r["order"]))
+    for b in blocks:
+        assert b["docs"] == b["docs_seen"] == 30 and b["errors"] == {}, b["errors"]
+        assert "raw" not in b and b["search_ms"]["n_ok"] > 0
+        u = b["upkeep"]
+        if b["arm"] == "tiered":
+            assert (u["refresh_source"], u["merge_source"]) == ("server", "server")
+            live = u["health_live"]
+            assert live["refresh_interval_s"] == 0.25 and live["merge_policy"] == "tiered"
+            assert u["refreshes"] > 0 and u["merge_errors"] == 0 and u["refresh_errors"] == 0
+            # the server refreshed; the client neither refreshed nor merged
+            assert b["events"]["refreshes"] > 0
+        else:
+            assert (u["refresh_source"], u["merge_source"]) == ("client", "client")
+            live = u["health_live"]
+            assert live["refresh_interval_s"] is None and live["merge_policy"] is None
+            assert u["refreshes"] > 0 and u["refresh_errors"] == 0
+            # the crawler's rule ran, through the client, more than 8 segments each time
+            # (the server counts merge rounds: one LiveIndex.merge runs one or more)
+            assert u["merges"] >= 1 and live["merges"] >= u["merges"]
+            assert all(m["segments_before"] > fx.MAX_SEGMENTS for m in b["events"]["merge_list"])
+    raw = json.loads(gzip.decompress((results / "fresh_blocks_test_raw.json.gz").read_bytes()))
+    assert [(x["block"], x["arm"]) for x in raw["blocks"]] == list(enumerate(r["order"]))
+    for x, b in zip(raw["blocks"], blocks, strict=True):
+        assert len(x["docs"]) == b["docs"]
+        server = [e for e in x["events"] if e.get("source") == "server"]
+        client = [e for e in x["events"] if e.get("source") != "server"]
+        if b["arm"] == "tiered":
+            # every recorded event is the server's own; none came from the client
+            assert server and not client
+            assert len(x["server_merge_log"]) == b["upkeep"]["merges"]
+        else:
+            assert client and not server
+    # both files also went to $OUT, and hold no document text
+    for name in ("fresh_blocks_test.json", "fresh_blocks_test_raw.json.gz"):
+        assert (tmp_path / "out" / name).read_bytes() == (results / name).read_bytes()
+    text = (results / "fresh_blocks_test.json").read_text()
+    text += gzip.decompress((results / "fresh_blocks_test_raw.json.gz").read_bytes()).decode()
+    first = json.loads(docs.read_text().splitlines()[420])  # the stream's first document
+    assert first["title"] not in text and first["text"][:40] not in text
+    assert not any(p.name.startswith("fresh-") for p in tmp_path.iterdir())
+    # the scorer reads it: against the draft every value exists, and the setup
+    # differences from the prediction's command are listed
+    run = json.loads((results / "fresh_blocks_test.json").read_text())
+    draft = json.loads((ROOT / "results" / "freshness60_prediction_draft.json").read_text())
+    sc = freshness60.score(run, draft)
+    assert all(c["value"] is not None for c in sc["claims"].values()), sc["claims"]
+    assert sc["claims"]["seen_all"]["value"] == 0 and sc["claims"]["seen_all"]["held"]
+    assert [x["arm"] for x in sc["blocks"]] == r["order"]
+    assert any(x.startswith("base:") for x in sc["config_check"])
 
 
 def test_out_must_name_an_exploration() -> None:
@@ -261,6 +434,77 @@ def test_the_draft_prediction_is_marked_not_frozen_and_its_basis_is_the_explorat
     # the control's bound sits under what the current code showed
     control = next(c for c in d["claims"] if c["id"] == "current_control")
     assert control["bound"] < b["current_p99_due_to_seen_s_200k"]
+    # every basis number is one of the six above, and nothing else
+    assert set(b) == {
+        "current_p99_due_to_seen_s_200k",
+        "current_max_due_to_seen_s_200k",
+        "current_merge_s_median_200k",
+        "current_search_p99_ms_200k",
+        "no_merge_p99_due_to_seen_s_200k",
+        "no_merge_search_p99_ms_200k",
+    }
+    # the basis files ran the scored setup's base, crawled volume, load and CPUs
+    for name in ("preload200k_delay", "preload200k"):
+        c = _j(name)["config"]
+        assert (c["base"], c["preload"]) == (1_000_000, d["run"]["crawled"])
+
+
+def test_the_draft_command_runs_the_setup_it_states() -> None:
+    """run.command, parsed by the harness's own parser, is the setup the
+    draft's prose and the explorations state."""
+    from search_engine.bench import freshness60
+
+    d = json.loads((ROOT / "results" / "freshness60_prediction_draft.json").read_text())
+    run = d["run"]
+    a = freshness60.command_args(d)
+    assert a["cmd"] == "blocks" and a["out"] == "freshness60"
+    assert run["command"].split("&&")[-1].strip().startswith("uv run --no-sync python -B -m ")
+    # the explorations' fetch and install steps, unchanged
+    explored = _j("preload200k_delay")["config"]
+    assert a["base"] == explored["base"] == 1_000_000 and "1,000,000" in run["base"]
+    assert a["preload"] == run["crawled"] == 200_000 and not a["cs_only"]
+    assert a["docs"] == explored["docs"] == "data/arxiv"
+    assert a["write_rate"] == float(run["writes"].split()[0]) and a["batch"] == 1
+    assert a["search_rate"] == float(run["searches"].split()[0])
+    assert a["refresh_interval"] == 1.0 and run["refresh"] == "every 1 s, fixed delay"
+    assert (
+        a["refresher"] == "fixed-delay"
+        and a["probe_ms"] == 50.0
+        and "50 ms probe" in run["measure"]
+    )
+    assert (a["server_cpus"], a["client_cpus"]) == (
+        explored["server_cpus"],
+        explored["client_cpus"],
+    )
+    order, each = run["blocks"].split("; ")
+    assert a["order"].split(",") == [x.strip() for x in order.split(",")]
+    assert a["seconds"] == float(each.split(" s of writes each")[0]) == 120.0
+    arms = {x.name: x for x in fx.parse_arms(a["arms"], a["search_rate"])}
+    assert set(arms) == set(run["arms"]) == {"current", "tiered"}
+    assert (arms["current"].policy, arms["current"].merge) == ("interval", "merge8")
+    assert (arms["tiered"].policy, arms["tiered"].merge) == ("server", "tiered")
+    for name, x in arms.items():
+        assert f"arm spec {name}:{x.policy}:{x.merge} " in run["arms"][name]
+        assert x.search_rate == 50.0
+    assert a == {
+        **vars(fx.parser().parse_args(["blocks"])),
+        "docs": "data/arxiv",
+        "server_cpus": "0-2",
+        "client_cpus": "3",
+    }
+    # the scorer is the draft's claims and row decision (it refuses otherwise)
+    freshness60.check_claims(d)
+    # the job estimate's setup range, from the four explorations' setup timings
+    setups = [
+        sum(_j(n)["setup"][k] for k in ("load_docs_s", "base_build_s", "preload_build_s"))
+        for n in ("rate10", "preload200k", "rate10_delay", "preload200k_delay")
+    ]
+    job = run["expected_job"]
+    assert f"took {min(setups):.0f} to {max(setups):.0f} s" in job["how"]
+    assert job["minutes"] < job["timeout_minutes"] <= 40
+    assert "no split" in job["how"]
+    # every change from the draft says why, and no claim or bound is among them
+    assert all(c["what"] and c["why"] for c in d["changes_from_draft"])
 
 
 def test_the_rows_added_bound_and_scale_follow_from_the_runs() -> None:
