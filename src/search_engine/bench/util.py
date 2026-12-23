@@ -4,6 +4,7 @@ import contextlib
 import json
 import os
 import platform
+import re
 import statistics
 import subprocess
 import time
@@ -12,7 +13,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-RESULTS_DIR = Path(__file__).resolve().parents[3] / "results"
+REPO_ROOT = Path(__file__).resolve().parents[3]
+RESULTS_DIR = REPO_ROOT / "results"
 
 
 def machine() -> dict[str, Any]:
@@ -450,3 +452,47 @@ def save(name: str, payload: dict[str, Any]) -> Path:
     path = RESULTS_DIR / f"{name}.json"
     path.write_text(json.dumps(payload, indent=2) + "\n")
     return path
+
+
+def git_state(root: Path) -> tuple[str, bool | None]:
+    """``(HEAD's SHA, dirty)`` of the checkout at ``root``, or ``("", None)``.
+    Dirty means a tracked file differs from the commit, staged or not
+    (``git status --porcelain --untracked-files=no``): untracked files, such
+    as the downloaded data and the results being written, do not count."""
+    try:
+        sha = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "HEAD"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        st = subprocess.run(
+            ["git", "-C", str(root), "status", "--porcelain", "--untracked-files=no"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return "", None
+    if sha.returncode != 0 or st.returncode != 0:
+        return "", None
+    return sha.stdout.strip(), bool(st.stdout.strip())
+
+
+def run_commit(state: Callable[[Path], tuple[str, bool | None]] | None = None) -> dict[str, Any]:
+    """The search-engine commit this run is: ``git rev-parse HEAD`` in the
+    checkout (an offload runner checks the repository out with git), else
+    ``GITHUB_SHA`` only when the workflow is this repository's own (in an
+    offload run it names the offload repository's commit), else None.
+    ``state`` stands in for ``git_state`` (tests). Shared by the harnesses
+    whose run files are scored against a cleared head (freshness_explore,
+    ltr_served)."""
+    sha, dirty = (state or git_state)(REPO_ROOT)
+    if re.fullmatch(r"[0-9a-f]{40}", sha) and dirty is not None:
+        return {"commit": sha, "commit_source": "git rev-parse HEAD", "commit_dirty": dirty}
+    env = os.environ.get("GITHUB_SHA", "")
+    if os.environ.get("GITHUB_REPOSITORY") == "Savi-Swar/search-engine" and re.fullmatch(
+        r"[0-9a-f]{40}", env
+    ):
+        return {"commit": env, "commit_source": "GITHUB_SHA", "commit_dirty": None}
+    return {"commit": None, "commit_source": None, "commit_dirty": None}

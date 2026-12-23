@@ -1,7 +1,18 @@
 {
- "status": "draft, not yet frozen",
- "why_not_frozen": "Written with the harness and its tiny end-to-end test, before any run at the command's sizes. Freeze (copy to results/ltr_served_prediction.json and push it unchanged before the run) only after review; until then any value here may change. No number here comes from running the harness: the basis is ltr_sim's committed outcome and reasoning.",
+ "status": "frozen",
+ "frozen_on": "2026-12-23",
+ "frozen": "Frozen on 2026-12-23, before any run at the command's sizes and before any scored run. Checked before freezing: the harness end to end at tiny scale in tests/test_ltr_served.py (ten real serve processes, served equal to in-process, features recomputed from the corpus alone); two offload smoke runs at 55b85a2, structure only, no bound taken from them: 51276465179 (NFCorpus, lexical features, 30 queries, one seed, 200 users: rc 0, 2,368 requests, 0 errors, in-process twin 0 differences) and 51277630129 (SciFact, dense features, torch on the CPU, same sizes: rc 0, 1,952 requests, 0 errors, twin 0 differences, weights equal to the bit); and PR 137's review by Verifier 2 (its findings fixed before the merge: the flags-off byte identity, team attribution, the qrels-separation recompute, the harness's error counting), merged as fb66f62. From now on this file is not edited: a correction goes in a dated addendum.",
  "written": "2026-12-23",
+ "changes_from_draft": [
+  "status 'draft, not yet frozen' became 'frozen', with frozen_on; why_not_frozen was replaced by frozen (what was checked before freezing).",
+  "Added row_decision (met if the four serving-correctness claims, null_centred, both near_sim claims and served_beats_offline hold), with its meaning: it is not the roadmap row. The draft had no row decision; the scorer now checks it like the claims.",
+  "run.jobs: the offload time limit went from -t 45 to -t 65, over twice the pessimistic estimate (32 minutes for NFCorpus), since none of the per-request costs is measured. The commands, the estimates and their ranges are unchanged.",
+  "Added run.outcome (the outcome command with --cleared-head), run.commit (each job records its commit, merge refuses mixed commits) and run.validity (when the outcome counts).",
+  "scored_by now names --cleared-head and what the scorer checks.",
+  "decisions gained a first entry for the row decision; the five draft entries follow unchanged.",
+  "basis.pinned_by: the basis test moved with the scorer tests to tests/test_ltr_served_outcome.py::basis_numbers; the numbers it rebuilds are unchanged.",
+  "Unchanged from the draft: the question, scope, click model and every parameter, separation, agreement, the two commands, the basis numbers, all fifteen claims (ids, wording, comparisons, bounds, bases) and limits."
+ ],
  "plan": "DESIGN.md, 'Plan: the click-trained ranker served'",
  "question": "With simulated users clicking over HTTP, does the click-trained ranker that serve logs (FairPairs), trains from its own click log and serves as mode ltr reproduce ltr_sim's in-process result: the same win rate against the offline BM25 up to seed noise, the null control at one half, the skip-above arm reversed, no request errors, and exactly the in-process sequence at a fixed seed?",
  "change": "serve.py gains SE_FAIRPAIRS (FairPairs presentations logged with their features), SE_LTR_MODEL (mode ltr, POST /ltr/reload), SE_LTR_FEATURES and SE_RANDOM_SEED, all off by default; ltr.py gains train_from_log, save_model, LtrModel and `python -m search_engine.ltr train`; bench/ltr_served.py drives it over HTTP.",
@@ -80,8 +91,11 @@
    },
    "reasoning": "ltr_sim's single job took 1,013 s, of which encoding took 505 s for SciFact and 351 s for NFCorpus; each job here repeats its own dataset's encode. On top, per job: installing the bench group (torch), about 1 to 2 minutes; about 250,000 HTTP requests at an assumed 1 to 2 ms each (one uvicorn worker served /suggest at 1,827 q/s on an EPYC 7763, results/suggest_served_outcome.json; a search and a Python client cost more), 250 to 500 s; query encodes on the servers' cache misses at an assumed 10 to 20 ms, about 11,000 for SciFact (807 train and 300 test queries) and 25,000 for NFCorpus (2,586 and 323), so 110 to 220 s and 250 to 500 s; 25 server starts that each load the encoder, 5 to 10 s each; the in-process rerun of the first seed, about a tenth more. None of these per-request costs is measured: the ranges cover them, and the NFCorpus range's top passes 30 minutes only if every cost sits at its assumed top. -t 45 leaves room for both."
   },
-  "jobs": "one runner job per dataset, each command on its own offload run with -t 45; the two results files are joined by the merge command and scored together",
-  "merge": "uv run --no-sync python -m search_engine.bench.ltr_served merge ltr_served ltr_served_scifact ltr_served_nfcorpus"
+  "jobs": "one runner job per dataset, each command on its own offload run with -t 65 (over twice the pessimistic 32-minute estimate); the two results files are joined by the merge command and scored together",
+  "merge": "uv run --no-sync python -m search_engine.bench.ltr_served merge ltr_served ltr_served_scifact ltr_served_nfcorpus",
+  "outcome": "uv run --no-sync python -m search_engine.bench.ltr_served outcome ltr_served --cleared-head <the full SHA Verifier 2 cleared>",
+  "commit": "each job records the commit it ran at when it starts (bench/util.run_commit: git rev-parse HEAD in the checkout, and commit_dirty, true when a tracked file differs from the commit, staged or not; untracked files do not count; an offload run's GITHUB_SHA names the offload repository and is not used); merge refuses parts from different commits",
+  "validity": "The outcome counts only if config_check is empty (each job file from its frozen command as the harness's own parser reads it, and finished), every planned dataset, seed and phase is there, and every job ran at the cleared head (a full 40-character lowercase SHA) from a clean checkout (commit_dirty false). The outcome's counts flag repeats validity.valid; it never changes a claim."
  },
  "basis": {
   "sources": [
@@ -109,7 +123,7 @@
    "nfcorpus_ndcg_gain_median": 0.04293557023180966,
    "nfcorpus_encode_seconds": 351.2117560109999
   },
-  "pinned_by": "tests/test_ltr_served.py::basis_numbers"
+  "pinned_by": "tests/test_ltr_served_outcome.py::basis_numbers"
  },
  "claims": [
   {
@@ -218,8 +232,9 @@
    "basis": "ltr_sim's dense fair-pairs nDCG@10 gain medians: SciFact 0.0494, NFCorpus 0.0429; bound as ltr_sim's ndcg_gain_dense (0.02)."
   }
  ],
- "scored_by": "python -m search_engine.bench.ltr_served merge ltr_served ltr_served_scifact ltr_served_nfcorpus, then python -m search_engine.bench.ltr_served outcome ltr_served (ltr_served.CLAIMS and score, committed with this file)",
+ "scored_by": "python -m search_engine.bench.ltr_served merge ltr_served ltr_served_scifact ltr_served_nfcorpus, then python -m search_engine.bench.ltr_served outcome ltr_served --cleared-head SHA (ltr_served.CLAIMS, ROW, claim_list, config_check and validity, committed with this file; the scorer refuses a prediction whose claim ids, comparisons, bounds or row decision differ from its own)",
  "decisions": [
+  "If every claim of row_decision.met_if_all_hold holds, the README says the served loop reproduces ltr_sim's result with simulated users; it never says the roadmap row is met.",
   "If split_disjoint, zero_errors, served_model_is_trained or served_equals_in_process fails, the served path is wrong: no win rate is reported until it is fixed.",
   "If null_centred or null_intervals fails, the harness's interleaving over HTTP is biased: look at the server's coin and the team credit before anything else.",
   "If both near_sim claims hold, the README says the served loop reproduces ltr_sim's result with simulated users, with each dataset's median next to ltr_sim's. If one misses, it says which and by how much, and the weights of the two runs are compared before any reading.",
@@ -233,5 +248,18 @@
   "Exact agreement assumes the bi-encoder gives the same floats in the server process and the harness process (same weights, CPU, batch of one). It held bit for bit in the dense smoke run (offload 51277630129 at 55b85a2: SciFact, 30 queries, one seed, torch on the CPU): zero differences in clicks, votes, weights and wins. One small run on one runner shows it can hold, not that it always does.",
   "Two datasets; the opponent is only our BM25; one linear model with fixed settings.",
   "Runs so far, all for structure only: the tiny end-to-end test (48 documents, lexical features) and two smoke runs at 55b85a2, NFCorpus lexical (offload 51276465179) and SciFact dense (offload 51277630129), each with 30 queries, one seed and 200 users. No bound comes from any of them; their win rates were seen before this draft was finished and changed nothing in it."
- ]
+ ],
+ "row_decision": {
+  "met_if_all_hold": [
+   "split_disjoint",
+   "zero_errors",
+   "served_model_is_trained",
+   "served_equals_in_process",
+   "null_centred",
+   "near_sim_nfcorpus",
+   "near_sim_scifact",
+   "served_beats_offline"
+  ],
+  "meaning": "The served loop reproduces ltr_sim's result with simulated users: the serving path is correct (split, errors, model, in-process twin), unbiased (null control) and gives the same win rates as ltr_sim within its seed range, with the click-trained ranker ahead of the offline BM25. This is not the roadmap row: its 55% is about real users, needs real traffic, and is not met or claimed by any outcome of this run."
+ }
 }

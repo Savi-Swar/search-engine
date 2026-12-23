@@ -201,12 +201,25 @@ def test_flags_off_with_dense_and_hybrid_every_refusal_is_mains(tmp_path) -> Non
 
 
 def test_flags_off_from_the_environment_too(tmp_path, monkeypatch) -> None:
-    """An app built from the environment with SE_LTR_MODEL unset validates
-    mode against main's Literal (checked without building the engine)."""
-    monkeypatch.delenv("SE_LTR_MODEL", raising=False)
-    r = TestClient(create_app()).get("/search", params={"q": "x", "mode": "ltr"})
+    """An app built from the environment with SE_LTR_MODEL unset, or set
+    empty, validates mode against main's Literal and has no reload path
+    (checked without building the engine)."""
+    from search_engine.serve import ltr_config
+
     want = {(w[0], w[1]): w for w in json.loads(FIXTURE.read_text())["answers"]}
-    assert (r.status_code, masked(r.text)) == tuple(want[("GET", "/search?q=x&mode=ltr")][2:5:2])
+    for value in (None, ""):
+        if value is None:
+            monkeypatch.delenv("SE_LTR_MODEL", raising=False)
+        else:
+            monkeypatch.setenv("SE_LTR_MODEL", value)
+        assert ltr_config()[1] is None
+        c = TestClient(create_app())
+        for path in ("/search?q=x&mode=ltr", "/answer?q=x&mode=ltr"):
+            r = c.get(path)
+            assert (r.status_code, masked(r.text)) == tuple(want[("GET", path)][2:5:2]), value
+        for method in ("GET", "POST"):
+            r = c.request(method, "/ltr/reload")
+            assert (r.status_code, r.text) == tuple(want[(method, "/ltr/reload")][2:5:2]), value
 
 
 def test_with_a_model_mode_ltr_is_served_and_a_bad_mode_gets_fastapis_422(tmp_path) -> None:

@@ -98,7 +98,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from search_engine.bench.util import machine, percentiles
+from search_engine.bench.util import git_state, machine, percentiles
+from search_engine.bench.util import run_commit as util_run_commit
 
 RESULTS = Path(__file__).resolve().parents[3] / "results"
 MAX_SEGMENTS = 8  # Crawler's default max_segments
@@ -971,45 +972,10 @@ def save_gz(results: Path, name: str, obj: dict[str, Any]) -> Path:
     return path
 
 
-def git_state(root: Path) -> tuple[str, bool | None]:
-    """``(HEAD's SHA, dirty)`` of the checkout at ``root``, or ``("", None)``.
-    Dirty means a tracked file differs from the commit, staged or not
-    (``git status --porcelain --untracked-files=no``): untracked files, such
-    as the downloaded data and the results being written, do not count."""
-    try:
-        sha = subprocess.run(
-            ["git", "-C", str(root), "rev-parse", "HEAD"],
-            capture_output=True,
-            text=True,
-            timeout=10,
-        )
-        st = subprocess.run(
-            ["git", "-C", str(root), "status", "--porcelain", "--untracked-files=no"],
-            capture_output=True,
-            text=True,
-            timeout=10,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return "", None
-    if sha.returncode != 0 or st.returncode != 0:
-        return "", None
-    return sha.stdout.strip(), bool(st.stdout.strip())
-
-
 def run_commit() -> dict[str, Any]:
-    """The search-engine commit this run is: ``git rev-parse HEAD`` in the
-    checkout (an offload runner checks the repository out with git), else
-    ``GITHUB_SHA`` only when the workflow is this repository's own (in an
-    offload run it names the offload repository's commit), else None."""
-    sha, dirty = git_state(Path(__file__).resolve().parents[3])
-    if re.fullmatch(r"[0-9a-f]{40}", sha) and dirty is not None:
-        return {"commit": sha, "commit_source": "git rev-parse HEAD", "commit_dirty": dirty}
-    env = os.environ.get("GITHUB_SHA", "")
-    if os.environ.get("GITHUB_REPOSITORY") == "Savi-Swar/search-engine" and re.fullmatch(
-        r"[0-9a-f]{40}", env
-    ):
-        return {"commit": env, "commit_source": "GITHUB_SHA", "commit_dirty": None}
-    return {"commit": None, "commit_source": None, "commit_dirty": None}
+    """The search-engine commit this run is (``util.run_commit``, read through
+    this module's ``git_state`` so a test can stand in for git)."""
+    return util_run_commit(git_state)
 
 
 def block_plan(args: argparse.Namespace) -> list[Arm]:
