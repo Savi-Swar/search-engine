@@ -870,3 +870,139 @@ def test_the_harness_records_the_commit_through_util(monkeypatch) -> None:
     assert (
         "run_commit()" in src and "from search_engine.bench.util import machine, run_commit" in src
     )
+
+
+# --- the dated addendum --------------------------------------------------------------
+
+ADDENDUM = json.loads((RESULTS / "ltr_served_prediction_addendum.json").read_text())
+
+
+def test_the_frozen_file_is_untouched_and_the_addendum_names_it() -> None:
+    import hashlib
+
+    digest = hashlib.sha256(PRED_PATH.read_bytes()).hexdigest()
+    assert digest == ADDENDUM["prediction_sha256"]
+    assert digest == "253fbcfed9f63807f569b83a1bce3ba4a62328aea0ed27124f1415b5c5d8bd76"
+    assert ADDENDUM["prediction"] == "results/ltr_served_prediction.json"
+
+
+def test_the_addendum_is_dated_keyed_and_changes_no_claim() -> None:
+    assert ADDENDUM["dated"] == "2026-12-23" and ADDENDUM["written"].startswith("2026-12-23")
+    assert "before any scored run" in ADDENDUM["written"]
+    assert list(ADDENDUM) == [
+        "prediction",
+        "prediction_sha256",
+        "dated",
+        "written",
+        "changes_no_claim",
+        "job_length_exception",
+        "time_limit",
+        "job_estimate",
+        "stale_sentence",
+        "not_called",
+        "smoke",
+        "scored_head",
+    ]
+
+    # nothing that the scorer compares: no claims, bounds, row or run commands
+    def keys(o):
+        if isinstance(o, dict):
+            for k, v in o.items():
+                yield k
+                yield from keys(v)
+
+    assert not {"claims", "bound", "op", "row_decision", "met_if_all_hold", "run"} & set(
+        keys(ADDENDUM)
+    )
+    lsv.check_claims(PRED)  # the frozen claims are still the scorer's
+    assert ADDENDUM["changes_no_claim"].startswith(
+        "Nothing here changes a claim, a comparison, a bound, the row decision"
+    )
+    assert (
+        ADDENDUM["stale_sentence"]["frozen_text"]
+        in PRED["run"]["expected_job_minutes"]["reasoning"]
+    )
+    assert ADDENDUM["time_limit"]["replaces"] in PRED["run"]["jobs"]
+    assert "not_called" in ADDENDUM["not_called"]["clarification"]
+
+
+def addendum_job_seconds(dataset: str, which: str) -> float:
+    """The addendum's job model, from the addendum's own inputs."""
+    e = ADDENDUM["job_estimate"]
+    c, q = e["inputs"][which], e["inputs"]["queries"][dataset]
+    users, seeds = e["inputs"]["users_per_phase"], e["inputs"]["seeds"]
+    cl = e["measured"]["clicks_per_session"]
+    tr, te = q["train"], q["test"]
+    misses = tr if which == "pessimistic" else tr * (1 - math.exp(-users / tr))
+    ms, sr, ck = c["miss_ms"] / 1e3, c["search_ms"] / 1e3, c["click_ms"] / 1e3
+    log = misses * ms + (users - misses) * sr + users * cl["log"] * ck
+    ltr = te * ms + (users - te) * sr + users * cl["test_ltr"] * ck + (te + 2) * sr
+    null = users * sr + users * cl["null"] * ck + (te + 2) * sr
+    compute = 2 * log + 2 * ltr + null
+    encode = e["measured"]["encode_s"][
+        "scifact" if dataset == "scifact" else "nfcorpus_from_ltr_sim"
+    ]
+    per_seed = e["inputs"]["servers_per_seed"] * c["server_start_s"] + compute
+    return c["install_s"] + encode * c["encode_factor"] + seeds * per_seed + compute
+
+
+def test_the_addendums_estimate_follows_from_its_measured_costs() -> None:
+    e = ADDENDUM["job_estimate"]
+    m = e["measured"]["request_ms"]
+    central, pess = e["inputs"]["central"], e["inputs"]["pessimistic"]
+    misses = (m["dense_log_search_cache_miss"], m["dense_ltr_bm25_cache_miss"])
+    hits = (
+        m["dense_log_search_cache_hit"],
+        m["dense_ltr_bm25_cache_hit"],
+        m["dense_null_bm25_bm25"],
+    )
+    starts = [s for v in e["measured"]["server_start_s"].values() for s in v]
+    assert central["miss_ms"] == max(x["mean"] for x in misses)
+    assert central["search_ms"] == max(x["mean"] for x in hits)
+    assert central["click_ms"] == m["click"]["mean"]
+    assert central["server_start_s"] == max(starts) and central["install_s"] == 43
+    assert pess["miss_ms"] == pytest.approx(1.5 * max(x["p90"] for x in misses))
+    assert pess["search_ms"] == pytest.approx(1.5 * max(x["p90"] for x in hits))
+    assert pess["click_ms"] == pytest.approx(1.5 * m["click"]["max"])
+    assert pess["server_start_s"] == pytest.approx(1.5 * max(starts))
+    assert (pess["encode_factor"], central["encode_factor"]) == (1.2, 1.0)
+    assert pess["install_s"] >= 2 * central["install_s"]
+    # the frozen reasoning's query counts (807 and 300, 2,586 and 323)
+    reasoning = PRED["run"]["expected_job_minutes"]["reasoning"]
+    for d, (tr, te) in {"scifact": (807, 300), "nfcorpus": (2586, 323)}.items():
+        assert e["inputs"]["queries"][d] == {"train": tr, "test": te}
+        assert f"{tr:,} and {te}" in reasoning or f"{tr} train and {te} test" in reasoning
+    for d in DATASETS:
+        for which in ("central", "pessimistic"):
+            got = addendum_job_seconds(d, which) / 60
+            assert e["minutes"][d][which] == round(got, 1), (d, which, got)
+    # the smoke-scale check the model text quotes
+    smoke = ADDENDUM["smoke"]["phase_seconds"]
+    c = central
+    m300 = 807 * (1 - math.exp(-300 / 807))
+    log300 = c["server_start_s"] + m300 * c["miss_ms"] / 1e3 + (300 - m300) * c["search_ms"] / 1e3
+    log300 += 300 * e["measured"]["clicks_per_session"]["log"] * c["click_ms"] / 1e3
+    null300 = c["server_start_s"] + 300 * c["search_ms"] / 1e3 + 302 * c["search_ms"] / 1e3
+    null300 += 300 * e["measured"]["clicks_per_session"]["null"] * c["click_ms"] / 1e3
+    assert round(log300, 1) == smoke["log_fair_pairs"] == 20.0 and round(null300, 1) == 13.8
+    assert smoke["test_null"] == 13.8
+
+
+def test_the_new_time_limit_is_over_twice_the_pessimistic_estimate() -> None:
+    t = ADDENDUM["time_limit"]
+    cap = int(re.fullmatch(r"-t (\d+)", t["now"]).group(1))
+    assert f"-t {cap}" in t["jobs"] and "-t 80" not in t["jobs"]
+    worst = max(ADDENDUM["job_estimate"]["minutes"][d]["pessimistic"] for d in DATASETS)
+    assert cap >= 2 * worst and 2 * worst > 80  # why -t 80 was not enough
+    assert cap <= 340  # offload's own maximum
+    assert f"-t {cap}" in ADDENDUM["stale_sentence"]["reads_as"]
+
+
+def test_the_addendums_smoke_ran_at_its_parent_commit() -> None:
+    s = ADDENDUM["smoke"]
+    assert re.fullmatch(r"[0-9a-f]{40}", s["commit"]) and s["commit_dirty"] is False
+    assert s["rc"] == 0 and s["errors"] == 0 and s["features"] == "dense"
+    assert s["twin"]["mismatches"] == 0 and s["twin"]["max_abs_weight_diff"] == 0.0
+    assert s["commit"][:7] in ADDENDUM["scored_head"]
+    assert sum(s["phase_seconds"].values()) < s["seconds"]["harness"] - s["seconds"]["prepare"]
+    assert not (RESULTS / "ltr_served_freeze_dense_smoke.json").exists()
