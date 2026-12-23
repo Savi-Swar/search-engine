@@ -699,9 +699,16 @@ def test_the_prediction_is_frozen_and_the_draft_is_gone() -> None:
     assert PRED["status"] == "frozen" and PRED["frozen_on"] == "2026-12-23"
     assert "why_not_frozen" not in PRED
     assert not (RESULTS / "ltr_served_prediction_draft.json").exists()
-    # the scored run came after the freeze; its files are pinned by
-    # test_the_committed_result_is_the_scored_jobs_merged_and_rescored
-    assert (RESULTS / "ltr_served.json").exists()
+    # every scored job wrote its file after the frozen prediction was committed
+    # (6e6ade4, the only commit that touches it; the files themselves are pinned
+    # by test_the_committed_result_is_the_scored_jobs_merged_and_rescored)
+    from datetime import datetime
+
+    frozen = datetime.fromisoformat("2026-12-23T12:52:20-05:00")
+    assert frozen.date().isoformat() == PRED["frozen_on"]
+    for job in ("ltr_served_scifact.json", "ltr_served_nfcorpus.json"):
+        generated = json.loads((RESULTS / job).read_text())["generated_at"]
+        assert datetime.fromisoformat(generated) > frozen, (job, generated)
     for smoke in ("51276465179", "51277630129"):
         assert smoke in PRED["frozen"]
     assert "structure only" in PRED["frozen"] and "fb66f62" in PRED["frozen"]

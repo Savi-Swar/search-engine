@@ -393,11 +393,15 @@ def test_a_killed_block_leaves_the_blocks_before_it(
 def test_searches_scheduled_after_the_last_write_are_still_sent(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The writers end at their last write (2.5 s here), the window at 3 s.
-    With a refresh in every write the prober sees the last document at once,
-    so the run used to stop the searches about 2.6 s in and the ones due at
-    2.9 s and later were never sent. Now every scheduled search goes out and
-    is answered, and every scheduled write was sent."""
+    """The writers end at their last write (due at 2 s here), the window at
+    3 s. With a refresh in every write the prober sees the last document at
+    once, so the run used to stop the searches soon after the last write and
+    the ones due later were never sent. Now every scheduled search goes out
+    and is answered, and every scheduled write was sent. The searches due
+    after the writers ended are read from the run's own writes_done_s, not a
+    fixed time: under load the last write finishes late (2.97 s was seen with
+    the last write due at 2.5 s), so the last write is due a second before
+    the late searches."""
     monkeypatch.delenv("OUT", raising=False)
     monkeypatch.delenv("SE_KEEP_DIR", raising=False)
     late = [0.4, 1.3, 2.9, 2.95, 2.99]
@@ -405,18 +409,23 @@ def test_searches_scheduled_after_the_last_write_are_still_sent(
     docs = tmp_path / "docs.jsonl"
     write_docs(docs, 400)
     argv = ["run", "--docs", str(docs), "--base", "300", "--preload", "20", "--seconds", "3"]
-    argv += ["--write-rate", "2", "--search-rate", "1", "--drain", "15", "--queries", "20"]
+    argv += ["--write-rate", "1", "--search-rate", "1", "--drain", "15", "--queries", "20"]
     argv += ["--warm", "2", "--arms", "late:each:none", "--work-dir", str(tmp_path)]
     argv += ["--results-dir", str(tmp_path / "results"), "--out", "fresh_late_explore"]
     r = fx.main(argv)
     (a,) = r["arms"]
-    assert a["docs"] == a["docs_seen"] == 6 and a["docs_not_sent"] == 0, a["errors"]
-    assert a["writes_done_s"] < 2.9  # the writers ended before the late searches were due
+    assert a["docs"] == a["docs_seen"] == 3 and a["docs_not_sent"] == 0, a["errors"]
+    # the searches due after the writers ended: there must be some, or the
+    # test checks nothing, and each of them was sent and answered
+    after = [t for t in late if t > a["writes_done_s"]]
+    assert after, a["writes_done_s"]
     s = a["search_ms"]
     assert (s["n_scheduled"], s["n_ok"], s["n_failed"]) == (5, 5, 0), s["failed"]
     rows = a["raw"]["searches"]
     assert [q[0] for q in rows] == late
     assert all(q[3] == 200 and q[1] >= q[0] - 1e-3 and q[2] >= q[1] for q in rows)
+    sent_after = [q for q in rows if q[0] in after]
+    assert len(sent_after) == len(after) and all(q[1] > a["writes_done_s"] for q in sent_after)
     assert not any(p.name.startswith("fresh-") for p in tmp_path.iterdir())
 
 
@@ -544,11 +553,17 @@ def test_the_run_file_records_its_commit(monkeypatch: pytest.MonkeyPatch) -> Non
 def test_a_document_answered_only_after_the_drain_is_never_seen(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The writes end at 2.5 s and the drain 1 s later; the client refreshes
-    only at 5 s, so no probe can hold a document within the drain. The
-    searches are made to finish late (as a server that stalls and recovers
-    would make them), so the run goes on to 6 s: the prober must stop at the
-    drain deadline, and the documents stay unseen."""
+    """The writes are due by 2.5 s and the drain ends 0.5 s after they finish;
+    the client refreshes only at 6 s, so no probe can hold a document within
+    the drain. The searches are made to finish late (as a server that stalls
+    and recovers would make them), so the run goes on to 7 s: the prober must
+    stop at the drain deadline, and the documents stay unseen. The deadline
+    is read from the run (writes_done_s + drain), not assumed: under load the
+    writers have finished over 1.5 s late, which with a 1 s drain and a 5 s
+    refresh let the refresh land inside the drain. Whatever the timing, no
+    document is marked seen after the deadline; that none is seen at all is
+    asserted when the first refresh began after the deadline, as it does
+    unless the writers finish over 3 s late."""
     import time
 
     monkeypatch.delenv("OUT", raising=False)
@@ -556,7 +571,7 @@ def test_a_document_answered_only_after_the_drain_is_never_seen(
     real = fx.finish_searches
 
     def late(run, s_threads, seconds):
-        while run.now() < 6.0:
+        while run.now() < 7.0:
             time.sleep(0.05)
         real(run, s_threads, seconds)
 
@@ -564,18 +579,22 @@ def test_a_document_answered_only_after_the_drain_is_never_seen(
     docs = tmp_path / "docs.jsonl"
     write_docs(docs, 400)
     argv = ["run", "--docs", str(docs), "--base", "300", "--preload", "20", "--seconds", "3"]
-    argv += ["--write-rate", "2", "--refresh-interval", "5", "--drain", "1", "--queries", "20"]
+    argv += ["--write-rate", "2", "--refresh-interval", "6", "--drain", "0.5", "--queries", "20"]
     argv += ["--warm", "2", "--arms", "stall:interval:none:0", "--work-dir", str(tmp_path)]
     argv += ["--results-dir", str(tmp_path / "results"), "--out", "fresh_stall_explore"]
     r = fx.main(argv)
     (a,) = r["arms"]
     assert a["docs"] == 6 and a["docs_not_sent"] == 0 and a["errors"] == {}, a["errors"]
-    # the refresh at 5 s made them visible, after the drain: never seen within it
-    assert a["events"]["refreshes"] >= 1
-    assert a["docs_seen"] == 0 and a["visible_s"]["over_60s"] == 6
-    assert all(d[4] is None for d in a["raw"]["docs"])
     pr = a["probe"]
-    assert pr["until_s"] == pytest.approx(a["writes_done_s"] + 1.0, abs=1e-3)
+    assert pr["until_s"] == pytest.approx(a["writes_done_s"] + 0.5, abs=1e-3)
+    # nothing is marked seen after the drain deadline, whatever the timing
+    assert all(d[4] is None or d[4] <= pr["until_s"] for d in a["raw"]["docs"])
+    refreshes = [e for e in a["raw"]["events"] if e["kind"] == "refresh"]
+    assert a["events"]["refreshes"] == len(refreshes) >= 1
+    if min(e["start"] for e in refreshes) > pr["until_s"]:
+        # the refresh at 6 s made them visible, after the drain: never seen within it
+        assert a["docs_seen"] == 0 and a["visible_s"]["over_60s"] == 6
+        assert all(d[4] is None for d in a["raw"]["docs"])
     # the prober ran through the writes (nothing was seen, so it kept probing)
     assert pr["requests"] > 0 and pr["last_sent_s"] >= a["writes_done_s"], pr
     # The real check is above: nothing was marked seen after the deadline. In
@@ -583,7 +602,7 @@ def test_a_document_answered_only_after_the_drain_is_never_seen(
     # chunks, so there is no bound on the last send; here all 6 tokens fit one
     # chunk, so each send is a round's start, and no round starts once
     # stop_probe is set, one 50 ms sleep step after the deadline (1 s allows
-    # for scheduling; a prober that kept going would probe until 6 s).
+    # for scheduling; a prober that kept going would probe until 7 s).
     assert a["docs"] < fx.PROBE_TOKENS
     assert pr["last_sent_s"] <= pr["until_s"] + 1.0, pr
 

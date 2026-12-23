@@ -9939,15 +9939,17 @@ text = "10"
 expr = "sum(x['seeds'] for x in J('ltr_served_outcome')['summary']['arms'] if x['arm'] == 'fair_pairs')"
 
 [[n]]
-near = "offline ranker was at least 0.042"
-text = "0.042"
-expr = "[c for c in J('ltr_served_outcome')['claims'] if c['id'] == 'ndcg_gain'][0]['value']"
+near = "offline ranker was at least 0.041"
+text = "0.041"
+# a lower bound, so rounded down
+expr = "math.floor(1000 * [c for c in J('ltr_served_outcome')['claims'] if c['id'] == 'ndcg_gain'][0]['value']) / 1000"
 fmt = ".3f"
 
 [[n]]
-near = "stayed within 0.0023 of one half"
-text = "0.0023"
-expr = "[c for c in J('ltr_served_outcome')['claims'] if c['id'] == 'null_centred'][0]['value']"
+near = "stayed within 0.0024 of one half"
+text = "0.0024"
+# an upper bound, so rounded up
+expr = "math.ceil(10000 * [c for c in J('ltr_served_outcome')['claims'] if c['id'] == 'null_centred'][0]['value']) / 10000"
 fmt = ".4f"
 
 [[n]]
