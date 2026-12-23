@@ -166,9 +166,10 @@ def test_a_search_thread_runs_while_from_docs_builds():
     assert ix.num_docs == 400_000
     took = t1 - t0
     assert took > 0.1, f"the build took {took:.3f} s, too short to tell"
-    # Leave out the start, where a search may finish while the lists are
-    # copied out of Python (that part holds the GIL).
-    during = [x for x in done if t0 + took / 4 < x < t1]
+    # Leave out the ends: at the start the lists are copied out of Python
+    # (that part holds the GIL), and a search that waited for the GIL during
+    # the build gets it back just after the build returns, before t1 is read.
+    during = [x for x in done if t0 + took / 4 < x < t1 - took / 4]
     assert len(during) > 0, f"no search finished during a {took:.2f} s build"
 
 
