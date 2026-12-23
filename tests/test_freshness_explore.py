@@ -457,17 +457,19 @@ def test_unsent_and_unseen_documents_have_no_visibility_time() -> None:
         fx.Doc(0, "t0", 0.0, sent=0.5, accepted=0.6, seen=3.0, probe_sent=2.9),
         fx.Doc(1, "t1", 1.0, sent=1.0, accepted=1.2, seen=2.0, probe_sent=1.9),
         fx.Doc(2, "t2", 2.0),  # never sent (the run ended first), so never seen
+        fx.Doc(3, "t3", 3.0, sent=3.0, accepted=4.5),  # accepted, never seen
     ]
     run = fx.Run(port=0, t0=0.0)
     r = fx.summarize(fx.Arm("a", "each", "none", 0.0), args, docs, [], [], run, [], 99.0)
-    assert (r["docs"], r["docs_seen"], r["docs_not_sent"]) == (3, 2, 1)
+    assert (r["docs"], r["docs_seen"], r["docs_not_sent"]) == (4, 2, 1)
     v = r["visible_s"]
     # due-to-seen over the seen documents only: 3.0 and 1.0
     assert v["scheduled_to_seen"]["max"] == pytest.approx(3.0)
     assert v["scheduled_to_seen"]["p50"] in (pytest.approx(1.0), pytest.approx(2.0), 3.0)
     assert v["sent_to_seen"]["max"] == pytest.approx(2.5)
-    assert v["scheduled_to_accepted"]["max"] == pytest.approx(0.6)
-    assert v["over_60s"] == 1  # the unsent one counts against the row
+    # due-to-accepted over every accepted document, seen or not
+    assert v["scheduled_to_accepted"]["max"] == pytest.approx(1.5)
+    assert v["over_60s"] == 2  # the unsent and the unseen ones count against the row
 
 
 def test_the_run_file_records_its_commit(monkeypatch: pytest.MonkeyPatch) -> None:
