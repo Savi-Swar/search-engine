@@ -160,6 +160,13 @@ def test_a_block_with_an_unseen_document_has_no_due_to_seen() -> None:
     assert s["claims"]["seen_all"]["value"] == 1
 
 
+def test_seen_all_sums_over_blocks() -> None:
+    r = good_run()
+    r["blocks"][1]["docs_seen"] = 1199
+    r["blocks"][2]["docs_seen"] = 1197
+    assert f60.score(r, draft())["claims"]["seen_all"]["value"] == 4
+
+
 def test_missing_values_are_not_held() -> None:
     r = good_run()
     r["blocks"][2]["search_ms"]["service"] = None  # no search answered

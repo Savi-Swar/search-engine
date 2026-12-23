@@ -214,8 +214,10 @@ def test_a_small_blocks_run_end_to_end_is_read_by_the_scorer(
 
     monkeypatch.delenv("SE_KEEP_DIR", raising=False)
     monkeypatch.setenv("OUT", str(tmp_path / "out"))
-    for k in ("SE_REFRESH_INTERVAL", "SE_MERGE_POLICY"):
-        monkeypatch.delenv(k, raising=False)
+    # set outside: the current arm's server must not inherit them, and the
+    # tiered arm's must get the run's own interval
+    monkeypatch.setenv("SE_REFRESH_INTERVAL", "0.5")
+    monkeypatch.setenv("SE_MERGE_POLICY", "tiered")
     docs = tmp_path / "docs.jsonl"
     write_docs(docs, 600)
     results = tmp_path / "results"
@@ -285,6 +287,10 @@ def test_a_small_blocks_run_end_to_end_is_read_by_the_scorer(
             # every recorded event is the server's own; none came from the client
             assert server and not client
             assert len(x["server_merge_log"]) == b["upkeep"]["merges"]
+            # moved onto the block's clock: inside the server's life, and the
+            # timer refreshed during the writes
+            assert all(-60 < e["start"] <= e["end"] < b["block_s"] for e in server)
+            assert any(0 < e["start"] < 3 and e["kind"] == "refresh" for e in server)
         else:
             assert client and not server
     # both files also went to $OUT, and hold no document text
@@ -304,6 +310,40 @@ def test_a_small_blocks_run_end_to_end_is_read_by_the_scorer(
     assert sc["claims"]["seen_all"]["value"] == 0 and sc["claims"]["seen_all"]["held"]
     assert [x["arm"] for x in sc["blocks"]] == r["order"]
     assert any(x.startswith("base:") for x in sc["config_check"])
+
+
+def test_a_killed_block_leaves_the_blocks_before_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A runner killed in block 1: the file on disk (and in $OUT) already
+    holds block 0, the raw series of block 0, and says block 1 was running."""
+    import gzip
+
+    monkeypatch.delenv("SE_KEEP_DIR", raising=False)
+    monkeypatch.setenv("OUT", str(tmp_path / "out"))
+    real = fx.run_arm
+
+    def dies_in_block_1(args, n, *rest):
+        if n == 1:
+            raise KeyboardInterrupt("killed")
+        return real(args, n, *rest)
+
+    monkeypatch.setattr(fx, "run_arm", dies_in_block_1)
+    docs = tmp_path / "docs.jsonl"
+    write_docs(docs, 500)
+    argv = ["blocks", "--docs", str(docs), "--base", "300", "--preload", "50", "--seconds", "2"]
+    argv += ["--search-rate", "5", "--refresh-interval", "0.25", "--drain", "15", "--queries"]
+    argv += ["20", "--warm", "2", "--work-dir", str(tmp_path), "--results-dir"]
+    argv += [str(tmp_path / "results"), "--out", "fresh_killed"]
+    with pytest.raises(KeyboardInterrupt):
+        fx.main(argv)
+    for d in (tmp_path / "results", tmp_path / "out"):
+        saved = json.loads((d / "fresh_killed.json").read_text())
+        assert saved["phase"] == "block 1 (tiered) running"
+        assert [(b["block"], b["arm"]) for b in saved["blocks"]] == [(0, "current")]
+        raw = json.loads(gzip.decompress((d / "fresh_killed_raw.json.gz").read_bytes()))
+        assert [x["block"] for x in raw["blocks"]] == [0] and len(raw["blocks"][0]["docs"]) == 20
+    assert not any(p.name.startswith("fresh-") for p in tmp_path.iterdir())
 
 
 def test_out_must_name_an_exploration() -> None:
