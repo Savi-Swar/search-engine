@@ -190,7 +190,9 @@ class PollStats:
 class Crawler:
     """Feeds new papers from ``source`` into ``live`` (and their titles and
     abstracts into ``docs`` for snippets). ``seen`` persists ``id -> updated``
-    across restarts when ``state`` is a path."""
+    across restarts when ``state`` is a path. After a poll, more than
+    ``max_segments`` crawled segments trigger a full ``merge`` unless the live
+    index has a merge policy of its own, which then decides."""
 
     def __init__(
         self,
@@ -233,9 +235,13 @@ class Crawler:
         refresh_s = self.live.refresh() if new_ids else 0.0
         # Each poll with new papers adds a small segment and every search fans
         # out over all of them, so fold the crawled segments into one now and
-        # then. The base, if any, is never rewritten.
+        # then. The base, if any, is never rewritten. A live index with a
+        # merge policy (LiveIndex.start_merging) merges on its own after the
+        # refresh above, so the crawler leaves it to the policy: a full merge
+        # here would rewrite everything crawled, the cost the policy avoids.
         crawled = [s for s in self.live.segments if s is not getattr(self.live, "base", None)]
-        if len(crawled) > self.max_segments:
+        own_policy = getattr(self.live, "merge_policy", None) is not None
+        if not own_policy and len(crawled) > self.max_segments:
             self.live.merge()
         stats = PollStats(
             fetched=len(papers),

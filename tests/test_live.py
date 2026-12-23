@@ -105,9 +105,9 @@ def test_search_during_merge_sees_old_segments(tmp_path: Path):
     seen: list[list[tuple[str, float]]] = []
 
     class Probe(LiveIndex):
-        def _write_segment(self, docs):
+        def _write_segment(self, docs, name=None):
             seen.append(self.search("alpha", 10))
-            return super()._write_segment(docs)
+            return super()._write_segment(docs, name)
 
     li = Probe.open(tmp_path)
     li.add("a", "alpha one")
@@ -227,10 +227,12 @@ class HeldWrite:
         self.inner.write_segment(name, index, docs)
 
 
-def while_held(li: LiveIndex, first, second) -> None:
+def while_held(li: LiveIndex, first, second, held: bool = True) -> None:
     """Run ``first`` until its segment write is held, then ``second`` in
     another thread; give ``second`` time to finish if nothing stops it, then
-    let ``first`` complete."""
+    let ``first`` complete. ``held``: whether the write lock must hold
+    ``second`` back (a refresh holds it while writing; a merge's build
+    does not)."""
     real = li.store
     gate = HeldWrite(real)
     li.store = gate
@@ -247,10 +249,14 @@ def while_held(li: LiveIndex, first, second) -> None:
     assert gate.entered.wait(10)
     t2 = threading.Thread(target=run, args=(second,))
     t2.start()
-    t2.join(0.3)  # without a write lock it is done by now
-    # Every caller's second writer starts with an add or a delete, which the
-    # lock must hold until the first write is published.
-    assert t2.is_alive(), "the second writer was not held by the write lock"
+    if held:
+        t2.join(0.3)  # without a write lock it is done by now
+        # Every caller's second writer starts with an add or a delete, which the
+        # lock must hold until the first write is published.
+        assert t2.is_alive(), "the second writer was not held by the write lock"
+    else:
+        t2.join(10)
+        assert not t2.is_alive(), "the second writer waited for the merge's build"
     gate.release.set()
     t1.join(10)
     t2.join(10)
@@ -276,7 +282,8 @@ def test_an_add_during_a_refresh_is_not_lost(tmp_path: Path):
 
 def test_a_refresh_during_a_merge_is_not_dropped(tmp_path: Path):
     """The crawler merges its segments now and then; a segment another writer
-    publishes meanwhile must survive the merge's publish."""
+    publishes meanwhile must survive the merge's publish. The merge builds
+    outside the write lock, so the add and refresh do not wait for it."""
     li = LiveIndex.open(tmp_path)
     for d in ("a", "b"):
         li.add(d, f"alpha {d}")
@@ -286,9 +293,11 @@ def test_a_refresh_during_a_merge_is_not_dropped(tmp_path: Path):
         li.add("c", "alpha c")
         li.refresh()
 
-    while_held(li, li.merge, add_and_refresh)
+    while_held(li, li.merge, add_and_refresh, held=False)
     assert sorted(d for d, _ in li.search("alpha")) == ["a", "b", "c"]
     assert li.num_docs == 3
+    # merge() returns with everything in one segment: it went round again
+    assert len(li.segments) == 1 and li.merges == 2
     li.close()
     assert sorted(d for d, _ in LiveIndex.open(tmp_path).search("alpha")) == ["a", "b", "c"]
 

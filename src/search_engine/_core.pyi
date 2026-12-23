@@ -76,6 +76,15 @@ class InvertedIndex:
         data: bytes, k1: float = 0.9, b: float = 0.4, lucene_norms: bool = False
     ) -> InvertedIndex: ...
     def build(self) -> None: ...
+    # add + build over the pairs in order, built with the GIL released
+    @staticmethod
+    def from_docs(
+        ids: list[str],
+        texts: list[str],
+        k1: float = 0.9,
+        b: float = 0.4,
+        lucene_norms: bool = False,
+    ) -> InvertedIndex: ...
     @property
     def num_docs(self) -> int: ...
     @property

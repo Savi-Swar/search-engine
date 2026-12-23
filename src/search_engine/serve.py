@@ -31,6 +31,23 @@ prebuilt index, and ``SE_CRAWL_INTERVAL`` (seconds) starts the arXiv crawler
 reports the crawler's last poll (and, since the backoff, ``last_ok_at``,
 ``last_error``, ``last_error_at``, ``next_poll_at`` and ``backoff_s``, which
 is the current delay while arXiv is refusing and 0 otherwise).
+``SE_REFRESH_INTERVAL`` (seconds, a float, at least 0.01; unset or 0 is off;
+a bad value stops the start, as a bad ``SE_MERGE_POLICY`` does) refreshes the
+live index on a timer (:class:`search_engine.live.RefreshTimer`, fixed delay:
+the next refresh starts one interval after the last returned, and missed
+ticks are not made up), so a document posted without ``refresh`` becomes
+visible on its own. ``SE_MERGE_POLICY=tiered`` (default: none) merges segments
+of similar size in a background thread after each refresh that adds one
+(:class:`search_engine.live.TieredMergePolicy` with its defaults), building
+outside the write lock; the crawler then leaves merging to it instead of
+running its own full merge. Both take effect only with ``SE_LIVE_INDEX``, but
+both are checked at every start: a bad value (for example
+``SE_MERGE_POLICY=log``, ``SE_REFRESH_INTERVAL=abc`` or ``0.005``) stops even
+a server without a live index, where the server before these settings
+ignored stray values; unset or valid values start as before, and
+``SE_MERGE_POLICY=tiered`` without a live index is ignored. With a live index
+``/health`` has a ``live`` entry (the refresh interval, the merge policy,
+segments, refreshes, merges and their errors), and none without one.
 ``SE_CLICK_LOG`` (JSONL path) enables ``/search?interleave=bm25,hybrid`` and
 ``POST /click`` for team-draft interleaving experiments; ``SE_INTERLEAVE``
 (e.g. ``bm25,hybrid``) advertises one experiment in ``/health`` so the demo
@@ -68,7 +85,7 @@ from pydantic import BaseModel
 from search_engine import Autocomplete, Hnsw, InvertedIndex, Speller
 from search_engine.clicks import ClickLog, team_draft
 from search_engine.fusion import rrf
-from search_engine.live import LiveIndex, check_manifest
+from search_engine.live import LiveIndex, RefreshTimer, TieredMergePolicy, check_manifest
 from search_engine.rowids import RowIds, load_row_ids
 
 Mode = Literal["bm25", "dense", "hybrid"]
@@ -110,6 +127,7 @@ class Engine:
         self.crawler_stop: threading.Event | None = None
         self.crawl_errors = 0
         self.crawl_poller: Any | None = None
+        self.refresher: RefreshTimer | None = None
 
     @property
     def llm(self) -> Any:
@@ -405,6 +423,66 @@ def start_crawler(e: Engine, interval_s: float, source: Any = None) -> None:
     e.crawler_stop = e.crawl_poller.start()
 
 
+# The shortest SE_REFRESH_INTERVAL accepted (0 or unset is off): a shorter one
+# would mostly refresh empty buffers and add a segment per write.
+MIN_REFRESH_INTERVAL_S = 0.01
+
+
+def live_config() -> tuple[float, str | None]:
+    """``SE_REFRESH_INTERVAL`` and ``SE_MERGE_POLICY``, checked: a bad value
+    stops the server at start instead of being ignored, with or without a
+    live index."""
+    raw = os.environ.get("SE_REFRESH_INTERVAL") or "0"
+    try:
+        interval = float(raw)
+    except ValueError:
+        raise ValueError(f"SE_REFRESH_INTERVAL: expected seconds, got {raw!r}") from None
+    if not (interval == 0 or MIN_REFRESH_INTERVAL_S <= interval < float("inf")):
+        raise ValueError(
+            f"SE_REFRESH_INTERVAL: expected 0 (off) or seconds >= {MIN_REFRESH_INTERVAL_S}, "
+            f"got {raw!r}"
+        )
+    policy = os.environ.get("SE_MERGE_POLICY") or None
+    if policy not in (None, "none", "tiered"):
+        raise ValueError(f"SE_MERGE_POLICY: expected 'tiered' or 'none', got {policy!r}")
+    return interval, None if policy == "none" else policy
+
+
+def start_live_upkeep(e: Engine, interval_s: float, policy: str | None) -> None:
+    """Background merges (``policy``) and the refresh timer (``interval_s`` >
+    0) for the engine's live index."""
+    assert e.live is not None
+    if policy == "tiered":
+        e.live.start_merging(TieredMergePolicy())
+    if interval_s > 0:
+        e.refresher = RefreshTimer(e.live, interval_s).start()
+
+
+def stop_live_upkeep(e: Engine) -> None:
+    """Stop the refresh timer, then the background merges; before the live
+    index closes."""
+    if e.refresher is not None:
+        e.refresher.stop()
+    if e.live is not None:
+        e.live.stop_merging()
+
+
+def live_status(e: Engine) -> dict[str, Any] | None:
+    li = e.live
+    if li is None:
+        return None
+    r = e.refresher
+    return {
+        "refresh_interval_s": r.interval_s if r is not None else None,
+        "refreshes": r.refreshes if r is not None else 0,
+        "refresh_errors": r.errors if r is not None else 0,
+        "merge_policy": "tiered" if li.merge_policy is not None else None,
+        "merges": li.merges,
+        "merge_errors": li.merge_errors,
+        "segments": len(li.segments),
+    }
+
+
 def crawler_status(e: Engine) -> dict[str, Any] | None:
     if e.crawler is None:
         return None
@@ -428,6 +506,8 @@ def create_app(engine: Engine | None = None, public: PublicLimits | None = None)
         # manifest (LiveIndexDamaged) or a directory another writer holds
         # (LiveIndexLocked) stops the server at start instead of failing
         # every request after it.
+        if engine is None:
+            live_config()  # refuse a bad SE_REFRESH_INTERVAL or SE_MERGE_POLICY
         if engine is None and (p := os.environ.get("SE_LIVE_INDEX")):
             check_manifest(p)
             get_engine()
@@ -447,11 +527,13 @@ def create_app(engine: Engine | None = None, public: PublicLimits | None = None)
 
             anyio.to_thread.current_default_thread_limiter().total_tokens = int(n)
         yield
-        # Shutdown: stop the crawler and hand the live directory back, so the
-        # next server (or a tool) can open it without waiting for this
-        # process to exit. A poll caught mid-way fails with LiveIndexClosed.
+        # Shutdown: stop the refresh timer, the background merges and the
+        # crawler, and hand the live directory back, so the next server (or a
+        # tool) can open it without waiting for this process to exit. A poll
+        # caught mid-way fails with LiveIndexClosed.
         built = state.get("engine")
         if engine is None and built is not None:
+            stop_live_upkeep(built)
             if built.crawler_stop is not None:
                 built.crawler_stop.set()
             if built.live is not None:
@@ -510,10 +592,14 @@ def create_app(engine: Engine | None = None, public: PublicLimits | None = None)
                 if "engine" not in state:
                     e = engine or Engine.from_env()
                     interval = os.environ.get("SE_CRAWL_INTERVAL")
-                    if engine is None and interval and e.live is not None:
+                    if engine is None and e.live is not None:
                         try:
-                            start_crawler(e, float(interval))
+                            # merging first: the crawler defers to a policy
+                            start_live_upkeep(e, *live_config())
+                            if interval:
+                                start_crawler(e, float(interval))
                         except BaseException:
+                            stop_live_upkeep(e)
                             e.live.close()  # let a retry open the directory
                             raise
                     state["engine"] = e
@@ -533,6 +619,9 @@ def create_app(engine: Engine | None = None, public: PublicLimits | None = None)
             else None,
             "dense_vectors": len(e.dense) if e.dense else 0,
             "crawler": crawler_status(e),
+            # Only with a live index, so a static index's /health keeps the
+            # keys se-shard answers with.
+            **({"live": live_status(e)} if e.live is not None else {}),
             # The advertised experiment, only when it can run (click log and both modes).
             "interleave": e.interleave
             if e.interleave

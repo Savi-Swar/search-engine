@@ -354,6 +354,40 @@ impl PyInvertedIndex {
         }
     }
 
+    /// A built index over `ids[i]`, `texts[i]`, in that order: the index
+    /// `add` for each pair and then `build` give, made with the GIL released
+    /// (only copying the two lists out of Python holds it), so other Python
+    /// threads, such as searches of a live index, run while it builds.
+    #[staticmethod]
+    #[pyo3(signature = (ids, texts, k1 = 0.9, b = 0.4, lucene_norms = false))]
+    fn from_docs(
+        py: Python<'_>,
+        ids: Vec<String>,
+        texts: Vec<String>,
+        k1: f32,
+        b: f32,
+        lucene_norms: bool,
+    ) -> PyResult<Self> {
+        if ids.len() != texts.len() {
+            return Err(PyValueError::new_err(format!(
+                "from_docs: {} ids but {} texts",
+                ids.len(),
+                texts.len()
+            )));
+        }
+        let idx = py.detach(move || {
+            let mut builder = IndexBuilder::new();
+            for (id, text) in ids.iter().zip(&texts) {
+                builder.add(id, text);
+            }
+            builder.build()
+        });
+        let out = Self::from_built(idx, k1, b);
+        out.lucene_norms
+            .store(lucene_norms, AtomicOrdering::Relaxed);
+        Ok(out)
+    }
+
     #[getter]
     fn num_docs(&self) -> PyResult<usize> {
         Ok(self.built()?.num_docs())
@@ -385,8 +419,14 @@ impl PyInvertedIndex {
         packed: Option<bool>,
     ) -> PyResult<Bound<'py, PyBytes>> {
         let idx = self.built()?;
-        let mut out = Vec::new();
-        idx.save_to_as(&mut out, packed.unwrap_or(idx.is_packed()))
+        let packed = packed.unwrap_or(idx.is_packed());
+        // Serialised without the GIL, as `save` writes its file: an rkv
+        // store calls this for every segment a refresh or merge writes.
+        let out = py
+            .detach(|| {
+                let mut out = Vec::new();
+                idx.save_to_as(&mut out, packed).map(|()| out)
+            })
             .map_err(|e| PyValueError::new_err(e.to_string()))?;
         Ok(PyBytes::new(py, &out))
     }
