@@ -20,7 +20,10 @@ How a claim is read from the blocks:
 - a due-to-seen value exists only for a block in which every document was
   seen (an unseen document has no due-to-seen; ``seen_all`` counts it);
 - ``seen_all`` sums unseen documents over all blocks, and is missing unless
-  every predicted block is there.
+  every predicted block is there;
+- the search p99 claims time only searches answered 200, so
+  ``tiered_search_failed`` counts the others (non-200, timeout, error, never
+  sent) in the worst tiered block, and must be 0.
 """
 
 from __future__ import annotations
@@ -55,6 +58,12 @@ def search_p99(block: dict) -> float | None:
     return None if s is None else s["p99"]
 
 
+def search_failed(block: dict) -> float | None:
+    """Searches scheduled in the block's write window without a 200 answer
+    (non-200, timeout, error, never sent); missing in a file without it."""
+    return block["search_ms"].get("n_failed")
+
+
 # (id, arm or None for every block, value of one block, comparison, bound).
 # The bounds and comparisons must equal the frozen prediction's (checked).
 CLAIMS: list[tuple[str, str | None, Callable[[dict], float | None], str, float]] = [
@@ -64,8 +73,9 @@ CLAIMS: list[tuple[str, str | None, Callable[[dict], float | None], str, float]]
     ("tiered_search_p99_100", "tiered", search_p99, "lt", 100),
     ("tiered_search_p99", "tiered", search_p99, "lt", 50),
     ("current_control", "current", due_to_seen("p99"), "gt", 8.0),
+    ("tiered_search_failed", "tiered", search_failed, "eq", 0),
 ]
-ROW = ["seen_all", "tiered_max_60", "tiered_search_p99_100"]
+ROW = ["seen_all", "tiered_max_60", "tiered_search_p99_100", "tiered_search_failed"]
 OPS: dict[str, Callable[[float, float], bool]] = {
     "eq": lambda a, b: a == b,
     "lt": lambda a, b: a < b,
@@ -179,7 +189,11 @@ def block_line(i: int, arm: str, b: dict | None) -> dict[str, Any]:
         "docs_seen": b["docs_seen"],
         "due_to_seen_s": {k: v.get(k) for k in ("p50", "p99", "max")},
         "search_service_ms": {k: s.get(k) for k in ("p50", "p99", "max")},
-        "searches": {"scheduled": b["search_ms"]["n_scheduled"], "ok": b["search_ms"]["n_ok"]},
+        "searches": {
+            "scheduled": b["search_ms"]["n_scheduled"],
+            "ok": b["search_ms"]["n_ok"],
+            "failed": b["search_ms"].get("failed"),
+        },
         "refreshes": u.get("refreshes"),
         "merges": u.get("merges"),
         "merge_errors": u.get("merge_errors"),

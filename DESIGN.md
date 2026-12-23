@@ -404,7 +404,7 @@ Items 2 and 3 run on free Kaggle CPU sessions (4 vCPU, about 30 GB, 12 h), not o
 - *Searches must stay inside the demo's own bound while writes and merges run.* The added bound is the end-to-end p99 under 100 ms of goal 5 (section 1): freshness bought by stalling search is not freshness of the served demo, and that is the only latency target this project sets for the served index. Today's merges miss it while they run: 270.0 ms at 50,000 crawled and 747.3 ms at 200,000. The bound applies to the background searches' service time in the window that has writes and merges, not to an idle server.
 - *Scale.* The row is scored on a 1,000,000-document base with 200,000 crawled on top. The demo's base is 1,999,486 documents; neither that base nor the demo's own crawled volume is measured here, and the claim will say so.
 
-So the row is met when, in one window with 10 writes and 50 searches a second: every document is seen, the largest due-to-seen is under 60 s, and the searches' p99 is under 100 ms. The draft prediction's tighter claims (p99 due-to-seen under 2 s, search p99 under 50 ms) are claims about the new code, not the row's bar; its `row_decision` names the three that decide the row.
+So the row is met when, in one window with 10 writes and 50 searches a second: every document is seen, the largest due-to-seen is under 60 s, and the searches' p99 is under 100 ms with none of them left unanswered (added before freezing: the p99 times only answered searches). The draft prediction's tighter claims (p99 due-to-seen under 2 s, search p99 under 50 ms) are claims about the new code, not the row's bar; its `row_decision` names the four that decide the row.
 
 **Next scored step (one runner).** It needs code first, not built:
 

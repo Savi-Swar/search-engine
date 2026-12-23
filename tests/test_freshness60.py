@@ -31,6 +31,7 @@ def block(n: int, arm: str, *, p99: float, mx: float, search: float, seen: int =
         "search_ms": {
             "n_scheduled": 6000,
             "n_ok": 6000,
+            "n_failed": 0,
             "service": {"p50": 3.0, "p99": search, "max": search * 2, "n": 6000},
         },
         "events": {"segments_max": 9},
@@ -61,7 +62,7 @@ def held(run: dict) -> dict[str, bool]:
 
 def test_the_good_run_holds_every_claim_and_meets_the_row() -> None:
     s = f60.score(good_run(), draft())
-    assert all(held(good_run()).values()) and s["held"] == s["of"] == 6
+    assert all(held(good_run()).values()) and s["held"] == s["of"] == 7
     assert s["row_decision"] == {"met_if_all_hold": f60.ROW, "met": True}
     assert s["config_check"] == []
     c = s["claims"]
@@ -69,7 +70,7 @@ def test_the_good_run_holds_every_claim_and_meets_the_row() -> None:
     assert c["tiered_max_60"]["value"] == 1.5 and c["tiered_p99_2"]["value"] == 1.2
     assert c["tiered_search_p99_100"]["value"] == 25.0
     assert c["current_control"]["value"] == 11.0
-    assert c["seen_all"]["value"] == 0
+    assert c["seen_all"]["value"] == 0 and c["tiered_search_failed"]["value"] == 0
     assert [b["arm"] for b in s["blocks"]] == ORDER
 
 
@@ -96,6 +97,11 @@ BREAKS = [
         "current_control",
         lambda r: r["blocks"][3]["visible_s"]["scheduled_to_seen"].update(p99=8.0),
         False,
+    ),
+    (
+        "tiered_search_failed",
+        lambda r: r["blocks"][2]["search_ms"].update(n_failed=1),
+        True,
     ),
 ]
 
@@ -167,6 +173,22 @@ def test_seen_all_sums_over_blocks() -> None:
     assert f60.score(r, draft())["claims"]["seen_all"]["value"] == 4
 
 
+def test_failed_searches_count_in_the_worst_tiered_block_only() -> None:
+    r = good_run()
+    r["blocks"][0]["search_ms"]["n_failed"] = 5  # a current block: reported, not claimed
+    assert all(held(r).values())
+    r["blocks"][1]["search_ms"]["n_failed"] = 3
+    s = f60.score(r, draft())
+    assert s["claims"]["tiered_search_failed"]["value"] == 3 and not s["row_decision"]["met"]
+    # a file without the count (the harness before it) has no value: not held
+    r = good_run()
+    del r["blocks"][2]["search_ms"]["n_failed"]
+    s = f60.score(r, draft())
+    assert s["claims"]["tiered_search_failed"]["value"] is None
+    assert not s["claims"]["tiered_search_failed"]["held"] and not s["row_decision"]["met"]
+    assert sum(not c["held"] for c in s["claims"].values()) == 1
+
+
 def test_missing_values_are_not_held() -> None:
     r = good_run()
     r["blocks"][2]["search_ms"]["service"] = None  # no search answered
@@ -213,7 +235,7 @@ def test_outcome_keeps_prose_and_runs_as_a_command(tmp_path: Path) -> None:
     subprocess.run(cmd, check=True, capture_output=True, cwd=ROOT)
     o = json.loads(out.read_text())
     assert o["reading"] == "kept" and o["disclosures"] == ["kept"]
-    assert o["held"] == 6 and o["row_decision"]["met"] and o["prediction"] == "pred.json"
+    assert o["held"] == 7 and o["row_decision"]["met"] and o["prediction"] == "pred.json"
     # with no frozen prediction in the directory it refuses rather than guess
     with pytest.raises(FileNotFoundError):
         f60.outcome("fx60", results=tmp_path)

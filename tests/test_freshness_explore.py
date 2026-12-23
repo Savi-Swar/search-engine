@@ -250,16 +250,18 @@ def test_a_small_blocks_run_end_to_end_is_read_by_the_scorer(
             "fresh_blocks_test",
         ]
     )
-    assert (
-        r is not None
-        and r["phase"] == "done"
-        and r["order"] == fx.parser().parse_args(["blocks"]).order.split(",")
+    assert r is not None and r["client_timeout_s"] == fx.CLIENT_TIMEOUT_S == 120.0
+    assert r["phase"] == "done" and r["order"] == fx.parser().parse_args(["blocks"]).order.split(
+        ","
     )
     blocks = r["blocks"]
     assert [(b["block"], b["arm"]) for b in blocks] == list(enumerate(r["order"]))
     for b in blocks:
         assert b["docs"] == b["docs_seen"] == 30 and b["errors"] == {}, b["errors"]
         assert "raw" not in b and b["search_ms"]["n_ok"] > 0
+        assert b["search_ms"]["n_failed"] == 0 and b["search_ms"]["client_timeout_s"] == 120.0
+        # every scheduled search is inside the write window
+        assert b["search_ms"]["n_scheduled"] == b["search_ms"]["n_ok"] > 0
         u = b["upkeep"]
         if b["arm"] == "tiered":
             assert (u["refresh_source"], u["merge_source"]) == ("server", "server")
@@ -281,6 +283,8 @@ def test_a_small_blocks_run_end_to_end_is_read_by_the_scorer(
     assert [(x["block"], x["arm"]) for x in raw["blocks"]] == list(enumerate(r["order"]))
     for x, b in zip(raw["blocks"], blocks, strict=True):
         assert len(x["docs"]) == b["docs"]
+        assert len(x["searches"]) == b["search_ms"]["n_scheduled"]
+        assert all(0 < q[0] < 3 and q[3] == 200 for q in x["searches"])  # scheduled in the window
         server = [e for e in x["events"] if e.get("source") == "server"]
         client = [e for e in x["events"] if e.get("source") != "server"]
         if b["arm"] == "tiered":
@@ -347,6 +351,18 @@ def test_a_killed_block_leaves_the_blocks_before_it(
         raw = json.loads(gzip.decompress((d / "fresh_killed_raw.json.gz").read_bytes()))
         assert [x["block"] for x in raw["blocks"]] == [0] and len(raw["blocks"][0]["docs"]) == 20
     assert not any(p.name.startswith("fresh-") for p in tmp_path.iterdir())
+
+
+def test_a_search_without_an_answer_is_recorded_not_dropped() -> None:
+    import socket
+
+    with socket.socket() as silent:  # accepts the connection, never answers
+        silent.bind(("127.0.0.1", 0))
+        silent.listen(4)
+        c = fx.Client(silent.getsockname()[1], timeout=0.2)
+        assert fx.search_status(c, "/search?q=x") == "timeout"
+    closed = fx.free_port()  # nothing listens there
+    assert fx.search_status(fx.Client(closed, timeout=0.2), "/search?q=x") == "error"
 
 
 def test_out_must_name_an_exploration() -> None:
@@ -577,11 +593,18 @@ def test_the_rows_added_bound_and_scale_follow_from_the_runs() -> None:
     )
     d = json.loads((ROOT / "results" / "freshness60_prediction_draft.json").read_text())
     claims = {c["id"]: c for c in d["claims"]}
+    # the fourth, added before freezing, from review: no search left unanswered
     assert set(d["row_decision"]["met_if_all_hold"]) == {
         "seen_all",
         "tiered_max_60",
         "tiered_search_p99_100",
+        "tiered_search_failed",
     }
+    assert (claims["tiered_search_failed"]["op"], claims["tiered_search_failed"]["bound"]) == (
+        "eq",
+        0,
+    )
+    assert "names the four that decide the row" in note
     assert (claims["tiered_max_60"]["bound"], claims["tiered_search_p99_100"]["bound"]) == (60, 100)
     # today's code misses the added bound while merging, and passes 60 s
     assert d200["search_ms"]["service"]["p99"] > 100
@@ -622,6 +645,8 @@ def test_summarize_counts_from_the_schedule_and_keeps_windows_apart() -> None:
         [21.0, 21.0, 21.4, 200],  # overlaps the merge: 400 ms
         [40.0, 40.0, 49.0, 500],  # failed: 9 s, not a search time
         [],  # never sent
+        [50.0, 50.0, 290.0, "timeout"],  # no answer: not a search time either
+        [60.0, 60.0, 60.1, "error"],
     ]
     r = fx.summarize(arm, args, docs, searches, [], run, [], 99.0)
     v = r["visible_s"]
@@ -630,7 +655,9 @@ def test_summarize_counts_from_the_schedule_and_keeps_windows_apart() -> None:
     assert v["sent_to_seen"]["p50"] == pytest.approx(1.0)
     assert v["over_60s"] == 2  # one late, one never seen
     s = r["search_ms"]
-    assert (s["n_scheduled"], s["n_ok"]) == (5, 3)
+    assert (s["n_scheduled"], s["n_ok"], s["n_failed"]) == (7, 3, 4)
+    assert s["failed"] == {"non_200": 1, "timeout": 1, "error": 1, "not_sent": 1}
+    assert s["client_timeout_s"] == fx.CLIENT_TIMEOUT_S
     assert s["service"]["max"] == pytest.approx(400.0)
     assert s["service_otherwise"]["n"] == 1
     assert s["service_otherwise"]["max"] == pytest.approx(2.0)

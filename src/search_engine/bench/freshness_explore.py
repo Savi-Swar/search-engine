@@ -58,7 +58,9 @@ and the crawler's merge rule) and ``tiered`` (``server:tiered``).
 After the writers stop, the prober keeps going until every document is seen or
 ``--drain`` seconds pass. Per document: scheduled, sent, accepted (the POST
 returned) and first seen (the probe response that first held it); per search:
-scheduled, sent, received; per refresh and merge: start, end, seconds (the
+scheduled, sent, received and status (``"timeout"`` or ``"error"`` when no
+answer came within ``CLIENT_TIMEOUT_S``, so ``n_failed`` counts every
+scheduled search without a 200); per refresh and merge: start, end, seconds (the
 server's own, for the tiered arm, moved onto the harness's clock by an offset
 measured at the block's start and end and recorded). Each block also records
 ``upkeep``: refreshes, merges, their errors and segments, from ``/health``'s
@@ -101,6 +103,7 @@ from search_engine.bench.util import machine, percentiles
 RESULTS = Path(__file__).resolve().parents[3] / "results"
 MAX_SEGMENTS = 8  # Crawler's default max_segments
 PROBE_TOKENS = 200  # tokens per probe request (keeps the URL under ~4 KB)
+CLIENT_TIMEOUT_S = 120.0  # every client request's socket timeout (recorded in results)
 POLICIES = ("each", "interval", "server")
 MERGES = ("none", "merge8", "tiered")
 SERVER_EVENTS = 10_000  # server-side refresh and merge records kept (tiered arm)
@@ -254,7 +257,7 @@ def reap(p: subprocess.Popen) -> None:
 class Client:
     """One keep-alive HTTP connection (one per thread)."""
 
-    def __init__(self, port: int, timeout: float = 120.0) -> None:
+    def __init__(self, port: int, timeout: float = CLIENT_TIMEOUT_S) -> None:
         self.port, self.timeout = port, timeout
         self.conn: http.client.HTTPConnection | None = None
 
@@ -486,19 +489,21 @@ def run_arm(
     write.__name__ = "write"
     s_times: list[float] = []
     if arm.search_rate > 0:
-        # Poisson arrivals at the stated rate
-        t = 0.0
+        # Poisson arrivals at the stated rate, inside the write window only
+        # (the loop used to append the first arrival past it, which a short
+        # drain never sent)
+        t = rng.expovariate(arm.search_rate)
         while t < args.seconds:
-            t += rng.expovariate(arm.search_rate)
             s_times.append(t)
+            t += rng.expovariate(arm.search_rate)
     searches: list[list[float]] = [[] for _ in s_times]
     s_queries = [rng.choice(queries) for _ in s_times]
 
     def search(c: Client, i: int) -> None:
         t = run.now()
-        status, _ = c.request(
-            "GET", "/search?" + urllib.parse.urlencode({"q": s_queries[i], "k": 10})
-        )
+        status = search_status(c, "/search?" + urllib.parse.urlencode({"q": s_queries[i], "k": 10}))
+        if not isinstance(status, int):
+            run.error("search")  # as before, when the exception reached open_loop
         searches[i] = [s_times[i], t, run.now(), status]
 
     search.__name__ = "search"
@@ -641,6 +646,19 @@ def run_arm(
     return row
 
 
+def search_status(c: Client, path: str) -> int | str:
+    """One background search's HTTP status, or ``"timeout"`` (no answer within
+    the client's timeout, after its one reconnect) or ``"error"`` (refused,
+    reset or unreadable): a search that got no answer is recorded, not
+    dropped, so a block's failed searches can be counted."""
+    try:
+        return c.request("GET", path)[0]
+    except TimeoutError:
+        return "timeout"
+    except (OSError, http.client.HTTPException, ValueError):
+        return "error"
+
+
 def clock_offset(c: Client) -> float | None:
     """The server's ``perf_counter`` minus this process's, from one request
     (the midpoint of its round trip); None if the server does not answer. On
@@ -738,6 +756,13 @@ def summarize(
     merges = [(e["start"], e["end"]) for e in run.events if e["kind"] == "merge"]
     refreshes = [(e["start"], e["end"]) for e in run.events if e["kind"] == "refresh"]
     done = [s for s in searches if s and s[3] == 200]
+    statuses = [s[3] if s else "not_sent" for s in searches]
+    failed = {
+        "non_200": sum(1 for x in statuses if isinstance(x, int) and x != 200),
+        "timeout": statuses.count("timeout"),
+        "error": statuses.count("error"),
+        "not_sent": statuses.count("not_sent"),
+    }
     in_merge = [s for s in done if overlaps(s[1], s[2], merges)]
     in_refresh = [
         s for s in done if not overlaps(s[1], s[2], merges) and overlaps(s[1], s[2], refreshes)
@@ -778,6 +803,11 @@ def summarize(
         "search_ms": {
             "n_scheduled": len(searches),
             "n_ok": len(done),
+            # scheduled in the write window with no 200 answer: a non-200
+            # status, a timeout, an error, or never sent before the run ended
+            "n_failed": len(searches) - len(done),
+            "failed": failed,
+            "client_timeout_s": CLIENT_TIMEOUT_S,
             "from_scheduled": lat(done, 0),
             "service": lat(done, 1),
             "service_during_merge": lat(in_merge, 1),
@@ -933,6 +963,7 @@ def run_main(args: argparse.Namespace) -> dict[str, Any]:
         if not str(args.docs).endswith(".jsonl")
         else str(args.docs),
         "max_segments": MAX_SEGMENTS,
+        "client_timeout_s": CLIENT_TIMEOUT_S,
         "phase": "setup",
     }
     if blocks:

@@ -70,13 +70,20 @@
    "what": "p99 due-to-seen in each current block, s (the setup still shows the merge stall)",
    "op": "gt",
    "bound": 8.0
+  },
+  {
+   "id": "tiered_search_failed",
+   "what": "background searches scheduled in each tiered block's write window that got no 200 answer (errors, non-200 statuses and timeouts, and any never sent), count, worst block",
+   "op": "eq",
+   "bound": 0
   }
  ],
  "row_decision": {
   "met_if_all_hold": [
    "seen_all",
    "tiered_max_60",
-   "tiered_search_p99_100"
+   "tiered_search_p99_100",
+   "tiered_search_failed"
   ],
   "why": "The row says updates visible within 60 s; DESIGN.md section 10 ('What the row is scored on') adds that searches stay under the demo's 100 ms p99 while writes and merges run, and scores it at a 1,000,000-document base with 200,000 crawled."
  },
@@ -86,7 +93,8 @@
   "A due-to-seen value exists only for a block in which every document was seen; an unseen document has no due-to-seen, and seen_all counts it.",
   "seen_all sums unseen documents over all four blocks and is missing unless all four are there.",
   "Background search service time is the time from sending a GET /search to its response, over the searches answered 200 that were scheduled in the block's 120 s of writes (failed searches are reported per block, not timed).",
-  "Scored by bench/freshness60.py (CLAIMS and score), which refuses a prediction whose claims, comparisons, bounds or row decision differ from its own; the outcome also lists every way the run's setup differs from run.command (config_check), which is reported, not scored."
+  "Scored by bench/freshness60.py (CLAIMS and score), which refuses a prediction whose claims, comparisons, bounds or row decision differ from its own; the outcome also lists every way the run's setup differs from run.command (config_check), which is reported, not scored.",
+  "Failed background searches (scheduled in the write window with no 200 answer: a non-200 status, a timeout after the client's 120 s socket timeout and its one reconnect, an error, or never sent) are counted by tiered_search_failed, per block (search_ms.n_failed), worst tiered block; a file without the count has no value."
  ],
  "notes": [
   "The basis was measured at aec8e56 and a93be71, before PR 135. Since PR 135, LiveIndex.merge (what the current arm's POST /_explore/merge runs) also builds outside the write lock and releases the GIL while building; the current arm's client still waits for the merge before its next refresh (fixed delay), as crawl.Poller does. The control's bound is kept as written and was not re-measured on the new code.",
@@ -113,6 +121,10 @@
   {
    "what": "notes added",
    "why": "the current arm's merge changed in PR 135 after the basis was measured; disclosed, bound not re-tuned"
+  },
+  {
+   "what": "claim tiered_search_failed (eq 0, worst tiered block) added and made part of row_decision.met_if_all_hold",
+   "why": "added before freezing, from review: the search p99 claims time only answered searches, so a block whose searches fail could pass them; not from any measurement"
   }
  ]
 }
