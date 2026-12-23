@@ -151,7 +151,7 @@ def test_a_small_run_end_to_end(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
             "--search-rate",
             "10",
             "--refresh-interval",
-            "0.25",
+            "0.1",
             "--drain",
             "15",
             "--queries",
@@ -178,8 +178,11 @@ def test_a_small_run_end_to_end(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     # each write refreshed in its own request: one refresh (and segment) per write
     assert idle["events"]["refreshes"] == 30 and idle["events"]["merges"] == 0
     assert idle["search_ms"]["n_scheduled"] == 0
-    # the crawler's rule: a merge once more than 8 segments sit on the base
-    assert interval["events"]["merges"] >= 1
+    # the crawler's rule: a merge once more than 8 segments sit on the base, run
+    # right after the refresh that made them, so a run without a merge never
+    # had more than 8 (how many refreshes a 3 s run gets depends on the load)
+    u = interval["upkeep"]
+    assert u["merges"] >= 1 or u["segments_end"] <= fx.MAX_SEGMENTS, u
     assert all(m["segments_before"] > fx.MAX_SEGMENTS for m in interval["events"]["merge_list"])
     assert interval["search_ms"]["n_ok"] > 0
     # seen is the probe's response time, after the probe was sent
@@ -192,7 +195,7 @@ def test_a_small_run_end_to_end(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     for i, e in enumerate(ev):
         if e["kind"] == "merge":
             nxt = [x for x in ev[i + 1 :] if x["kind"] == "refresh"]
-            assert not nxt or nxt[0]["start"] >= e["end"] + 0.25 - 0.002, (e, nxt[0])
+            assert not nxt or nxt[0]["start"] >= e["end"] + 0.1 - 0.002, (e, nxt[0])
     text = (tmp_path / "results" / "fresh_test_explore.json").read_text()
     saved = json.loads(text)
     assert saved["phase"] == "done"
@@ -220,7 +223,7 @@ def test_a_small_blocks_run_end_to_end_is_read_by_the_scorer(
     monkeypatch.setenv("SE_REFRESH_INTERVAL", "0.5")
     monkeypatch.setenv("SE_MERGE_POLICY", "tiered")
     docs = tmp_path / "docs.jsonl"
-    write_docs(docs, 600)
+    write_docs(docs, 700)
     results = tmp_path / "results"
     r = fx.main(
         [
@@ -233,10 +236,12 @@ def test_a_small_blocks_run_end_to_end_is_read_by_the_scorer(
             "120",
             "--seconds",
             "3",
+            "--write-rate",
+            "20",
             "--search-rate",
             "10",
             "--refresh-interval",
-            "0.25",
+            "0.1",
             "--drain",
             "15",
             "--queries",
@@ -259,7 +264,7 @@ def test_a_small_blocks_run_end_to_end_is_read_by_the_scorer(
     blocks = r["blocks"]
     assert [(b["block"], b["arm"]) for b in blocks] == list(enumerate(r["order"]))
     for b in blocks:
-        assert b["docs"] == b["docs_seen"] == 30 and b["errors"] == {}, b["errors"]
+        assert b["docs"] == b["docs_seen"] == 60 and b["errors"] == {}, b["errors"]
         assert "raw" not in b and b["search_ms"]["n_ok"] > 0
         assert b["search_ms"]["n_failed"] == 0 and b["search_ms"]["client_timeout_s"] == 120.0
         # every scheduled search is inside the write window
@@ -268,7 +273,7 @@ def test_a_small_blocks_run_end_to_end_is_read_by_the_scorer(
         if b["arm"] == "tiered":
             assert (u["refresh_source"], u["merge_source"]) == ("server", "server")
             live = u["health_live"]
-            assert live["refresh_interval_s"] == 0.25 and live["merge_policy"] == "tiered"
+            assert live["refresh_interval_s"] == 0.1 and live["merge_policy"] == "tiered"
             assert u["refreshes"] > 0 and u["merge_errors"] == 0 and u["refresh_errors"] == 0
             # the server refreshed; the client neither refreshed nor merged
             assert b["events"]["refreshes"] > 0
@@ -278,8 +283,11 @@ def test_a_small_blocks_run_end_to_end_is_read_by_the_scorer(
             assert live["refresh_interval_s"] is None and live["merge_policy"] is None
             assert u["refreshes"] > 0 and u["refresh_errors"] == 0
             # the crawler's rule ran, through the client, more than 8 segments each time
-            # (the server counts merge rounds: one LiveIndex.merge runs one or more)
-            assert u["merges"] >= 1 and live["merges"] >= u["merges"]
+            # (the server counts merge rounds: one LiveIndex.merge runs one or more);
+            # it runs right after each refresh, so a block without a merge never
+            # had more than 8 segments on the base (refreshes in 3 s vary with load)
+            assert u["merges"] >= 1 or u["segments_end"] <= fx.MAX_SEGMENTS, u
+            assert live["merges"] >= u["merges"]
             assert all(m["segments_before"] > fx.MAX_SEGMENTS for m in b["events"]["merge_list"])
     raw = json.loads(gzip.decompress((results / "fresh_blocks_test_raw.json.gz").read_bytes()))
     assert [(x["block"], x["arm"]) for x in raw["blocks"]] == list(enumerate(r["order"]))
@@ -292,7 +300,12 @@ def test_a_small_blocks_run_end_to_end_is_read_by_the_scorer(
         if b["arm"] == "tiered":
             # every recorded event is the server's own; none came from the client
             assert server and not client
-            assert len(x["server_merge_log"]) == b["upkeep"]["merges"] >= 1
+            assert len(x["server_merge_log"]) == b["upkeep"]["merges"]
+            # the policy merges a tier of 10: without a merge the block never had
+            # 10 refreshed segments (each under 100 documents, tier 0) beside the
+            # preloaded one (120 documents, tier 1)
+            u = b["upkeep"]
+            assert u["merges"] >= 1 or u["segments_end"] <= 1 + 9, u
             # each of the server's merges is in the block's events and summary
             assert sum(e["kind"] == "merge" for e in server) == b["upkeep"]["merges"]
             assert b["events"]["merges"] == b["upkeep"]["merges"]
@@ -494,6 +507,108 @@ def test_the_run_file_records_its_commit(monkeypatch: pytest.MonkeyPatch) -> Non
     assert fx.run_commit()["commit"] == sha
     monkeypatch.setenv("GITHUB_SHA", "not-a-sha")
     assert fx.run_commit()["commit"] is None
+
+
+def test_a_document_answered_only_after_the_drain_is_never_seen(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The writes end at 2.5 s and the drain 1 s later; the client refreshes
+    only at 5 s, so no probe can hold a document within the drain. The
+    searches are made to finish late (as a server that stalls and recovers
+    would make them), so the run goes on to 6 s: the prober must stop at the
+    drain deadline, and the documents stay unseen."""
+    import time
+
+    monkeypatch.delenv("OUT", raising=False)
+    monkeypatch.delenv("SE_KEEP_DIR", raising=False)
+    real = fx.finish_searches
+
+    def late(run, s_threads, seconds):
+        while run.now() < 6.0:
+            time.sleep(0.05)
+        real(run, s_threads, seconds)
+
+    monkeypatch.setattr(fx, "finish_searches", late)
+    docs = tmp_path / "docs.jsonl"
+    write_docs(docs, 400)
+    argv = ["run", "--docs", str(docs), "--base", "300", "--preload", "20", "--seconds", "3"]
+    argv += ["--write-rate", "2", "--refresh-interval", "5", "--drain", "1", "--queries", "20"]
+    argv += ["--warm", "2", "--arms", "stall:interval:none:0", "--work-dir", str(tmp_path)]
+    argv += ["--results-dir", str(tmp_path / "results"), "--out", "fresh_stall_explore"]
+    r = fx.main(argv)
+    (a,) = r["arms"]
+    assert a["docs"] == 6 and a["docs_not_sent"] == 0 and a["errors"] == {}, a["errors"]
+    # the refresh at 5 s made them visible, after the drain: never seen within it
+    assert a["events"]["refreshes"] >= 1
+    assert a["docs_seen"] == 0 and a["visible_s"]["over_60s"] == 6
+    assert all(d[4] is None for d in a["raw"]["docs"])
+    pr = a["probe"]
+    assert pr["until_s"] == pytest.approx(a["writes_done_s"] + 1.0, abs=1e-3)
+    assert pr["requests"] > 0 and pr["last_sent_s"] <= pr["until_s"] + 0.1, pr
+
+
+def test_a_probe_answered_after_the_deadline_marks_nothing_seen() -> None:
+    run = fx.Run(port=0, t0=0.0)
+    docs = [fx.Doc(i, f"zq0x{i}", 0.0, sent=0.0) for i in range(3)]
+    run.sent = {d.tok: d for d in docs}
+    hits = {"fx0-0", "fx0-1", "fx0-2"}
+    run.probe_until = 10.0
+    assert run.mark_seen(["zq0x0"], hits, 0, 9.0, 10.5) == 0  # answered after it
+    assert docs[0].seen is None and "zq0x0" in run.sent
+    assert run.mark_seen(["zq0x0", "zq0x1"], hits, 0, 9.5, 10.0) == 2  # at the deadline
+    assert (docs[0].seen, docs[0].probe_sent) == (10.0, 9.5) and docs[1].seen == 10.0
+    assert list(run.sent) == ["zq0x2"]
+    assert run.mark_seen(["zq0x2"], {"fx1-2"}, 0, 9.0, 9.1) == 0  # another arm's id
+    # before the drain deadline is known every answer counts
+    assert fx.Run(port=0, t0=0.0).probe_until == float("inf")
+    assert run.probing()
+    run.stop_probe.set()
+    assert not run.probing()
+
+
+def test_finish_searches_waits_at_most_270_s_for_the_workers() -> None:
+    import time
+
+    class Fake:
+        def __init__(self) -> None:
+            self.timeouts: list[float] = []
+
+        def join(self, timeout: float) -> None:
+            self.timeouts.append(timeout)
+
+    assert fx.finish_bound_s() == 2 * fx.CLIENT_TIMEOUT_S + 30 == 270.0
+    run = fx.Run(port=0, t0=time.perf_counter())
+    ts = [Fake() for _ in range(4)]
+    fx.finish_searches(run, ts, 10.0)
+    (d,) = ts[0].timeouts
+    assert 39.0 < d <= 40.0  # to the window's end plus 30 s
+    for t in ts[1:]:
+        (w,) = t.timeouts
+        assert 269.0 < w <= 270.0
+
+
+def test_dirty_means_a_tracked_file_differs_from_the_commit(tmp_path: Path) -> None:
+    def git(*a: str) -> None:
+        subprocess.run(["git", "-C", str(tmp_path), *a], check=True, capture_output=True)
+
+    assert fx.git_state(tmp_path) == ("", None)  # not a checkout
+    git("init", "-q")
+    git("config", "user.email", "t@example.com")
+    git("config", "user.name", "t")
+    (tmp_path / "a.txt").write_text("a\n")
+    git("add", "a.txt")
+    git("commit", "-q", "-m", "a")
+    sha, dirty = fx.git_state(tmp_path)
+    assert len(sha) == 40 and dirty is False
+    (tmp_path / "new.json").write_text("{}")  # untracked: results, data
+    assert fx.git_state(tmp_path) == (sha, False)
+    (tmp_path / "a.txt").write_text("b\n")  # a tracked file changed
+    assert fx.git_state(tmp_path) == (sha, True)
+    git("add", "a.txt")  # staged counts too
+    assert fx.git_state(tmp_path) == (sha, True)
+    git("commit", "-q", "-m", "b")
+    sha2, dirty = fx.git_state(tmp_path)
+    assert sha2 != sha and dirty is False
 
 
 def test_a_search_without_an_answer_is_recorded_not_dropped() -> None:

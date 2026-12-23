@@ -32,6 +32,7 @@ How a claim is read from the blocks:
 from __future__ import annotations
 
 import json
+import re
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -225,8 +226,20 @@ def block_line(i: int, arm: str, b: dict | None) -> dict[str, Any]:
 
 VALIDITY = (
     "The result counts only if config_check is empty (which includes phase 'done'), every "
-    "block of the order is there, and the run's commit is the cleared head."
+    "block of the order is there, the run's commit is the cleared head (a full 40-character "
+    "SHA), and the checkout was clean at the start (commit_dirty false: no tracked file "
+    "differed from the commit, staged or not; untracked files do not count)."
 )
+NOTES = [
+    "The validity rule and the counts flag were added after the prediction was frozen "
+    "(commit 226544b, tightened later the same day); they are stricter than the frozen "
+    "text and change no claim, bound or row decision.",
+    "The frozen run.outcome command has no --cleared-head: produce the outcome with "
+    "--cleared-head and the reviewed commit's full SHA, or counts is false.",
+    "When every document is seen before the end of a block's 120 s window, the prober "
+    "and the client refresher stop first, so the window's last moments run under "
+    "lighter load (background searches go on to the end of the window).",
+]
 
 
 def validity(
@@ -240,13 +253,23 @@ def validity(
         reasons.append(f"blocks missing or misplaced: {missing}")
     if cleared_head is None:
         reasons.append("no cleared head given (--cleared-head)")
+    elif not re.fullmatch(r"[0-9a-f]{40}", cleared_head):
+        reasons.append(f"cleared head {cleared_head!r} is not a full 40-character SHA")
     elif commit != cleared_head:
         reasons.append(f"commit {commit!r} is not the cleared head {cleared_head!r}")
+    dirty = run.get("commit_dirty")
+    if dirty is not False:
+        reasons.append(
+            "checkout dirty at the start (a tracked file differed from the commit)"
+            if dirty is True
+            else f"commit_dirty is {dirty!r}, not false"
+        )
     return {
         "valid": not reasons,
         "rule": VALIDITY,
         "commit": commit,
         "commit_source": run.get("commit_source"),
+        "commit_dirty": run.get("commit_dirty"),
         "cleared_head": cleared_head,
         "reasons": reasons,
     }
@@ -267,17 +290,22 @@ def score(run: dict, prediction: dict, cleared_head: str | None = None) -> dict[
             "bound": bound,
             "held": v is not None and OPS[op](v, bound),
         }
+    issues = config_check(run, prediction)
+    valid = validity(run, issues, blocks, cleared_head)
     return {
         "claims": claims,
         "held": sum(c["held"] for c in claims.values()),
         "of": len(claims),
         "row_decision": {"met_if_all_hold": ROW, "met": all(claims[c]["held"] for c in ROW)},
+        # whether this file is the scored run at all (validity.valid; see notes)
+        "counts": valid["valid"],
         "blocks": [
             block_line(i, arm, b) for i, (b, arm) in enumerate(zip(blocks, order, strict=True))
         ],
-        "config_check": (issues := config_check(run, prediction)),
+        "config_check": issues,
         "commit": run.get("commit"),
-        "validity": validity(run, issues, blocks, cleared_head),
+        "validity": valid,
+        "notes": NOTES,
     }
 
 

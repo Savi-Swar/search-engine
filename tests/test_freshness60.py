@@ -49,6 +49,7 @@ def good_run() -> dict:
         "order": ORDER,
         "commit": HEAD,
         "commit_source": "git rev-parse HEAD",
+        "commit_dirty": False,
         "config": {k: cfg[k] for k in f60.COMPARED},
         "blocks": [
             block(0, "current", p99=12.0, mx=13.0, search=700.0),
@@ -272,6 +273,7 @@ def test_validity_needs_a_clean_config_every_block_and_the_cleared_head() -> Non
         "rule": f60.VALIDITY,
         "commit": HEAD,
         "commit_source": "git rev-parse HEAD",
+        "commit_dirty": False,
         "cleared_head": HEAD,
         "reasons": [],
     }
@@ -348,3 +350,59 @@ def test_block_line_reports_each_block() -> None:
     assert s["blocks"] == [
         f60.block_line(i, b["arm"], b) for i, b in enumerate(good_run()["blocks"])
     ]
+
+
+@pytest.mark.parametrize("dirty", [True, None, "missing", 0, "false"])
+def test_a_dirty_or_unknown_checkout_does_not_count(dirty) -> None:
+    r = good_run()
+    if dirty == "missing":
+        del r["commit_dirty"]
+    else:
+        r["commit_dirty"] = dirty
+    sc = f60.score(r, draft(), HEAD)
+    assert not sc["validity"]["valid"] and sc["counts"] is False
+    (reason,) = sc["validity"]["reasons"]
+    assert ("dirty" in reason) if dirty is True else ("not false" in reason)
+    # the claims do not change
+    assert sc["claims"] == f60.score(good_run(), draft(), HEAD)["claims"]
+    clean = f60.score(good_run(), draft(), HEAD)
+    assert clean["counts"] is True and clean["validity"]["commit_dirty"] is False
+
+
+@pytest.mark.parametrize(
+    "head", [HEAD[:7], HEAD[:12], HEAD.upper(), HEAD + "0", "g" * 40, "refs/heads/claude/x"]
+)
+def test_the_cleared_head_must_be_a_full_sha(head) -> None:
+    r = good_run()
+    r["commit"] = head  # even when the run's own commit is written the same way
+    v = f60.score(r, draft(), head)["validity"]
+    assert not v["valid"] and v["reasons"] == [
+        f"cleared head {head!r} is not a full 40-character SHA"
+    ]
+
+
+def test_counts_follows_validity_and_the_notes_say_it_came_after_the_freeze() -> None:
+    for head in (HEAD, None):
+        sc = f60.score(good_run(), draft(), head)
+        assert sc["counts"] is sc["validity"]["valid"] is (head is not None)
+    notes = f60.score(good_run(), draft())["notes"]
+    assert notes == f60.NOTES and len(notes) == 3
+    assert "after the prediction was frozen" in notes[0] and "226544b" in notes[0]
+    assert "change no claim" in notes[0]
+    assert "--cleared-head" in notes[1] and "full SHA" in notes[1]
+    assert "prober and the client refresher stop first" in notes[2]
+    # the frozen outcome command indeed has no --cleared-head
+    assert "--cleared-head" not in draft()["run"]["outcome"]
+    assert "--cleared-head" not in draft()["run"]["command"]
+
+
+def test_a_block_with_an_unseen_document_reports_it() -> None:
+    r = good_run()
+    r["blocks"][1]["docs_seen"] = 1199  # one tiered document never seen
+    sc = f60.score(r, draft(), HEAD)
+    line = sc["blocks"][1]
+    assert (line["docs"], line["docs_seen"]) == (1200, 1199)
+    assert sc["claims"]["seen_all"]["value"] == 1 and not sc["claims"]["seen_all"]["held"]
+    # no due-to-seen value for that block, so the tiered bounds are not held
+    assert sc["claims"]["tiered_max_60"]["value"] is None
+    assert not sc["row_decision"]["met"] and sc["counts"] is True

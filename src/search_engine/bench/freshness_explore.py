@@ -382,6 +382,10 @@ class Run:
     t0: float
     stop_writes: threading.Event = field(default_factory=threading.Event)
     stop_all: threading.Event = field(default_factory=threading.Event)
+    # set when the drain ends: the prober sends nothing after it, and a probe
+    # answered after ``probe_until`` (the drain deadline) marks nothing seen
+    stop_probe: threading.Event = field(default_factory=threading.Event)
+    probe_until: float = float("inf")
     lock: threading.Lock = field(default_factory=threading.Lock)
     sent: dict[str, Doc] = field(default_factory=dict)  # sent, not yet seen
     events: list[dict[str, Any]] = field(default_factory=list)
@@ -393,6 +397,27 @@ class Run:
     def error(self, kind: str) -> None:
         with self.lock:
             self.errors[kind] = self.errors.get(kind, 0) + 1
+
+    def probing(self) -> bool:
+        return not (self.stop_probe.is_set() or self.stop_all.is_set())
+
+    def mark_seen(
+        self, chunk: list[str], hit_ids: set[str], arm_no: int, sent: float, answered: float
+    ) -> int:
+        """Mark the documents of ``chunk`` whose ids are in ``hit_ids`` seen at
+        ``answered`` (the probe sent at ``sent``), unless the answer came after
+        the drain deadline: such a document was never seen within the drain."""
+        n = 0
+        with self.lock:
+            if answered > self.probe_until:
+                return 0
+            for tok in chunk:
+                d = self.sent.get(tok)
+                if d is not None and f"fx{arm_no}-{d.seq}" in hit_ids:
+                    d.seen, d.probe_sent = answered, sent
+                    del self.sent[tok]
+                    n += 1
+        return n
 
 
 def open_loop(
@@ -540,11 +565,13 @@ def run_arm(
 
     def prober() -> None:
         c = Client(port)
-        while not run.stop_all.is_set():
+        while run.probing():
             t_round = run.now()
             with run.lock:
                 toks = list(run.sent)
             for lo in range(0, len(toks), PROBE_TOKENS):
+                if not run.probing():
+                    break
                 chunk = toks[lo : lo + PROBE_TOKENS]
                 t = run.now()
                 q = urllib.parse.urlencode({"q": " ".join(chunk), "k": len(chunk)})
@@ -558,17 +585,11 @@ def run_arm(
                 if status != 200:
                     run.error(f"probe_{status}")
                     continue
-                hit_ids = {h["doc_id"] for h in out["hits"]}
-                with run.lock:
-                    for tok in chunk:
-                        d = run.sent.get(tok)
-                        if d is not None and f"fx{arm_no}-{d.seq}" in hit_ids:
-                            d.seen, d.probe_sent = t_end, t
-                            del run.sent[tok]
+                run.mark_seen(chunk, {h["doc_id"] for h in out["hits"]}, arm_no, t, t_end)
             if run.stop_writes.is_set() and all(d.seen is not None for d in docs):
                 run.stop_all.set()
                 break
-            run.stop_all.wait(max(0.0, args.probe_ms / 1e3 - (run.now() - t_round)))
+            run.stop_probe.wait(max(0.0, args.probe_ms / 1e3 - (run.now() - t_round)))
 
     states: list[dict[str, Any]] = []
 
@@ -596,8 +617,11 @@ def run_arm(
     run.stop_writes.set()
     writes_done = run.now()
     deadline = writes_done + args.drain
+    run.probe_until = deadline
     while not run.stop_all.is_set() and run.now() < deadline:
         time.sleep(0.05)
+    # the drain is over: a document not seen by now was never seen within it
+    run.stop_probe.set()
     # The writers end at their last write, before the window does; searches
     # scheduled after it must still go out. Wait for the search dispatcher to
     # pass its last scheduled time, then for every sent search's answer (or
@@ -681,13 +705,19 @@ def search_status(c: Client, path: str) -> int | str:
         return "error"
 
 
+def finish_bound_s() -> float:
+    """The longest finish_searches waits for the workers: a search's two tries
+    (the client reconnects once) at the client timeout each, plus 30 s; 270 s."""
+    return 2 * CLIENT_TIMEOUT_S + 30
+
+
 def finish_searches(run: Run, s_threads: list[threading.Thread], seconds: float) -> None:
     """Join the search dispatcher (``s_threads[0]``) once it has passed its last
     scheduled time (it sleeps until each one; nothing stops it before), then
     its workers, each sent search answered or timed out."""
     dispatcher, workers = s_threads[0], s_threads[1:]
     dispatcher.join(max(0.0, seconds - run.now()) + 30)
-    deadline = time.monotonic() + 2 * CLIENT_TIMEOUT_S + 30
+    deadline = time.monotonic() + finish_bound_s()
     for t in workers:
         t.join(max(0.0, deadline - time.monotonic()))
 
@@ -853,6 +883,9 @@ def summarize(
         "probe": {
             "requests": len(probes),
             "interval_ms": args.probe_ms,
+            # the prober stops at the drain deadline (or once every document is seen)
+            "last_sent_s": round(max(p[0] for p in probes), 4) if probes else None,
+            "until_s": round(run.probe_until, 4) if run.probe_until != float("inf") else None,
             "service_ms": pct([(p[1] - p[0]) * 1e3 for p in probes]),
         },
         "events": {
@@ -928,30 +961,39 @@ def save_gz(results: Path, name: str, obj: dict[str, Any]) -> Path:
     return path
 
 
-def run_commit() -> dict[str, Any]:
-    """The search-engine commit this run is: ``git rev-parse HEAD`` in the
-    checkout (an offload runner checks the repository out with git), else
-    ``GITHUB_SHA`` only when the workflow is this repository's own (in an
-    offload run it names the offload repository's commit), else None."""
-    root = Path(__file__).resolve().parents[3]
+def git_state(root: Path) -> tuple[str, bool | None]:
+    """``(HEAD's SHA, dirty)`` of the checkout at ``root``, or ``("", None)``.
+    Dirty means a tracked file differs from the commit, staged or not
+    (``git status --porcelain --untracked-files=no``): untracked files, such
+    as the downloaded data and the results being written, do not count."""
     try:
-        r = subprocess.run(
+        sha = subprocess.run(
             ["git", "-C", str(root), "rev-parse", "HEAD"],
             capture_output=True,
             text=True,
             timeout=10,
         )
-        sha = r.stdout.strip()
-        dirty = subprocess.run(
+        st = subprocess.run(
             ["git", "-C", str(root), "status", "--porcelain", "--untracked-files=no"],
             capture_output=True,
             text=True,
             timeout=10,
-        ).stdout.strip()
+        )
     except (OSError, subprocess.SubprocessError):
-        sha, dirty = "", ""
-    if re.fullmatch(r"[0-9a-f]{40}", sha):
-        return {"commit": sha, "commit_source": "git rev-parse HEAD", "commit_dirty": bool(dirty)}
+        return "", None
+    if sha.returncode != 0 or st.returncode != 0:
+        return "", None
+    return sha.stdout.strip(), bool(st.stdout.strip())
+
+
+def run_commit() -> dict[str, Any]:
+    """The search-engine commit this run is: ``git rev-parse HEAD`` in the
+    checkout (an offload runner checks the repository out with git), else
+    ``GITHUB_SHA`` only when the workflow is this repository's own (in an
+    offload run it names the offload repository's commit), else None."""
+    sha, dirty = git_state(Path(__file__).resolve().parents[3])
+    if re.fullmatch(r"[0-9a-f]{40}", sha) and dirty is not None:
+        return {"commit": sha, "commit_source": "git rev-parse HEAD", "commit_dirty": dirty}
     env = os.environ.get("GITHUB_SHA", "")
     if os.environ.get("GITHUB_REPOSITORY") == "Savi-Swar/search-engine" and re.fullmatch(
         r"[0-9a-f]{40}", env
