@@ -1046,7 +1046,7 @@ def run_main(args: argparse.Namespace) -> dict[str, Any]:
 
 def add_run_args(r: argparse.ArgumentParser, scored: bool) -> None:
     """``run``'s options; ``blocks`` takes the same with the scored design's
-    defaults (DESIGN.md section 10, results/freshness60_prediction_draft.json)."""
+    defaults (DESIGN.md section 10, results/freshness60_prediction.json)."""
     r.add_argument("--docs", default="data/arxiv", help="parquet, directory of them, or .jsonl")
     r.add_argument("--cs-only", action="store_true", help="cs.* primary papers only")
     r.add_argument("--base", type=int, default=1_000_000)

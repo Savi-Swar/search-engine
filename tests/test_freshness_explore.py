@@ -311,7 +311,7 @@ def test_a_small_blocks_run_end_to_end_is_read_by_the_scorer(
     # the scorer reads it: against the draft every value exists, and the setup
     # differences from the prediction's command are listed
     run = json.loads((results / "fresh_blocks_test.json").read_text())
-    draft = json.loads((ROOT / "results" / "freshness60_prediction_draft.json").read_text())
+    draft = json.loads((ROOT / "results" / "freshness60_prediction.json").read_text())
     sc = freshness60.score(run, draft)
     assert all(c["value"] is not None for c in sc["claims"].values()), sc["claims"]
     assert sc["claims"]["seen_all"]["value"] == 0 and sc["claims"]["seen_all"]["held"]
@@ -473,9 +473,21 @@ def test_the_explorations_ran_the_setup_the_note_states() -> None:
     assert round(60 / merge * 200_000, -5) == 1_000_000
 
 
-def test_the_draft_prediction_is_marked_not_frozen_and_its_basis_is_the_exploration() -> None:
-    d = json.loads((ROOT / "results" / "freshness60_prediction_draft.json").read_text())
-    assert d["status"] == "draft, not yet frozen"
+def test_the_prediction_is_frozen_and_its_basis_is_the_exploration() -> None:
+    from search_engine.bench import freshness60
+
+    d = json.loads((ROOT / "results" / "freshness60_prediction.json").read_text())
+    assert d["status"] == "frozen 2026-12-23, before any scored run"
+    assert "why_not_frozen" not in d and "51263433356 at 057a4c0" in d["frozen"]
+    assert not (ROOT / "results" / "freshness60_prediction_draft.json").exists()
+    # its command parses with the harness's own parser into the blocks run
+    a = freshness60.command_args(d)
+    assert (a["cmd"], a["out"], a["order"]) == (
+        "blocks",
+        "freshness60",
+        "current,tiered,tiered,current",
+    )
+    assert freshness60.PREDICTION == "freshness60_prediction"
     cur, nm = _arm("preload200k_delay", "interval"), _arm("preload200k", "interval_none")
     b = d["basis"]
     assert b["current_p99_due_to_seen_s_200k"] == round(
@@ -513,7 +525,7 @@ def test_the_draft_command_runs_the_setup_it_states() -> None:
     draft's prose and the explorations state."""
     from search_engine.bench import freshness60
 
-    d = json.loads((ROOT / "results" / "freshness60_prediction_draft.json").read_text())
+    d = json.loads((ROOT / "results" / "freshness60_prediction.json").read_text())
     run = d["run"]
     a = freshness60.command_args(d)
     assert a["cmd"] == "blocks" and a["out"] == "freshness60"
@@ -591,7 +603,7 @@ def test_the_rows_added_bound_and_scale_follow_from_the_runs() -> None:
     assert (
         "5. Serve a 2M-document demo (arXiv CS abstracts) with end-to-end p99 under 100 ms." in note
     )
-    d = json.loads((ROOT / "results" / "freshness60_prediction_draft.json").read_text())
+    d = json.loads((ROOT / "results" / "freshness60_prediction.json").read_text())
     claims = {c["id"]: c for c in d["claims"]}
     # the fourth, added before freezing, from review: no search left unanswered
     assert set(d["row_decision"]["met_if_all_hold"]) == {
@@ -710,7 +722,7 @@ def test_the_note_text_follows_from_the_run_configs_and_the_draft() -> None:
     missing = [f for f in in_sec if f not in sec]
     assert not missing, missing
 
-    d = json.loads((ROOT / "results" / "freshness60_prediction_draft.json").read_text())
+    d = json.loads((ROOT / "results" / "freshness60_prediction.json").read_text())
     b = {x["id"]: x["bound"] for x in d["claims"]}
     run = d["run"]
     w = int(run["writes"].split()[0])

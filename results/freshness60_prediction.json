@@ -1,6 +1,6 @@
 {
- "status": "draft, not yet frozen",
- "why_not_frozen": "The code the tiered arm needs is on main (PR 135: SE_REFRESH_INTERVAL, merges built outside the write lock with the GIL released, SE_MERGE_POLICY=tiered) and the harness has the tiered arm and blocks (bench/freshness_explore.py blocks) with its scorer (bench/freshness60.py). Freeze (rename without _draft and push unchanged after that) once the small-scale smoke run of the blocks command has passed on a runner and the draft has been reviewed; the smoke run's numbers are not used for any bound.",
+ "status": "frozen 2026-12-23, before any scored run",
+ "frozen": "Checked before freezing: the small-scale smoke run of the blocks command on a runner (offload 51263433356 at 057a4c0: rc 0, all four blocks complete, both arms with rows; its numbers were not used for any bound) and the review, which added tiered_search_failed (changes_from_draft). The harness changes made after the smoke (searches without an answer recorded, background searches scheduled inside the write window only) are covered by the local end-to-end test, not by a runner run. Frozen: corrections go in a dated addendum.",
  "written": "2026-12-22",
  "plan": "DESIGN.md section 10, 'Plan: updates visible within 60 s'",
  "run": {

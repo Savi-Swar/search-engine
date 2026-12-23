@@ -18,7 +18,7 @@ ORDER = ["current", "tiered", "tiered", "current"]
 
 
 def draft() -> dict:
-    return json.loads((ROOT / "results" / "freshness60_prediction_draft.json").read_text())
+    return json.loads((ROOT / "results" / "freshness60_prediction.json").read_text())
 
 
 def block(n: int, arm: str, *, p99: float, mx: float, search: float, seen: int = 1200) -> dict:
