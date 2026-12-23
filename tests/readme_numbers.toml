@@ -9761,9 +9761,9 @@ expr = "min(b['docs_seen'] for b in [b for b in J('freshness60_outcome')['blocks
 fmt = ","
 
 [[n]]
-near = "found within 1.23 s of its due time"
-text = "1.23"
-expr = "max(b['due_to_seen_s']['max'] for b in [b for b in J('freshness60_outcome')['blocks'] if b['arm'] == 'tiered'])"
+near = "found within 1.24 s of its due time"
+text = "1.24"
+expr = "math.ceil(100 * max(b['due_to_seen_s']['max'] for b in [b for b in J('freshness60_outcome')['blocks'] if b['arm'] == 'tiered'])) / 100"
 fmt = ".2f"
 
 [[n]]
@@ -9802,7 +9802,7 @@ expr = "max(b['search_service_ms']['p99'] for b in [b for b in J('freshness60_ou
 fmt = ",.0f"
 
 [[n]]
-near = "over the demo's 100 ms bound; the run"
+near = "over the demo's 100 ms bound. Each"
 kind = "target"
 reason = "the demo's end-to-end p99 bound (goal 5 of DESIGN.md section 1)"
 
@@ -9826,3 +9826,39 @@ near = "10 writes a second is the crawler's scale"
 text = "10"
 expr = "J('freshness60')['config']['write_rate']"
 fmt = ".0f"
+
+[[n]]
+near = "merges ran 65.5 to 68.2 s on the server"
+text = "65.5"
+expr = "min(m['server_s'] for b in [b for b in J('freshness60')['blocks'] if b['arm'] == 'current'] for m in b['events']['merge_list'])"
+fmt = ".1f"
+
+[[n]]
+near = "65.5 to 68.2 s on the server, two a block"
+text = "68.2"
+expr = "max(m['server_s'] for b in [b for b in J('freshness60')['blocks'] if b['arm'] == 'current'] for m in b['events']['merge_list'])"
+fmt = ".1f"
+
+[[n]]
+near = "p99 of up to 1,164 ms against"
+text = "1,164"
+expr = "max(b['search_ms']['service_during_merge']['p99'] for b in [b for b in J('freshness60')['blocks'] if b['arm'] == 'current'])"
+fmt = ",.0f"
+
+[[n]]
+near = "at most 18.5 ms outside one"
+text = "18.5"
+expr = "max(b['search_ms']['service_otherwise']['p99'] for b in [b for b in J('freshness60')['blocks'] if b['arm'] == 'current'])"
+fmt = ".1f"
+
+[[n]]
+near = "the base is 1,000,000 documents, about"
+text = "1,000,000"
+expr = "J('freshness60')['config']['base']"
+fmt = ","
+
+[[n]]
+near = "about half the demo's 1,999,486;"
+text = "1,999,486"
+expr = "J('freshness')['base_docs']"
+fmt = ","

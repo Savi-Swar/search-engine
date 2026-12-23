@@ -4,6 +4,7 @@ hand-made blocks, and the outcome command keeps its prose keys."""
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import subprocess
 import sys
@@ -410,6 +411,10 @@ def test_a_block_with_an_unseen_document_reports_it() -> None:
 
 
 SCORED_HEAD = "29ac52c69dce18f655affabde914e98059c7ced1"
+RUN_FILES_SHA256 = {
+    "freshness60.json": "11197de613bb347575cf28d6b8095e79b5f67581e4ebc092314cf2d2b72bcc2f",
+    "freshness60_raw.json.gz": "72ff261e0f23875f21465ebbd337cbde3af9ec0d0690d58564c66f7339d4a404",
+}
 
 
 def test_the_committed_outcome_is_the_scored_run_rescored(tmp_path: Path) -> None:
@@ -426,3 +431,6 @@ def test_the_committed_outcome_is_the_scored_run_rescored(tmp_path: Path) -> Non
     assert committed["commit"] == SCORED_HEAD and committed["validity"]["commit_dirty"] is False
     assert committed["held"] == 7 and committed["row_decision"]["met"] is True
     assert committed["config_check"] == []
+    # the committed run files are the offload 51338693677 artifacts, byte for byte
+    sha = {n: hashlib.sha256((results / n).read_bytes()).hexdigest() for n in RUN_FILES_SHA256}
+    assert sha == RUN_FILES_SHA256
