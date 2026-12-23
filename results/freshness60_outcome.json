@@ -1,0 +1,205 @@
+{
+  "prediction": "freshness60_prediction.json",
+  "claims": {
+    "seen_all": {
+      "value": 0.0,
+      "op": "eq",
+      "bound": 0,
+      "held": true
+    },
+    "tiered_max_60": {
+      "value": 1.230231,
+      "op": "lt",
+      "bound": 60,
+      "held": true
+    },
+    "tiered_p99_2": {
+      "value": 1.035198,
+      "op": "lt",
+      "bound": 2.0,
+      "held": true
+    },
+    "tiered_search_p99_100": {
+      "value": 17.873798,
+      "op": "lt",
+      "bound": 100,
+      "held": true
+    },
+    "tiered_search_p99": {
+      "value": 17.873798,
+      "op": "lt",
+      "bound": 50,
+      "held": true
+    },
+    "current_control": {
+      "value": 17.888397,
+      "op": "gt",
+      "bound": 8.0,
+      "held": true
+    },
+    "tiered_search_failed": {
+      "value": 0.0,
+      "op": "eq",
+      "bound": 0,
+      "held": true
+    }
+  },
+  "held": 7,
+  "of": 7,
+  "row_decision": {
+    "met_if_all_hold": [
+      "seen_all",
+      "tiered_max_60",
+      "tiered_search_p99_100",
+      "tiered_search_failed"
+    ],
+    "met": true
+  },
+  "counts": true,
+  "blocks": [
+    {
+      "block": 0,
+      "arm": "current",
+      "docs": 1200,
+      "docs_seen": 1200,
+      "due_to_seen_s": {
+        "p50": 8.056934,
+        "p99": 17.888397,
+        "max": 18.556934
+      },
+      "search_service_ms": {
+        "p50": 6.068317,
+        "p99": 1074.279666,
+        "max": 1572.781152
+      },
+      "searches": {
+        "scheduled": 6082,
+        "ok": 6082,
+        "failed": {
+          "non_200": 0,
+          "timeout": 0,
+          "error": 0,
+          "in_flight": 0,
+          "not_sent": 0
+        }
+      },
+      "refreshes": 16,
+      "merges": 2,
+      "merge_errors": 0,
+      "segments_max": 9,
+      "errors": {}
+    },
+    {
+      "block": 1,
+      "arm": "tiered",
+      "docs": 1200,
+      "docs_seen": 1200,
+      "due_to_seen_s": {
+        "p50": 0.541452,
+        "p99": 1.033553,
+        "max": 1.230231
+      },
+      "search_service_ms": {
+        "p50": 4.927511,
+        "p99": 17.773978,
+        "max": 51.85841
+      },
+      "searches": {
+        "scheduled": 6007,
+        "ok": 6007,
+        "failed": {
+          "non_200": 0,
+          "timeout": 0,
+          "error": 0,
+          "in_flight": 0,
+          "not_sent": 0
+        }
+      },
+      "refreshes": 121,
+      "merges": 13,
+      "merge_errors": 0,
+      "segments_max": 19,
+      "errors": {}
+    },
+    {
+      "block": 2,
+      "arm": "tiered",
+      "docs": 1200,
+      "docs_seen": 1200,
+      "due_to_seen_s": {
+        "p50": 0.539969,
+        "p99": 1.035198,
+        "max": 1.22934
+      },
+      "search_service_ms": {
+        "p50": 4.96233,
+        "p99": 17.873798,
+        "max": 54.884985
+      },
+      "searches": {
+        "scheduled": 6118,
+        "ok": 6118,
+        "failed": {
+          "non_200": 0,
+          "timeout": 0,
+          "error": 0,
+          "in_flight": 0,
+          "not_sent": 0
+        }
+      },
+      "refreshes": 121,
+      "merges": 13,
+      "merge_errors": 0,
+      "segments_max": 19,
+      "errors": {}
+    },
+    {
+      "block": 3,
+      "arm": "current",
+      "docs": 1200,
+      "docs_seen": 1200,
+      "due_to_seen_s": {
+        "p50": 8.416654,
+        "p99": 17.916654,
+        "max": 18.70115
+      },
+      "search_service_ms": {
+        "p50": 6.300669,
+        "p99": 1077.524271,
+        "max": 1469.715273
+      },
+      "searches": {
+        "scheduled": 6059,
+        "ok": 6059,
+        "failed": {
+          "non_200": 0,
+          "timeout": 0,
+          "error": 0,
+          "in_flight": 0,
+          "not_sent": 0
+        }
+      },
+      "refreshes": 16,
+      "merges": 2,
+      "merge_errors": 0,
+      "segments_max": 9,
+      "errors": {}
+    }
+  ],
+  "config_check": [],
+  "commit": "29ac52c69dce18f655affabde914e98059c7ced1",
+  "validity": {
+    "valid": true,
+    "rule": "The result counts only if config_check is empty (which includes phase 'done'), every block of the order is there, the run's commit is the cleared head (a full 40-character SHA), and the checkout was clean at the start (commit_dirty false: no tracked file differed from the commit, staged or not; untracked files do not count).",
+    "commit": "29ac52c69dce18f655affabde914e98059c7ced1",
+    "commit_source": "git rev-parse HEAD",
+    "commit_dirty": false,
+    "cleared_head": "29ac52c69dce18f655affabde914e98059c7ced1",
+    "reasons": []
+  },
+  "notes": [
+    "The validity rule and the counts flag were added after the prediction was frozen (commit 226544b, tightened later the same day); they are stricter than the frozen text and change no claim, bound or row decision.",
+    "The frozen run.outcome command has no --cleared-head: produce the outcome with --cleared-head and the reviewed commit's full SHA, or counts is false.",
+    "When every document is seen before the end of a block's 120 s window, the prober and the client refresher stop first, so the window's last moments run under lighter load (background searches go on to the end of the window)."
+  ]
+}

@@ -407,3 +407,22 @@ def test_a_block_with_an_unseen_document_reports_it() -> None:
     # no due-to-seen value for that block, so the tiered bounds are not held
     assert sc["claims"]["tiered_max_60"]["value"] is None
     assert not sc["row_decision"]["met"] and sc["counts"] is True
+
+
+SCORED_HEAD = "29ac52c69dce18f655affabde914e98059c7ced1"
+
+
+def test_the_committed_outcome_is_the_scored_run_rescored(tmp_path: Path) -> None:
+    """results/freshness60_outcome.json is what the scorer gives for the committed
+    run file against the frozen prediction at the head Verifier 2 cleared, and it counts."""
+    results = ROOT / "results"
+    for name in ("freshness60.json", "freshness60_prediction.json"):
+        (tmp_path / name).write_bytes((results / name).read_bytes())
+    committed = json.loads((results / "freshness60_outcome.json").read_text())
+    f60.outcome("freshness60", results=tmp_path, cleared_head=SCORED_HEAD)
+    rescored = json.loads((tmp_path / "freshness60_outcome.json").read_text())
+    assert rescored == committed
+    assert committed["counts"] is True and committed["validity"]["valid"] is True
+    assert committed["commit"] == SCORED_HEAD and committed["validity"]["commit_dirty"] is False
+    assert committed["held"] == 7 and committed["row_decision"]["met"] is True
+    assert committed["config_check"] == []
