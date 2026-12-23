@@ -40,7 +40,12 @@ visible on its own. ``SE_MERGE_POLICY=tiered`` (default: none) merges segments
 of similar size in a background thread after each refresh that adds one
 (:class:`search_engine.live.TieredMergePolicy` with its defaults), building
 outside the write lock; the crawler then leaves merging to it instead of
-running its own full merge. Both need ``SE_LIVE_INDEX``; with a live index
+running its own full merge. Both take effect only with ``SE_LIVE_INDEX``, but
+both are checked at every start: a bad value (for example
+``SE_MERGE_POLICY=log``, ``SE_REFRESH_INTERVAL=abc`` or ``0.005``) stops even
+a server without a live index, where the server before these settings
+ignored stray values; unset or valid values start as before, and
+``SE_MERGE_POLICY=tiered`` without a live index is ignored. With a live index
 ``/health`` has a ``live`` entry (the refresh interval, the merge policy,
 segments, refreshes, merges and their errors), and none without one.
 ``SE_CLICK_LOG`` (JSONL path) enables ``/search?interleave=bm25,hybrid`` and
