@@ -1013,3 +1013,27 @@ def test_a_record_kept_through_every_round_of_merge(tmp_path: Path):
     li.close()
     with LiveIndex.open(tmp_path, store=DirectoryStore(tmp_path)) as back:
         assert back.read_doc_log()["q"] == {"title": "Tq", "text": "alpha q"}
+
+
+def test_a_policy_merge_keeps_the_doc_log_line_of_a_pending_add(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """A policy merge does not fold the buffer: a document added and
+    recorded before the merge, still pending when the log is rewritten,
+    keeps its line."""
+    from search_engine import live
+
+    monkeypatch.setattr(live, "DOC_LOG_COMPACT_MIN_BYTES", 1)
+    li = LiveIndex.open(tmp_path, store=DirectoryStore(tmp_path))
+    li.merge_policy = TieredMergePolicy(segments_per_tier=2, floor_docs=1, max_merge_docs=99)
+    for d in "ab":
+        li.add(d, f"alpha {d}")
+        li.record_docs({d: {"title": d, "text": f"alpha {d}"}})
+        li.refresh()
+    li.add("p", "alpha pending")
+    li.record_docs({"p": {"title": "Tp", "text": "alpha pending"}})
+    assert li.maybe_merge() and "p" in li.pending
+    li.refresh()
+    li.close()
+    with LiveIndex.open(tmp_path, store=DirectoryStore(tmp_path)) as back:
+        assert back.read_doc_log()["p"] == {"title": "Tp", "text": "alpha pending"}
