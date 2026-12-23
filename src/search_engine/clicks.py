@@ -14,6 +14,12 @@ click-trained ranker wins 55% or more of such pairwise comparisons.
 ids and their teams) and ``click`` (query id, document id, rank). Clicks that do
 not match an impression's query id are ignored by the evaluation. Nothing here
 identifies a user.
+
+A third kind, ``presentation``, is what the server writes with FairPairs
+logging on (``SE_FAIRPAIRS``): one ranker's list as shown (possibly with
+neighbours swapped), the swapped pairs' positions, and each shown document's
+ranking features, so a ranker can be trained from the log alone
+(:func:`search_engine.ltr.train_from_log`). The evaluation ignores it.
 """
 
 from __future__ import annotations
@@ -110,6 +116,55 @@ class ClickLog:
             }
         )
         return qid
+
+    def log_presentation(
+        self,
+        query: str,
+        ranker: str,
+        docs: list[str],
+        pairs: list[tuple[int, int]],
+        feature_set: str,
+        features: list[list[float]],
+    ) -> str:
+        """One ranker's list as shown, for training from clicks: ``pairs`` are
+        the FairPairs positions ``(upper, lower)`` in ``docs`` (empty when the
+        list is shown as ranked) and ``features`` one row per shown document."""
+        qid = uuid.uuid4().hex
+        self._append(
+            {
+                "kind": "presentation",
+                "query_id": qid,
+                "ts": time.time(),
+                "query": query,
+                "ranker": ranker,
+                "docs": docs,
+                "pairs": [list(p) for p in pairs],
+                "feature_set": feature_set,
+                "features": features,
+            }
+        )
+        return qid
+
+    def size(self) -> int:
+        """Bytes in the log (0 before the first record)."""
+        return self.path.stat().st_size if self.path.exists() else 0
+
+    def presentations(self) -> list[tuple[dict, list[str]]]:
+        """Every presentation in log order with the document ids clicked on it
+        (in click order; clicks on other query ids are left out)."""
+        shown: list[dict] = []
+        clicks: dict[str, list[str]] = {}
+        if self.path.exists():
+            with self.path.open() as f:
+                for line in f:
+                    if not line.strip():
+                        continue
+                    r = json.loads(line)
+                    if r["kind"] == "presentation":
+                        shown.append(r)
+                    elif r["kind"] == "click":
+                        clicks.setdefault(r["query_id"], []).append(r["doc_id"])
+        return [(r, clicks.get(r["query_id"], [])) for r in shown]
 
     def log_click(self, query_id: str, doc_id: str, rank: int | None = None) -> None:
         self._append(

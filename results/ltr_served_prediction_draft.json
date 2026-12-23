@@ -1,0 +1,220 @@
+{
+ "status": "draft, not yet frozen",
+ "why_not_frozen": "Written with the harness and its tiny end-to-end test, before any run at the command's sizes. Freeze (copy to results/ltr_served_prediction.json and push it unchanged before the run) only after review; until then any value here may change. No number here comes from running the harness: the basis is ltr_sim's committed outcome and reasoning.",
+ "written": "2026-12-23",
+ "plan": "DESIGN.md, 'Plan: the click-trained ranker served'",
+ "question": "With simulated users clicking over HTTP, does the click-trained ranker that serve logs (FairPairs), trains from its own click log and serves as mode ltr reproduce ltr_sim's in-process result: the same win rate against the offline BM25 up to seed noise, the null control at one half, the skip-above arm reversed, no request errors, and exactly the in-process sequence at a fixed seed?",
+ "change": "serve.py gains SE_FAIRPAIRS (FairPairs presentations logged with their features), SE_LTR_MODEL (mode ltr, POST /ltr/reload), SE_LTR_FEATURES and SE_RANDOM_SEED, all off by default; ltr.py gains train_from_log, save_model, LtrModel and `python -m search_engine.ltr train`; bench/ltr_served.py drives it over HTTP.",
+ "scope": "Simulated users on BEIR qrels, not real traffic. The roadmap's 55% is about real users; that number needs real traffic and is not claimed whatever this run shows.",
+ "click_model": {
+  "cascade": true,
+  "p_click_relevant": 0.7,
+  "p_click_nonrelevant": 0.05,
+  "p_stop": 0.5,
+  "relevance": "BEIR qrels (train qrels for logging users, test qrels for test users), read by the simulated users in the harness process only",
+  "code": "search_engine.bench.ltr_sim.simulate_clicks, unchanged",
+  "shown": 10,
+  "seeds": [
+   17,
+   18,
+   19,
+   20,
+   21
+  ],
+  "twin_seeds": [
+   17
+  ],
+  "train_users": 5000,
+  "test_users": 5000,
+  "traffic": "each user issues one query drawn uniformly with replacement: train queries from stream(seed, dataset, 'train-traffic'), test queries from ltr_sim.visits_for, the same draws as ltr_sim",
+  "user_streams": "clicks from stream(seed, dataset, 'train', rule) while logging and stream(seed, dataset, 'test-clicks', arm) in the test",
+  "server_streams": "SE_RANDOM_SEED = '<seed>/<dataset>/present/<rule>' while logging and '<seed>/<dataset>/test/<arm>' in the test: the FairPairs swaps and the team-draft coin",
+  "offline_ranker": "our BM25, k1 = 0.9, b = 0.4",
+  "features": [
+   "bm25",
+   "bm25_rr",
+   "bm25_b0_rr",
+   "dense",
+   "dense_rr",
+   "title_overlap",
+   "log_len"
+  ],
+  "feature_set": "dense (BM25, the same index with b = 0, BAAI/bge-small-en-v1.5 through torch on the CPU, exact search), candidate pool the union of each list's top 50",
+  "training": "linear ranker, logistic loss on vote feature differences, 200 epochs of gradient descent at rate 0.5 with L2 0.001 from zero weights (ltr.FIT); no tuning",
+  "pair_rules": {
+   "fair_pairs": "SE_FAIRPAIRS=1: neighbours paired from an offset of 0 or 1, each pair flipped with probability one half; a vote is a click on the lower result of a pair whose upper result was not clicked",
+   "skip_above": "SE_FAIRPAIRS=unswapped: the list as ranked; a clicked result is preferred to every unclicked result above it (the negative arm)"
+  }
+ },
+ "separation": "The qrels never cross the HTTP boundary. A server is started with the index, the documents, a click log and (in the test) a model file, never a qrels path (server_env refuses one). The ranker's features are computed by the server from its own lists and documents, logged with each presentation, and the model is trained from that click log alone (ltr.train_from_log reads the presentations, their clicks and the logged features). tests/test_ltr_served.py retrains from a run's logs with the qrels deleted and their loader raising and requires the same weights, and recomputes the logged features with the qrels replaced by wrong ones. Train and test queries are disjoint by id and text (ltr_sim.load_split), pinned by a test that reads the servers' logs.",
+ "agreement": {
+  "with_in_process": "Exact at the twin seed: the same Engine built from the same environment, the same seeds and visit order, votes kept in memory and weights fitted to them; clicks, votes, weights (to the bit) and every query's wins must match. The only differences are the HTTP path and the click log's round trip.",
+  "with_ltr_sim": "In distribution, not draw for draw. Same click model, features, pair rules, training settings, query split and traffic; but the server's coin (swaps, team draft) is its own stream where ltr_sim drew it from the users' stream, the dense list comes from Hnsw.brute_force_batch over float32 rows with the query encoded alone, not a batched numpy product, and the interleaved offline list is a top-10 search, not the top-50 prefix. So the served medians are another sample of the same quantity: within about ltr_sim's seed range of its medians."
+ },
+ "run": {
+  "command": "uv sync --group bench && uv run --no-sync python -m search_engine.bench.ltr_served scifact nfcorpus --dense scifact nfcorpus --seeds 5 --seed 17 --twin-seeds 1 --train-users 5000 --test-users 5000 --out ltr_served",
+  "where": "one GitHub Actions ubuntu-latest runner (4 vCPUs, 16 GB, no GPU) through ~/Projects/bin/offload; nothing is timed and no claim reads a time.",
+  "requests_expected": "about 50,000 a dataset and seed (5,000 searches and about 5,000 clicks in each of 2 logging and 3 test phases, plus the nDCG searches), 500,000 in all",
+  "expected_job_minutes": {
+   "estimate": 45,
+   "range": [
+    35,
+    75
+   ],
+   "ltr_sim_job_seconds": 1013,
+   "encode_seconds": 856,
+   "reasoning": "ltr_sim's job took 1,013 s, 856 s of it encoding the two corpora (505 s SciFact, 351 s NFCorpus), which this run repeats. On top: about 500,000 HTTP requests at an assumed 1 to 2 ms each (one uvicorn worker served /suggest at 1,827 q/s on the same CPU, results/suggest_served_outcome.json; a search and a Python client cost more), 500 to 1,000 s; query encodes on the servers' cache misses, about 36,000 at an assumed 10 to 20 ms; 50 server starts and 10 in-process engines that each load the encoder, 5 to 10 s each; the in-process twin, about a tenth more. None of these per-request costs is measured; the range covers them. Over the 10-minute guideline for an offload job: either run it as one job with -t 90, or as two jobs, one dataset each (about 25 and 22 minutes, each with its own encode)."
+  }
+ },
+ "basis": {
+  "sources": [
+   "results/ltr_sim_outcome.json (summary, order_of_events)",
+   "results/ltr_sim.json (click_model, seeds, data.*.dense.encode_seconds)",
+   "results/ltr_sim_prediction.json (bounds reused)",
+   "results/suggest_served_outcome.json (per-request cost, job length only)"
+  ],
+  "numbers": {
+   "ltr_sim_job_seconds": 1013,
+   "scifact_fair_median": 0.5407775504238527,
+   "scifact_fair_min": 0.5312227708393843,
+   "scifact_fair_max": 0.5471211687195646,
+   "scifact_skip_median": 0.17341211225997047,
+   "scifact_null_median": 0.5054299970648665,
+   "scifact_fair_by_query_above_half": 5,
+   "scifact_ndcg_gain_median": 0.04941706464291018,
+   "scifact_encode_seconds": 505.197366371,
+   "nfcorpus_fair_median": 0.5945704057279236,
+   "nfcorpus_fair_min": 0.5723423697837344,
+   "nfcorpus_fair_max": 0.6049790041991602,
+   "nfcorpus_skip_median": 0.2799528996173094,
+   "nfcorpus_null_median": 0.4991773609740046,
+   "nfcorpus_fair_by_query_above_half": 5,
+   "nfcorpus_ndcg_gain_median": 0.04293557023180966,
+   "nfcorpus_encode_seconds": 351.2117560109999
+  },
+  "pinned_by": "tests/test_ltr_served.py::basis_numbers"
+ },
+ "claims": [
+  {
+   "id": "split_disjoint",
+   "what": "test queries sharing an id or text with a training query",
+   "op": "eq",
+   "bound": 0,
+   "basis": "ltr_sim's split_disjoint held at 0 with the same load_split; the harness also counts shared ids."
+  },
+  {
+   "id": "zero_errors",
+   "what": "requests answered with anything but a 200, or not at all",
+   "op": "eq",
+   "bound": 0,
+   "basis": "By construction: one client, one request at a time, on loopback, to a server that answers every request this harness sends with 200 (the tiny end-to-end test pins zero errors)."
+  },
+  {
+   "id": "served_model_is_trained",
+   "what": "test arms whose served sha256 differs from the file's",
+   "op": "eq",
+   "bound": 0,
+   "basis": "By construction: the served file is the one train_from_log wrote; /health reports its sha256."
+  },
+  {
+   "id": "served_equals_in_process",
+   "what": "differences from the in-process run at the twin seeds",
+   "op": "eq",
+   "bound": 0,
+   "basis": "By construction: the same Engine code, environment, seeds and visit order; features round-trip JSON exactly (Python writes the shortest repr of a float). The tiny end-to-end test pins 0."
+  },
+  {
+   "id": "offline_is_published_bm25",
+   "what": "served offline nDCG@10 against results/beir_bm25.json, largest gap",
+   "op": "le",
+   "bound": 0.0005,
+   "basis": "ltr_sim's offline_is_published_bm25 held at 0.0 (bound 0.0005); the served offline list is the same index's top 10."
+  },
+  {
+   "id": "null_centred",
+   "what": "null control: median win rate off 0.5, largest over datasets",
+   "op": "le",
+   "bound": 0.015,
+   "basis": "ltr_sim's null medians: SciFact 0.5054, NFCorpus 0.4992; bound as ltr_sim's prediction (0.015, 1.6 standard errors of one run's 2,916-impression coin)."
+  },
+  {
+   "id": "null_intervals",
+   "what": "null control: runs whose 95% interval excludes 0.5",
+   "op": "le",
+   "bound": 2,
+   "basis": "ltr_sim: 0 of 15 null runs outside their interval. Here 10 runs (2 datasets, 5 seeds): at most 2 outside with probability 0.988 when the harness is fair."
+  },
+  {
+   "id": "near_sim_nfcorpus",
+   "what": "nfcorpus, fair pairs: served median minus ltr_sim's, absolute",
+   "op": "le",
+   "bound": 0.0326,
+   "basis": "ltr_sim's NFCorpus dense fair-pairs win rate over 5 seeds: median 0.5946, min 0.5723, max 0.6050; the bound is that range (0.0326). Same click model, features and traffic, other coins: the served median is another draw of a median of five, expected within about one range of ltr_sim's median."
+  },
+  {
+   "id": "near_sim_scifact",
+   "what": "scifact, fair pairs: served median minus ltr_sim's, absolute",
+   "op": "le",
+   "bound": 0.0159,
+   "basis": "ltr_sim's SciFact dense fair-pairs win rate over 5 seeds: median 0.5408, min 0.5312, max 0.5471; the bound is that range (0.0159)."
+  },
+  {
+   "id": "served_beats_offline",
+   "what": "fair pairs: share of runs whose by-query interval lies above 0.5",
+   "op": "ge",
+   "bound": 0.8,
+   "basis": "ltr_sim: 10 of 10 dense fair-pairs runs had a by-query interval above 0.5; bound as ltr_sim's dense_beats_offline (0.8)."
+  },
+  {
+   "id": "win55_nfcorpus",
+   "what": "nfcorpus, fair pairs: median win rate",
+   "op": "ge",
+   "bound": 0.55,
+   "basis": "ltr_sim's NFCorpus median 0.5946, lowest seed 0.5723: above 0.55 in every seed."
+  },
+  {
+   "id": "scifact_under_55",
+   "what": "scifact, fair pairs: median win rate",
+   "op": "lt",
+   "bound": 0.55,
+   "basis": "ltr_sim's SciFact median 0.5408, highest seed 0.5471: under 0.55 in every seed. The 55% bar is read as ltr_sim read it: met in simulation on NFCorpus, not on SciFact, so not claimed."
+  },
+  {
+   "id": "skip_above_reverses",
+   "what": "skip-above: highest median win rate of a dataset",
+   "op": "le",
+   "bound": 0.35,
+   "basis": "ltr_sim's dense skip-above medians: SciFact 0.1734, NFCorpus 0.2800 (highest seed 0.3126); bound as ltr_sim's skip_above_reverses (0.35)."
+  },
+  {
+   "id": "fair_over_skip",
+   "what": "fair pairs minus skip-above median win rate, lowest over datasets",
+   "op": "ge",
+   "bound": 0.05,
+   "basis": "ltr_sim: dense fair minus skip-above medians 0.3674 (SciFact) and 0.3146 (NFCorpus); bound as ltr_sim's fair_over_skip_dense (0.05)."
+  },
+  {
+   "id": "ndcg_gain",
+   "what": "fair pairs: served ltr median nDCG@10 minus the served offline's, lowest",
+   "op": "ge",
+   "bound": 0.02,
+   "basis": "ltr_sim's dense fair-pairs nDCG@10 gain medians: SciFact 0.0494, NFCorpus 0.0429; bound as ltr_sim's ndcg_gain_dense (0.02)."
+  }
+ ],
+ "scored_by": "python -m search_engine.bench.ltr_served outcome ltr_served (ltr_served.CLAIMS and score, committed with this file)",
+ "decisions": [
+  "If split_disjoint, zero_errors, served_model_is_trained or served_equals_in_process fails, the served path is wrong: no win rate is reported until it is fixed.",
+  "If null_centred or null_intervals fails, the harness's interleaving over HTTP is biased: look at the server's coin and the team credit before anything else.",
+  "If both near_sim claims hold, the README says the served loop reproduces ltr_sim's result with simulated users, with each dataset's median next to ltr_sim's. If one misses, it says which and by how much, and the weights of the two runs are compared before any reading.",
+  "If win55_nfcorpus holds and scifact_under_55 holds, the 55% bar reads as in ltr_sim: met in simulation on NFCorpus, not on SciFact, so the bar is not claimed. Whatever holds, the README says simulated users and that the real-user number needs real traffic and is not claimed.",
+  "If skip_above_reverses misses, the served log or training differs from ltr_sim's in a way the twin did not catch: read the skip-above weights."
+ ],
+ "limits": [
+  "Simulated users, not real traffic: clicks come from the qrels through one cascade model with fixed probabilities. Nothing here measures what real users would do.",
+  "One client, one request at a time: reproducible, and so not a test of concurrent logging; concurrency is covered by tests (reload under concurrent searches), not by this run.",
+  "The in-process twin runs one seed; the others are compared only in distribution.",
+  "Exact agreement assumes the bi-encoder gives the same floats in the server process and the harness process (same weights, CPU, batch of one); torch on one CPU is expected to, not proven to.",
+  "Two datasets; the opponent is only our BM25; one linear model with fixed settings.",
+  "The tiny end-to-end test (48 documents, lexical features) is the only run so far; its numbers are not a basis for any bound."
+ ]
+}

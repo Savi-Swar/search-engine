@@ -52,6 +52,29 @@ segments, refreshes, merges and their errors), and none without one.
 ``POST /click`` for team-draft interleaving experiments; ``SE_INTERLEAVE``
 (e.g. ``bm25,hybrid``) advertises one experiment in ``/health`` so the demo
 page runs it by default.
+The click-trained ranker (all off by default; each needs ``SE_LEXICAL_INDEX``,
+a static index, and ``SE_DOCS``, and refuses ``SE_LIVE_INDEX``):
+``SE_FAIRPAIRS=1`` (needs ``SE_CLICK_LOG``) shows a plain ``bm25`` search's
+top ``k`` (``k`` at most ``ltr.POOL``) with neighbours swapped at random
+(``ltr.fair_pairs_order``), logs the shown order, the swapped pairs and each
+shown document's features as a ``presentation`` record and returns its
+``query_id`` (with ``interleave`` null) for ``POST /click``;
+``SE_FAIRPAIRS=unswapped`` logs the same record for the list as ranked (the
+skip-above negative arm's log). ``interleave=`` takes precedence: an
+interleaved request is logged as an interleaving impression and never as a
+presentation, and requests with ``stats``/``gen`` (a coordinator's), another
+mode or a larger ``k`` are not FairPairs either. ``SE_LTR_MODEL`` (a JSON file
+from ``python -m search_engine.ltr train``) serves the trained ranker as mode
+``ltr`` (also in ``interleave=ltr,bm25``); ``POST /ltr/reload`` reads the file
+again and swaps the model in one assignment, so a search uses the old or the
+new model, never a mix, and a file that does not load leaves the old one.
+``SE_LTR_FEATURES`` (``auto`` default, ``lexical`` or ``dense``) picks the
+feature set; ``dense`` needs ``SE_DENSE_INDEX`` and its encoder and is
+searched exactly (``Hnsw.brute_force_batch``). ``SE_RANDOM_SEED`` seeds the
+coin of the swaps and of team-draft interleaving, so a client that sends its
+requests one at a time sees a reproducible sequence. ``/health`` gains an
+``ltr`` entry only when one of these is on. The clicks this was measured with
+come from simulated users; the real-user win rate is not claimed.
 ``SE_PUBLIC=1`` is for exposing the API to the internet (the demo tunnel sets
 it): only ``/health``, ``/search``, ``/suggest``, ``/correct`` and ``POST /click``
 answer, with capped query length and ``k``, a per-client rate limit, a size cap
@@ -86,9 +109,10 @@ from search_engine import Autocomplete, Hnsw, InvertedIndex, Speller
 from search_engine.clicks import ClickLog, team_draft
 from search_engine.fusion import rrf
 from search_engine.live import LiveIndex, RefreshTimer, TieredMergePolicy, check_manifest
+from search_engine.ltr import FEATURE_SETS, POOL, LtrModel, candidates, fair_pairs_order
 from search_engine.rowids import RowIds, load_row_ids
 
-Mode = Literal["bm25", "dense", "hybrid"]
+Mode = Literal["bm25", "dense", "hybrid", "ltr"]
 SIMILAR_WORDS = 64  # title + start of the abstract used as the more-like-this query
 Stats = tuple[int, int, dict[str, int]]  # (num_docs, total_len, {term: df})
 
@@ -108,6 +132,12 @@ class Engine:
         autocomplete: Autocomplete | None = None,
         clicks: ClickLog | None = None,
         interleave: list[Mode] | None = None,
+        lexical_b0: InvertedIndex | None = None,
+        fair_pairs: str | None = None,
+        ltr: LtrModel | None = None,
+        ltr_path: str | None = None,
+        ltr_features: str = "auto",
+        seed: str | None = None,
     ) -> None:
         self.lexical = lexical
         # names this engine's static index in generation tokens: a restarted
@@ -122,7 +152,28 @@ class Engine:
         self.autocomplete = autocomplete
         self.clicks = clicks
         self.interleave = interleave
-        self.rng = random.Random()
+        self.rng = random.Random() if seed is None else random.Random(seed)
+        # one request's coin flips stay together, so a seeded sequence is the
+        # same whatever the threads do between requests
+        self.rng_lock = threading.Lock()
+        # the click-trained ranker (serve's module docstring)
+        self.lexical_b0 = lexical_b0
+        self.fair_pairs = fair_pairs  # None, "swap" or "unswapped"
+        self.ltr_path = ltr_path
+        self.ltr_reloads = 0
+        self._ltr_cache: dict[str, tuple[list[tuple[str, float]], dict[str, np.ndarray]]] = {}
+        self._ltr_cache_lock = threading.Lock()
+        self.ltr_feature_set: str | None = None
+        if fair_pairs is not None or ltr is not None:
+            self.ltr_feature_set = self._feature_set(ltr_features)
+        if fair_pairs not in (None, "swap", "unswapped"):
+            raise ValueError(f"fair_pairs: expected 'swap' or 'unswapped', got {fair_pairs!r}")
+        if fair_pairs is not None and clicks is None:
+            raise ValueError("FairPairs logging needs a click log (SE_CLICK_LOG)")
+        self.ltr: LtrModel | None = None
+        if ltr is not None:
+            self.check_model(ltr)
+            self.ltr = ltr
         self.crawler: Any | None = None
         self.crawler_stop: threading.Event | None = None
         self.crawl_errors = 0
@@ -182,6 +233,11 @@ class Engine:
         clicks = ClickLog(p) if (p := os.environ.get("SE_CLICK_LOG")) else None
         pair = os.environ.get("SE_INTERLEAVE")
         interleave = [m.strip() for m in pair.split(",")] if pair else None
+        fair, model_path, features = ltr_config()
+        lexical_b0 = None
+        if fair is not None or model_path is not None:
+            # the same file with no length normalisation: the bm25_b0 feature
+            lexical_b0 = InvertedIndex.load(os.environ["SE_LEXICAL_INDEX"], 0.9, 0.0)
         return cls(
             lexical,
             dense,
@@ -192,6 +248,12 @@ class Engine:
             autocomplete=ac,
             clicks=clicks,
             interleave=interleave,  # type: ignore[arg-type]
+            lexical_b0=lexical_b0,
+            fair_pairs=fair,
+            ltr=LtrModel.load(model_path) if model_path else None,
+            ltr_path=model_path,
+            ltr_features=features,
+            seed=os.environ.get("SE_RANDOM_SEED"),
         )
 
     @staticmethod
@@ -208,7 +270,117 @@ class Engine:
             out.append("dense")
         if self.lexical is not None and self.dense is not None:
             out.append("hybrid")
+        if self.ltr is not None:
+            out.append("ltr")
         return out
+
+    # --- the click-trained ranker ---
+
+    def _feature_set(self, choice: str) -> str:
+        if not isinstance(self.lexical, InvertedIndex) or self.lexical_b0 is None:
+            raise ValueError(
+                "the click-trained ranker needs a static lexical index (and its b=0 twin)"
+            )
+        has_dense = self.dense is not None and self.encoder is not None
+        if choice == "dense" and not has_dense:
+            raise ValueError("SE_LTR_FEATURES=dense needs SE_DENSE_INDEX and its encoder")
+        if choice not in ("auto", "lexical", "dense"):
+            raise ValueError(f"SE_LTR_FEATURES: expected auto, lexical or dense, got {choice!r}")
+        return "dense" if choice == "dense" or (choice == "auto" and has_dense) else "lexical"
+
+    def check_model(self, model: LtrModel) -> None:
+        if self.ltr_feature_set is None:
+            self.ltr_feature_set = self._feature_set("auto")
+        if model.feature_set != self.ltr_feature_set:
+            raise ValueError(
+                f"the model was trained on {model.feature_set!r} features; "
+                f"this server computes {self.ltr_feature_set!r}"
+            )
+
+    def reload_ltr(self) -> LtrModel:
+        """Read ``ltr_path`` again; the new model replaces the old in one
+        assignment only once it has loaded and matches this server."""
+        if self.ltr_path is None:
+            raise ValueError("no model file configured (SE_LTR_MODEL)")
+        model = LtrModel.load(self.ltr_path)
+        self.check_model(model)
+        self.ltr = model
+        self.ltr_reloads += 1
+        return model
+
+    def ltr_pool(self, q: str) -> tuple[list[tuple[str, float]], dict[str, np.ndarray]]:
+        """The offline (BM25) top ``POOL`` for ``q`` and the features of every
+        candidate in the pool (ltr_sim's lists: BM25, the b = 0 index and, for
+        the dense set, an exact search). Static indexes, so cached by query."""
+        with self._ltr_cache_lock:
+            hit = self._ltr_cache.get(q)
+        if hit is not None:
+            return hit
+        assert self.lexical is not None and self.lexical_b0 is not None
+        lists: dict[str, list[tuple[str, float]]] = {
+            "bm25": self.lexical.search(q, POOL),
+            "bm25_b0": self.lexical_b0.search(q, POOL),
+        }
+        if self.ltr_feature_set == "dense":
+            assert self.dense is not None and self.encoder is not None
+            v = np.ascontiguousarray(self.encoder.encode([q], query=True), dtype=np.float32)
+            ids, dists = self.dense.brute_force_batch(v, k=min(POOL, len(self.dense)))
+            lists["dense"] = [
+                (self.dense_ids[i], 1.0 - d)
+                for i, d in zip(ids, dists, strict=True)
+                if i != 0xFFFFFFFF
+            ]
+        assert self.ltr_feature_set is not None
+        keys = FEATURE_SETS[self.ltr_feature_set]
+        titles, lengths = {}, {}
+        for d in dict.fromkeys(doc for k in keys for doc, _ in lists[k]):
+            row = self.docs.get(d) or {}
+            title = row.get("title") or ""
+            titles[d] = title
+            # words of title + " " + text, as beir.iter_corpus indexes them
+            lengths[d] = len(title.split()) + len((row.get("text") or "").split())
+        cands = candidates(q, {k: lists[k] for k in keys}, titles, lengths, POOL)
+        out = (lists["bm25"], {c.doc_id: c.features for c in cands})
+        with self._ltr_cache_lock:
+            if len(self._ltr_cache) >= LTR_CACHE:
+                self._ltr_cache.pop(next(iter(self._ltr_cache)))
+            self._ltr_cache[q] = out
+        return out
+
+    def search_ltr(self, q: str, k: int) -> list[tuple[str, float]]:
+        model = self.ltr  # read once: a reload swaps the whole model
+        if model is None:
+            raise ValueError("no click-trained model loaded (SE_LTR_MODEL)")
+        _, feats = self.ltr_pool(q)
+        w = np.array(model.weights)
+        ranked = [(d, float(f @ w)) for d, f in feats.items()]
+        ranked.sort(key=lambda x: (-x[1], x[0]))
+        return ranked[:k]
+
+    def fair_pairs_presentation(
+        self, q: str, k: int
+    ) -> tuple[list[tuple[str, float]], list[tuple[int, int]], list[list[float]]]:
+        """The offline top ``k`` as FairPairs shows it (swapped with
+        ``fair_pairs="swap"``, as ranked with ``"unswapped"``): the shown
+        (document, BM25 score) list, the paired positions and each shown
+        document's features."""
+        ranked, feats = self.ltr_pool(q)
+        top = ranked[:k]
+        ids = [d for d, _ in top]
+        if self.fair_pairs == "swap":
+            with self.rng_lock:
+                shown, pairs = fair_pairs_order(ids, self.rng)
+        else:
+            shown, pairs = ids, []
+        score = dict(top)
+        return [(d, score[d]) for d in shown], pairs, [feats[d].tolist() for d in shown]
+
+    def interleave_lists(self, q: str, pair: Sequence[Mode], k: int) -> tuple[list[str], list[str]]:
+        """Team draft of the two modes' top ``k`` for ``q``."""
+        a = [d for d, _ in self.search(q, pair[0], k)]
+        b = [d for d, _ in self.search(q, pair[1], k)]
+        with self.rng_lock:
+            return team_draft(a, b, k, self.rng)
 
     def search_bm25(self, q: str, k: int, stats: Stats | None = None) -> list[tuple[str, float]]:
         assert self.lexical is not None
@@ -256,6 +428,8 @@ class Engine:
             return self.search_bm25(q, k, stats)
         if mode == "dense":
             return self.search_dense(q, k)
+        if mode == "ltr":
+            return self.search_ltr(q, k)
         depth = max(k, 100)
         return rrf([self.search_bm25(q, depth), self.search_dense(q, depth)])[:k]
 
@@ -404,6 +578,44 @@ class PublicLimits:
             return True
 
 
+LTR_CACHE = 8192  # queries whose candidate features the server keeps
+
+
+def ltr_config() -> tuple[str | None, str | None, str]:
+    """``SE_FAIRPAIRS``, ``SE_LTR_MODEL`` and ``SE_LTR_FEATURES``, checked: a
+    bad value or a missing requirement stops the start. Returns the FairPairs
+    mode (None, "swap" or "unswapped"), the model path and the feature choice."""
+    raw = os.environ.get("SE_FAIRPAIRS") or "0"
+    modes = {"0": None, "1": "swap", "unswapped": "unswapped"}
+    if raw not in modes:
+        raise ValueError(f"SE_FAIRPAIRS: expected 0, 1 or unswapped, got {raw!r}")
+    fair = modes[raw]
+    model = os.environ.get("SE_LTR_MODEL") or None
+    features = os.environ.get("SE_LTR_FEATURES") or "auto"
+    if features not in ("auto", "lexical", "dense"):
+        raise ValueError(f"SE_LTR_FEATURES: expected auto, lexical or dense, got {features!r}")
+    if fair is not None or model is not None:
+        what = "SE_FAIRPAIRS" if fair is not None else "SE_LTR_MODEL"
+        if os.environ.get("SE_LIVE_INDEX"):
+            raise ValueError(f"{what} needs a static index (SE_LEXICAL_INDEX), not SE_LIVE_INDEX")
+        for need in ("SE_LEXICAL_INDEX", "SE_DOCS"):
+            if not os.environ.get(need):
+                raise ValueError(f"{what} needs {need}")
+    if fair is not None and not os.environ.get("SE_CLICK_LOG"):
+        raise ValueError("SE_FAIRPAIRS needs SE_CLICK_LOG")
+    return fair, model, features
+
+
+def ltr_status(e: Engine) -> dict[str, Any]:
+    model = e.ltr
+    return {
+        "fair_pairs": e.fair_pairs,
+        "feature_set": e.ltr_feature_set,
+        "model_sha256": model.sha256 if model else None,
+        "reloads": e.ltr_reloads,
+    }
+
+
 def start_crawler(e: Engine, interval_s: float, source: Any = None) -> None:
     """Poll arXiv (or ``source``) every ``interval_s`` seconds into the live index."""
     from search_engine.crawl import ArxivSource, Crawler, Poller
@@ -508,6 +720,9 @@ def create_app(engine: Engine | None = None, public: PublicLimits | None = None)
         # every request after it.
         if engine is None:
             live_config()  # refuse a bad SE_REFRESH_INTERVAL or SE_MERGE_POLICY
+            fair, model, _ = ltr_config()  # and bad click-trained ranker settings
+            if fair is not None or model is not None:
+                get_engine()  # a model that does not load stops the start
         if engine is None and (p := os.environ.get("SE_LIVE_INDEX")):
             check_manifest(p)
             get_engine()
@@ -629,7 +844,23 @@ def create_app(engine: Engine | None = None, public: PublicLimits | None = None)
             and len(e.interleave) == 2
             and all(m in e.modes() for m in e.interleave)
             else None,
+            # Only with FairPairs or a model, so /health is otherwise unchanged.
+            **(
+                {"ltr": ltr_status(e)}
+                if e.fair_pairs is not None or e.ltr_path is not None or e.ltr is not None
+                else {}
+            ),
         }
+
+    @app.post("/ltr/reload")
+    def ltr_reload() -> dict[str, Any]:
+        """Load ``SE_LTR_MODEL`` again (never in the public demo)."""
+        e = get_engine()
+        try:
+            e.reload_ltr()
+        except (OSError, ValueError) as exc:
+            raise HTTPException(400, f"model not reloaded: {exc}") from exc
+        return ltr_status(e)
 
     @app.post("/index")
     def index_docs(req: IndexRequest) -> dict[str, Any]:
@@ -833,9 +1064,7 @@ def create_app(engine: Engine | None = None, public: PublicLimits | None = None)
                 raise HTTPException(400, f"interleave needs two of {e.modes()}")
             if public and pair != e.interleave:
                 raise HTTPException(400, "only the advertised experiment runs in the public demo")
-            a = [d for d, _ in e.search(q, pair[0], k)]  # type: ignore[arg-type]
-            b = [d for d, _ in e.search(q, pair[1], k)]  # type: ignore[arg-type]
-            docs, teams = team_draft(a, b, k, e.rng)
+            docs, teams = e.interleave_lists(q, pair, k)  # type: ignore[arg-type]
             qid = e.clicks.log_impression(q, pair[0], pair[1], docs, teams)
             took = (time.perf_counter() - t0) * 1e3
             hits = [
@@ -855,6 +1084,37 @@ def create_app(engine: Engine | None = None, public: PublicLimits | None = None)
                 took_ms=took,
                 query_id=qid,
                 interleave=pair,  # type: ignore[arg-type]
+            )
+        if (
+            e.fair_pairs is not None
+            and mode == "bm25"
+            and stats is None
+            and gen is None
+            and k <= POOL
+            and e.clicks is not None
+            # public: a full log stops the logging, not the search
+            and not (public and e.clicks.size() > public.max_click_log_bytes)
+        ):
+            shown, pairs, feats = e.fair_pairs_presentation(q, k)
+            assert e.ltr_feature_set is not None
+            qid = e.clicks.log_presentation(
+                q, "bm25", [d for d, _ in shown], pairs, e.ltr_feature_set, feats
+            )
+            took = (time.perf_counter() - t0) * 1e3
+            return SearchResponse(
+                query=q,
+                mode=mode,
+                hits=[
+                    Hit(
+                        doc_id=d,
+                        score=score,
+                        title=e.docs.get(d, {}).get("title", ""),
+                        snippet=e.docs.get(d, {}).get("text", "")[:300],
+                    )
+                    for d, score in shown
+                ],
+                took_ms=took,
+                query_id=qid,
             )
         global_stats: Stats | None = None
         if stats:
