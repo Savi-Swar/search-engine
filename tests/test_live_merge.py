@@ -549,6 +549,8 @@ def test_the_policy_merges_only_a_full_tier_smallest_first():
     assert [s.name for s in got] == ["a", "b", "d"]  # tier 1; tier 0 has one segment
     # over half the max is finished; a merge never passes the max
     assert p.select([seg("a", 501), seg("b", 600), seg("c", 700)]) is None
+    # 270 + 510 would fit under the max, but 510 is finished: tier 3 has one
+    assert p.select([seg("a", 270), seg("b", 510), seg("c", 600)]) is None
     got = p.select([seg("a", 400), seg("b", 450), seg("c", 300)])
     assert [s.name for s in got] == ["a", "c"]  # 300 + 400 fits, + 450 would not
     with pytest.raises(ValueError):
