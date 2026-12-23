@@ -14,6 +14,7 @@ left one clean segment.
 
 from __future__ import annotations
 
+import json
 import random
 import threading
 import time
@@ -435,9 +436,10 @@ class FailWhen:
         return call
 
 
-def crash_mid_merge(tmp_path: Path, fails) -> dict[str, str]:
+def crash_mid_merge(tmp_path: Path, fails, then=None) -> dict[str, str]:
     """Merge two segments with a delete landing mid-build; the store fails
-    where ``fails`` says during the publish. Returns the surviving docs."""
+    where ``fails`` says during the publish; ``then(li)`` runs on the index
+    the failed merge left, before it closes. Returns the surviving docs."""
     li = Held.open(tmp_path)
     li.merge_policy = TieredMergePolicy(segments_per_tier=2, floor_docs=1, max_merge_docs=1000)
     for d, t in [("a", "alpha one"), ("b", "alpha two")]:
@@ -450,8 +452,11 @@ def crash_mid_merge(tmp_path: Path, fails) -> dict[str, str]:
     gate.release.set()
     t.join(10)
     assert [str(e) for e in errors] and "crash" in str(errors[0])
+    visible = {"b": "alpha two"}
+    if then is not None:
+        then(li, visible)
     li.close()
-    return {"b": "alpha two"}
+    return visible
 
 
 def names_new_segment(m, a, inputs) -> bool:
@@ -469,6 +474,23 @@ def test_a_crash_before_the_manifest_names_the_merge_loses_nothing(tmp_path: Pat
         visible["a"] = "alpha again"
     with LiveIndex.open(tmp_path) as again:
         assert_exact(again, visible)
+
+
+def test_a_failed_manifest_write_leaves_the_old_segments_in_memory_too(tmp_path: Path):
+    """The manifest is written before the in-memory swap: when it fails, the
+    index keeps serving and writing the old segments, so a delete made after
+    the failure lands where a reopen finds it."""
+
+    def delete_b(li: LiveIndex, visible: dict[str, str]) -> None:
+        assert li.num_docs == 1 and len(li.segments) == 2
+        assert li.delete("b")
+        del visible["b"]
+
+    visible = crash_mid_merge(tmp_path, names_new_segment, delete_b)
+    assert visible == {}
+    with LiveIndex.open(tmp_path) as back:
+        assert_exact(back, visible)
+        assert not back.contains("b")
 
 
 def test_a_crash_writing_a_carried_tombstone_loses_no_delete(tmp_path: Path):
@@ -640,3 +662,332 @@ def test_the_crawler_leaves_merging_to_a_policy(tmp_path: Path):
         c.poll()
     assert len(li.segments) == 6 and li.num_docs == 6
     li.close()
+
+
+# -- more of merge()'s contract -------------------------------------------------
+
+
+class Busy(LiveIndex):
+    """Every merge build starts a writer thread (an add and a refresh) and
+    gives it a second to finish: it can unless the round holds the write
+    lock. Records whether each writer was held and the crawled segment count
+    right after each publish."""
+
+    blocked: list[bool]
+    after_publish: list[int]
+    writers: list[threading.Thread]
+
+    def _write_segment(self, docs, name=None):
+        if name is not None:
+            i = len(self.writers)
+
+            def write() -> None:
+                self.add(f"w{i}", f"alpha writer {i}")
+                self.refresh()
+
+            w = threading.Thread(target=write)
+            w.start()
+            w.join(1.0)
+            self.blocked.append(w.is_alive())
+            self.writers.append(w)
+        return super()._write_segment(docs, name)
+
+    def _publish_merge(self, inputs, merged, source):
+        out = super()._publish_merge(inputs, merged, source)
+        self.after_publish.append(sum(s is not self.base for s in self.segments))
+        return out
+
+
+def test_merge_returns_with_one_segment_while_writes_keep_coming(tmp_path: Path):
+    li = Busy.open(tmp_path)
+    li.blocked, li.after_publish, li.writers = [], [], []
+    for d in "ab":
+        li.add(d, f"alpha {d}")
+        li.refresh()
+    li.merge()
+    # each free round let its writer add a segment, so merge() went round
+    # again; the last round held the lock, so it published one segment
+    assert li.blocked == [False] * 3 + [True]
+    assert li.after_publish == [2, 2, 2, 1] and li.merges == 4
+    for w in li.writers:
+        w.join(10)
+    assert sorted(d for d, _ in li.search("alpha", 10)) == ["a", "b", "w0", "w1", "w2", "w3"]
+    li.close()
+
+
+def test_merge_folds_an_add_that_lands_during_the_build(tmp_path: Path):
+    li = Held.open(tmp_path)
+    for d in "ab":
+        li.add(d, f"alpha {d}")
+        li.refresh()
+    gate, t, errors = held_merge(li, li.merge)
+    li.add("p", "alpha pending")  # no refresh: still pending when round one ends
+    finish(gate, t, errors)
+    assert li.pending == {} and len(li.segments) == 1 and li.merges == 2
+    assert sorted(d for d, _ in li.search("alpha")) == ["a", "b", "p"]
+    li.close()
+
+
+def test_merge_of_a_pending_buffer_only(tmp_path: Path):
+    li = LiveIndex.open(tmp_path)
+    li.add("a", "alpha one")
+    li.add("b", "alpha two")
+    li.merge()
+    assert li.pending == {} and len(li.segments) == 1
+    assert sorted(d for d, _ in li.search("alpha")) == ["a", "b"]
+    li.close()
+    with LiveIndex.open(tmp_path) as back:
+        assert sorted(d for d, _ in back.search("alpha")) == ["a", "b"]
+
+
+@pytest.mark.parametrize("kind", ["dir", "rkv"])
+def test_a_merge_after_close_raises_and_writes_nothing(tmp_path: Path, kind: str):
+    """On rkv no LOCK file refuses writes after close; the merge's own check
+    must, before it folds the buffer or reserves a name."""
+    node = FakeRkv() if kind == "rkv" else None
+    try:
+        store = (
+            DirectoryStore(tmp_path)
+            if node is None
+            else RkvStore(rkv.Client([node.addr], timeout=3.0), "t")
+        )
+        li = LiveIndex.open(tmp_path, store=store)
+        li.merge_policy = TieredMergePolicy(segments_per_tier=2, floor_docs=1, max_merge_docs=99)
+        for d in "ab":
+            li.add(d, f"alpha {d}")
+            li.refresh()
+        li.add("p", "alpha pending")
+        li.close()
+        names, manifest = store.segment_names(), store.read_manifest()
+        with pytest.raises(LiveIndexClosed):
+            li.merge()
+        with pytest.raises(LiveIndexClosed):
+            li.maybe_merge()
+        assert store.segment_names() == names and store.read_manifest() == manifest
+        assert li.pending == {"p": "alpha pending"}
+    finally:
+        if node is not None:
+            node.close()
+
+
+def wait_until(cond, timeout: float = 20.0) -> None:
+    deadline = time.monotonic() + timeout
+    while not cond():
+        assert time.monotonic() < deadline, "timed out"
+        time.sleep(0.01)
+
+
+def test_a_failed_background_merge_is_counted_and_the_next_one_runs(tmp_path: Path):
+    li = LiveIndex.open(tmp_path)
+    li.store = FailWhen(li.store, lambda m, a: m == "read_docs")  # merges read docs
+    li.start_merging(TieredMergePolicy(segments_per_tier=2, floor_docs=1, max_merge_docs=1000))
+    for d in "ab":
+        li.add(d, f"alpha {d}")
+        li.refresh()
+    wait_until(lambda: li.merge_errors == 1)
+    li.add("c", "alpha c")
+    li.refresh()  # wakes the merger again
+    wait_until(lambda: li.merges >= 1)
+    assert li.merge_errors == 1
+    li.close()
+    assert sorted(d for d, _ in li.search("alpha")) == ["a", "b", "c"]
+
+
+def test_start_merging_looks_at_the_segments_already_there(tmp_path: Path):
+    li = LiveIndex.open(tmp_path)
+    for d in "abcd":
+        li.add(d, f"alpha {d}")
+        li.refresh()
+    li.start_merging(TieredMergePolicy(segments_per_tier=2, floor_docs=1, max_merge_docs=1000))
+    wait_until(lambda: li.merges >= 1)  # no refresh came after the start
+    li.close()
+
+
+def test_stop_merging_drops_the_policy_so_the_crawler_merges_again(tmp_path: Path):
+    from search_engine.crawl import Crawler, Paper, ReplaySource
+
+    li = LiveIndex.open(tmp_path)
+    li.start_merging(TieredMergePolicy(segments_per_tier=50, floor_docs=1, max_merge_docs=1000))
+    assert li.merge_policy is not None
+    li.stop_merging()
+    assert li.merge_policy is None and li._merger is None
+    feeds = [
+        [Paper(f"2412.{i:05d}", 1, f"t{i}", "alpha", f"u{i}", "p", ("cs.IR",))] for i in range(3)
+    ]
+    c = Crawler(li, ReplaySource(feeds), max_segments=1)
+    for _ in feeds:
+        c.poll()
+    assert len(li.segments) == 1 and li.num_docs == 3  # the crawler's own full merge
+    li.close()
+
+
+# -- the doc log across a merge ----------------------------------------------------
+
+
+def doc_log_race(tmp_path: Path, which: str, record_first: bool = False) -> None:
+    """An add and its record_docs land while a merge builds without the lock
+    (the crawler's order, and POST /index under SE_REFRESH_INTERVAL); the
+    refresh comes after the publish. The merge's doc-log rewrite must keep
+    the new line. ``record_first``: the record lands during the build, the
+    add only after the publish."""
+    li = Held.open(tmp_path, store=DirectoryStore(tmp_path))
+    for d in "ab":
+        li.add(d, f"alpha {d}")
+        li.record_docs({d: {"title": f"T{d}", "text": f"alpha {d}"}})
+        li.refresh()
+    li.add("gone", "alpha stale")
+    li.record_docs({"gone": {"title": "Tgone", "text": "alpha stale"}})
+    li.refresh()
+    assert li.delete("gone")
+    if which == "policy":
+        li.merge_policy = TieredMergePolicy(segments_per_tier=3, floor_docs=1, max_merge_docs=99)
+        merge = li.maybe_merge
+    else:
+        merge = li.merge
+    gate, t, errors = held_merge(li, merge)
+    if not record_first:
+        li.add("n", "alpha new")
+    li.record_docs({"n": {"title": "Tn", "text": "alpha new"}})
+    finish(gate, t, errors)
+    if record_first:
+        li.add("n", "alpha new")
+    li.refresh()
+    li.close()
+    with LiveIndex.open(tmp_path, store=DirectoryStore(tmp_path)) as back:
+        assert sorted(d for d, _ in back.search("alpha")) == ["a", "b", "n"]
+        log = back.read_doc_log()
+        assert log["n"] == {"title": "Tn", "text": "alpha new"}
+        assert sorted(log) == ["a", "b", "n"]
+    lines = (tmp_path / "crawl_docs.jsonl").read_text().splitlines()
+    assert not any('"gone"' in ln for ln in lines)  # the rewrite did happen
+
+
+@pytest.mark.parametrize("record_first", [False, True])
+def test_a_merge_keeps_the_doc_log_line_of_an_add_during_its_build(
+    tmp_path: Path, record_first: bool
+):
+    doc_log_race(tmp_path, "merge", record_first)
+
+
+@pytest.mark.parametrize("record_first", [False, True])
+def test_a_policy_merge_keeps_the_doc_log_line_of_an_add_during_its_build(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, record_first: bool
+):
+    from search_engine import live
+
+    monkeypatch.setattr(live, "DOC_LOG_COMPACT_MIN_BYTES", 1)  # rewrite at once
+    doc_log_race(tmp_path, "policy", record_first)
+
+
+def test_policy_merges_rewrite_the_doc_log_once_it_has_doubled(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    from search_engine import live
+
+    li = LiveIndex.open(tmp_path, store=DirectoryStore(tmp_path))
+    li.merge_policy = TieredMergePolicy(segments_per_tier=2, floor_docs=1, max_merge_docs=99)
+    log = tmp_path / "crawl_docs.jsonl"
+    for d in "abc":
+        li.add(d, f"alpha {d}")
+        li.record_docs({d: {"title": d, "text": f"alpha {d}"}})
+        li.refresh()
+    li.delete("c")
+    monkeypatch.setattr(live, "DOC_LOG_COMPACT_MIN_BYTES", 10**9)
+    assert li.maybe_merge()
+    assert len(log.read_text().splitlines()) == 3  # too small to rewrite
+    monkeypatch.setattr(live, "DOC_LOG_COMPACT_MIN_BYTES", 1)
+    li.add("d", "alpha d")
+    li.refresh()
+    assert li.maybe_merge()
+    assert sorted(json.loads(x)["_id"] for x in log.read_text().splitlines()) == ["a", "b"]
+    li.close()
+
+
+# -- more of the policy and the build -------------------------------------------------
+
+
+def test_the_policy_boundaries_tier_order_and_sizes():
+    p = TieredMergePolicy(segments_per_tier=3, floor_docs=10, max_merge_docs=1000)
+    # exactly half the cap is still eligible, and a total exactly at the cap fits
+    got = p.select([seg("a", 500), seg("b", 500), seg("c", 500)])
+    assert [s.name for s in got] == ["a", "b"]
+    # the lowest full tier goes first
+    both = [seg("x", 40), seg("y", 50), seg("z", 60), seg("a", 5), seg("b", 6), seg("c", 7)]
+    assert [s.name for s in p.select(both)] == ["a", "b", "c"]
+    # size counts tombstoned documents: 40 documents with 2 live is tier 1
+    mostly_deleted = Segment("t", Sized(40), 2)  # type: ignore[arg-type]
+    assert p.size(mostly_deleted) == 40
+    got = p.select([mostly_deleted, seg("a", 5), seg("b", 6), seg("c", 7)])
+    assert [s.name for s in got] == ["a", "b", "c"]
+    for bad in (
+        {"floor_docs": 0},
+        {"floor_docs": -1},
+        {"segments_per_tier": 1},
+        {"max_merge_docs": 1},
+    ):
+        with pytest.raises(ValueError):
+            TieredMergePolicy(**bad)
+
+
+def test_from_docs_keeps_lucene_norms():
+    rng = random.Random(4)
+    # long, varied lengths: one-byte norms round them, short ones are exact
+    docs = {
+        f"d{i}": " ".join(rng.choice(WORDS) for _ in range(rng.randint(40, 400)))
+        for i in range(200)
+    }
+    a = InvertedIndex(lucene_norms=True)
+    for d, t in docs.items():
+        a.add(d, t)
+    a.build()
+    b = InvertedIndex.from_docs(list(docs), list(docs.values()), 0.9, 0.4, lucene_norms=True)
+    assert b.lucene_norms
+    plain = InvertedIndex.from_docs(list(docs), list(docs.values()))
+    differ = False
+    for q in QUERIES:
+        assert b.search(q, 50) == a.search(q, 50)
+        differ |= b.search(q, 50) != plain.search(q, 50)
+    assert differ  # the switch changes scores, so the equality above means something
+
+
+def test_a_search_thread_runs_while_to_bytes_serialises():
+    """``to_bytes`` releases the GIL while it serialises (an rkv store calls
+    it for every segment it writes)."""
+    small = whole(
+        {f"s{i}": " ".join(WORDS[(i * j) % 9] for j in range(1, 12)) for i in range(2000)}
+    )
+    n = 400_000
+    big = InvertedIndex.from_docs(
+        [f"d{i}" for i in range(n)],
+        [
+            " ".join(WORDS[(i * j + j) % 9] for j in range(1, 9)) + f" t{i} u{i % 997}"
+            for i in range(n)
+        ],
+    )
+    done: list[float] = []
+    stop = threading.Event()
+
+    def searching() -> None:
+        while not stop.is_set():
+            small.search("alpha beta gamma", 10)
+            done.append(time.perf_counter())
+
+    t = threading.Thread(target=searching)
+    t.start()
+    spans: list[tuple[float, float]] = []
+    try:
+        while not done:
+            time.sleep(0.001)
+        while sum(b - a for a, b in spans) < 0.5 and len(spans) < 200:
+            t0 = time.perf_counter()
+            raw = big.to_bytes(packed=True)
+            spans.append((t0, time.perf_counter()))
+    finally:
+        stop.set()
+        t.join(10)
+    assert len(raw) > 0
+    took = sum(b - a for a, b in spans)
+    assert took >= 0.5, f"serialising took {took:.3f} s, too short to tell"
+    # leave out both ends of each call, as in the from_docs test
+    during = [x for x in done for a, b in spans if a + (b - a) / 4 < x < b - (b - a) / 4]
+    assert len(during) > 0, f"no search finished during {took:.2f} s of to_bytes"

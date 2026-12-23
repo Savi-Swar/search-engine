@@ -150,7 +150,9 @@ def test_the_server_refreshes_on_its_own_and_stops_the_timer_before_closing(
             return [h["doc_id"] for h in hits] == ["x"]
 
         wait_for(found)  # nobody asked for a refresh
-        assert client.get("/health").json()["live"]["refreshes"] >= 1
+        # the timer counts a refresh after it returns, so the count can trail
+        # the search by a moment: wait for it rather than read it once
+        wait_for(lambda: client.get("/health").json()["live"]["refreshes"] >= 1)
     (timer,) = Recorder.made
     assert timer.open_at_stop is True and not timer.running
     with LiveIndex.open(tmp_path) as again:  # handed back at shutdown
@@ -202,17 +204,95 @@ def test_both_are_off_by_default_and_health_keeps_its_keys(
         ("SE_REFRESH_INTERVAL", "soon"),
         ("SE_REFRESH_INTERVAL", "-1"),
         ("SE_REFRESH_INTERVAL", "nan"),
+        ("SE_REFRESH_INTERVAL", "inf"),
+        ("SE_REFRESH_INTERVAL", "0.001"),  # under the 0.01 s floor
         ("SE_MERGE_POLICY", "log"),
     ],
 )
+@pytest.mark.parametrize("with_live", [True, False])
 def test_a_bad_setting_stops_the_start(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, value: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, value: str, with_live: bool
 ):
-    monkeypatch.setenv("SE_LIVE_INDEX", str(tmp_path))
+    if with_live:
+        monkeypatch.setenv("SE_LIVE_INDEX", str(tmp_path))
+    else:
+        monkeypatch.delenv("SE_LIVE_INDEX", raising=False)
     monkeypatch.setenv(name, value)
     with pytest.raises(ValueError, match=name), TestClient(serve.create_app()):
         pass
     LiveIndex.open(tmp_path).close()  # the failed start let the directory go
+
+
+@pytest.mark.parametrize("value,want", [("0", 0.0), ("", 0.0), ("0.01", 0.01), ("2.5", 2.5)])
+def test_good_refresh_intervals(monkeypatch: pytest.MonkeyPatch, value: str, want: float):
+    monkeypatch.setenv("SE_REFRESH_INTERVAL", value)
+    monkeypatch.setenv("SE_MERGE_POLICY", "none")
+    assert serve.live_config() == (want, None)
+
+
+@pytest.mark.parametrize("kind", ["dir", "rkv"])
+def test_upkeep_stops_when_the_start_fails_after_it_began(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+):
+    """The timer and the merger start before the crawler; if the crawler
+    then fails to start, both are stopped. On rkv nothing else would end the
+    timer: a closed index still refreshes there."""
+    from fake_rkv import FakeRkv
+
+    node = FakeRkv() if kind == "rkv" else None
+    try:
+        if node is not None:
+            monkeypatch.setenv("SEARCH_STORE", f"rkv://{node.addr}")
+        else:
+            monkeypatch.setenv("SEARCH_STORE", "dir")
+        Recorder.made = []
+        monkeypatch.setattr(serve, "RefreshTimer", Recorder)
+        made_live: list[LiveIndex] = []
+        real_start = serve.start_live_upkeep
+
+        def recording_start(e, interval_s, policy):
+            made_live.append(e.live)
+            real_start(e, interval_s, policy)
+
+        def broken(e, interval_s, source=None):
+            raise OSError("no network")
+
+        monkeypatch.setattr(serve, "start_live_upkeep", recording_start)
+        monkeypatch.setattr(serve, "start_crawler", broken)
+        monkeypatch.setenv("SE_LIVE_INDEX", str(tmp_path))
+        monkeypatch.setenv("SE_CRAWL_INTERVAL", "300")
+        monkeypatch.setenv("SE_REFRESH_INTERVAL", "0.05")
+        monkeypatch.setenv("SE_MERGE_POLICY", "tiered")
+        with pytest.raises(OSError, match="no network"), TestClient(serve.create_app()):
+            pass
+        (timer,) = Recorder.made
+        (li,) = made_live
+        assert timer._stop.is_set() and timer.open_at_stop is True
+        wait_for(lambda: not timer.running)
+        assert li._merger is None and li.merge_policy is None
+    finally:
+        if node is not None:
+            node.close()
+
+
+def test_health_stops_saying_tiered_once_merging_stops(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setenv("SE_LIVE_INDEX", str(tmp_path))
+    monkeypatch.setenv("SE_MERGE_POLICY", "tiered")
+    monkeypatch.delenv("SE_REFRESH_INTERVAL", raising=False)
+    made: list[LiveIndex] = []
+    real = LiveIndex.start_merging
+
+    def start(self, policy):
+        made.append(self)
+        real(self, policy)
+
+    monkeypatch.setattr(LiveIndex, "start_merging", start)
+    with TestClient(serve.create_app()) as client:
+        assert client.get("/health").json()["live"]["merge_policy"] == "tiered"
+        made[0].stop_merging()
+        assert client.get("/health").json()["live"]["merge_policy"] is None
 
 
 def test_a_timer_refresh_after_close_ends_quietly(tmp_path: Path):
