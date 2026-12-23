@@ -407,6 +407,16 @@ def test_config_check_lists_a_missing_option_an_unfinished_job_and_a_stray_job()
     assert "ltr_served_nfcorpus: no job file from the frozen command" in lsv.config_check(run, PRED)
 
 
+@pytest.mark.parametrize("key", ["limit", "dense", "seeds"])
+def test_a_missing_option_is_a_difference_even_where_the_plan_says_none(key) -> None:
+    """``limit`` is None in the frozen commands: a job file without the key
+    is still listed, not read as None."""
+    run = fake_run()
+    del run["part_records"]["ltr_served_scifact"]["config"][key]
+    issues = lsv.config_check(run, PRED)
+    assert len(issues) == 1 and issues[0].startswith(f"ltr_served_scifact.{key}: run '(missing)'")
+
+
 def test_the_frozen_commands_parse_as_the_harness_reads_them() -> None:
     for d in DATASETS:
         c = job_config(d)
