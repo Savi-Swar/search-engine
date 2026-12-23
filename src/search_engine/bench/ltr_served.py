@@ -1109,18 +1109,23 @@ PROSE = ("order_of_events", "reading", "against_my_expectations", "decisions", "
 def persist(name: str, payload: dict, raw: dict) -> Path:
     """Save the run and each arm's wins by test query (``<name>_raw.json.gz``);
     copy both to ``SE_KEEP_DIR`` (or ``OUT``) when set."""
-    from search_engine.bench.util import RESULTS_DIR, save
+    from search_engine.bench.util import RESULTS_DIR, save, write_atomic
 
     path = save(name, payload)
-    raw_path = RESULTS_DIR / f"{name}_raw.json.gz"
-    with gzip.open(raw_path, "wt") as f:
-        json.dump({"wins_by_query": raw, "columns": ["team_a", "team_b"]}, f)
+    raw_path = write_atomic(RESULTS_DIR / f"{name}_raw.json.gz", raw_bytes(raw))
     keep = os.environ.get("SE_KEEP_DIR") or os.environ.get("OUT")
     if keep:
         Path(keep).mkdir(parents=True, exist_ok=True)
-        shutil.copy2(path, Path(keep) / path.name)
-        shutil.copy2(raw_path, Path(keep) / raw_path.name)
+        for p in (path, raw_path):
+            write_atomic(Path(keep) / p.name, p.read_bytes())
     return path
+
+
+def raw_bytes(raw: dict) -> bytes:
+    """The raw file's bytes: each arm's wins by test query, gzipped with no
+    name or time in the header, so the same wins give the same bytes."""
+    data = json.dumps({"wins_by_query": raw, "columns": ["team_a", "team_b"]}).encode()
+    return gzip.compress(data, mtime=0)
 
 
 # settings every part of a merged run must share
@@ -1133,7 +1138,7 @@ def merge(out: str, parts: Sequence[str], results: Path | None = None) -> Path:
     the same settings in every part, no dataset twice; each part's machine is
     kept under ``machines``, and the summary is recomputed. The raw files are
     joined the same way."""
-    from search_engine.bench.util import RESULTS_DIR
+    from search_engine.bench.util import RESULTS_DIR, write_atomic
 
     res = results or RESULTS_DIR
     runs = [json.loads((res / f"{n}.json").read_text()) for n in parts]
@@ -1181,16 +1186,14 @@ def merge(out: str, parts: Sequence[str], results: Path | None = None) -> Path:
         }
     )
     merged["summary"] = summary(merged)
-    path = res / f"{out}.json"
-    path.write_text(json.dumps(merged, indent=2) + "\n")
+    path = write_atomic(res / f"{out}.json", (json.dumps(merged, indent=2) + "\n").encode())
     raw: dict = {}
     for n in parts:
         rp = res / f"{n}_raw.json.gz"
         if rp.exists():
             with gzip.open(rp, "rt") as f:
                 raw.update(json.load(f)["wins_by_query"])
-    with gzip.open(res / f"{out}_raw.json.gz", "wt") as f:
-        json.dump({"wins_by_query": raw, "columns": ["team_a", "team_b"]}, f)
+    write_atomic(res / f"{out}_raw.json.gz", raw_bytes(raw))
     return path
 
 

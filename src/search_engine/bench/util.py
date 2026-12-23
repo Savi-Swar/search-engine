@@ -7,6 +7,8 @@ import platform
 import re
 import statistics
 import subprocess
+import sys
+import tempfile
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -36,17 +38,13 @@ def machine() -> dict[str, Any]:
         # build is the easiest way to publish a wrong latency number.
         "extension_build": extension_build(),
     }
-    try:
-        info["cpu"] = subprocess.check_output(
-            ["sysctl", "-n", "machdep.cpu.brand_string"], text=True
-        ).strip()
-        info["cores"] = int(subprocess.check_output(["sysctl", "-n", "hw.ncpu"], text=True))
-        mem = subprocess.check_output(["sysctl", "-n", "hw.memsize"], text=True)
-        info["memory_gb"] = int(mem) / 2**30
-    except (OSError, subprocess.CalledProcessError, ValueError):
-        pass
-    info.update(linux_cpu())
-    info.update(linux_memory())
+    # The CPU, core count and memory each from the platform's own source:
+    # sysctl on macOS, /proc on Linux. Neither is tried on the other platform.
+    if sys.platform == "darwin":
+        info.update(mac_cpu_memory())
+    elif sys.platform.startswith("linux"):
+        info.update(linux_cpu())
+        info.update(linux_memory())
     # Which logical CPUs share a core and how big the caches are: without it a
     # result cannot say whether "4 CPUs" were 4 cores or 2 hyperthread pairs.
     info.update(lscpu_topology())
@@ -166,6 +164,45 @@ def lscpu_topology(summary: str | None = None, table: str | None = None) -> dict
     return out
 
 
+def mac_cpu_memory() -> dict[str, Any]:
+    """CPU model, logical core count and memory in GiB from ``sysctl`` (macOS
+    only; ``machine`` calls it on darwin). A key that cannot be read is left
+    out, and the others are still kept."""
+    out: dict[str, Any] = {}
+    keys = {"cpu": "machdep.cpu.brand_string", "cores": "hw.ncpu", "memory_gb": "hw.memsize"}
+    for field, key in keys.items():
+        try:
+            value = subprocess.check_output(["sysctl", "-n", key], text=True, timeout=10).strip()
+            if field == "cpu":
+                out[field] = value
+            elif field == "cores":
+                out[field] = int(value)
+            else:
+                out[field] = int(value) / 2**30
+        except (OSError, subprocess.SubprocessError, ValueError):
+            pass
+    return out
+
+
+def linux_swap_used_gb(meminfo: str | None = None) -> float | None:
+    """Swap in use in GiB from ``/proc/meminfo`` (SwapTotal less SwapFree), or
+    None where it cannot be read."""
+    if meminfo is None:
+        try:
+            meminfo = Path("/proc/meminfo").read_text()
+        except OSError:
+            return None
+    kb: dict[str, int] = {}
+    for line in meminfo.splitlines():
+        key, _, value = line.partition(":")
+        parts = value.split()
+        if key in ("SwapTotal", "SwapFree") and len(parts) == 2 and parts[1] == "kB":
+            kb[key] = int(parts[0])
+    if len(kb) != 2:
+        return None
+    return (kb["SwapTotal"] - kb["SwapFree"]) * 1024 / 2**30
+
+
 def linux_cpu(cpuinfo: str | None = None) -> dict[str, Any]:
     """CPU model, core count and SIMD flags on Linux (CI runners), where
     ``sysctl`` has no ``machdep`` keys. Empty elsewhere."""
@@ -214,18 +251,23 @@ def box() -> dict[str, Any]:
     """The shared-machine check from the benchmark protocol: swap in use and
     every other process above 50% CPU or 1 GB resident when the run started."""
     out: dict[str, Any] = {}
-    try:
-        swap = subprocess.check_output(["sysctl", "-n", "vm.swapusage"], text=True)
-        # "total = 2048.00M  used = 512.25M  free = 1535.75M  (encrypted)"
-        used = swap.split("used = ")[1].split()[0]
-        out["swap_used_gb"] = _mb(used) / 1024
-    except (OSError, subprocess.CalledProcessError, IndexError, ValueError):
-        pass
-    try:
-        mp = subprocess.check_output(["memory_pressure"], text=True)
-        out["memory_free_pct"] = memory_free_pct(mp)
-    except (OSError, subprocess.CalledProcessError):
-        pass
+    if sys.platform == "darwin":
+        try:
+            swap = subprocess.check_output(["sysctl", "-n", "vm.swapusage"], text=True, timeout=10)
+            # "total = 2048.00M  used = 512.25M  free = 1535.75M  (encrypted)"
+            used = swap.split("used = ")[1].split()[0]
+            out["swap_used_gb"] = _mb(used) / 1024
+        except (OSError, subprocess.SubprocessError, IndexError, ValueError):
+            pass
+        try:
+            mp = subprocess.check_output(["memory_pressure"], text=True, timeout=30)
+            out["memory_free_pct"] = memory_free_pct(mp)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    elif sys.platform.startswith("linux"):
+        swap_gb = linux_swap_used_gb()
+        if swap_gb is not None:
+            out["swap_used_gb"] = swap_gb
     # Bench protocol v2: whether other sessions were allowed to build and test
     # (on the efficiency cores) while this ran. Timing from a bg_work run is
     # never quoted as a headline number.
@@ -446,12 +488,38 @@ def percentiles(samples: list[float]) -> dict[str, float]:
     return {"p50": p(0.50), "p90": p(0.90), "p99": p(0.99), "max": s[-1], "n": n}
 
 
+def write_atomic(path: Path, data: bytes) -> Path:
+    """Replace ``path`` with ``data`` so that a crash at any point leaves
+    either the old file whole or the new one whole, never a partial file:
+    write a temporary file in the same directory, flush and fsync it, rename
+    it over ``path`` (atomic within one file system), then fsync the
+    directory so the rename itself survives a power loss. On an error the
+    temporary file is removed and the old file is untouched."""
+    path = Path(path)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
+    dir_fd = os.open(path.parent, os.O_RDONLY)
+    try:
+        os.fsync(dir_fd)
+    finally:
+        os.close(dir_fd)
+    return path
+
+
 def save(name: str, payload: dict[str, Any]) -> Path:
     RESULTS_DIR.mkdir(exist_ok=True)
     payload = {"generated_at": datetime.now(UTC).isoformat(timespec="seconds"), **payload}
     path = RESULTS_DIR / f"{name}.json"
-    path.write_text(json.dumps(payload, indent=2) + "\n")
-    return path
+    return write_atomic(path, (json.dumps(payload, indent=2) + "\n").encode())
 
 
 def git_state(root: Path) -> tuple[str, bool | None]:

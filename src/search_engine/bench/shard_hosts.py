@@ -344,14 +344,21 @@ def run_shard(args: argparse.Namespace) -> dict[str, Any]:
         "SE_SHARD_THREADS": str(args.remote_threads),
         **EVALUATOR_ENV,
     }
-    proc = subprocess.Popen(
-        [str(shard_binary()), "--host", host, "--port", str(args.shard_port)],
-        env=env,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
+    log = Path(args.results_dir) / f"{args.out}_{role}_se-shard.log"
+    out["shard_log"] = log.name
+    proc = start_logged(
+        [str(shard_binary()), "--host", host, "--port", str(args.shard_port)], env, log
     )
     try:
-        out["ready_s"] = wait_healthy(f"http://{host}:{args.shard_port}", timeout=600)
+        try:
+            out["ready_s"] = wait_healthy(f"http://{host}:{args.shard_port}", timeout=600)
+        except Exception:
+            # the shard never answered: what it said is the first thing to read
+            print(f"{role}: se-shard not healthy; last lines of {log}:", file=sys.stderr)
+            print(log_tail(log), file=sys.stderr, flush=True)
+            out["phase"] = "shard not healthy"
+            save()
+            raise
         out["program"] = program(proc.pid)
         tunnel.echo_server(host, args.echo_port)
         info = {
@@ -663,14 +670,74 @@ def run_hub(args: argparse.Namespace) -> dict[str, Any]:
     return payload
 
 
+def start_logged(cmd: list[str], env: dict[str, str], log: Path) -> subprocess.Popen:
+    """Start ``cmd`` with its stderr appended to ``log`` (stdout discarded),
+    so a shard that fails or crashes leaves its own account behind."""
+    log.parent.mkdir(parents=True, exist_ok=True)
+    with open(log, "ab") as f:
+        return subprocess.Popen(cmd, env=env, stdout=subprocess.DEVNULL, stderr=f)
+
+
+def log_tail(log: Path, lines: int = 40) -> str:
+    try:
+        return "\n".join(log.read_text(errors="replace").splitlines()[-lines:])
+    except OSError as e:
+        return f"(no log: {e})"
+
+
+def group_members(pgid: int) -> list[int]:
+    """The pids in process group ``pgid``, from ``ps`` (macOS and Linux)."""
+    try:
+        text = subprocess.run(
+            ["ps", "-A", "-o", "pid=,pgid="], capture_output=True, text=True, timeout=10
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    pids = []
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[1] == str(pgid):
+            pids.append(int(parts[0]))
+    return pids
+
+
+def signal_group(p: subprocess.Popen, sig: int) -> bool:
+    """Send ``sig`` to the process group of ``p``, a child this run started in
+    its own session. False when the group is gone. macOS refuses ``killpg``
+    with EPERM when every process left in the group is a zombie (the leader,
+    exited but not yet waited for): reap the leader and try again, and if the
+    group is still refused, signal its members one by one."""
+    try:
+        os.killpg(p.pid, sig)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        pass
+    p.poll()
+    try:
+        os.killpg(p.pid, sig)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        pass
+    members = group_members(p.pid)
+    for pid in members:
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.kill(pid, sig)
+    return bool(members)
+
+
 def reap_group(p: subprocess.Popen) -> None:
-    """TERM, 2 s, KILL to the process group of a child this run started."""
+    """TERM, 2 s, KILL to the process group of a child this run started, then
+    wait for the child itself."""
     for sig in (signal.SIGTERM, signal.SIGKILL):
-        try:
-            os.killpg(p.pid, sig)
-        except ProcessLookupError:
-            return
+        if not signal_group(p, sig):
+            break
         time.sleep(2)
+    with contextlib.suppress(subprocess.TimeoutExpired):
+        p.wait(5)
 
 
 def remote_host(args: argparse.Namespace, j: int) -> str:
