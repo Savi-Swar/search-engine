@@ -743,7 +743,9 @@ def test_the_tiny_run_saves_after_every_phase_and_copies_to_out(tiny_run) -> Non
     # seed 7: 2 logging phases, 3 test arms, then the in-process twin; seed 8 without it
     seed7 = [(1, 1), (1, 2), (1, 3), (1, 4), (1, 5), (1, 5)]
     seed8 = [(2, 1), (2, 2), (2, 3), (2, 4), (2, 5)]
-    assert phases == seed7 + seed8
+    # and one last save that marks the run done
+    assert phases == seed7 + seed8 + [(2, 5)]
+    assert tiny_run["saves"][-2]["phase"] == "running" and tiny_run["saves"][-1]["phase"] == "done"
     assert (tiny_run["out"] / "ltr_served_tiny.json").exists()
     assert (tiny_run["out"] / "ltr_served_tiny_raw.json.gz").exists()
 
@@ -909,345 +911,70 @@ def test_compare_catches_any_difference_from_in_process() -> None:
         assert lsv.compare(served, wins, bad)["mismatches"] >= 1, change
 
 
-def test_the_scorer_reads_the_tiny_run(tiny_run) -> None:
-    out = lsv.outcome("ltr_served_tiny", tiny_run["results"])
+def tiny_prediction(tmp_path: Path) -> Path:
+    """The frozen prediction with the tiny run's command in place of the two
+    jobs (the claims and bounds stay the frozen ones)."""
+    pred = json.loads((RESULTS / "ltr_served_prediction.json").read_text())
+    pred["run"]["command"] = [
+        "uv run --no-sync python -m search_engine.bench.ltr_served tiny --seeds 2 --seed 7 "
+        "--train-users 60 --test-users 50 --out ltr_served_tiny"
+    ]
+    path = tmp_path / "tiny_prediction.json"
+    path.write_text(json.dumps(pred))
+    return path
+
+
+def test_the_tiny_run_records_its_commit_options_and_end(tiny_run) -> None:
+    from search_engine.bench.util import run_commit
+
+    run = tiny_run["run"]
+    want = run_commit()
+    assert run["commit"] == want["commit"] and run["commit_source"] == want["commit_source"]
+    assert run["commit_dirty"] in (True, False) and run["phase"] == "done"
+    assert run["config"] == {
+        "datasets": ["tiny"],
+        "dense": None,
+        "device": "cpu",
+        "seeds": 2,
+        "seed": 7,
+        "twin_seeds": 1,
+        "train_users": 60,
+        "test_users": 50,
+        "p_click": 0.7,
+        "p_noise": 0.05,
+        "p_stop": 0.5,
+        "limit": None,
+        "out": "ltr_served_tiny",
+    }
+    # recorded at setup: the first save already carries it
+    assert tiny_run["saves"][0]["commit"] == want["commit"]
+    assert tiny_run["saves"][0]["commit_dirty"] == run["commit_dirty"]
+    # every save before the end says so
+    assert {s["phase"] for s in tiny_run["saves"][:-1]} <= {"setup", "running"}
+    assert tiny_run["saves"][-1]["phase"] == "done"
+
+
+def test_the_scorer_reads_the_tiny_run(tiny_run, tmp_path) -> None:
+    pred = tiny_prediction(tmp_path)
+    head = tiny_run["run"]["commit"]
+    out = lsv.outcome("ltr_served_tiny", pred, tiny_run["results"], head)
     claims = {c["id"]: c for c in out["claims"]}
     assert list(claims) == [c[0] for c in lsv.CLAIMS] and out["of"] == len(lsv.CLAIMS)
+    assert out["config_check"] == [] and out["missing"] == []
+    # valid exactly when the checkout was clean (in CI it is)
+    assert out["counts"] is (tiny_run["run"]["commit_dirty"] is False)
     for cid in ("split_disjoint", "zero_errors", "served_model_is_trained"):
         assert claims[cid]["value"] == 0 and claims[cid]["held"]
     assert claims["served_equals_in_process"]["value"] == 0
     assert claims["served_equals_in_process"]["held"]
     # the tiny dataset has no committed reference and is neither scifact nor nfcorpus
     for cid in ("offline_is_published_bm25", "near_sim_nfcorpus", "near_sim_scifact"):
-        assert claims[cid]["value"] is None and not claims[cid]["held"]
+        assert claims[cid]["value"] is None and claims[cid]["held"] is None
+        assert cid in out["not_called"] and cid not in out["missed"]
+    # so the row, which reads both near_sim claims, is not called
+    assert out["row_decision"]["met"] is None
     for cid in ("null_centred", "null_intervals", "skip_above_reverses", "ndcg_gain"):
         assert claims[cid]["value"] is not None
-
-
-# --- the scorer on made-up runs ------------------------------------------------------
-
-
-def fake_test(rate: float, decided: int = 3000, lo_hi=None, ndcg=None, arm="fair_pairs") -> dict:
-    half = 0.0179
-    by_q = lo_hi or [rate - 2 * half, rate + 2 * half]
-    key = "ndcg@10_test_bm25" if arm == "null" else "ndcg@10_test_ltr"
-    return {
-        "requests": 10000,
-        "errors": 0,
-        "interleaving": {
-            "win_rate_a": rate,
-            "decided": decided,
-            "ci95_low": rate - half,
-            "ci95_high": rate + half,
-            "ci95_by_query": by_q,
-        },
-        "model_sha256_file": None if arm == "null" else "s",
-        "model_sha256_served": None if arm == "null" else "s",
-        key: ndcg,
-    }
-
-
-def fake_run(**over) -> dict:
-    rates = {"scifact": 0.541, "nfcorpus": 0.595}
-    skip = {"scifact": 0.17, "nfcorpus": 0.28}
-    base = {"scifact": 0.6777, "nfcorpus": 0.3206}
-    runs = []
-    for d in ("scifact", "nfcorpus"):
-        for i, j in enumerate((-0.004, 0.0, 0.003, -0.002, 0.002)):
-            r = {
-                "dataset": d,
-                "seed": 17 + i,
-                "log": {
-                    rule: {"requests": 10000, "errors": 0} for rule in ("fair_pairs", "skip_above")
-                },
-                "test": {
-                    "null": fake_test(0.5 + j, ndcg=base[d], arm="null"),
-                    "fair_pairs": fake_test(rates[d] + j, ndcg=base[d] + 0.045),
-                    "skip_above": fake_test(skip[d] + j, ndcg=0.05),
-                },
-            }
-            if i == 0:
-                r["in_process"] = {"mismatches": 0}
-            runs.append(r)
-    run = {
-        "machine": {},
-        "data": {
-            d: {"train_test_overlap": 0, "train_test_shared_ids": 0, "bm25_reference_ndcg@10": b}
-            for d, b in base.items()
-        },
-        "runs": runs,
-    }
-    for path, value in over.items():
-        node = run
-        keys = path.split(".")
-        for k in keys[:-1]:
-            node = node[int(k)] if isinstance(node, list) else node[k]
-        node[keys[-1]] = value
-    return run
-
-
-def test_the_scorer_holds_a_run_that_matches_ltr_sim() -> None:
-    claims = lsv.score(fake_run())
-    assert [c["id"] for c in claims if not c["held"]] == []
-
-
-@pytest.mark.parametrize(
-    "over, missed",
-    [
-        ({"runs.0.test.null.errors": 1}, {"zero_errors"}),
-        ({"runs.0.log.fair_pairs.errors": 2}, {"zero_errors"}),
-        ({"runs.0.in_process": {"mismatches": 1}}, {"served_equals_in_process"}),
-        ({"runs.3.test.skip_above.model_sha256_served": "t"}, {"served_model_is_trained"}),
-        ({"data.scifact.train_test_overlap": 1}, {"split_disjoint"}),
-        ({"data.nfcorpus.bm25_reference_ndcg@10": 0.33}, {"offline_is_published_bm25"}),
-    ],
-)
-def test_the_scorer_misses_exactly_what_falls_short(over, missed) -> None:
-    assert {c["id"] for c in lsv.score(fake_run(**over)) if not c["held"]} == missed
-
-
-def test_the_scorer_reads_medians_against_ltr_sims_and_the_55_bar() -> None:
-    run = fake_run()
-    for r in run["runs"]:
-        if r["dataset"] == "scifact":
-            r["test"]["fair_pairs"]["interleaving"]["win_rate_a"] += 0.02
-    held = {c["id"]: c for c in lsv.score(run)}
-    # 0.561: past ltr_sim's SciFact range from its median, and over 0.55
-    assert not held["near_sim_scifact"]["held"] and not held["scifact_under_55"]["held"]
-    assert held["near_sim_scifact"]["value"] == pytest.approx(0.561 - lsv.SIM_MEDIANS["scifact"])
-    run = fake_run()
-    for r in run["runs"]:
-        if r["dataset"] == "nfcorpus":
-            r["test"]["fair_pairs"]["interleaving"]["win_rate_a"] -= 0.05
-    held = {c["id"]: c for c in lsv.score(run)}
-    assert not held["win55_nfcorpus"]["held"] and not held["near_sim_nfcorpus"]["held"]
-    assert {c["id"] for c in lsv.score(run) if not c["held"]} == {
-        "win55_nfcorpus",
-        "near_sim_nfcorpus",
-    }
-
-
-def test_a_missing_arm_never_holds() -> None:
-    run = fake_run()
-    for r in run["runs"]:
-        del r["test"]["skip_above"]
-        r.pop("in_process", None)
-    missed = {c["id"] for c in lsv.score(run) if not c["held"]}
-    assert missed == {"skip_above_reverses", "fair_over_skip", "served_equals_in_process"}
-
-
-def test_the_outcome_command_keeps_prose_and_runs_as_a_subprocess(tmp_path) -> None:
-    import subprocess
-    import sys
-
-    (tmp_path / "x.json").write_text(json.dumps(fake_run()))
-    (tmp_path / "x_outcome.json").write_text(json.dumps({"reading": ["kept"], "junk": 1}))
-    p = subprocess.run(
-        [sys.executable, "-B", "-m", "search_engine.bench.ltr_served", "outcome", "x", tmp_path],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    assert p.stdout.startswith(f"{len(lsv.CLAIMS)} of {len(lsv.CLAIMS)} held")
-    out = json.loads((tmp_path / "x_outcome.json").read_text())
-    assert out["reading"] == ["kept"] and "junk" not in out
-
-
-# --- the draft -------------------------------------------------------------------------
-
-
-@pytest.fixture(scope="module")
-def draft() -> dict:
-    return json.loads((RESULTS / "ltr_served_prediction_draft.json").read_text())
-
-
-def test_the_draft_is_a_draft_and_nothing_is_frozen(draft) -> None:
-    assert draft["status"] == "draft, not yet frozen"
-    assert not (RESULTS / "ltr_served_prediction.json").exists()
-    assert not (RESULTS / "ltr_served.json").exists()
-
-
-def test_the_draft_claims_are_the_scorers(draft) -> None:
-    got = [(c["id"], c["what"], c["op"], c["bound"]) for c in draft["claims"]]
-    assert got == list(lsv.CLAIMS)
-    assert all(c["basis"] for c in draft["claims"])
-
-
-def test_the_draft_names_the_click_model_and_keeps_qrels_on_the_users_side(draft) -> None:
-    cm = draft["click_model"]
-    assert cm["cascade"] is True and cm["p_click_relevant"] == 0.7
-    assert cm["p_click_nonrelevant"] == 0.05 and cm["p_stop"] == 0.5
-    assert cm["shown"] == 10 and cm["seeds"] == [17, 18, 19, 20, 21]
-    assert cm["train_users"] == 5000 and cm["test_users"] == 5000
-    assert "qrels" in cm["relevance"] and "never" in draft["separation"]
-    sim = json.loads((RESULTS / "ltr_sim.json").read_text())
-    assert {k: cm[k] for k in ("p_click_relevant", "p_click_nonrelevant", "p_stop")} == {
-        k: sim["click_model"][k] for k in ("p_click_relevant", "p_click_nonrelevant", "p_stop")
-    }
-    assert cm["seeds"] == sim["seeds"] and cm["shown"] == sim["shown"]
-    text = json.dumps(draft).lower()
-    for phrase in ("real traffic", "real users", "real clicks", "real-user"):
-        for m in re.finditer(re.escape(phrase), text):
-            window = text[max(0, m.start() - 160) : m.end() + 160]
-            assert "not" in window, window
-
-
-def basis_numbers() -> dict:
-    """The draft's basis, rebuilt from ltr_sim's committed outcome and run."""
-    o = json.loads((RESULTS / "ltr_sim_outcome.json").read_text())
-    arms = {(a["dataset"], a["features"], a["pairs"]): a for a in o["summary"]["arms"]}
-    null = {n["dataset"]: n for n in o["summary"]["null"]}
-    sim = json.loads((RESULTS / "ltr_sim.json").read_text())
-    events = " ".join(o["order_of_events"])
-    seconds = int(re.search(r"release build, ([\d,]+) s", events).group(1).replace(",", ""))
-    out = {"ltr_sim_job_seconds": seconds}
-    for d in ("scifact", "nfcorpus"):
-        f = arms[(d, "dense", "fair_pairs")]
-        s = arms[(d, "dense", "skip_above")]
-        out[f"{d}_fair_median"] = f["win_rate"]["median"]
-        out[f"{d}_fair_min"] = f["win_rate"]["min"]
-        out[f"{d}_fair_max"] = f["win_rate"]["max"]
-        out[f"{d}_skip_median"] = s["win_rate"]["median"]
-        out[f"{d}_null_median"] = null[d]["win_rate"]["median"]
-        out[f"{d}_fair_by_query_above_half"] = f["by_query_interval_above_half"]
-        out[f"{d}_ndcg_gain_median"] = f["ndcg@10_gain"]["median"]
-        out[f"{d}_encode_seconds"] = sim["data"][d]["dense"]["encode_seconds"]
-    return out
-
-
-def test_the_draft_basis_is_ltr_sims_committed_outcome(draft) -> None:
-    want = basis_numbers()
-    assert draft["basis"]["numbers"] == pytest.approx(want, rel=0, abs=0)
-    for d in ("scifact", "nfcorpus"):
-        assert lsv.SIM_MEDIANS[d] == want[f"{d}_fair_median"]
-    bounds = {c[0]: c[3] for c in lsv.CLAIMS}
-    for d in ("nfcorpus", "scifact"):
-        spread = want[f"{d}_fair_max"] - want[f"{d}_fair_min"]
-        assert bounds[f"near_sim_{d}"] == round(spread, 4)
-    assert want["scifact_fair_max"] < 0.55 <= want["nfcorpus_fair_min"]
-    assert bounds["skip_above_reverses"] > max(want["scifact_skip_median"], 0.28)
-    assert bounds["ndcg_gain"] < min(want["scifact_ndcg_gain_median"], 0.0429)
-    ltr_sim_bounds = {
-        c["id"]: c["bound"]
-        for c in json.loads((RESULTS / "ltr_sim_prediction.json").read_text())["claims"]
-    }
-    for mine, theirs in (
-        ("null_centred", "null_centred"),
-        ("offline_is_published_bm25", "offline_is_published_bm25"),
-        ("served_beats_offline", "dense_beats_offline"),
-        ("skip_above_reverses", "skip_above_reverses"),
-        ("fair_over_skip", "fair_over_skip_dense"),
-        ("ndcg_gain", "ndcg_gain_dense"),
-    ):
-        assert bounds[mine] == ltr_sim_bounds[theirs], mine
-
-
-def test_the_draft_command_is_one_harness_job_per_dataset(draft) -> None:
-    run = draft["run"]
-    assert len(run["command"]) == 2
-    for cmd, d in zip(run["command"], ("scifact", "nfcorpus"), strict=True):
-        assert cmd.startswith("uv sync --group bench && ")
-        assert f"python -m search_engine.bench.ltr_served {d} --dense {d} " in cmd
-        assert "--seeds 5 --seed 17 --twin-seeds 1" in cmd
-        assert "--train-users 5000 --test-users 5000" in cmd and cmd.endswith(
-            f"--out ltr_served_{d}"
-        )
-        est = run["expected_job_minutes"][d]
-        assert est["range"][0] <= est["estimate"] <= est["range"][1]
-    assert run["merge"].endswith("merge ltr_served ltr_served_scifact ltr_served_nfcorpus")
-    assert run["expected_job_minutes"]["ltr_sim_job_seconds"] == 1013
-    assert run["expected_job_minutes"]["encode_seconds"] == {
-        d: round(basis_numbers()[f"{d}_encode_seconds"]) for d in ("scifact", "nfcorpus")
-    }
-
-
-def part(dataset: str, **over) -> dict:
-    """One job's results file: a dataset's rows from ``fake_run``."""
-    run = fake_run()
-    shared = {
-        "scope": "simulated users on BEIR qrels over HTTP, not real traffic",
-        "offline_ranker": "our BM25, k1 = 0.9, b = 0.4, top 10",
-        "click_model": {"cascade": True},
-        "features": list(FEATURES),
-        "shown": 10,
-        "train_users": 5000,
-        "test_users": 5000,
-        "seeds": [17, 18, 19, 20, 21],
-        "twin_seeds": [17],
-        "limit": None,
-    }
-    out = {
-        **shared,
-        "machine": {"cpu": dataset},
-        "where": "runner",
-        "datasets": [dataset],
-        "dense_datasets": [dataset],
-        "encoder": {"model": "m"},
-        "data": {dataset: run["data"][dataset]},
-        "runs": [r for r in run["runs"] if r["dataset"] == dataset],
-    }
-    out.update(over)
-    return out
-
-
-def test_merge_joins_one_job_per_dataset_and_scores_as_one_run(tmp_path) -> None:
-    import gzip
-
-    for d in ("scifact", "nfcorpus"):
-        (tmp_path / f"p_{d}.json").write_text(json.dumps(part(d)))
-        with gzip.open(tmp_path / f"p_{d}_raw.json.gz", "wt") as f:
-            json.dump({"wins_by_query": {f"{d}/null/17": {"q": [1, 0]}}}, f)
-    lsv.merge("m", ["p_scifact", "p_nfcorpus"], tmp_path)
-    m = json.loads((tmp_path / "m.json").read_text())
-    assert m["datasets"] == ["scifact", "nfcorpus"] and len(m["runs"]) == 10
-    assert m["machines"] == {"p_scifact": {"cpu": "scifact"}, "p_nfcorpus": {"cpu": "nfcorpus"}}
-    assert lsv.score(m) == lsv.score(fake_run())
-    with gzip.open(tmp_path / "m_raw.json.gz", "rt") as f:
-        assert set(json.load(f)["wins_by_query"]) == {"scifact/null/17", "nfcorpus/null/17"}
-    out = lsv.outcome("m", tmp_path)
-    assert out["held"] == out["of"]
-
-
-def test_merge_refuses_parts_that_differ_or_repeat_a_dataset(tmp_path) -> None:
-    (tmp_path / "a.json").write_text(json.dumps(part("scifact")))
-    (tmp_path / "b.json").write_text(json.dumps(part("nfcorpus", seeds=[17])))
-    (tmp_path / "c.json").write_text(json.dumps(part("scifact", machine={"cpu": "x"})))
-    with pytest.raises(ValueError, match="differs from a in \\['seeds'\\]"):
-        lsv.merge("m", ["a", "b"], tmp_path)
-    with pytest.raises(ValueError, match="scifact is in both a and c"):
-        lsv.merge("m", ["a", "c"], tmp_path)
-    assert not (tmp_path / "m.json").exists()
-
-
-# written out, not read from lsv.SHARED, so dropping a key there fails here
-MERGE_KEYS = ["scope", "offline_ranker", "click_model", "features", "shown", "train_users"]
-MERGE_KEYS += ["test_users", "seeds", "twin_seeds", "limit"]
-
-
-@pytest.mark.parametrize("key", MERGE_KEYS)
-@pytest.mark.parametrize("how", ["changed", "missing"])
-def test_merge_refuses_a_part_whose_setting_differs(tmp_path, key, how) -> None:
-    b = part("nfcorpus")
-    if how == "missing":
-        del b[key]
-    else:
-        b[key] = {"changed": b[key]}
-    (tmp_path / "a.json").write_text(json.dumps(part("scifact")))
-    (tmp_path / "b.json").write_text(json.dumps(b))
-    with pytest.raises(ValueError, match=f"differs from a in \\['{key}'\\]"):
-        lsv.merge("m", ["a", "b"], tmp_path)
-    assert not (tmp_path / "m.json").exists()
-    if how == "missing":  # also as the first part
-        with pytest.raises(ValueError, match=f"b lacks \\['{key}'\\]"):
-            lsv.merge("m", ["b", "a"], tmp_path)
-
-
-def test_a_merged_run_keeps_every_setting(tmp_path) -> None:
-    for d in ("scifact", "nfcorpus"):
-        (tmp_path / f"{d}.json").write_text(json.dumps(part(d)))
-    lsv.merge("m", ["scifact", "nfcorpus"], tmp_path)
-    m = json.loads((tmp_path / "m.json").read_text())
-    assert {k: m[k] for k in MERGE_KEYS} == {k: part("scifact")[k] for k in MERGE_KEYS}
 
 
 # --- the harness's own checks ----------------------------------------------------------

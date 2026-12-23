@@ -1,0 +1,1046 @@
+{
+  "generated_at": "2026-12-23T20:38:27+00:00",
+  "commit": "da6d7c41d17c56560389cd9ffd79e37d2759c98b",
+  "commit_source": "git rev-parse HEAD",
+  "commit_dirty": false,
+  "config": {
+    "datasets": [
+      "scifact"
+    ],
+    "dense": [
+      "scifact"
+    ],
+    "device": "cpu",
+    "seeds": 5,
+    "seed": 17,
+    "twin_seeds": 1,
+    "train_users": 5000,
+    "test_users": 5000,
+    "p_click": 0.7,
+    "p_noise": 0.05,
+    "p_stop": 0.5,
+    "limit": null,
+    "out": "ltr_served_scifact"
+  },
+  "phase": "done",
+  "machine": {
+    "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+    "python": "3.12.16",
+    "machine": "x86_64",
+    "cpu_busy_at_start": 0.0,
+    "loadavg_at_start": [
+      4.0556640625,
+      1.17138671875,
+      0.40380859375
+    ],
+    "rayon_threads": "all",
+    "extension_build": "release",
+    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "cores": 4,
+    "cpu_simd_flags": [
+      "sse4_2",
+      "avx",
+      "avx2",
+      "fma",
+      "avx512f",
+      "avx512bw",
+      "avx512vl"
+    ],
+    "memory_gb": 15.608409881591797,
+    "lscpu": {
+      "CPU(s)": "4",
+      "Model name": "AMD EPYC 9V74 80-Core Processor",
+      "Thread(s) per core": "2",
+      "Core(s) per socket": "2",
+      "Socket(s)": "1",
+      "Hypervisor vendor": "Microsoft",
+      "L1d cache": "64 KiB (2 instances)",
+      "L1i cache": "64 KiB (2 instances)",
+      "L2 cache": "2 MiB (2 instances)",
+      "L3 cache": "32 MiB (1 instance)"
+    },
+    "cpu_topology": [
+      "CPU NODE SOCKET CORE L1d:L1i:L2:L3 ONLINE",
+      "  0    0      0    0 0:0:0:0          yes",
+      "  1    0      0    0 0:0:0:0          yes",
+      "  2    0      0    1 1:1:1:0          yes",
+      "  3    0      0    1 1:1:1:0          yes"
+    ],
+    "heavy_processes": []
+  },
+  "cpus": 4,
+  "where": "local",
+  "scope": "simulated users on BEIR qrels over HTTP, not real traffic",
+  "datasets": [
+    "scifact"
+  ],
+  "dense_datasets": [
+    "scifact"
+  ],
+  "encoder": {
+    "model": "BAAI/bge-small-en-v1.5",
+    "device": "cpu",
+    "search": "exact"
+  },
+  "offline_ranker": "our BM25, k1 = 0.9, b = 0.4, top 10",
+  "click_model": {
+    "cascade": true,
+    "p_click_relevant": 0.7,
+    "p_click_nonrelevant": 0.05,
+    "p_stop": 0.5,
+    "relevance": "BEIR qrels, read by the simulated users only"
+  },
+  "server": "serve under uvicorn, one worker, one request at a time",
+  "features": [
+    "bm25",
+    "bm25_rr",
+    "bm25_b0_rr",
+    "dense",
+    "dense_rr",
+    "title_overlap",
+    "log_len"
+  ],
+  "shown": 10,
+  "train_users": 5000,
+  "test_users": 5000,
+  "seeds": [
+    17,
+    18,
+    19,
+    20,
+    21
+  ],
+  "twin_seeds": [
+    17
+  ],
+  "limit": null,
+  "data": {
+    "scifact": {
+      "docs": 5183,
+      "train_queries": 807,
+      "test_queries": 300,
+      "train_dropped_as_test_text": 2,
+      "train_test_overlap": 0,
+      "train_test_shared_ids": 0,
+      "bm25_reference_ndcg@10": 0.6776773829324201,
+      "dense": {
+        "corpus_from_cache": false,
+        "encode_seconds": 508.111261459
+      },
+      "prepare_seconds": 511.13099856100007
+    }
+  },
+  "runs": [
+    {
+      "dataset": "scifact",
+      "features": "dense",
+      "seed": 17,
+      "log": {
+        "fair_pairs": {
+          "rule": "fair_pairs",
+          "sessions": 5000,
+          "requests": 9513,
+          "errors": 0,
+          "clicks_sent": 4513,
+          "training": {
+            "presentations": 5000,
+            "with_pairs": 5000,
+            "clicks": 4513,
+            "pairs": 1540,
+            "feature_set": "dense",
+            "rule": "fair_pairs",
+            "log_sha256": "4bed862e46df9a05041661849b53464d6c60977f98cb884340c4cec1eaeaeed8",
+            "loss_first_last": [
+              0.6931471805599453,
+              0.5193918924278474
+            ]
+          },
+          "weights": {
+            "bm25": 0.7276057437283792,
+            "bm25_rr": 0.9261388816550645,
+            "bm25_b0_rr": 0.494397330233461,
+            "dense": 0.3754669743618631,
+            "dense_rr": 1.6693945012860507,
+            "title_overlap": 0.3380934656448827,
+            "log_len": -0.012849752767233182
+          },
+          "model": "/tmp/ltr-served-5x7qzxao/scifact/model-17-fair_pairs.json",
+          "model_sha256": "2da1e6745c803590af362e4ea6a2e9f67c85b2898ba180cd291b32e66f9d674f",
+          "seconds": 34.90328683600001
+        },
+        "skip_above": {
+          "rule": "skip_above",
+          "sessions": 5000,
+          "requests": 9503,
+          "errors": 0,
+          "clicks_sent": 4503,
+          "training": {
+            "presentations": 5000,
+            "with_pairs": 0,
+            "clicks": 4503,
+            "pairs": 8727,
+            "feature_set": "dense",
+            "rule": "skip_above",
+            "log_sha256": "bd45efbfbb9498ee690606b09dea54bee14003e0fdb4fa779f6d1c624178be45",
+            "loss_first_last": [
+              0.6931471805599453,
+              0.30067809562708564
+            ]
+          },
+          "weights": {
+            "bm25": -1.9561097018924223,
+            "bm25_rr": -3.609405597918715,
+            "bm25_b0_rr": -2.9405838204118053,
+            "dense": -0.06467394566809993,
+            "dense_rr": 0.6652792108619447,
+            "title_overlap": -0.1381471721062854,
+            "log_len": 0.059258145552293306
+          },
+          "model": "/tmp/ltr-served-5x7qzxao/scifact/model-17-skip_above.json",
+          "model_sha256": "0c6a490bcb9e8825693f3daf24e65c747ecedd1b11997f1066b4b444c7561afd",
+          "seconds": 33.66988525699992
+        }
+      },
+      "test": {
+        "null": {
+          "arm": "null",
+          "pair": [
+            "bm25",
+            "bm25"
+          ],
+          "sessions": 5000,
+          "requests": 9739,
+          "errors": 0,
+          "clicks_sent": 4437,
+          "interleaving": {
+            "queries": 5000,
+            "decided": 3379,
+            "wins_a": 1707,
+            "wins_b": 1672,
+            "ties": 1621,
+            "clicks": 4437,
+            "win_rate_a": 0.5051790470553418,
+            "ci95_low": 0.4883209449158261,
+            "ci95_high": 0.5220371491948574,
+            "ci95_by_query": [
+              0.4878085855210342,
+              0.5218241418527304
+            ]
+          },
+          "model": null,
+          "model_sha256_file": null,
+          "model_sha256_served": null,
+          "ndcg@10_test_bm25": 0.6776773829324201,
+          "seconds": 14.74725992399999
+        },
+        "fair_pairs": {
+          "arm": "fair_pairs",
+          "pair": [
+            "ltr",
+            "bm25"
+          ],
+          "sessions": 5000,
+          "requests": 9843,
+          "errors": 0,
+          "clicks_sent": 4541,
+          "interleaving": {
+            "queries": 5000,
+            "decided": 3437,
+            "wins_a": 1875,
+            "wins_b": 1562,
+            "ties": 1563,
+            "clicks": 4541,
+            "win_rate_a": 0.5455338958393948,
+            "ci95_low": 0.528887204616074,
+            "ci95_high": 0.5621805870627157,
+            "ci95_by_query": [
+              0.516237637993189,
+              0.5740813063972916
+            ]
+          },
+          "model": "/tmp/ltr-served-5x7qzxao/scifact/model-17-fair_pairs.json",
+          "model_sha256_file": "2da1e6745c803590af362e4ea6a2e9f67c85b2898ba180cd291b32e66f9d674f",
+          "model_sha256_served": "2da1e6745c803590af362e4ea6a2e9f67c85b2898ba180cd291b32e66f9d674f",
+          "ndcg@10_test_ltr": 0.7220745236077585,
+          "seconds": 23.299642596000012
+        },
+        "skip_above": {
+          "arm": "skip_above",
+          "pair": [
+            "ltr",
+            "bm25"
+          ],
+          "sessions": 5000,
+          "requests": 9657,
+          "errors": 0,
+          "clicks_sent": 4355,
+          "interleaving": {
+            "queries": 5000,
+            "decided": 3379,
+            "wins_a": 582,
+            "wins_b": 2797,
+            "ties": 1621,
+            "clicks": 4355,
+            "win_rate_a": 0.17224030778336785,
+            "ci95_low": 0.15950875106314888,
+            "ci95_high": 0.18497186450358682,
+            "ci95_by_query": [
+              0.15121969977459718,
+              0.19634747495586166
+            ]
+          },
+          "model": "/tmp/ltr-served-5x7qzxao/scifact/model-17-skip_above.json",
+          "model_sha256_file": "0c6a490bcb9e8825693f3daf24e65c747ecedd1b11997f1066b4b444c7561afd",
+          "model_sha256_served": "0c6a490bcb9e8825693f3daf24e65c747ecedd1b11997f1066b4b444c7561afd",
+          "ndcg@10_test_ltr": 0.023807369183331567,
+          "seconds": 22.984864183000013
+        }
+      },
+      "in_process": {
+        "count_mismatches": 0,
+        "max_abs_weight_diff": 0.0,
+        "query_win_mismatches": 0,
+        "mismatches": 0
+      }
+    },
+    {
+      "dataset": "scifact",
+      "features": "dense",
+      "seed": 18,
+      "log": {
+        "fair_pairs": {
+          "rule": "fair_pairs",
+          "sessions": 5000,
+          "requests": 9527,
+          "errors": 0,
+          "clicks_sent": 4527,
+          "training": {
+            "presentations": 5000,
+            "with_pairs": 5000,
+            "clicks": 4527,
+            "pairs": 1532,
+            "feature_set": "dense",
+            "rule": "fair_pairs",
+            "log_sha256": "e23abda236d54b20a3b90dac35834742338702091a987be74fcdd10585d7319a",
+            "loss_first_last": [
+              0.6931471805599453,
+              0.5265435356546567
+            ]
+          },
+          "weights": {
+            "bm25": 0.6299778330756196,
+            "bm25_rr": 0.6955655144409184,
+            "bm25_b0_rr": 0.36013304933640816,
+            "dense": 0.40684654999278236,
+            "dense_rr": 1.7557491288579357,
+            "title_overlap": 0.01590080013829135,
+            "log_len": -0.044688567463223604
+          },
+          "model": "/tmp/ltr-served-5x7qzxao/scifact/model-18-fair_pairs.json",
+          "model_sha256": "06c939523d5afe99b9d2e3fdd12765c08bf227287181edcb8af3bd30b7ce278a",
+          "seconds": 34.189584513
+        },
+        "skip_above": {
+          "rule": "skip_above",
+          "sessions": 5000,
+          "requests": 9474,
+          "errors": 0,
+          "clicks_sent": 4474,
+          "training": {
+            "presentations": 5000,
+            "with_pairs": 0,
+            "clicks": 4474,
+            "pairs": 8968,
+            "feature_set": "dense",
+            "rule": "skip_above",
+            "log_sha256": "aac6a01432a6d6c25f17547a0b2f060f4a082b5b19d3c46199324df0e0ba6225",
+            "loss_first_last": [
+              0.6931471805599453,
+              0.30556721211360915
+            ]
+          },
+          "weights": {
+            "bm25": -1.9488031126870375,
+            "bm25_rr": -3.6180323362172992,
+            "bm25_b0_rr": -2.9482154896528687,
+            "dense": 0.06177050759292757,
+            "dense_rr": 0.5316397521891574,
+            "title_overlap": -0.17120613430837905,
+            "log_len": 0.05837175728344518
+          },
+          "model": "/tmp/ltr-served-5x7qzxao/scifact/model-18-skip_above.json",
+          "model_sha256": "de20c7355b465a0ebec175d4695e970921b5d8ec993f637df93cda7748d7e17a",
+          "seconds": 32.81909151299999
+        }
+      },
+      "test": {
+        "null": {
+          "arm": "null",
+          "pair": [
+            "bm25",
+            "bm25"
+          ],
+          "sessions": 5000,
+          "requests": 9797,
+          "errors": 0,
+          "clicks_sent": 4495,
+          "interleaving": {
+            "queries": 5000,
+            "decided": 3417,
+            "wins_a": 1710,
+            "wins_b": 1707,
+            "ties": 1583,
+            "clicks": 4495,
+            "win_rate_a": 0.5004389815627743,
+            "ci95_low": 0.4836739869228959,
+            "ci95_high": 0.5172039762026527,
+            "ci95_by_query": [
+              0.48399882375163134,
+              0.5168254114919177
+            ]
+          },
+          "model": null,
+          "model_sha256_file": null,
+          "model_sha256_served": null,
+          "ndcg@10_test_bm25": 0.6776773829324201,
+          "seconds": 13.039355088999969
+        },
+        "fair_pairs": {
+          "arm": "fair_pairs",
+          "pair": [
+            "ltr",
+            "bm25"
+          ],
+          "sessions": 5000,
+          "requests": 9992,
+          "errors": 0,
+          "clicks_sent": 4690,
+          "interleaving": {
+            "queries": 5000,
+            "decided": 3496,
+            "wins_a": 1855,
+            "wins_b": 1641,
+            "ties": 1504,
+            "clicks": 4690,
+            "win_rate_a": 0.5306064073226545,
+            "ci95_low": 0.514062991616617,
+            "ci95_high": 0.5471498230286921,
+            "ci95_by_query": [
+              0.4990089768189165,
+              0.5600280242552884
+            ]
+          },
+          "model": "/tmp/ltr-served-5x7qzxao/scifact/model-18-fair_pairs.json",
+          "model_sha256_file": "06c939523d5afe99b9d2e3fdd12765c08bf227287181edcb8af3bd30b7ce278a",
+          "model_sha256_served": "06c939523d5afe99b9d2e3fdd12765c08bf227287181edcb8af3bd30b7ce278a",
+          "ndcg@10_test_ltr": 0.7292565368132575,
+          "seconds": 21.382972295999934
+        },
+        "skip_above": {
+          "arm": "skip_above",
+          "pair": [
+            "ltr",
+            "bm25"
+          ],
+          "sessions": 5000,
+          "requests": 9709,
+          "errors": 0,
+          "clicks_sent": 4407,
+          "interleaving": {
+            "queries": 5000,
+            "decided": 3385,
+            "wins_a": 577,
+            "wins_b": 2808,
+            "ties": 1615,
+            "clicks": 4407,
+            "win_rate_a": 0.17045790251107829,
+            "ci95_low": 0.15779000561100717,
+            "ci95_high": 0.1831257994111494,
+            "ci95_by_query": [
+              0.15012559637283113,
+              0.19297557337923893
+            ]
+          },
+          "model": "/tmp/ltr-served-5x7qzxao/scifact/model-18-skip_above.json",
+          "model_sha256_file": "de20c7355b465a0ebec175d4695e970921b5d8ec993f637df93cda7748d7e17a",
+          "model_sha256_served": "de20c7355b465a0ebec175d4695e970921b5d8ec993f637df93cda7748d7e17a",
+          "ndcg@10_test_ltr": 0.02408656359349275,
+          "seconds": 20.74150625499999
+        }
+      }
+    },
+    {
+      "dataset": "scifact",
+      "features": "dense",
+      "seed": 19,
+      "log": {
+        "fair_pairs": {
+          "rule": "fair_pairs",
+          "sessions": 5000,
+          "requests": 9527,
+          "errors": 0,
+          "clicks_sent": 4527,
+          "training": {
+            "presentations": 5000,
+            "with_pairs": 5000,
+            "clicks": 4527,
+            "pairs": 1598,
+            "feature_set": "dense",
+            "rule": "fair_pairs",
+            "log_sha256": "474cceb4dd998234e11ec06c028ce99d9e159cd771b8879103df90a09f10b931",
+            "loss_first_last": [
+              0.6931471805599453,
+              0.5159585807894529
+            ]
+          },
+          "weights": {
+            "bm25": 0.7435052826871303,
+            "bm25_rr": 0.7821067660452481,
+            "bm25_b0_rr": 0.679410649256487,
+            "dense": 0.4219234395171187,
+            "dense_rr": 1.6101669071936953,
+            "title_overlap": 0.07387520518523481,
+            "log_len": 0.011386056716209274
+          },
+          "model": "/tmp/ltr-served-5x7qzxao/scifact/model-19-fair_pairs.json",
+          "model_sha256": "f76948de53524882ddaa375fca16b0de9f0c414dfbca9c6f4211b34734b8deb3",
+          "seconds": 32.35768882799994
+        },
+        "skip_above": {
+          "rule": "skip_above",
+          "sessions": 5000,
+          "requests": 9578,
+          "errors": 0,
+          "clicks_sent": 4578,
+          "training": {
+            "presentations": 5000,
+            "with_pairs": 0,
+            "clicks": 4578,
+            "pairs": 9074,
+            "feature_set": "dense",
+            "rule": "skip_above",
+            "log_sha256": "164c0c61e27f6ccb942e6777b7ad92ed495f55c91de18430eb7c91a797f869ad",
+            "loss_first_last": [
+              0.6931471805599453,
+              0.30504054501748323
+            ]
+          },
+          "weights": {
+            "bm25": -1.9571363444831755,
+            "bm25_rr": -3.5994508584577014,
+            "bm25_b0_rr": -2.925429092861868,
+            "dense": -0.04628318068168113,
+            "dense_rr": 0.7222451551897926,
+            "title_overlap": -0.24473192771938135,
+            "log_len": 0.010581803870880402
+          },
+          "model": "/tmp/ltr-served-5x7qzxao/scifact/model-19-skip_above.json",
+          "model_sha256": "018ac76a3d4e664e52cdccbcc4c8791099e4ce148d02bf274cc4b23161d5c1f7",
+          "seconds": 32.835133159000065
+        }
+      },
+      "test": {
+        "null": {
+          "arm": "null",
+          "pair": [
+            "bm25",
+            "bm25"
+          ],
+          "sessions": 5000,
+          "requests": 9681,
+          "errors": 0,
+          "clicks_sent": 4379,
+          "interleaving": {
+            "queries": 5000,
+            "decided": 3350,
+            "wins_a": 1632,
+            "wins_b": 1718,
+            "ties": 1650,
+            "clicks": 4379,
+            "win_rate_a": 0.4871641791044776,
+            "ci95_low": 0.4702379381986933,
+            "ci95_high": 0.5040904200102619,
+            "ci95_by_query": [
+              0.46895995071976326,
+              0.5040079334920359
+            ]
+          },
+          "model": null,
+          "model_sha256_file": null,
+          "model_sha256_served": null,
+          "ndcg@10_test_bm25": 0.6776773829324201,
+          "seconds": 13.216855832999954
+        },
+        "fair_pairs": {
+          "arm": "fair_pairs",
+          "pair": [
+            "ltr",
+            "bm25"
+          ],
+          "sessions": 5000,
+          "requests": 9843,
+          "errors": 0,
+          "clicks_sent": 4541,
+          "interleaving": {
+            "queries": 5000,
+            "decided": 3484,
+            "wins_a": 1933,
+            "wins_b": 1551,
+            "ties": 1516,
+            "clicks": 4541,
+            "win_rate_a": 0.5548220436280138,
+            "ci95_low": 0.538319128058846,
+            "ci95_high": 0.5713249591971816,
+            "ci95_by_query": [
+              0.5292259434144179,
+              0.5822162372517096
+            ]
+          },
+          "model": "/tmp/ltr-served-5x7qzxao/scifact/model-19-fair_pairs.json",
+          "model_sha256_file": "f76948de53524882ddaa375fca16b0de9f0c414dfbca9c6f4211b34734b8deb3",
+          "model_sha256_served": "f76948de53524882ddaa375fca16b0de9f0c414dfbca9c6f4211b34734b8deb3",
+          "ndcg@10_test_ltr": 0.7240211950829228,
+          "seconds": 21.526937289999978
+        },
+        "skip_above": {
+          "arm": "skip_above",
+          "pair": [
+            "ltr",
+            "bm25"
+          ],
+          "sessions": 5000,
+          "requests": 9738,
+          "errors": 0,
+          "clicks_sent": 4436,
+          "interleaving": {
+            "queries": 5000,
+            "decided": 3354,
+            "wins_a": 592,
+            "wins_b": 2762,
+            "ties": 1646,
+            "clicks": 4436,
+            "win_rate_a": 0.1765056648777579,
+            "ci95_low": 0.16360285867153374,
+            "ci95_high": 0.18940847108398207,
+            "ci95_by_query": [
+              0.1539978091479575,
+              0.19954233080640224
+            ]
+          },
+          "model": "/tmp/ltr-served-5x7qzxao/scifact/model-19-skip_above.json",
+          "model_sha256_file": "018ac76a3d4e664e52cdccbcc4c8791099e4ce148d02bf274cc4b23161d5c1f7",
+          "model_sha256_served": "018ac76a3d4e664e52cdccbcc4c8791099e4ce148d02bf274cc4b23161d5c1f7",
+          "ndcg@10_test_ltr": 0.02395632182267826,
+          "seconds": 21.364312858000062
+        }
+      }
+    },
+    {
+      "dataset": "scifact",
+      "features": "dense",
+      "seed": 20,
+      "log": {
+        "fair_pairs": {
+          "rule": "fair_pairs",
+          "sessions": 5000,
+          "requests": 9516,
+          "errors": 0,
+          "clicks_sent": 4516,
+          "training": {
+            "presentations": 5000,
+            "with_pairs": 5000,
+            "clicks": 4516,
+            "pairs": 1536,
+            "feature_set": "dense",
+            "rule": "fair_pairs",
+            "log_sha256": "b837e2fbb5b2660af2a45f6a65da761ad0aea700933751c01208e056f92c8606",
+            "loss_first_last": [
+              0.6931471805599453,
+              0.5012842552663704
+            ]
+          },
+          "weights": {
+            "bm25": 0.7036558202727204,
+            "bm25_rr": 0.7175023281096655,
+            "bm25_b0_rr": 0.5312575281083449,
+            "dense": 0.615208138274118,
+            "dense_rr": 1.8746222431557196,
+            "title_overlap": 0.2646187421615896,
+            "log_len": 0.06814062874937796
+          },
+          "model": "/tmp/ltr-served-5x7qzxao/scifact/model-20-fair_pairs.json",
+          "model_sha256": "2564421883230b0f46cc8fc5fdfc975cf49e333a0a259c539f87ab162f235b45",
+          "seconds": 33.43000773400013
+        },
+        "skip_above": {
+          "rule": "skip_above",
+          "sessions": 5000,
+          "requests": 9574,
+          "errors": 0,
+          "clicks_sent": 4574,
+          "training": {
+            "presentations": 5000,
+            "with_pairs": 0,
+            "clicks": 4574,
+            "pairs": 8766,
+            "feature_set": "dense",
+            "rule": "skip_above",
+            "log_sha256": "dd9300a1ea27f795012cf5839570a8510d7486ecbea866e7676ab1e7b24d67e7",
+            "loss_first_last": [
+              0.6931471805599453,
+              0.30566652487294427
+            ]
+          },
+          "weights": {
+            "bm25": -1.970902762724652,
+            "bm25_rr": -3.6453037485818,
+            "bm25_b0_rr": -2.8966423784128237,
+            "dense": 0.00944923730046494,
+            "dense_rr": 0.5258872351993906,
+            "title_overlap": -0.006942397032328939,
+            "log_len": 0.07668172379285614
+          },
+          "model": "/tmp/ltr-served-5x7qzxao/scifact/model-20-skip_above.json",
+          "model_sha256": "37284d744f7567f874e3383aa5f7adb0fada3ad404d9e84ba970e455907480b7",
+          "seconds": 32.93183675099999
+        }
+      },
+      "test": {
+        "null": {
+          "arm": "null",
+          "pair": [
+            "bm25",
+            "bm25"
+          ],
+          "sessions": 5000,
+          "requests": 9731,
+          "errors": 0,
+          "clicks_sent": 4429,
+          "interleaving": {
+            "queries": 5000,
+            "decided": 3318,
+            "wins_a": 1709,
+            "wins_b": 1609,
+            "ties": 1682,
+            "clicks": 4429,
+            "win_rate_a": 0.5150693188667872,
+            "ci95_low": 0.4980637739720491,
+            "ci95_high": 0.5320748637615252,
+            "ci95_by_query": [
+              0.4988993850551197,
+              0.5318350355029959
+            ]
+          },
+          "model": null,
+          "model_sha256_file": null,
+          "model_sha256_served": null,
+          "ndcg@10_test_bm25": 0.6776773829324201,
+          "seconds": 12.95903961199997
+        },
+        "fair_pairs": {
+          "arm": "fair_pairs",
+          "pair": [
+            "ltr",
+            "bm25"
+          ],
+          "sessions": 5000,
+          "requests": 9834,
+          "errors": 0,
+          "clicks_sent": 4532,
+          "interleaving": {
+            "queries": 5000,
+            "decided": 3429,
+            "wins_a": 1865,
+            "wins_b": 1564,
+            "ties": 1571,
+            "clicks": 4532,
+            "win_rate_a": 0.5438903470399533,
+            "ci95_low": 0.5272193092441548,
+            "ci95_high": 0.5605613848357518,
+            "ci95_by_query": [
+              0.5159588131286131,
+              0.5719304940320198
+            ]
+          },
+          "model": "/tmp/ltr-served-5x7qzxao/scifact/model-20-fair_pairs.json",
+          "model_sha256_file": "2564421883230b0f46cc8fc5fdfc975cf49e333a0a259c539f87ab162f235b45",
+          "model_sha256_served": "2564421883230b0f46cc8fc5fdfc975cf49e333a0a259c539f87ab162f235b45",
+          "ndcg@10_test_ltr": 0.7310093760842149,
+          "seconds": 21.663627181000038
+        },
+        "skip_above": {
+          "arm": "skip_above",
+          "pair": [
+            "ltr",
+            "bm25"
+          ],
+          "sessions": 5000,
+          "requests": 9568,
+          "errors": 0,
+          "clicks_sent": 4266,
+          "interleaving": {
+            "queries": 5000,
+            "decided": 3340,
+            "wins_a": 626,
+            "wins_b": 2714,
+            "ties": 1660,
+            "clicks": 4266,
+            "win_rate_a": 0.18742514970059881,
+            "ci95_low": 0.17419001214407095,
+            "ci95_high": 0.20066028725712667,
+            "ci95_by_query": [
+              0.1620514153041068,
+              0.21297560694267226
+            ]
+          },
+          "model": "/tmp/ltr-served-5x7qzxao/scifact/model-20-skip_above.json",
+          "model_sha256_file": "37284d744f7567f874e3383aa5f7adb0fada3ad404d9e84ba970e455907480b7",
+          "model_sha256_served": "37284d744f7567f874e3383aa5f7adb0fada3ad404d9e84ba970e455907480b7",
+          "ndcg@10_test_ltr": 0.023569408008033598,
+          "seconds": 21.588753025000187
+        }
+      }
+    },
+    {
+      "dataset": "scifact",
+      "features": "dense",
+      "seed": 21,
+      "log": {
+        "fair_pairs": {
+          "rule": "fair_pairs",
+          "sessions": 5000,
+          "requests": 9451,
+          "errors": 0,
+          "clicks_sent": 4451,
+          "training": {
+            "presentations": 5000,
+            "with_pairs": 5000,
+            "clicks": 4451,
+            "pairs": 1510,
+            "feature_set": "dense",
+            "rule": "fair_pairs",
+            "log_sha256": "17692e41f66a11380bfd836376a4bc95fbb5f7f5d98845a7ccbd19dd2150f864",
+            "loss_first_last": [
+              0.6931471805599454,
+              0.5118788615898318
+            ]
+          },
+          "weights": {
+            "bm25": 0.6955519337131432,
+            "bm25_rr": 0.7237182059183909,
+            "bm25_b0_rr": 0.7018657624734052,
+            "dense": 0.5284499008513217,
+            "dense_rr": 1.7281613770489148,
+            "title_overlap": -0.07312016828051292,
+            "log_len": 0.030319959440258355
+          },
+          "model": "/tmp/ltr-served-5x7qzxao/scifact/model-21-fair_pairs.json",
+          "model_sha256": "7334b0502b617ecf80706d658bd54b647fa8ce3a0623d97fce3e42fa728302db",
+          "seconds": 33.9838567459999
+        },
+        "skip_above": {
+          "rule": "skip_above",
+          "sessions": 5000,
+          "requests": 9533,
+          "errors": 0,
+          "clicks_sent": 4533,
+          "training": {
+            "presentations": 5000,
+            "with_pairs": 0,
+            "clicks": 4533,
+            "pairs": 8765,
+            "feature_set": "dense",
+            "rule": "skip_above",
+            "log_sha256": "fe3fa7eed1de4b5e37927a1763bcaa1ccbf393e9e3ff8fa88971e4008d360807",
+            "loss_first_last": [
+              0.6931471805599453,
+              0.3056124884064905
+            ]
+          },
+          "weights": {
+            "bm25": -1.9562914029299239,
+            "bm25_rr": -3.608728653804654,
+            "bm25_b0_rr": -2.934032274775877,
+            "dense": -0.1152586018488421,
+            "dense_rr": 0.5567518299415526,
+            "title_overlap": -0.2553214241716101,
+            "log_len": 0.06823876657683624
+          },
+          "model": "/tmp/ltr-served-5x7qzxao/scifact/model-21-skip_above.json",
+          "model_sha256": "7ce2a89de92aabd030ca9f76bc12b55cd8ffffeb4ad8756979bb750d32a77960",
+          "seconds": 31.67186823300017
+        }
+      },
+      "test": {
+        "null": {
+          "arm": "null",
+          "pair": [
+            "bm25",
+            "bm25"
+          ],
+          "sessions": 5000,
+          "requests": 9794,
+          "errors": 0,
+          "clicks_sent": 4492,
+          "interleaving": {
+            "queries": 5000,
+            "decided": 3452,
+            "wins_a": 1699,
+            "wins_b": 1753,
+            "ties": 1548,
+            "clicks": 4492,
+            "win_rate_a": 0.4921784472769409,
+            "ci95_low": 0.4755006942504184,
+            "ci95_high": 0.5088562003034633,
+            "ci95_by_query": [
+              0.47559536256554735,
+              0.5082545995553357
+            ]
+          },
+          "model": null,
+          "model_sha256_file": null,
+          "model_sha256_served": null,
+          "ndcg@10_test_bm25": 0.6776773829324201,
+          "seconds": 12.719951130000027
+        },
+        "fair_pairs": {
+          "arm": "fair_pairs",
+          "pair": [
+            "ltr",
+            "bm25"
+          ],
+          "sessions": 5000,
+          "requests": 9827,
+          "errors": 0,
+          "clicks_sent": 4525,
+          "interleaving": {
+            "queries": 5000,
+            "decided": 3453,
+            "wins_a": 1924,
+            "wins_b": 1529,
+            "ties": 1547,
+            "clicks": 4525,
+            "win_rate_a": 0.5571966406023747,
+            "ci95_low": 0.5406287399997439,
+            "ci95_high": 0.5737645412050055,
+            "ci95_by_query": [
+              0.531092055472705,
+              0.5866163570179546
+            ]
+          },
+          "model": "/tmp/ltr-served-5x7qzxao/scifact/model-21-fair_pairs.json",
+          "model_sha256_file": "7334b0502b617ecf80706d658bd54b647fa8ce3a0623d97fce3e42fa728302db",
+          "model_sha256_served": "7334b0502b617ecf80706d658bd54b647fa8ce3a0623d97fce3e42fa728302db",
+          "ndcg@10_test_ltr": 0.7294032746955547,
+          "seconds": 20.604709644000195
+        },
+        "skip_above": {
+          "arm": "skip_above",
+          "pair": [
+            "ltr",
+            "bm25"
+          ],
+          "sessions": 5000,
+          "requests": 9630,
+          "errors": 0,
+          "clicks_sent": 4328,
+          "interleaving": {
+            "queries": 5000,
+            "decided": 3412,
+            "wins_a": 591,
+            "wins_b": 2821,
+            "ties": 1588,
+            "clicks": 4328,
+            "win_rate_a": 0.17321219226260257,
+            "ci95_low": 0.1605141192138079,
+            "ci95_high": 0.18591026531139723,
+            "ci95_by_query": [
+              0.15070812567572742,
+              0.19954348158900442
+            ]
+          },
+          "model": "/tmp/ltr-served-5x7qzxao/scifact/model-21-skip_above.json",
+          "model_sha256_file": "7ce2a89de92aabd030ca9f76bc12b55cd8ffffeb4ad8756979bb750d32a77960",
+          "model_sha256_served": "7ce2a89de92aabd030ca9f76bc12b55cd8ffffeb4ad8756979bb750d32a77960",
+          "ndcg@10_test_ltr": 0.023352900698337863,
+          "seconds": 20.680158554999934
+        }
+      }
+    }
+  ],
+  "summary": {
+    "arms": [
+      {
+        "dataset": "scifact",
+        "arm": "null",
+        "seeds": 5,
+        "win_rate": {
+          "median": 0.5004389815627743,
+          "min": 0.4871641791044776,
+          "max": 0.5150693188667872
+        },
+        "decided": {
+          "median": 3379,
+          "min": 3318,
+          "max": 3452
+        },
+        "by_query_interval_above_half": 0,
+        "by_query_interval_below_half": 0,
+        "interval_excludes_half": 0,
+        "ndcg@10": {
+          "median": 0.6776773829324201,
+          "min": 0.6776773829324201,
+          "max": 0.6776773829324201
+        }
+      },
+      {
+        "dataset": "scifact",
+        "arm": "fair_pairs",
+        "seeds": 5,
+        "win_rate": {
+          "median": 0.5455338958393948,
+          "min": 0.5306064073226545,
+          "max": 0.5571966406023747
+        },
+        "decided": {
+          "median": 3453,
+          "min": 3429,
+          "max": 3496
+        },
+        "by_query_interval_above_half": 4,
+        "by_query_interval_below_half": 0,
+        "interval_excludes_half": 5,
+        "ndcg@10": {
+          "median": 0.7292565368132575,
+          "min": 0.7220745236077585,
+          "max": 0.7310093760842149
+        }
+      },
+      {
+        "dataset": "scifact",
+        "arm": "skip_above",
+        "seeds": 5,
+        "win_rate": {
+          "median": 0.17321219226260257,
+          "min": 0.17045790251107829,
+          "max": 0.18742514970059881
+        },
+        "decided": {
+          "median": 3379,
+          "min": 3340,
+          "max": 3412
+        },
+        "by_query_interval_above_half": 0,
+        "by_query_interval_below_half": 5,
+        "interval_excludes_half": 5,
+        "ndcg@10": {
+          "median": 0.023807369183331567,
+          "min": 0.023352900698337863,
+          "max": 0.02408656359349275
+        }
+      }
+    ],
+    "requests": 241579,
+    "errors": 0
+  }
+}

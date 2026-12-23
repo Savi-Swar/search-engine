@@ -9862,3 +9862,130 @@ near = "about half the demo's 1,999,486;"
 text = "1,999,486"
 expr = "J('freshness')['base_docs']"
 fmt = ","
+
+# -- ltr_served, the click-trained ranker served (results/ltr_served.json, _outcome.json) --
+
+[[n]]
+near = "show the offline top 10 to the simulated"
+text = "10"
+expr = "J('ltr_served')['shown']"
+
+[[n]]
+near = "Dense features, 5,000 training and"
+text = "5,000"
+expr = "J('ltr_served')['train_users']"
+fmt = ","
+
+[[n]]
+near = "training and 5,000 test simulated users per phase"
+text = "5,000"
+expr = "J('ltr_served')['test_users']"
+fmt = ","
+
+[[n]]
+near = "The 15 claims were frozen before the run"
+text = "15"
+expr = "J('ltr_served_outcome')['of']"
+
+[[n]]
+near = "changes no claim), and all 15 held"
+text = "15"
+expr = "J('ltr_served_outcome')['held']"
+
+[[n]]
+near = "win rate was 0.581 on NFCorpus"
+text = "0.581"
+expr = "[x for x in J('ltr_served_outcome')['summary']['arms'] if x['dataset'] == 'nfcorpus' and x['arm'] == 'fair_pairs'][0]['win_rate']['median']"
+fmt = ".3f"
+
+[[n]]
+near = "on NFCorpus and 0.546 on SciFact"
+text = "0.546"
+expr = "[x for x in J('ltr_served_outcome')['summary']['arms'] if x['dataset'] == 'scifact' and x['arm'] == 'fair_pairs'][0]['win_rate']['median']"
+fmt = ".3f"
+
+[[n]]
+near = "SciFact, 0.0138 and 0.0048 from"
+text = "0.0138"
+expr = "[c for c in J('ltr_served_outcome')['claims'] if c['id'] == 'near_sim_nfcorpus'][0]['value']"
+fmt = ".4f"
+
+[[n]]
+near = "0.0138 and 0.0048 from the in-process"
+text = "0.0048"
+expr = "[c for c in J('ltr_served_outcome')['claims'] if c['id'] == 'near_sim_scifact'][0]['value']"
+fmt = ".4f"
+
+[[n]]
+near = "frozen bounds of 0.0326 and 0.0159"
+text = "0.0326"
+expr = "[c for c in J('ltr_served_prediction')['claims'] if c['id'] == 'near_sim_nfcorpus'][0]['bound']"
+fmt = ".4f"
+
+[[n]]
+near = "bounds of 0.0326 and 0.0159, and"
+text = "0.0159"
+expr = "[c for c in J('ltr_served_prediction')['claims'] if c['id'] == 'near_sim_scifact'][0]['bound']"
+fmt = ".4f"
+
+[[n]]
+near = "and in 9 of its 10 runs"
+text = "9"
+expr = "sum(x['by_query_interval_above_half'] for x in J('ltr_served_outcome')['summary']['arms'] if x['arm'] == 'fair_pairs')"
+
+[[n]]
+near = "in 9 of its 10 runs the by-query"
+text = "10"
+expr = "sum(x['seeds'] for x in J('ltr_served_outcome')['summary']['arms'] if x['arm'] == 'fair_pairs')"
+
+[[n]]
+near = "offline ranker was at least 0.041"
+text = "0.041"
+# a lower bound, so rounded down
+expr = "math.floor(1000 * [c for c in J('ltr_served_outcome')['claims'] if c['id'] == 'ndcg_gain'][0]['value']) / 1000"
+fmt = ".3f"
+
+[[n]]
+near = "stayed within 0.0024 of one half"
+text = "0.0024"
+# an upper bound, so rounded up
+expr = "math.ceil(10000 * [c for c in J('ltr_served_outcome')['claims'] if c['id'] == 'null_centred'][0]['value']) / 10000"
+fmt = ".4f"
+
+[[n]]
+near = "and 2 of its 10 runs had an interval"
+text = "2"
+expr = "[c for c in J('ltr_served_outcome')['claims'] if c['id'] == 'null_intervals'][0]['value']"
+
+[[n]]
+near = "2 of its 10 runs had an interval"
+text = "10"
+expr = "sum(x['seeds'] for x in J('ltr_served_outcome')['summary']['arms'] if x['arm'] == 'null')"
+
+[[n]]
+near = "(medians 0.280 and 0.173)"
+text = "0.280"
+expr = "[x for x in J('ltr_served_outcome')['summary']['arms'] if x['dataset'] == 'nfcorpus' and x['arm'] == 'skip_above'][0]['win_rate']['median']"
+fmt = ".3f"
+
+[[n]]
+near = "0.280 and 0.173)"
+text = "0.173"
+expr = "[x for x in J('ltr_served_outcome')['summary']['arms'] if x['dataset'] == 'scifact' and x['arm'] == 'skip_above'][0]['win_rate']['median']"
+fmt = ".3f"
+
+[[n]]
+near = "All 507,825 requests got a 200"
+text = "507,825"
+expr = "J('ltr_served_outcome')['summary']['requests']"
+fmt = ","
+
+[[n]]
+near = "requests got a 200, every test server"
+kind = "definition"
+reason = "HTTP status 200, a success"
+
+[[n]]
+near = "The 55% bar in the roadmap is about real clicks"
+kind = "target"
+reason = "the roadmap's interleaving win-rate bar"

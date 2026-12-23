@@ -1,0 +1,178 @@
+{
+ "prediction": "results/ltr_served_prediction.json",
+ "prediction_sha256": "253fbcfed9f63807f569b83a1bce3ba4a62328aea0ed27124f1415b5c5d8bd76",
+ "dated": "2026-12-23",
+ "written": "2026-12-23, after the prediction was frozen and pushed (4444e93) and before any scored run. The frozen file is not edited; this addendum is read with it.",
+ "changes_no_claim": "Nothing here changes a claim, a comparison, a bound, the row decision (met_if_all_hold) or either command. It changes the offload time limit of each job, records the job-length exception, corrects one stale sentence and states how a claim with no value is scored.",
+ "job_length_exception": {
+  "rule": "offload jobs are kept to about 10 minutes",
+  "exception": "each of the two jobs (one per dataset) runs longer: about 26 minutes for SciFact and 31 for NFCorpus at the measured costs below, up to 41 and 54 at the pessimistic ones",
+  "why": "a part cannot get under 10 minutes: every part pays the install (43 s measured) and its dataset's corpus encode (506 s for SciFact, measured in the smoke below; 351 s for NFCorpus, from ltr_sim's job), so a SciFact part is over 9 minutes before its first simulated user; and merge refuses one dataset in two parts. So the plan stays one job per dataset.",
+  "safeguards": "the harness rewrites its results file after every phase (and records phase 'running' until the end), and offload keeps the partial output when a job hits its time limit, so a job that runs out of time leaves every finished phase on disk; the scorer then calls no claim that reads the unfinished dataset (not_called) and the row is not called."
+ },
+ "time_limit": {
+  "replaces": "-t 65",
+  "now": "-t 120",
+  "jobs": "one runner job per dataset, each command on its own offload run with -t 120 (over twice the pessimistic 54-minute NFCorpus estimate below); the two results files are joined by the merge command and scored together",
+  "why": "Verifier 2 read the frozen estimate's top as 36 to 38 minutes (dense server starts of about 10 s, lexical requests up to about 3.4 ms) and proposed -t 80. The dense smoke below measured a per-query encode on a server's cache miss at 28.2 ms on average (p90 32.5 ms), against the frozen reasoning's assumed 10 to 20 ms, and every log server misses each train query it is sent once: about 25,900 misses per NFCorpus job. With every cost at 1.5 times its measured p90 (server start at 1.5 times its maximum), the encode 1.2 times its measured time and a 2-minute install, NFCorpus comes to 54.1 minutes, so -t 80 is under twice it; -t 120 is 2.2 times it. The jobs end when their work does, so a higher limit costs nothing on a run that finishes."
+ },
+ "job_estimate": {
+  "measured_on": "offload 51412561890 at 39ee41fafb96513c66d6eff791ebb7334d288bf9, AMD EPYC 7763, one runner, structure and costs only (see smoke)",
+  "measured": {
+   "install_s": 43,
+   "encode_s": {
+    "scifact": 506.4,
+    "nfcorpus_from_ltr_sim": 351
+   },
+   "server_start_s": {
+    "lexical": [
+     1.25,
+     1.04,
+     1.04
+    ],
+    "dense": [
+     12.66,
+     12.66,
+     12.66
+    ],
+    "dense_fairpairs_log": [
+     12.66,
+     12.46,
+     12.66
+    ],
+    "dense_ltr_model": [
+     12.46,
+     12.66,
+     12.66
+    ]
+   },
+   "request_ms": {
+    "lexical_search": {
+     "mean": 0.96,
+     "p90": 1.03,
+     "max": 1.2
+    },
+    "dense_log_search_cache_miss": {
+     "mean": 27.42,
+     "p90": 31.05,
+     "max": 37.5
+    },
+    "dense_log_search_cache_hit": {
+     "mean": 1.26,
+     "p90": 1.31,
+     "max": 1.6
+    },
+    "dense_null_bm25_bm25": {
+     "mean": 1.38,
+     "p90": 1.57,
+     "max": 1.9
+    },
+    "dense_ltr_bm25_cache_miss": {
+     "mean": 28.2,
+     "p90": 32.53,
+     "max": 42.7
+    },
+    "dense_ltr_bm25_cache_hit": {
+     "mean": 1.52,
+     "p90": 1.6,
+     "max": 1.8
+    },
+    "click": {
+     "mean": 0.78,
+     "max": 1.14
+    }
+   },
+   "clicks_per_session": {
+    "log": 0.957,
+    "test_ltr": 0.957,
+    "null": 0.837
+   }
+  },
+  "inputs": {
+   "central": {
+    "server_start_s": 12.66,
+    "miss_ms": 28.2,
+    "search_ms": 1.52,
+    "click_ms": 0.78,
+    "install_s": 43,
+    "encode_factor": 1.0,
+    "misses": "expected distinct train queries in 5,000 visits"
+   },
+   "pessimistic": {
+    "server_start_s": 18.99,
+    "miss_ms": 48.795,
+    "search_ms": 2.4,
+    "click_ms": 1.71,
+    "install_s": 120,
+    "encode_factor": 1.2,
+    "misses": "every train query"
+   },
+   "queries": {
+    "scifact": {
+     "train": 807,
+     "test": 300
+    },
+    "nfcorpus": {
+     "train": 2586,
+     "test": 323
+    }
+   },
+   "seeds": 5,
+   "users_per_phase": 5000,
+   "servers_per_seed": 5
+  },
+  "model": "per job: install + encode x factor + 5 seeds x (5 server starts + compute) + the in-process twin of the first seed (its compute again, without servers). compute = 2 log phases + 2 ltr test phases + the null phase; a log phase = misses x miss + (users - misses) x search + users x clicks x click; an ltr test phase = test queries x miss + (users - test queries) x search + users x clicks x click + (test queries + 2) x search (the nDCG pass, /health and /interleaving); the null phase has no misses. Checked against the smoke: with the central inputs and the smoke's 300 sessions it gives 20.0 s for a log phase (measured 20.0 and 20.1) and 13.8 s for the null phase (measured 13.8).",
+  "minutes": {
+   "scifact": {
+    "central": 26.1,
+    "pessimistic": 40.5
+   },
+   "nfcorpus": {
+    "central": 31.1,
+    "pessimistic": 54.1
+   }
+  },
+  "against_frozen": "the frozen estimates were 23 (17 to 30) and 24 (18 to 32) minutes; the measured central ones fall inside those ranges, near the top for NFCorpus. They are estimates for the time limit, not claims."
+ },
+ "stale_sentence": {
+  "where": "run.expected_job_minutes.reasoning, last sentence",
+  "frozen_text": "-t 45 leaves room for both.",
+  "reads_as": "-t 120 leaves room for both (see time_limit and job_estimate here); the draft's -t 45 became -t 65 at the freeze and -t 120 in this addendum. The sentence's own per-request costs are superseded by job_estimate.measured."
+ },
+ "not_called": {
+  "clarification": "A claim whose value cannot be computed because a planned dataset, seed, phase or value is missing is not called: held is None, it is listed in not_called and not in missed, and held counts only claims that held. row_decision.met is None (not called) when any row claim is not called or when the file does not count (validity), else whether every row claim held.",
+  "why": "so an incomplete or crashed job reads as no result rather than as a miss of the prediction. The frozen file says nothing about missing data, and check_claims compares only claim ids, comparisons, bounds and the row's claims, so this changes no claim or bound; it was put in code at 39ee41f."
+ },
+ "smoke": {
+  "offload_run": 51412561890,
+  "commit": "39ee41fafb96513c66d6eff791ebb7334d288bf9",
+  "commit_dirty": false,
+  "cpu": "AMD EPYC 7763 64-Core Processor",
+  "command": "uv run --no-sync python -B -m search_engine.bench.ltr_served scifact --dense scifact --seeds 1 --twin-seeds 1 --train-users 300 --test-users 300 --work data/ltrwork --out ltr_served_freeze_dense_smoke, then a cost probe over its work directory (server starts and per-request times; not committed)",
+  "rc": 0,
+  "seconds": {
+   "job": 876,
+   "harness": 647,
+   "prepare": 510.0,
+   "probe": 186
+  },
+  "phase_seconds": {
+   "log_fair_pairs": 20.0,
+   "log_skip_above": 20.1,
+   "test_null": 13.8,
+   "test_fair_pairs": 21.9,
+   "test_skip_above": 21.8
+  },
+  "requests": 3781,
+  "errors": 0,
+  "twin": {
+   "count_mismatches": 0,
+   "max_abs_weight_diff": 0.0,
+   "query_win_mismatches": 0,
+   "mismatches": 0
+  },
+  "features": "dense",
+  "use": "structure and costs only: its win rates are not used for anything, and neither it nor its raw file is committed"
+ },
+ "scored_head": "The smoke and the probe ran at 39ee41f. The commit that adds this addendum changes only this file, its test (tests/test_ltr_served_outcome.py) and the CLAUDE.md and DESIGN.md sentences that name the time limit; no code changed since 39ee41f."
+}

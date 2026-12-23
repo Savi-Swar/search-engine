@@ -7,7 +7,8 @@ interleaving over HTTP, with simulated users.
         --dense nfcorpus --seeds 5 --out ltr_served_nfcorpus   # another
     uv run python -m search_engine.bench.ltr_served merge ltr_served \\
         ltr_served_scifact ltr_served_nfcorpus
-    uv run python -m search_engine.bench.ltr_served outcome ltr_served [DIR]
+    uv run python -m search_engine.bench.ltr_served outcome ltr_served \
+        --cleared-head SHA                                   # score it
 
 Simulated users, not real traffic: the users' clicks come from the BEIR qrels
 through ``ltr_sim``'s cascade model (``ltr_sim.simulate_clicks``: a relevant
@@ -52,7 +53,21 @@ server's coin (the swaps and the team draft) is its own stream here, where
 rather than a batched numpy product; and the interleaved offline list is a
 top-10 search rather than the top-50 prefix. The click model, the features,
 the pair rules, the training settings, the query split and the traffic are
-the same. The results file is rewritten after every phase.
+the same. The results file is rewritten after every phase, and records the
+commit it ran at (``util.run_commit``: ``git rev-parse HEAD`` and whether a
+tracked file differed from it) and its own options (``config``).
+
+``outcome`` scores a merged run against the frozen
+``results/ltr_served_prediction.json`` (with its dated addendum): every
+claim's value and whether it held. A claim with no value (a planned dataset,
+seed or phase that is missing makes every claim reading that dataset
+valueless) is not called: ``held`` None, listed in ``not_called``, never in
+``missed``; ``row_decision.met`` is None when a row claim is not called or the
+file does not count. Then ``config_check`` (differences from the frozen
+commands, read by this harness's own parser), and ``validity``: the file is
+the scored run only with no config difference, every planned dataset and
+seed there, and every job at the cleared head (``--cleared-head``, a full
+40-character SHA) from a clean checkout; ``counts`` repeats it.
 """
 
 from __future__ import annotations
@@ -64,6 +79,8 @@ import hashlib
 import http.client
 import json
 import os
+import re
+import shlex
 import shutil
 import signal
 import socket
@@ -634,9 +651,9 @@ def summary(payload: dict) -> dict:
     return {"arms": arms, "requests": requests, "errors": errors}
 
 
-# The draft's claims (results/ltr_served_prediction_draft.json), as (id, what,
+# The frozen claims (results/ltr_served_prediction.json), as (id, what,
 # comparison, bound): see ``claim_values``. Bounds come from ltr_sim's
-# committed outcome (pinned in tests/test_ltr_served.py), never from a run of
+# committed outcome (pinned in tests/test_ltr_served_outcome.py), never from a run of
 # this harness. "Median" is over seeds.
 CLAIMS = (
     ("split_disjoint", "test queries sharing an id or text with a training query", "eq", 0),
@@ -687,7 +704,7 @@ CLAIMS = (
 )
 
 # ltr_sim's committed dense fair-pairs medians (results/ltr_sim_outcome.json),
-# the reference of the near_sim claims; pinned in tests/test_ltr_served.py.
+# the reference of the near_sim claims; pinned in tests/test_ltr_served_outcome.py.
 SIM_MEDIANS = {"nfcorpus": 0.5945704057279236, "scifact": 0.5407775504238527}
 
 
@@ -770,37 +787,314 @@ def claim_values(run: dict) -> dict[str, float | None]:
     }
 
 
-def score(run: dict) -> list[dict]:
-    values = claim_values(run)
+PREDICTION = "ltr_served_prediction"  # frozen once pushed
+
+# The frozen row decision: the served loop reproduces ltr_sim's simulated
+# result. No outcome meets the roadmap row, whose 55% is about real users.
+ROW = [
+    "split_disjoint",
+    "zero_errors",
+    "served_model_is_trained",
+    "served_equals_in_process",
+    "null_centred",
+    "near_sim_nfcorpus",
+    "near_sim_scifact",
+    "served_beats_offline",
+]
+# claims that read one dataset; every other claim reads all planned datasets
+DATASET_OF = {
+    "near_sim_nfcorpus": "nfcorpus",
+    "win55_nfcorpus": "nfcorpus",
+    "near_sim_scifact": "scifact",
+    "scifact_under_55": "scifact",
+}
+OPS = {
+    "eq": lambda a, b: a == b,
+    "ge": lambda a, b: a >= b,
+    "le": lambda a, b: a <= b,
+    "lt": lambda a, b: a < b,
+}
+# the harness options a job's config records and config_check compares
+CONFIG_KEYS = (
+    "datasets",
+    "dense",
+    "device",
+    "seeds",
+    "seed",
+    "twin_seeds",
+    "train_users",
+    "test_users",
+    "p_click",
+    "p_noise",
+    "p_stop",
+    "limit",
+    "out",
+)
+# what merge keeps of each job, by part name
+PART_KEYS = ("config", "phase", "commit", "commit_source", "commit_dirty")
+LOG_KEYS = ("requests", "errors")
+TEST_KEYS = ("requests", "errors", "interleaving", "model_sha256_file", "model_sha256_served")
+INTERLEAVING_KEYS = ("win_rate_a", "decided", "ci95_low", "ci95_high", "ci95_by_query")
+DATA_KEYS = ("train_test_overlap", "train_test_shared_ids", "bm25_reference_ndcg@10")
+
+
+def check_claims(prediction: dict) -> None:
+    """The prediction's claims are ``CLAIMS`` (ids, comparisons and bounds)
+    and its row decision is ``ROW``; anything else is a scorer that does not
+    match the frozen file."""
+    mine = [(c[0], c[2], c[3]) for c in CLAIMS]
+    theirs = [(c.get("id"), c.get("op"), c.get("bound")) for c in prediction.get("claims", [])]
+    if mine != theirs:
+        raise ValueError(f"prediction claims {theirs} differ from the scorer's {mine}")
+    if prediction.get("row_decision", {}).get("met_if_all_hold") != ROW:
+        raise ValueError("prediction row decision differs from the scorer's")
+
+
+def command_args(command: str) -> dict[str, Any]:
+    """One frozen command line's harness options, parsed by this harness's
+    own parser (the last ``&&`` step runs the module)."""
+    words = shlex.split(command.split("&&")[-1])
+    i = words.index("search_engine.bench.ltr_served")
+    args = vars(parser().parse_args(words[i + 1 :]))
+    return {k: args[k] for k in CONFIG_KEYS}
+
+
+def planned(prediction: dict) -> dict[str, dict[str, Any]]:
+    """The frozen commands' options by their ``--out`` (one job each)."""
+    jobs = [command_args(c) for c in prediction["run"]["command"]]
+    return {a["out"]: a for a in jobs}
+
+
+def plan_cells(prediction: dict) -> list[tuple[str, int, bool]]:
+    """Every (dataset, seed, in-process twin?) the frozen commands run."""
     out = []
-    for cid, what, op, bound in CLAIMS:
-        v = values[cid]
-        ops = {"eq": lambda a, b: a == b, "ge": lambda a, b: a >= b}
-        ops |= {"le": lambda a, b: a <= b, "lt": lambda a, b: a < b}
-        held = v is not None and ops[op](v, bound)
-        out.append({"id": cid, "what": what, "value": v, "op": op, "bound": bound, "held": held})
+    for a in planned(prediction).values():
+        seeds = [a["seed"] + i for i in range(a["seeds"])]
+        for d in a["datasets"]:
+            out += [(d, s, s in seeds[: a["twin_seeds"]]) for s in seeds]
     return out
 
 
-def outcome(name: str, results: Path | None = None) -> dict:
-    """Score ``<results>/<name>.json`` into ``<results>/<name>_outcome.json``,
-    keeping any prose keys already there."""
+def part_records(run: dict) -> dict[Any, dict]:
+    """Each job's config, phase and commit by part name: a merged file keeps
+    them under ``part_records``; a job's own file is one part."""
+    if "part_records" in run:
+        return run["part_records"]
+    return {(run.get("config") or {}).get("out"): {k: run.get(k) for k in PART_KEYS}}
+
+
+def missing_cells(run: dict, prediction: dict) -> list[str]:
+    """What the plan needs that the run lacks: a dataset's data, a seed's row,
+    a phase of it, or a key a claim reads. A row repeated for one dataset and
+    seed is refused (not the planned design)."""
+    return [text for _, text in gaps_by_dataset(run, prediction)]
+
+
+def gaps_by_dataset(run: dict, prediction: dict) -> list[tuple[str, str]]:
+    """``missing_cells`` with the dataset each gap belongs to."""
+    seen = [(r.get("dataset"), r.get("seed")) for r in run.get("runs", [])]
+    dup = sorted({x for x in seen if seen.count(x) > 1}, key=str)
+    if dup:
+        raise ValueError(f"run file repeats a dataset and seed: {dup}")
+    rows = dict(zip(seen, run.get("runs", []), strict=True))
+    out = []
+    for d in dict.fromkeys(c[0] for c in plan_cells(prediction)):
+        data = run.get("data", {}).get(d)
+        if data is None or any(k not in data for k in DATA_KEYS):
+            out.append((d, f"{d}: data missing"))
+    for d, seed, twin_seed in plan_cells(prediction):
+        r = rows.get((d, seed))
+        if r is None:
+            out.append((d, f"{d} seed {seed}: missing"))
+            continue
+        for rule in RULES:
+            ph = r.get("log", {}).get(rule)
+            if ph is None or any(k not in ph for k in LOG_KEYS):
+                out.append((d, f"{d} seed {seed}: log {rule} missing"))
+        for arm in ARMS:
+            t = r.get("test", {}).get(arm)
+            key = "ndcg@10_test_bm25" if arm == "null" else "ndcg@10_test_ltr"
+            if (
+                t is None
+                or any(k not in t for k in (*TEST_KEYS, key))
+                or any(k not in t["interleaving"] for k in INTERLEAVING_KEYS)
+            ):
+                out.append((d, f"{d} seed {seed}: test {arm} missing"))
+        if twin_seed and "mismatches" not in (r.get("in_process") or {}):
+            out.append((d, f"{d} seed {seed}: in-process twin missing"))
+    return out
+
+
+def readable(run: dict, prediction: dict) -> tuple[dict, set[str]]:
+    """The run cut to what the scorer reads: planned rows of datasets with
+    nothing missing, and the datasets that have a gap."""
+    cells = {(d, s) for d, s, _ in plan_cells(prediction)}
+    bad = {d for d, _ in gaps_by_dataset(run, prediction)}
+    names = {d for d, _ in cells} - bad
+    kept = {
+        **run,
+        "runs": [
+            r
+            for r in run.get("runs", [])
+            if (r.get("dataset"), r.get("seed")) in cells and r.get("dataset") in names
+        ],
+        "data": {d: v for d, v in run.get("data", {}).items() if d in names},
+    }
+    return kept, bad
+
+
+def claim_list(run: dict, prediction: dict) -> list[dict]:
+    """Every claim's value, bound and whether it held. Only planned rows are
+    read; a dataset with anything missing (``missing_cells``) leaves every
+    claim that reads it without a value, and a claim without a value is not
+    called: ``held`` is None, neither held nor missed."""
+    check_claims(prediction)
+    cells = {(d, s) for d, s, _ in plan_cells(prediction)}
+    kept, bad = readable(run, prediction)
+    values = claim_values(kept)
+    bounds = {c["id"]: c for c in prediction["claims"]}
+    out = []
+    for cid, what, op, bound in CLAIMS:
+        reads = {DATASET_OF[cid]} if cid in DATASET_OF else {c[0] for c in cells}
+        v = None if reads & bad else values[cid]
+        held = None if v is None else OPS[op](v, bound)
+        out.append(
+            {
+                "id": cid,
+                "what": bounds[cid].get("what", what),
+                "value": v,
+                "op": op,
+                "bound": bound,
+                "held": held,
+            }
+        )
+    return out
+
+
+def config_check(run: dict, prediction: dict) -> list[str]:
+    """Where the run's jobs differ from the frozen commands (options as this
+    harness's parser reads them, an unfinished job, a job no command names).
+    Reported, never a claim; any entry makes the run not count."""
+    want = planned(prediction)
+    parts = part_records(run)
+    out = []
+    for name, args in want.items():
+        rec = parts.get(name)
+        if rec is None:
+            out.append(f"{name}: no job file from the frozen command")
+            continue
+        c = rec.get("config") or {}
+        for k in CONFIG_KEYS:
+            if k not in c or c[k] != args[k]:
+                out.append(f"{name}.{k}: run {c.get(k, '(missing)')!r}, predicted {args[k]!r}")
+        if rec.get("phase") != "done":
+            out.append(f"{name}: phase {rec.get('phase')!r}, not 'done'")
+    out += [f"{n}: a job no frozen command names" for n in parts if n not in want]
+    return out
+
+
+HEAD = re.compile(r"[0-9a-f]{40}")
+VALIDITY = (
+    "The result counts only if config_check is empty (every job from its frozen command, "
+    "finished), every planned dataset, seed and phase is there, and every job file was "
+    "written at the cleared head (a full 40-character lowercase SHA, --cleared-head) from a "
+    "clean checkout (commit_dirty false: no tracked file differed from the commit, staged "
+    "or not; untracked files do not count); both jobs therefore share one commit."
+)
+
+
+def validity(
+    run: dict, issues: list[str], gaps: list[str], cleared_head: str | None
+) -> dict[str, Any]:
+    """Whether this file is the scored run: ``VALIDITY`` in code."""
+    reasons = list(issues) + [f"missing: {g}" for g in gaps]
+    if cleared_head is None:
+        reasons.append("no cleared head given (--cleared-head)")
+    elif not HEAD.fullmatch(cleared_head):
+        reasons.append(f"cleared head {cleared_head!r} is not a full 40-character SHA")
+    parts = part_records(run)
+    commits = {name: rec.get("commit") for name, rec in parts.items()}
+    if len(set(commits.values())) > 1:
+        reasons.append(f"the jobs ran at different commits: {commits}")
+    records = {"run": run}
+    if "part_records" in run:
+        records |= {f"part {n}": r for n, r in parts.items()}
+    for name, rec in records.items():
+        head_ok = cleared_head is not None and HEAD.fullmatch(cleared_head)
+        if head_ok and rec.get("commit") != cleared_head:
+            reasons.append(
+                f"{name}: commit {rec.get('commit')!r} is not the cleared head {cleared_head!r}"
+            )
+        dirty = rec.get("commit_dirty")
+        if dirty is not False:
+            reasons.append(
+                f"{name}: checkout dirty at the start (a tracked file differed from the commit)"
+                if dirty is True
+                else f"{name}: commit_dirty is {dirty!r}, not false"
+            )
+    return {
+        "valid": not reasons,
+        "rule": VALIDITY,
+        "commit": run.get("commit"),
+        "commit_source": run.get("commit_source"),
+        "commit_dirty": run.get("commit_dirty"),
+        "part_commits": commits,
+        "cleared_head": cleared_head,
+        "reasons": reasons,
+    }
+
+
+def row_met(by: Mapping[str, dict], counts: bool) -> bool | None:
+    """The row decision: None (not called) when the file does not count or
+    any row claim has no value, else whether every row claim held."""
+    if not counts or any(by[c]["held"] is None for c in ROW):
+        return None
+    return all(by[c]["held"] is True for c in ROW)
+
+
+def score(run: dict, prediction: dict, cleared_head: str | None = None) -> dict[str, Any]:
+    claims = claim_list(run, prediction)
+    by = {c["id"]: c for c in claims}
+    gaps = missing_cells(run, prediction)
+    issues = config_check(run, prediction)
+    valid = validity(run, issues, gaps, cleared_head)
+    return {
+        "claims": claims,
+        "held": sum(c["held"] is True for c in claims),
+        "of": len(claims),
+        "missed": [c["id"] for c in claims if c["held"] is False],
+        # no value: a planned dataset, seed or phase is missing (see missing)
+        "not_called": [c["id"] for c in claims if c["held"] is None],
+        "row_decision": {"met_if_all_hold": ROW, "met": row_met(by, valid["valid"])},
+        # whether this file is the scored run at all (validity.valid)
+        "counts": valid["valid"],
+        "missing": gaps,
+        "config_check": issues,
+        "validity": valid,
+        # over the rows the claims read (planned, complete datasets)
+        "summary": summary(readable(run, prediction)[0]),
+        "cpu": run.get("machine", {}).get("cpu"),
+        "extension_build": run.get("machine", {}).get("extension_build"),
+    }
+
+
+def outcome(
+    name: str = "ltr_served",
+    prediction: Path | None = None,
+    results: Path | None = None,
+    cleared_head: str | None = None,
+) -> dict:
+    """Score ``<results>/<name>.json`` against the frozen prediction into
+    ``<results>/<name>_outcome.json``, keeping any prose keys already there."""
     from search_engine.bench.util import RESULTS_DIR
 
     res = results or RESULTS_DIR
+    pred_path = prediction or RESULTS_DIR / f"{PREDICTION}.json"
+    pred = json.loads(pred_path.read_text())
     run = json.loads((res / f"{name}.json").read_text())
     path = res / f"{name}_outcome.json"
     old = json.loads(path.read_text()) if path.exists() else {}
-    claims = score(run)
-    out = {
-        "claims": claims,
-        "held": sum(c["held"] for c in claims),
-        "of": len(claims),
-        "missed": [c["id"] for c in claims if not c["held"]],
-        "summary": summary(run),
-        "cpu": run["machine"].get("cpu"),
-        "extension_build": run["machine"].get("extension_build"),
-    }
+    out = {"prediction": pred_path.name, **score(run, pred, cleared_head)}
     out.update({k: old[k] for k in PROSE if k in old})
     path.write_text(json.dumps(out, indent=2) + "\n")
     return out
@@ -851,6 +1145,9 @@ def merge(out: str, parts: Sequence[str], results: Path | None = None) -> Path:
         differ = [k for k in SHARED if k not in r or r[k] != runs[0].get(k)]
         if differ:
             raise ValueError(f"{n} differs from {parts[0]} in {differ}")
+    commits = {n: r.get("commit") for n, r in zip(parts, runs, strict=True)}
+    if len(set(commits.values())) != 1:
+        raise ValueError(f"the parts ran at different commits: {commits}")
     seen: dict[str, str] = {}
     for n, r in zip(parts, runs, strict=True):
         for d in r["datasets"]:
@@ -869,6 +1166,18 @@ def merge(out: str, parts: Sequence[str], results: Path | None = None) -> Path:
             "encoder": next((r["encoder"] for r in runs if r.get("encoder")), None),
             "data": {d: v for r in runs for d, v in r["data"].items()},
             "runs": [row for r in runs for row in r["runs"]],
+            # each job's options, phase and commit, by its own --out
+            "part_records": {
+                (r.get("config") or {}).get("out", n): {k: r.get(k) for k in PART_KEYS}
+                for n, r in zip(parts, runs, strict=True)
+            },
+            "commit": runs[0].get("commit"),
+            "commit_source": runs[0].get("commit_source"),
+            # clean only if every job was clean; unknown if any is unknown
+            "commit_dirty": True
+            if any(r.get("commit_dirty") is True for r in runs)
+            else (False if all(r.get("commit_dirty") is False for r in runs) else None),
+            "phase": "done" if all(r.get("phase") == "done" for r in runs) else "incomplete",
         }
     )
     merged["summary"] = summary(merged)
@@ -885,18 +1194,9 @@ def merge(out: str, parts: Sequence[str], results: Path | None = None) -> Path:
     return path
 
 
-def main(argv: Sequence[str] | None = None) -> None:
-    argv = list(sys.argv[1:] if argv is None else argv)
-    if argv[:1] == ["merge"]:
-        if len(argv) < 3:
-            raise SystemExit("usage: ltr_served merge OUT PART [PART ...]")
-        print(f"wrote {merge(argv[1], argv[2:])}")
-        return
-    if argv[:1] == ["outcome"]:
-        rest = argv[1:]
-        o = outcome(rest[0] if rest else "ltr_served", Path(rest[1]) if len(rest) > 1 else None)
-        print(f"{o['held']} of {o['of']} held; missed {o['missed']}")
-        return
+def parser() -> argparse.ArgumentParser:
+    """The harness's options (also what ``outcome`` reads a frozen command
+    with)."""
     ap = argparse.ArgumentParser(prog="python -m search_engine.bench.ltr_served")
     ap.add_argument("datasets", nargs="*", default=["scifact"])
     ap.add_argument("--dense", nargs="*", default=None, help="datasets with the bi-encoder")
@@ -912,8 +1212,39 @@ def main(argv: Sequence[str] | None = None) -> None:
     ap.add_argument("--limit", type=int, help="first N train and N test queries (a smoke run)")
     ap.add_argument("--work", default=None, help="directory for indexes, logs and models")
     ap.add_argument("--out", default="ltr_served")
+    return ap
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["merge"]:
+        if len(argv) < 3:
+            raise SystemExit("usage: ltr_served merge OUT PART [PART ...]")
+        print(f"wrote {merge(argv[1], argv[2:])}")
+        return
+    if argv[:1] == ["outcome"]:
+        o = argparse.ArgumentParser(prog="python -m search_engine.bench.ltr_served outcome")
+        o.add_argument("name", nargs="?", default="ltr_served")
+        o.add_argument("--prediction", type=Path, default=None, help="default: the frozen file")
+        o.add_argument("--results-dir", type=Path, default=None)
+        o.add_argument(
+            "--cleared-head", default=None, help="the reviewed commit the run must be at (full SHA)"
+        )
+        a = o.parse_args(argv[1:])
+        out = outcome(a.name, a.prediction, a.results_dir, a.cleared_head)
+        print(
+            f"{out['held']} of {out['of']} held; missed {out['missed']}; "
+            f"not called {out['not_called']}; "
+            f"row met {out['row_decision']['met']}; counts {out['counts']}"
+        )
+        return
+    ap = parser()
     args = ap.parse_args(argv)
-    from search_engine.bench.util import machine
+    from search_engine.bench.util import machine, run_commit
+
+    config = {k: getattr(args, k) for k in CONFIG_KEYS}
+    commit = run_commit()  # at setup, before any file is written
+    phase = "setup"
 
     dense = set(args.datasets if args.dense == [] else args.dense or [])
     if dense - set(args.datasets):
@@ -934,6 +1265,9 @@ def main(argv: Sequence[str] | None = None) -> None:
         from search_engine.dense import DEFAULT_MODEL
 
         p = {
+            **commit,
+            "config": config,
+            "phase": phase,
             "machine": box,
             "cpus": os.cpu_count(),
             "where": os.environ.get("SE_WHERE", "local"),
@@ -968,6 +1302,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     path = None
     try:
         for name in args.datasets:
+            phase = "running"
             world = prepare(name, args, enc if name in dense else None)
             data[name] = world["info"]
             path = persist(args.out, payload(), raw)
@@ -990,6 +1325,8 @@ def main(argv: Sequence[str] | None = None) -> None:
                     f"in-process {row.get('in_process')}",
                     flush=True,
                 )
+        phase = "done"
+        path = persist(args.out, payload(), raw)
     finally:
         if tmp is not None:
             tmp.cleanup()
