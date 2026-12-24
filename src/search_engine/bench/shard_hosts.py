@@ -50,7 +50,7 @@ from typing import Any
 import httpx
 
 from search_engine import InvertedIndex
-from search_engine.bench import evaluator_ab, shard50m, tunnel
+from search_engine.bench import evaluator_ab, shard50m, tunnel, util
 from search_engine.bench.coord_rs import binary as coordinator_binary
 from search_engine.bench.coord_rs import program
 from search_engine.bench.coord_workers import coordinators_row
@@ -280,14 +280,11 @@ def save_json(results: Path, name: str, obj: dict[str, Any]) -> Path:
     """A shard runner's record: ``results/NAME.json``, copied to
     ``SE_KEEP_DIR`` or ``OUT`` when set (as ``evaluator_ab.keep``)."""
     results.mkdir(parents=True, exist_ok=True)
-    path = results / f"{name}.json"
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(obj, indent=1) + "\n")
-    tmp.replace(path)
+    path = util.write_atomic(results / f"{name}.json", (json.dumps(obj, indent=1) + "\n").encode())
     dest = os.environ.get("SE_KEEP_DIR") or os.environ.get("OUT")
     if dest:
         Path(dest).mkdir(parents=True, exist_ok=True)
-        shutil.copy2(path, Path(dest) / path.name)
+        util.write_atomic(Path(dest) / path.name, path.read_bytes())
     return path
 
 

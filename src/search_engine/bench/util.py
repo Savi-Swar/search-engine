@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import contextlib
+import errno
 import json
 import os
 import platform
 import re
+import stat
 import statistics
 import subprocess
 import sys
@@ -494,10 +496,21 @@ def write_atomic(path: Path, data: bytes) -> Path:
     write a temporary file in the same directory, flush and fsync it, rename
     it over ``path`` (atomic within one file system), then fsync the
     directory so the rename itself survives a power loss. On an error the
-    temporary file is removed and the old file is untouched."""
+    temporary file is removed and the old file is untouched. The new file
+    keeps the old one's permission bits (0644 for a new file, where mkstemp
+    would give 0600), and a symlink is written through: its target is
+    replaced and the link stays. A file system that refuses a directory
+    fsync (EINVAL, ENOTSUP) is not an error."""
     path = Path(path)
+    if path.is_symlink():
+        path = path.resolve()
+    try:
+        mode = stat.S_IMODE(os.stat(path).st_mode)
+    except FileNotFoundError:
+        mode = 0o644
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
     try:
+        os.fchmod(fd, mode)
         with os.fdopen(fd, "wb") as f:
             f.write(data)
             f.flush()
@@ -510,6 +523,9 @@ def write_atomic(path: Path, data: bytes) -> Path:
     dir_fd = os.open(path.parent, os.O_RDONLY)
     try:
         os.fsync(dir_fd)
+    except OSError as e:
+        if e.errno not in (errno.EINVAL, errno.ENOTSUP):
+            raise
     finally:
         os.close(dir_fd)
     return path

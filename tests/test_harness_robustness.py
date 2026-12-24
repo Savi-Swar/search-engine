@@ -120,6 +120,118 @@ def test_write_atomic_fsyncs_the_file_then_renames_then_fsyncs_the_directory(
     assert sorted(p.name for p in tmp_path.iterdir()) == ["f.json"]
 
 
+def test_write_atomic_makes_its_temporary_file_beside_the_target(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A rename is atomic only within one file system, so the temporary file
+    must sit in the target's own directory, not the system temp directory."""
+    target = tmp_path / "sub" / "f.json"
+    target.parent.mkdir()
+    sources: list[Path] = []
+    real_replace = os.replace
+
+    def replace(a: str, b: Path) -> None:
+        sources.append(Path(a))
+        real_replace(a, b)
+
+    monkeypatch.setattr(os, "replace", replace)
+    util.write_atomic(target, b"x")
+    (src,) = sources
+    assert src.parent == target.parent and src.name.startswith(".f.json.")
+
+
+def test_write_atomic_keeps_the_mode_and_writes_through_a_symlink(tmp_path: Path) -> None:
+    new = util.write_atomic(tmp_path / "new.json", b"1")
+    assert new.stat().st_mode & 0o777 == 0o644  # not mkstemp's 0600
+    old = tmp_path / "old.json"
+    old.write_bytes(b"0")
+    old.chmod(0o640)
+    util.write_atomic(old, b"1")
+    assert old.stat().st_mode & 0o777 == 0o640 and old.read_bytes() == b"1"
+    real = tmp_path / "real.json"
+    real.write_bytes(b"0")
+    link = tmp_path / "link.json"
+    link.symlink_to(real)
+    util.write_atomic(link, b"2")
+    assert link.is_symlink() and real.read_bytes() == b"2"
+
+
+def test_write_atomic_accepts_a_file_system_that_refuses_a_directory_fsync(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import errno
+
+    real_fsync = os.fsync
+    calls = {"n": 0}
+
+    def fsync(fd: int) -> None:
+        calls["n"] += 1
+        if calls["n"] == 2:  # the directory's
+            raise OSError(errno.EINVAL, "Invalid argument")
+        real_fsync(fd)
+
+    monkeypatch.setattr(os, "fsync", fsync)
+    util.write_atomic(tmp_path / "f.json", b"x")
+    assert (tmp_path / "f.json").read_bytes() == b"x" and calls["n"] == 2
+    calls["n"] = 0
+
+    def eio(fd: int) -> None:
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise OSError(5, "Input/output error")
+        real_fsync(fd)
+
+    monkeypatch.setattr(os, "fsync", eio)
+    with pytest.raises(OSError, match="Input/output"):
+        util.write_atomic(tmp_path / "g.json", b"x")
+
+
+def recorded_writes(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
+    """Every path util.write_atomic writes, while it still writes them."""
+    paths: list[Path] = []
+    real = util.write_atomic
+
+    def record(path: Path, data: bytes) -> Path:
+        paths.append(Path(path))
+        return real(path, data)
+
+    monkeypatch.setattr(util, "write_atomic", record)
+    return paths
+
+
+def test_every_file_ltr_served_writes_goes_through_write_atomic(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The run, its raw file and both SE_KEEP_DIR copies (persist), and the
+    merge and its raw file (merge)."""
+    from search_engine.bench import ltr_served
+
+    monkeypatch.setattr(util, "RESULTS_DIR", tmp_path)
+    keep = tmp_path / "keep"
+    monkeypatch.setenv("SE_KEEP_DIR", str(keep))
+    paths = recorded_writes(monkeypatch)
+    ltr_served.persist("lt", {"phase": "done"}, {"q1": [1, 0]})
+    assert paths == [
+        tmp_path / "lt.json",
+        tmp_path / "lt_raw.json.gz",
+        keep / "lt.json",
+        keep / "lt_raw.json.gz",
+    ]
+    assert (keep / "lt_raw.json.gz").read_bytes() == (tmp_path / "lt_raw.json.gz").read_bytes()
+
+
+def test_shard_hosts_save_json_writes_both_copies_through_write_atomic(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    keep = tmp_path / "keep"
+    monkeypatch.setenv("SE_KEEP_DIR", str(keep))
+    paths = recorded_writes(monkeypatch)
+    shard_hosts.save_json(tmp_path / "res", "run_hub", {"phase": "warm"})
+    assert paths == [tmp_path / "res" / "run_hub.json", keep / "run_hub.json"]
+    assert json.loads((keep / "run_hub.json").read_text()) == {"phase": "warm"}
+    assert sorted(p.name for p in (tmp_path / "res").iterdir()) == ["run_hub.json"]
+
+
 def test_ltr_served_raw_bytes_carry_no_time_or_name() -> None:
     from search_engine.bench import ltr_served
 
@@ -179,6 +291,8 @@ def test_a_shard_role_keeps_what_its_se_shard_said_before_it_died(
         shard_hosts.run_shard(args)
     log = tmp_path / "res" / "sh_shard0_se-shard.log"
     assert log.read_text() == "error: index file is truncated\n"
+    # the results were saved before the error went up, saying so
+    assert saved[-1]["phase"] == "shard not healthy"
     assert saved[-1]["shard_log"] == log.name
 
 

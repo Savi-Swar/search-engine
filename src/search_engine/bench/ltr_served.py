@@ -1086,7 +1086,7 @@ def outcome(
 ) -> dict:
     """Score ``<results>/<name>.json`` against the frozen prediction into
     ``<results>/<name>_outcome.json``, keeping any prose keys already there."""
-    from search_engine.bench.util import RESULTS_DIR
+    from search_engine.bench.util import RESULTS_DIR, write_atomic
 
     res = results or RESULTS_DIR
     pred_path = prediction or RESULTS_DIR / f"{PREDICTION}.json"
@@ -1096,7 +1096,7 @@ def outcome(
     old = json.loads(path.read_text()) if path.exists() else {}
     out = {"prediction": pred_path.name, **score(run, pred, cleared_head)}
     out.update({k: old[k] for k in PROSE if k in old})
-    path.write_text(json.dumps(out, indent=2) + "\n")
+    write_atomic(path, (json.dumps(out, indent=2) + "\n").encode())
     return out
 
 
