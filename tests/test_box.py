@@ -20,7 +20,7 @@ def test_swap_units() -> None:
 
 
 def test_box_on_this_machine() -> None:
-    b = box()  # Linux CI has no vm.swapusage sysctl; the key is then absent
+    b = box()  # sysctl on macOS, /proc/meminfo on Linux; absent where unreadable
     assert b.get("swap_used_gb", 0) >= 0
     assert isinstance(b.get("heavy_processes", []), list)
 

@@ -294,7 +294,13 @@ def test_main_waits_for_a_quiet_machine_before_every_run(
 
 
 def test_swap_used_mb_reads_sysctl(monkeypatch) -> None:
+    import sys
+
     from search_engine.bench import load
+
+    # sysctl is macOS's source; on Linux swap_used_mb reads /proc/meminfo
+    # (tests/test_harness_robustness.py)
+    monkeypatch.setattr(sys, "platform", "darwin")
 
     class Done:
         stdout = "total = 2048.00M  used = 512.25M  free = 1535.75M  (encrypted)\n"

@@ -26,6 +26,7 @@ import os
 import random
 import re
 import subprocess
+import sys
 import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -35,6 +36,7 @@ import httpx
 from search_engine.bench.util import (
     QUIET_BUSY_CORES,
     QUIET_WAIT_S,
+    linux_swap_used_gb,
     machine,
     percentiles,
     save,
@@ -78,7 +80,13 @@ def paging_counters() -> dict[str, int] | None:
 
 
 def swap_used_mb() -> float | None:
-    """Swap in use (``sysctl vm.swapusage``), in MB, or None off macOS."""
+    """Swap in use in MB: ``sysctl vm.swapusage`` on macOS, ``/proc/meminfo``
+    on Linux, None elsewhere or when it cannot be read."""
+    if sys.platform.startswith("linux"):
+        gb = linux_swap_used_gb()
+        return None if gb is None else gb * 1024
+    if sys.platform != "darwin":
+        return None
     try:
         text = subprocess.run(
             ["sysctl", "-n", "vm.swapusage"], capture_output=True, text=True, timeout=10
