@@ -41,6 +41,7 @@ import sys
 import threading
 import time
 import urllib.request
+from collections.abc import Iterator
 from concurrent.futures import ProcessPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from multiprocessing import get_context
@@ -314,6 +315,8 @@ def proc_cpu_s(pid: int) -> float | None:
 
 
 def run_shard(args: argparse.Namespace) -> dict[str, Any]:
+    if getattr(args, "parent_pid", None):
+        exit_with_parent(args.parent_pid)
     j = args.index
     role = f"shard{j}"
     host = args.host or tunnel.tunnel_ip(role)
@@ -542,6 +545,10 @@ def run_hub(args: argparse.Namespace) -> dict[str, Any]:
     save()
 
     local_children: list[subprocess.Popen] = []
+    controls = [
+        f"http://{remote_host(args, j)}:{args.control_port + (j if args.local else 0)}"
+        for j in range(args.shards)
+    ]
     try:
         with Procs(None) as sp:
             env = {"SE_SHARD_THREADS": str(args.shard_threads), **EVALUATOR_ENV}
@@ -559,10 +566,6 @@ def run_hub(args: argparse.Namespace) -> dict[str, Any]:
             # --- the remote shards ---
             if args.local:
                 local_children = start_local_shards(args)
-            controls = [
-                f"http://{remote_host(args, j)}:{args.control_port + (j if args.local else 0)}"
-                for j in range(args.shards)
-            ]
             remotes = []
             for j, c in enumerate(controls):
                 info = wait_remote(c, args.remote_wait_s)
@@ -652,13 +655,20 @@ def run_hub(args: argparse.Namespace) -> dict[str, Any]:
             ]
             payload["summary"] = summary(payload)
     finally:
-        for r in payload.get("remotes", []):
-            with contextlib.suppress(httpx.HTTPError):
-                httpx.post(f"{r['control']}/stop", timeout=10)
-        for p in local_children:
-            with contextlib.suppress(subprocess.TimeoutExpired):
-                p.wait(30)
-            reap_group(p)  # also a crashed role's se-shard
+        # Stop every role, ready or not: the hub used to stop only the roles in
+        # payload["remotes"], set once all were ready, so a hub that failed or
+        # was stopped while waiting left the ready ones serving to --serve-s.
+        stopped = []
+        for c in controls:
+            try:
+                stopped.append(httpx.post(f"{c}/stop", timeout=10).status_code == 200)
+            except httpx.HTTPError:
+                stopped.append(False)
+        for p, ok in zip(local_children, stopped, strict=False):
+            if ok:  # a stopped role stops its se-shard and saves its results
+                with contextlib.suppress(subprocess.TimeoutExpired):
+                    p.wait(30)
+            reap_group(p)  # a role that never took the stop, or a crashed role's se-shard
     if not args.keep:
         shutil.rmtree(work, ignore_errors=True)
     payload["disk"]["end"] = disk(watched)
@@ -737,6 +747,55 @@ def reap_group(p: subprocess.Popen) -> None:
         p.wait(5)
 
 
+@contextlib.contextmanager
+def term_runs_cleanup() -> Iterator[None]:
+    """Make SIGTERM raise ``SystemExit(143)`` once, so the ``finally`` blocks
+    and ``with`` exits that stop this run's children run. Python's default
+    SIGTERM ends the process without them: a hub stopped that way left its
+    se-shard and coordinator processes running, and its shard roles serving
+    until ``--serve-s``. A second SIGTERM during the cleanup is ignored (KILL
+    still ends it). Main thread only; the old handler is restored."""
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+
+    def on_term(signum: int, _frame: object) -> None:
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        raise SystemExit(128 + signum)
+
+    old = signal.signal(signal.SIGTERM, on_term)
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGTERM, old)
+
+
+def exit_with_parent(parent: int, poll_s: float = 0.25, grace_s: float = 1.0) -> threading.Thread:
+    """For a shard role a hub started on this machine (``--local``): once the
+    hub is gone (this process re-parented, whatever ended the hub), stop this
+    role's process group, its se-shard and build workers with it: TERM to the
+    others, ``grace_s``, then KILL to the whole group, this process included.
+    The role must lead its own group (the hub starts it in a new session)."""
+    me = os.getpid()
+    if os.getpgrp() != me:
+        raise RuntimeError("--parent-pid needs the role to lead its own process group")
+
+    def watch() -> None:
+        while os.getppid() == parent:
+            time.sleep(poll_s)
+        print(f"hub {parent} gone: stopping process group {me}", file=sys.stderr, flush=True)
+        for pid in group_members(me):
+            if pid != me:
+                with contextlib.suppress(ProcessLookupError, PermissionError):
+                    os.kill(pid, signal.SIGTERM)
+        time.sleep(grace_s)
+        os.killpg(me, signal.SIGKILL)
+
+    th = threading.Thread(target=watch, name="parent-watch", daemon=True)
+    th.start()
+    return th
+
+
 def remote_host(args: argparse.Namespace, j: int) -> str:
     return "127.0.0.1" if args.local else tunnel.tunnel_ip(f"shard{j}")
 
@@ -757,7 +816,7 @@ def start_local_shards(args: argparse.Namespace) -> list[subprocess.Popen]:
             "--work-dir", str(args.work_dir.parent / f"r{j}"),
             "--remote-threads", str(args.remote_threads), "--serve-s", str(args.remote_wait_s * 2),
             "--results-dir", str(evaluator_ab.RESULTS_DIR),
-            "--out", args.out,
+            "--out", args.out, "--parent-pid", str(os.getpid()),
         ]  # fmt: skip
         if args.tar:
             cmd += ["--tar", str(args.tar)]
@@ -881,6 +940,7 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--results-dir", type=Path, default=RESULTS_DIR)
     ap.add_argument("--keep", action="store_true")
     ap.add_argument("--out", default=NAME)
+    ap.add_argument("--parent-pid", type=int, help="shard: stop with this hub (--local sets it)")
     return ap
 
 
@@ -894,13 +954,14 @@ def main() -> None:
         return
     args = parser().parse_args()
     shard_binary()
-    if args.role == "shard":
-        if args.index is None:
-            raise SystemExit("shard needs --index")
-        run_shard(args)
-    else:
-        coordinator_binary()
-        run_hub(args)
+    with term_runs_cleanup():
+        if args.role == "shard":
+            if args.index is None:
+                raise SystemExit("shard needs --index")
+            run_shard(args)
+        else:
+            coordinator_binary()
+            run_hub(args)
 
 
 if __name__ == "__main__":
