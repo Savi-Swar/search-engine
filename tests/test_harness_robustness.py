@@ -11,6 +11,7 @@ import os
 import signal
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -92,13 +93,18 @@ def test_write_atomic_fsyncs_the_file_then_renames_then_fsyncs_the_directory(
     target.write_bytes(b"old")
     calls: list[str] = []
     real_fsync, real_replace = os.fsync, os.replace
+    # os is patched process-wide; record only this test's thread (a background
+    # thread left by another test can fsync or rename too, as in CI's rkv leg)
+    me = threading.get_ident()
 
     def fsync(fd: int) -> None:
-        calls.append("dir" if os.path.isdir(f"/dev/fd/{fd}") else "file")
+        if threading.get_ident() == me:
+            calls.append("dir" if os.path.isdir(f"/dev/fd/{fd}") else "file")
         real_fsync(fd)
 
     def replace(a: str, b: Path) -> None:
-        calls.append("replace")
+        if threading.get_ident() == me:
+            calls.append("replace")
         real_replace(a, b)
 
     monkeypatch.setattr(os, "fsync", fsync)
@@ -111,6 +117,8 @@ def test_write_atomic_fsyncs_the_file_then_renames_then_fsyncs_the_directory(
     assert len([c for c in calls if c != "replace"]) == 2
 
     def refuse(a: str, b: Path) -> None:
+        if threading.get_ident() != me:
+            return real_replace(a, b)
         raise OSError("rename refused")
 
     monkeypatch.setattr(os, "replace", refuse)
@@ -127,16 +135,18 @@ def test_write_atomic_makes_its_temporary_file_beside_the_target(
     must sit in the target's own directory, not the system temp directory."""
     target = tmp_path / "sub" / "f.json"
     target.parent.mkdir()
-    sources: list[Path] = []
+    renames: list[tuple[Path, Path]] = []
     real_replace = os.replace
 
     def replace(a: str, b: Path) -> None:
-        sources.append(Path(a))
+        renames.append((Path(a), Path(b)))
         real_replace(a, b)
 
     monkeypatch.setattr(os, "replace", replace)
     util.write_atomic(target, b"x")
-    (src,) = sources
+    # only this target's rename: os.replace is patched process-wide, and a
+    # background thread from another test (CI's rkv leg) can rename too
+    (src,) = [a for a, b in renames if b == target]
     assert src.parent == target.parent and src.name.startswith(".f.json.")
 
 
@@ -163,8 +173,11 @@ def test_write_atomic_accepts_a_file_system_that_refuses_a_directory_fsync(
 
     real_fsync = os.fsync
     calls = {"n": 0}
+    me = threading.get_ident()  # count only this thread's fsyncs
 
     def fsync(fd: int) -> None:
+        if threading.get_ident() != me:
+            return real_fsync(fd)
         calls["n"] += 1
         if calls["n"] == 2:  # the directory's
             raise OSError(errno.EINVAL, "Invalid argument")
@@ -176,6 +189,8 @@ def test_write_atomic_accepts_a_file_system_that_refuses_a_directory_fsync(
     calls["n"] = 0
 
     def eio(fd: int) -> None:
+        if threading.get_ident() != me:
+            return real_fsync(fd)
         calls["n"] += 1
         if calls["n"] == 2:
             raise OSError(5, "Input/output error")
@@ -389,14 +404,21 @@ def probe(monkeypatch: pytest.MonkeyPatch, plat: str) -> tuple[dict, list[str]]:
     """machine() with ``sys.platform`` set to ``plat``, every subprocess
     refused and recorded, and the /proc readers replaced by markers."""
     ran: list[str] = []
+    me = threading.get_ident()
+    real = {"check_output": subprocess.check_output, "run": subprocess.run}
 
-    def refuse(cmd, *a, **k):
-        ran.append(cmd[0] if isinstance(cmd, list) else str(cmd).split()[0])
-        raise FileNotFoundError(cmd[0] if isinstance(cmd, list) else cmd)
+    def stub(name: str):
+        def refuse(cmd, *a, **k):
+            if threading.get_ident() != me:  # another test's thread runs as usual
+                return real[name](cmd, *a, **k)
+            ran.append(cmd[0] if isinstance(cmd, list) else str(cmd).split()[0])
+            raise FileNotFoundError(cmd[0] if isinstance(cmd, list) else cmd)
+
+        return refuse
 
     monkeypatch.setattr(sys, "platform", plat)
-    monkeypatch.setattr(subprocess, "check_output", refuse)
-    monkeypatch.setattr(subprocess, "run", refuse)
+    monkeypatch.setattr(subprocess, "check_output", stub("check_output"))
+    monkeypatch.setattr(subprocess, "run", stub("run"))
     monkeypatch.setattr(util, "linux_cpu", lambda: {"cpu": "from /proc/cpuinfo", "cores": 4})
     monkeypatch.setattr(util, "linux_memory", lambda: {"memory_gb": 15.6})
     monkeypatch.setattr(util, "linux_swap_used_gb", lambda: 0.25, raising=False)
@@ -423,8 +445,11 @@ def test_the_machine_probe_runs_sysctl_on_macos_and_never_reads_proc(
 
 def test_mac_cpu_memory_keeps_each_key_it_can_read(monkeypatch: pytest.MonkeyPatch) -> None:
     answers = {"machdep.cpu.brand_string": "Apple M5\n", "hw.ncpu": "10\n"}
+    me, real = threading.get_ident(), subprocess.check_output
 
     def sysctl(cmd, *a, **k):
+        if threading.get_ident() != me:
+            return real(cmd, *a, **k)
         if cmd[2] not in answers:
             raise subprocess.CalledProcessError(1, cmd)
         return answers[cmd[2]]
@@ -449,7 +474,11 @@ def test_load_swap_used_mb_follows_the_platform(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setattr(load, "linux_swap_used_gb", lambda: 0.5)
     monkeypatch.setattr(sys, "platform", "linux")
 
+    me, real = threading.get_ident(), subprocess.run
+
     def no_sysctl(*a, **k):
+        if threading.get_ident() != me:
+            return real(*a, **k)
         raise AssertionError("sysctl run on linux")
 
     monkeypatch.setattr(subprocess, "run", no_sysctl)
