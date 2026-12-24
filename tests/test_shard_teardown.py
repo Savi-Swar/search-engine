@@ -102,6 +102,37 @@ def test_alive_tells_a_reused_pid_by_its_start_time() -> None:
     assert alive({(me, "Thu Jan  1 00:00:00 1970")}) == set()
 
 
+def test_recorder_stops_when_its_root_pid_is_reused(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Recorder.seen is what a failed test kills: once the root is reaped and
+    its pid reused, nothing under the new process may be recorded."""
+    import proc_tree
+
+    root, child = 4_000_001, 4_000_002
+
+    def rows(root_start: str) -> dict:
+        return {
+            root: (1, root, "S", root_start, "root"),
+            child: (root, child, "S", "Wed Dec 23 21:00:01 2026", "child"),
+        }
+
+    # control: the same root keeps being sampled and its child is recorded
+    calls = iter([{root: (1, root, "S", "T0", "root")}])
+    monkeypatch.setattr(proc_tree, "table", lambda: next(calls, rows("T0")))
+    rec = proc_tree.Recorder(root, every_s=0.01)
+    deadline = time.monotonic() + 5
+    while not rec.seen and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert rec.stop() == {(child, "Wed Dec 23 21:00:01 2026")}
+
+    # the root's pid now belongs to a process started later
+    calls = iter([{root: (1, root, "S", "T0", "root")}])
+    monkeypatch.setattr(proc_tree, "table", lambda: next(calls, rows("T1")))
+    rec = proc_tree.Recorder(root, every_s=0.01)
+    rec._thread.join(5)
+    assert not rec._thread.is_alive()
+    assert rec.seen == set()
+
+
 def test_term_runs_cleanup_restores_the_handler_and_leaves_other_threads_alone() -> None:
     before = signal.getsignal(signal.SIGTERM)
     with shard_hosts.term_runs_cleanup():
