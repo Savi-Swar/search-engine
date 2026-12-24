@@ -54,6 +54,54 @@ def test_sigterm_runs_the_cleanup_that_stops_the_children() -> None:
         hub.wait(10)
 
 
+# A hub whose cleanup takes a while, reports a child it starts during the
+# cleanup, and then stops the first child.
+SLOW_CLEANUP_HUB = r"""
+import subprocess, sys, time
+from search_engine.bench.shard_hosts import term_runs_cleanup
+with term_runs_cleanup():
+    c = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(300)"])
+    try:
+        print(c.pid, flush=True)
+        time.sleep(300)
+    finally:
+        print("cleanup", flush=True)
+        code = "import signal; print(signal.getsignal(signal.SIGTERM) == signal.SIG_DFL)"
+        print(subprocess.run([sys.executable, "-c", code], capture_output=True, text=True).stdout,
+              end="", flush=True)
+        time.sleep(1.0)  # a cleanup that takes a while (Procs.__exit__, /stop, reap)
+        c.terminate()
+        c.wait(10)
+"""
+
+
+def test_a_second_sigterm_does_not_cut_the_cleanup_short() -> None:
+    hub = subprocess.Popen(
+        [sys.executable, "-c", SLOW_CLEANUP_HUB], stdout=subprocess.PIPE, text=True
+    )
+    procs: set = set()
+    try:
+        child = int(hub.stdout.readline())
+        procs = {(child, table()[child][3])}
+        hub.send_signal(signal.SIGTERM)
+        assert hub.stdout.readline().strip() == "cleanup"
+        # a child started during the cleanup gets the default SIGTERM, not an ignored one
+        assert hub.stdout.readline().strip() == "True"
+        hub.send_signal(signal.SIGTERM)  # during the cleanup's 1 s
+        assert hub.wait(30) == 128 + signal.SIGTERM
+        assert not wait_gone(procs, SURVIVAL_S)
+    finally:
+        kill(procs)
+        hub.kill()
+        hub.wait(10)
+
+
+def test_alive_tells_a_reused_pid_by_its_start_time() -> None:
+    me = os.getpid()
+    assert alive({(me, table()[me][3])}) == {(me, table()[me][3])}
+    assert alive({(me, "Thu Jan  1 00:00:00 1970")}) == set()
+
+
 def test_term_runs_cleanup_restores_the_handler_and_leaves_other_threads_alone() -> None:
     before = signal.getsignal(signal.SIGTERM)
     with shard_hosts.term_runs_cleanup():
@@ -76,7 +124,7 @@ def test_term_runs_cleanup_restores_the_handler_and_leaves_other_threads_alone()
 ROLE = r"""
 import subprocess, sys, time
 from search_engine.bench.shard_hosts import exit_with_parent
-exit_with_parent(int(sys.argv[1]))
+exit_with_parent(int(sys.argv[1]), grace_s=0.3)
 code = (
     "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); "
     "print(1, flush=True); time.sleep(300)"
@@ -211,6 +259,11 @@ def test_a_hub_stopped_by_sigterm_while_waiting_leaves_no_process_running(tmp_pa
         procs = rec.stop()
         left = wait_gone(procs, SURVIVAL_S)
         assert not left, f"still running {SURVIVAL_S} s after the hub's exit: {rec.describe(left)}"
+        # the three ready roles were stopped by the hub (/stop), not only reaped:
+        # remote roles have no reaper and no watchdog, only the stop
+        for j in range(3):
+            rec_j = json.loads(roles[j].read_text())
+            assert rec_j["phase"] == "done" and rec_j["stopped_by_hub"] is True, j
         assert (res / "shard_hosts_term.json").exists()
     finally:
         kill(rec.stop() | procs)

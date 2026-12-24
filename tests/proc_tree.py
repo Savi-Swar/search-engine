@@ -78,7 +78,9 @@ class Recorder:
 
     def __init__(self, root: int, every_s: float = 0.2) -> None:
         self.root, self.every_s = root, every_s
-        self.before = descendants(root)
+        rows = table()
+        self.root_start = rows[root][3]  # sampling ends when this process is gone
+        self.before = descendants(root, rows)
         self.seen: set[Proc] = set()
         self.commands: dict[Proc, str] = {}  # for the failure message
         self._stop = threading.Event()
@@ -89,6 +91,9 @@ class Recorder:
         while not self._stop.is_set():
             with contextlib.suppress(OSError, subprocess.SubprocessError):
                 rows = table()
+                root = rows.get(self.root)
+                if root is None or root[3] != self.root_start:
+                    return  # the root was reaped: a new process may reuse its pid
                 new = descendants(self.root, rows) - self.before
                 for p, s in new - self.seen:
                     self.commands[(p, s)] = rows[p][4][:160]

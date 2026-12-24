@@ -358,12 +358,11 @@ def test_a_small_run_end_to_end_with_local_shard_roles(
 
     threading.Thread(target=watch, daemon=True).start()
     import os
+    from multiprocessing import resource_tracker
 
     rec = Recorder(os.getpid())  # every process the run starts, to check its teardown
     try:
         r = shard_hosts.run_hub(args)
-        from multiprocessing import resource_tracker
-
         # this process's multiprocessing helper lives as long as the process
         tracker = getattr(resource_tracker._resource_tracker, "_pid", None)
         started = {(p, s) for p, s in rec.stop() if p != tracker}
@@ -380,7 +379,9 @@ def test_a_small_run_end_to_end_with_local_shard_roles(
         raise AssertionError(f"{cause}; the roles' ports {fixed} were last held by: {seen}") from e
     finally:
         done.set()
-        kill(rec.stop())  # only if the check above failed: the run's own processes
+        # only if the check above failed: the run's own processes, never the tracker
+        tracker = getattr(resource_tracker._resource_tracker, "_pid", None)
+        kill({(p, s) for p, s in rec.stop() if p != tracker})
     assert r["phase"] == "done" and r["shard_docs"] == [30] * 4
     # every query, not only the judged ones
     assert sum(r["queries"].values()) == r["one_client"]["done"] > 0

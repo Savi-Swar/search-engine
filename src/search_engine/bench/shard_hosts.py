@@ -754,13 +754,18 @@ def term_runs_cleanup() -> Iterator[None]:
     SIGTERM ends the process without them: a hub stopped that way left its
     se-shard and coordinator processes running, and its shard roles serving
     until ``--serve-s``. A second SIGTERM during the cleanup is ignored (KILL
-    still ends it). Main thread only; the old handler is restored."""
+    still ends it) by a handler that does nothing, not by ``SIG_IGN``, which a
+    child started during the cleanup would inherit. Main thread only; the old
+    handler is restored."""
     if threading.current_thread() is not threading.main_thread():
         yield
         return
 
+    def ignore(_signum: int, _frame: object) -> None:
+        pass
+
     def on_term(signum: int, _frame: object) -> None:
-        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        signal.signal(signal.SIGTERM, ignore)
         raise SystemExit(128 + signum)
 
     old = signal.signal(signal.SIGTERM, on_term)
