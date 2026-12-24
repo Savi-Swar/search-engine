@@ -61,7 +61,7 @@ fn cvc(w: &[char], j: usize) -> bool {
     if j < 2 || !is_consonant(w, j) || is_consonant(w, j - 1) || !is_consonant(w, j - 2) {
         return false;
     }
-    !matches!(w[j], 'w' | 'x' | 'y')
+    !matches!(w[j], 'w'..='y')
 }
 
 struct St {
