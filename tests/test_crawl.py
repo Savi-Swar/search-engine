@@ -1,3 +1,4 @@
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import replace
@@ -114,17 +115,30 @@ def test_serve_crawler_makes_new_papers_searchable(tmp_path: Path) -> None:
 
     live = LiveIndex.open(tmp_path / "live", base=_base(tmp_path))
     engine = Engine(lexical=live, docs={})
+    before = set(threading.enumerate())
     start_crawler(engine, 0.01, source=ReplaySource([parse_atom(FEED)]))
-    client = TestClient(create_app(engine))
-    # wait on the event itself: the first poll that adds papers, or an error
-    status = _wait_for(
-        lambda: client.get("/health").json()["crawler"],
-        lambda st: st["added"] > 0 or st["errors"] > 0,
-    )
-    assert status["added"] == 2 and status["errors"] == 0
-    assert status["last_fetch_to_visible_s"] >= 0
-    hit = client.get("/search", params={"q": "learned term weights"}).json()["hits"][0]
-    assert hit["doc_id"] == "2412.00001" and hit["title"].startswith("Sparse Retrieval")
+    try:
+        client = TestClient(create_app(engine))
+        # wait on the event itself: the first poll that adds papers, or an error
+        status = _wait_for(
+            lambda: client.get("/health").json()["crawler"],
+            lambda st: st["added"] > 0 or st["errors"] > 0,
+        )
+        assert status["added"] == 2 and status["errors"] == 0
+        assert status["last_fetch_to_visible_s"] >= 0
+        hit = client.get("/search", params={"q": "learned term weights"}).json()["hits"][0]
+        assert hit["doc_id"] == "2412.00001" and hit["title"].startswith("Sparse Retrieval")
+    finally:
+        # Stop the poller and close the index: the app was given its engine, so
+        # its lifespan does not, and a 10 ms poller left running rewrote this
+        # test's manifest about 17,000 times through the rest of the suite.
+        assert engine.crawler_stop is not None
+        engine.crawler_stop.set()
+        for th in set(threading.enumerate()) - before:
+            if th.name == "crawler":
+                th.join(10)
+                assert not th.is_alive()
+        live.close()
 
 
 def test_crawler_merges_small_segments(tmp_path: Path) -> None:
