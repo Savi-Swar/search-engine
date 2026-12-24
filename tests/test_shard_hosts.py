@@ -12,6 +12,7 @@ import threading
 from pathlib import Path
 
 import pytest
+from proc_tree import Recorder, kill, wait_gone
 from test_marco_v2_scale import FILES, PER_FILE, make_tar, write_queries
 
 from search_engine.bench import evaluator_ab, shard50m, shard_hosts, tunnel, util
@@ -356,8 +357,18 @@ def test_a_small_run_end_to_end_with_local_shard_roles(
             seen[:] = _port_holders(fixed)
 
     threading.Thread(target=watch, daemon=True).start()
+    import os
+    from multiprocessing import resource_tracker
+
+    rec = Recorder(os.getpid())  # every process the run starts, to check its teardown
     try:
         r = shard_hosts.run_hub(args)
+        # this process's multiprocessing helper lives as long as the process
+        tracker = getattr(resource_tracker._resource_tracker, "_pid", None)
+        started = {(p, s) for p, s in rec.stop() if p != tracker}
+        left = wait_gone(started, 2.0)
+        assert not left, f"still running 2 s after the run returned: {rec.describe(left)}"
+        assert len(started) >= 13  # the hub's five se-shards, four roles, their four se-shards
     except Exception as e:
         # on macOS the cleanup's killpg can raise EPERM over the timeout; find it
         cause: BaseException | None = e
@@ -368,6 +379,9 @@ def test_a_small_run_end_to_end_with_local_shard_roles(
         raise AssertionError(f"{cause}; the roles' ports {fixed} were last held by: {seen}") from e
     finally:
         done.set()
+        # only if the check above failed: the run's own processes, never the tracker
+        tracker = getattr(resource_tracker._resource_tracker, "_pid", None)
+        kill({(p, s) for p, s in rec.stop() if p != tracker})
     assert r["phase"] == "done" and r["shard_docs"] == [30] * 4
     # every query, not only the judged ones
     assert sum(r["queries"].values()) == r["one_client"]["done"] > 0
