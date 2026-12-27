@@ -1630,7 +1630,7 @@ kind = "definition"
 reason = "FOREIGN_CPU_PCT in bench/util.py"
 
 [[n]]
-near = "Chrome at 92% CPU in a TREC-COVID round"
+near = "a browser at 92% CPU in a TREC-COVID round"
 text = "92"
 expr = "max(float(l.split()[0]) for g in [r for r in J('bm25_speed')['superseded'] if r['dataset'] == 'trec-covid'][0]['timed_steps'] for l in g['top_processes_before'] if 'Chrome' in l)"
 fmt = ".0f"
@@ -2352,7 +2352,7 @@ expr = "[r for r in J('bm25_speed')['datasets'] if r['dataset'] == 'scifact'][0]
 fmt = "d"
 
 [[n]]
-near = "(`corespotlightd`) at 137% CPU"
+near = "a system indexing process at 137% CPU"
 text = "137"
 expr = "max(float(l.split()[2]) for g in [r for r in J('bm25_speed')['datasets'] if r['dataset'] == 'fiqa'][0]['timed_steps'] for l in g['top_processes_before'] + g['top_processes_after'] if 'corespotlightd' in l)"
 fmt = ".0f"
@@ -3071,7 +3071,7 @@ expr = "abs(J('serve_memory_heap_r1')['passes'][2]['external_latency_ms']['p99']
 fmt = ".2f"
 
 [[n]]
-near = "Chrome renderer at 88% CPU"
+near = "a browser process at 88% CPU"
 text = "88"
 expr = "J('serve_memory_mapped_r2')['box_before']['heavy_processes'][0]['cpu_pct']"
 fmt = ".0f"
