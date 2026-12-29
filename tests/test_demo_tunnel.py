@@ -148,6 +148,7 @@ FAKES = {
     # FAKE_GOOD_AFTER=n: the first n calls fail that way, later ones print
     # FAKE_GOOD_LOG and stay up.
     "cloudflared": (
+        'echo $$ >> "$FAKE_CF_PIDS"\n'
         'if [[ -n "${FAKE_GOOD_AFTER:-}" ]]; then\n'
         '  echo x >> "$FAKE_CF_CALLS"\n'
         '  if (($(wc -l < "$FAKE_CF_CALLS") > FAKE_GOOD_AFTER)); then\n'
@@ -211,12 +212,13 @@ def script_functions(tmp_path: Path, body: str, env: dict) -> subprocess.Complet
             "use_funnel",
             "api_alive_or_stop",
             "funnel_back_within",
+            "connect",
         )
     )
     harness = f"""set -euo pipefail
 source "{LIB}"
 {cut}
-sleep() {{ command sleep 0.02; }}
+sleep() {{ command sleep 0.02; [[ "${{FAKE_SLEEP_FAILS:-0}}" != 1 ]]; }}
 PORT=8000 LOGS="{tmp_path}/logs" PUBLISH="${{PUBLISH:-0}}" EVENTS="{tmp_path}/events.log"
 SE_FRONT_FILE="{tmp_path}/front" FUNNEL_URL="${{FUNNEL_URL-{FUNNEL}}}" PROBE_S="${{PROBE_S:-60}}"
 {body}
@@ -229,6 +231,7 @@ SE_FRONT_FILE="{tmp_path}/front" FUNNEL_URL="${{FUNNEL_URL-{FUNNEL}}}" PROBE_S="
             "PATH": f"{bin_dir}:{os.environ['PATH']}",
             "FAKE_GIT_LOG": str(tmp_path / "git.log"),
             "FAKE_CF_CALLS": str(tmp_path / "cf_calls"),
+            "FAKE_CF_PIDS": str(tmp_path / "cf_pids"),
             "FAKE_FUNNEL_CALLS": str(tmp_path / "funnel_calls"),
             **env,
         },
@@ -550,6 +553,73 @@ echo "not reached rc=$rc"
     run = script_functions(tmp_path, body, {})
     assert run.returncode == 1 and "not reached" not in run.stdout, (run.stdout, run.stderr)
     assert "API exited; stopping" in run.stderr
+
+
+def test_connect_stops_the_demo_once_the_api_has_exited(tmp_path: Path):
+    # With TUNNEL_TRIES=1 a round has no wait between attempts, so connect's
+    # own check is the only one that sees a dead API.
+    log = tmp_path / "cf.log"
+    log.write_text(FAILED_LOG)
+    body = """sleep 0 & API_PID=$!; wait "$API_PID"
+connect
+echo "not reached"
+"""
+    run = script_functions(tmp_path, body, {"FAKE_LOG": str(log), "TUNNEL_TRIES": "1"})
+    assert run.returncode == 1 and "not reached" not in run.stdout, (run.stdout, run.stderr)
+    assert "API exited; stopping" in run.stderr
+    assert events(tmp_path)[-1] == "no public URL; the API stays up; trying again in 60s"
+
+
+def test_a_retry_wait_probes_the_funnel_every_probe_interval(tmp_path: Path):
+    body = 'rc=0; funnel_back_within 600 || rc=$?; echo "rc=$rc"'
+    run = script_functions(tmp_path, body, {"FAKE_FUNNEL_OK_AFTER": "1000", "PROBE_S": "60"})
+    assert "rc=1" in run.stdout, run.stderr
+    assert len((tmp_path / "funnel_calls").read_text().splitlines()) == 10
+
+
+def test_a_failing_sleep_does_not_end_a_retry_wait(tmp_path: Path):
+    # Called where `set -e` applies, so an unguarded sleep that fails would end it.
+    body = 'funnel_back_within 120\necho "back"'
+    env = {"FAKE_SLEEP_FAILS": "1", "FAKE_FUNNEL_OK_AFTER": "0"}
+    run = script_functions(tmp_path, body, env)
+    assert "back" in run.stdout, (run.returncode, run.stderr)
+
+
+def test_a_failing_sleep_does_not_end_connect(tmp_path: Path):
+    # use_funnel's three probes fail, the one capped attempt fails, connect
+    # sleeps (and the sleep fails), then the Funnel's fourth probe answers.
+    log = tmp_path / "cf.log"
+    log.write_text(FAILED_LOG)
+    env = {
+        "FAKE_LOG": str(log),
+        "TUNNEL_TRIES": "1",
+        "FAKE_SLEEP_FAILS": "1",
+        "FAKE_FUNNEL_OK_AFTER": "3",
+    }
+    run = script_functions(tmp_path, 'connect\necho "mode=$MODE"', env)
+    assert "mode=funnel" in run.stdout, (run.returncode, run.stderr)
+    assert events(tmp_path)[-1] == f"up: funnel {FUNNEL}"
+
+
+def test_each_failed_attempt_stops_its_cloudflared(tmp_path: Path):
+    # A cloudflared that prints a URL (which never answers) and stays up: with no
+    # cap on attempts, one left running per attempt would pile up.
+    log = tmp_path / "cf.log"
+    log.write_text(GOOD_LOG)
+    env = {"FAKE_LOG": str(log), "FAKE_STAY": "1", "FAKE_HEALTH": "html", "TUNNEL_TRIES": "3"}
+    run = script_functions(tmp_path, START.format(), env)
+    pids = [int(x) for x in (tmp_path / "cf_pids").read_text().split()]
+    assert "rc=1" in run.stdout and len(pids) == 3, (run.stdout, run.stderr)
+    time.sleep(0.5)
+    alive = []
+    for pid in pids:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            continue
+        alive.append(pid)
+        os.kill(pid, signal.SIGKILL)  # this test's own fake; don't leave it running
+    assert alive == []
 
 
 def free_port() -> int:
