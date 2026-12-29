@@ -124,6 +124,9 @@ def test_rerank13_reorders_the_saved_lists_and_writes_rows(trained, monkeypatch)
         for k, v in docs.items():
             f.write(json.dumps({"_id": k, "title": "", "text": v}) + "\n")
     qs = {f"q{i}": " ".join(docs[f"d{i}"].split()[:2]) for i in range(6)}
+    # a query that alone is longer than --max-len (ArguAna's are whole
+    # arguments): cut, not an error
+    qs["q5"] = " ".join(words[j % 50] for j in range(80))
     with (d / "queries.jsonl").open("w") as f:
         for k, v in qs.items():
             f.write(json.dumps({"_id": k, "text": v}) + "\n")

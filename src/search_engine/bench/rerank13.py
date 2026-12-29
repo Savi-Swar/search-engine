@@ -79,13 +79,20 @@ def score_pairs(
     gpus: int,
     amp: bool,
     device: str,
-) -> list[float]:
+) -> tuple[list[float], float, float]:
     """Cross-encoder logits for ``(texts_q[i], texts_d[i])``, batches dealt to
-    one thread per GPU (each with its own model copy)."""
+    one thread per GPU, each with its own model copy and tokenizer (a fast
+    tokenizer shared across threads can raise "Already borrowed"). Returns
+    the scores, the seconds spent loading the models and the seconds spent
+    scoring after that.
+
+    A pair longer than ``max_len`` tokens is cut with ``longest_first``: the
+    longer side loses a token at a time, so a short query keeps every token
+    and only the document is cut, while a query that alone overflows (ArguAna's
+    are whole arguments) is cut too instead of raising."""
     import torch
     from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
-    tok = AutoTokenizer.from_pretrained(model_dir)
     # rough lengths for the batch order (characters, cheap): the order only
     # changes padding, never a score
     lengths = [len(q) + len(d) for q, d in zip(texts_q, texts_d, strict=True)]
@@ -93,16 +100,25 @@ def score_pairs(
     out = [0.0] * len(texts_q)
     devices = [f"cuda:{r}" for r in range(gpus)] if device == "cuda" else [device]
     errors: list[BaseException] = []
+    t0 = time.perf_counter()
+    loaded = [
+        (
+            AutoTokenizer.from_pretrained(model_dir),
+            AutoModelForSequenceClassification.from_pretrained(model_dir).to(dev).eval(),
+        )
+        for dev in devices
+    ]
+    load_s = time.perf_counter() - t0
 
     def run(rank: int, dev: str) -> None:
+        tok, model = loaded[rank]
         try:
-            model = AutoModelForSequenceClassification.from_pretrained(model_dir).to(dev).eval()
             with torch.inference_mode():
                 for g in groups[rank :: len(devices)]:
                     enc = tok(
                         [texts_q[i] for i in g],
                         [texts_d[i] for i in g],
-                        truncation="only_second",
+                        truncation="longest_first",
                         max_length=max_len,
                         padding=True,
                         return_tensors="pt",
@@ -114,6 +130,7 @@ def score_pairs(
         except BaseException as e:
             errors.append(e)
 
+    t1 = time.perf_counter()
     threads = [threading.Thread(target=run, args=(r, d)) for r, d in enumerate(devices)]
     for t in threads:
         t.start()
@@ -121,7 +138,7 @@ def score_pairs(
         t.join()
     if errors:
         raise errors[0]
-    return out
+    return out, load_s, time.perf_counter() - t1
 
 
 def rerank_dataset(name: str, hits_dir: Path, model_dir: str, args: dict) -> tuple[dict, dict]:
@@ -140,8 +157,7 @@ def rerank_dataset(name: str, hits_dir: Path, model_dir: str, args: dict) -> tup
     read_s = time.perf_counter() - t0
     qids = sorted(first)
     pairs = [(q, doc) for q in qids for doc, _ in first[q][:depth]]
-    t1 = time.perf_counter()
-    scores = score_pairs(
+    scores, load_s, score_s = score_pairs(
         [queries[q] for q, _ in pairs],
         [docs[doc] for _, doc in pairs],
         model_dir,
@@ -151,7 +167,6 @@ def rerank_dataset(name: str, hits_dir: Path, model_dir: str, args: dict) -> tup
         args["amp"],
         args["device"],
     )
-    score_s = time.perf_counter() - t1
     run: dict[str, list[tuple[str, float]]] = {}
     at = 0
     for q in qids:
@@ -170,6 +185,7 @@ def rerank_dataset(name: str, hits_dir: Path, model_dir: str, args: dict) -> tup
         "pairs": len(pairs),
         "docs_read": len(docs),
         "read_s": read_s,
+        "model_load_s": load_s,
         "score_s": score_s,
         "pairs_per_s": len(pairs) / score_s if score_s > 0 else None,
         "mean_pairs_per_query": statistics.mean(min(depth, len(first[q])) for q in qids),
