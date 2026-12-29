@@ -105,6 +105,9 @@ case "${1:-}" in
         [[ -n ${RERANKER_KERNEL:-} ]] || { echo "PHASE=big needs RERANKER_KERNEL=owner/slug" >&2; exit 2; }
         KSOURCES="\"$RERANKER_KERNEL\""
       fi
+      if [[ $PHASE != rehearse ]]; then
+        [[ ${CAP_S:-0} =~ ^[1-9][0-9]*$ ]] || { echo "PHASE=$PHASE needs CAP_S=<seconds> (the session stops itself there)" >&2; exit 2; }
+      fi
     fi
     if [[ $KIND == splade && -n ${RESUME:-} ]]; then
       [[ -n ${DATASET:-} ]] || { echo "RESUME=1 needs DATASET=owner/slug" >&2; exit 2; }
@@ -127,7 +130,7 @@ case "${1:-}" in
       -e "s/__MAX_LENS__/${MAX_LENS:-256}/" -e "s/__RESULT__/${RESULT:-beir_splade_eval}/" \
       -e "s/__TRAIN_JSON__/${TRAIN_JSON:-splade_train}/" -e "s|__SHARD__|${SHARD:-}|" -e "s|__SLICES__|${SLICES:-}|" \
       -e "s/__EPOCHS__/${EPOCHS:-2}/" -e "s/__MAX_TRAIN_S__/${MAX_TRAIN_S:-0}/" \
-      -e "s/__POS_IN_POOL__/${POS_IN_POOL:-0}/" -e "s/__V2_PHASE__/${PHASE:-}/" \
+      -e "s/__POS_IN_POOL__/${POS_IN_POOL:-0}/" -e "s/__V2_PHASE__/${PHASE:-}/" -e "s/__CAP_S__/${CAP_S:-0}/" \
       "$SCRIPT" >"$DIR/run.py"
     grep -q "__[A-Z_]*__\"" "$DIR/run.py" && { echo "unfilled placeholder in run.py" >&2; exit 1; }
     cat >"$DIR/kernel-metadata.json" <<EOF

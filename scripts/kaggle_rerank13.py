@@ -27,17 +27,23 @@ next phase.
 on both GPUs keeping their top 100, then rerank them on both GPUs.
 
 Results files are copied to /kaggle/working/out every 60 s and at the end, so
-a session that is stopped keeps every dataset it finished. MS MARCO text
+a session that is stopped keeps every dataset it finished. ``CAP_S`` (seconds
+from the script's start; 0 is none) stops the session itself: at the cap every
+running command's process group is killed (rc 137), no further command starts,
+and the results so far are copied out, so a session never runs past its
+ledger cap even when nobody is watching. MS MARCO text
 never leaves the run: the outputs hold settings, losses, times, ids and
 scores, and the reranker's weights stay in private Kaggle storage.
 """
 
 from __future__ import annotations
 
+import contextlib
 import glob
 import hashlib
 import os
 import shutil
+import signal
 import subprocess
 import threading
 import time
@@ -50,6 +56,7 @@ OUT = "/kaggle/working/out"
 EVAL = "__EVAL__".split()  # noqa: SIM905 (a placeholder the push fills)
 STEPS = int("__STEPS__")
 RESULT = "__RESULT__"  # file name stem: <RESULT>_splade, <RESULT>_rerank, <RESULT>_train
+CAP_S = int("__CAP_S__")  # stop everything this many seconds after the start; 0: no cap
 SLICES = "__SLICES__"  # extra splade_slices arguments, e.g. --slice-docs 200000
 DISTIL = "data/msmarco-margin"
 HITS = "data/hits"
@@ -61,13 +68,59 @@ RUSTUP = "https://sh.rustup.rs"
 SPLADE_ARGS = "--amp --q-len 64 --max-length 256 --doc-top-k 256 --batch-tokens 16384"
 
 
+RUNNING: list[subprocess.Popen] = []
+LOCK = threading.Lock()
+CAPPED = threading.Event()
+
+
+def start(cmd: str, env: dict | None = None) -> subprocess.Popen:
+    """Start ``cmd`` in its own process group, so the cap can kill all of it."""
+    with LOCK:
+        if CAPPED.is_set():
+            raise RuntimeError("session cap reached; nothing more starts")
+        p = subprocess.Popen(
+            cmd,
+            shell=True,
+            executable="/bin/bash",
+            cwd=REPO,
+            env=env or ENV,
+            start_new_session=True,
+        )
+        RUNNING.append(p)
+    return p
+
+
+def finish(p: subprocess.Popen) -> int:
+    rc = p.wait()
+    with LOCK:
+        RUNNING.remove(p)
+    return 137 if CAPPED.is_set() and rc < 0 else rc
+
+
 def sh(cmd: str, check: bool = True, env: dict | None = None) -> int:
     print(f"\n$ {cmd}", flush=True)
-    rc = subprocess.run(
-        cmd, shell=True, executable="/bin/bash", cwd=REPO, env=env or ENV, check=check
-    ).returncode
+    try:
+        rc = finish(start(cmd, env))
+    except RuntimeError as e:
+        print(f"--- not started: {e}", flush=True)
+        rc = 124
     print(f"--- rc={rc}", flush=True)  # 128 + N: killed by signal N (137 SIGKILL)
+    if check and rc != 0:
+        raise SystemExit(f"command failed with rc {rc}")
     return rc
+
+
+def cap_watch(deadline: float) -> None:
+    """At ``deadline`` (time.time()), kill every running command's group."""
+    time.sleep(max(0.0, deadline - time.time()))
+    with LOCK:
+        CAPPED.set()
+        procs = list(RUNNING)
+    print(f"[cap] CAP_S {CAP_S} reached; killing {len(procs)} running command(s)", flush=True)
+    for p in procs:
+        # PermissionError: macOS refuses a group left with only its unreaped leader
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(p.pid, signal.SIGKILL)
 
 
 def sha256(path: str) -> str:
@@ -117,6 +170,9 @@ def main() -> int:
     if PHASE not in ("rehearse", "train", "big"):
         raise SystemExit(f"PHASE must be rehearse, train or big, not {PHASE!r}")
     os.makedirs(OUT, exist_ok=True)
+    if CAP_S > 0:
+        deadline = time.time() + CAP_S
+        threading.Thread(target=cap_watch, args=(deadline,), daemon=True).start()
     splade = attached("splade")
     print(f"splade {splade} sha256 {sha256(f'{splade}/model.safetensors')}", flush=True)
     reranker = attached("reranker") if PHASE == "big" else RERANKER_OUT
@@ -167,16 +223,16 @@ def main() -> int:
             rc |= sh(encode(2), check=False)
         elif PHASE == "train":
             # training on GPU 0 while GPU 1 encodes; both must finish
-            procs = [
-                subprocess.Popen(c, shell=True, executable="/bin/bash", cwd=REPO, env=e)
-                for c, e in ((train, on_gpu(0)), (encode(1), on_gpu(1)))
-            ]
-            codes = [p.wait() for p in procs]
+            procs = [start(c, e) for c, e in ((train, on_gpu(0)), (encode(1), on_gpu(1)))]
+            codes = [finish(p) for p in procs]
             print(f"--- train rc={codes[0]} encode rc={codes[1]}", flush=True)
             rc |= codes[0] | codes[1]
         else:
             rc |= sh(encode(2), check=False)
-        if os.path.exists(f"{reranker}/config.json"):
+        if CAPPED.is_set():
+            print("session cap reached; nothing reranked", flush=True)
+            rc |= 1
+        elif os.path.exists(f"{reranker}/config.json"):
             rc |= sh(rerank, check=False)
         else:
             print(f"no reranker at {reranker}; nothing reranked", flush=True)
@@ -184,7 +240,8 @@ def main() -> int:
     finally:
         stop.set()
         copy_out()
-        sh("free -g; dmesg 2>/dev/null | tail -5", check=False)
+        if not CAPPED.is_set():
+            sh("free -g; dmesg 2>/dev/null | tail -5", check=False)
     return rc
 
 
