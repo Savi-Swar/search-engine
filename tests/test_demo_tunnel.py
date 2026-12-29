@@ -2,7 +2,10 @@
 
 import json
 import os
+import signal
+import socket
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -142,10 +145,30 @@ def test_the_script_uses_the_helpers_rather_than_its_own_url_grep():
 
 FAKES = {
     # Prints the log the test chose; stays up like a live tunnel unless told to exit.
-    "cloudflared": 'cat "$FAKE_LOG"; [[ "${FAKE_STAY:-0}" == 1 ]] && exec sleep 30; exit 1\n',
+    # FAKE_GOOD_AFTER=n: the first n calls fail that way, later ones print
+    # FAKE_GOOD_LOG and stay up.
+    "cloudflared": (
+        'if [[ -n "${FAKE_GOOD_AFTER:-}" ]]; then\n'
+        '  echo x >> "$FAKE_CF_CALLS"\n'
+        '  if (($(wc -l < "$FAKE_CF_CALLS") > FAKE_GOOD_AFTER)); then\n'
+        '    cat "$FAKE_GOOD_LOG"; exec sleep 30\n'
+        "  fi\n"
+        "fi\n"
+        'cat "$FAKE_LOG"; [[ "${FAKE_STAY:-0}" == 1 ]] && exec sleep 30; exit 1\n'
+    ),
     # /health through the "tunnel": the API's JSON, an HTML page, or no answer.
+    # FAKE_FUNNEL_OK_AFTER=n: the Funnel's first n probes fail, later ones answer.
     "curl": (
-        'case "${FAKE_HEALTH:-fail}" in\n'
+        "h=${FAKE_HEALTH:-fail}\n"
+        'if [[ "$*" == *demo.example.ts.net* && -n "${FAKE_FUNNEL_OK_AFTER:-}" ]]; then\n'
+        '  echo x >> "$FAKE_FUNNEL_CALLS"\n'
+        '  if (($(wc -l < "$FAKE_FUNNEL_CALLS") > FAKE_FUNNEL_OK_AFTER)); then\n'
+        "    h=ok\n"
+        "  else\n"
+        "    h=fail\n"
+        "  fi\n"
+        "fi\n"
+        'case "$h" in\n'
         '  ok) echo \'{"status": "ok"}\' ;;\n'
         "  html) echo '<!DOCTYPE html>' ;;\n"
         "  *) exit 6 ;;\n"
@@ -186,6 +209,8 @@ def script_functions(tmp_path: Path, body: str, env: dict) -> subprocess.Complet
             "event",
             "mark_down",
             "use_funnel",
+            "api_alive_or_stop",
+            "funnel_back_within",
         )
     )
     harness = f"""set -euo pipefail
@@ -193,7 +218,7 @@ source "{LIB}"
 {cut}
 sleep() {{ command sleep 0.02; }}
 PORT=8000 LOGS="{tmp_path}/logs" PUBLISH="${{PUBLISH:-0}}" EVENTS="{tmp_path}/events.log"
-SE_FRONT_FILE="{tmp_path}/front" FUNNEL_URL="${{FUNNEL_URL-{FUNNEL}}}"
+SE_FRONT_FILE="{tmp_path}/front" FUNNEL_URL="${{FUNNEL_URL-{FUNNEL}}}" PROBE_S="${{PROBE_S:-60}}"
 {body}
 """
     return subprocess.run(
@@ -203,6 +228,8 @@ SE_FRONT_FILE="{tmp_path}/front" FUNNEL_URL="${{FUNNEL_URL-{FUNNEL}}}"
             **os.environ,
             "PATH": f"{bin_dir}:{os.environ['PATH']}",
             "FAKE_GIT_LOG": str(tmp_path / "git.log"),
+            "FAKE_CF_CALLS": str(tmp_path / "cf_calls"),
+            "FAKE_FUNNEL_CALLS": str(tmp_path / "funnel_calls"),
             **env,
         },
         capture_output=True,
@@ -222,7 +249,7 @@ echo "rc=$rc url=${{URL:-}}"
 def test_start_tunnel_gives_up_on_the_api_host_and_writes_nothing(tmp_path: Path):
     log = tmp_path / "cf.log"
     log.write_text(FAILED_LOG)
-    run = script_functions(tmp_path, START.format(), {"FAKE_LOG": str(log)})
+    run = script_functions(tmp_path, START.format(), {"FAKE_LOG": str(log), "TUNNEL_TRIES": "12"})
     assert "rc=1 url=" in run.stdout, run.stderr
     assert not (tmp_path / "docs" / "api.json").exists()
     assert not (tmp_path / "published.txt").exists()
@@ -231,10 +258,15 @@ def test_start_tunnel_gives_up_on_the_api_host_and_writes_nothing(tmp_path: Path
 def test_start_tunnel_rejects_a_url_that_never_answers_health(tmp_path: Path):
     log = tmp_path / "cf.log"
     log.write_text(GOOD_LOG)
-    env = {"FAKE_LOG": str(log), "FAKE_STAY": "1", "FAKE_HEALTH": "html"}
+    env = {"FAKE_LOG": str(log), "FAKE_STAY": "1", "FAKE_HEALTH": "html", "TUNNEL_TRIES": "12"}
     run = script_functions(tmp_path, START.format(), env)
     assert "rc=1 url=" in run.stdout and "rc=1 url=https" not in run.stdout, run.stderr
-    assert run.stderr.count("never answered /health") == 12  # TUNNEL_TRIES default
+    assert run.stderr.count("never answered /health\n") == 12  # one per attempt
+    # logged as a URL that did not answer, not as "no URL" (12-29: the log said
+    # "no URL" while cloudflared had printed one)
+    assert (
+        events(tmp_path)[0] == "attempt 1/12 failed (URL never answered /health); retrying in 30s"
+    )
     assert not (tmp_path / "docs" / "api.json").exists()
     assert not (tmp_path / "published.txt").exists()
 
@@ -386,7 +418,7 @@ def test_the_keep_alive_loop_marks_the_demo_down_before_each_new_tunnel():
     loop = SCRIPT.read_text().split("# Keep the demo reachable", 1)[1]
     exited, failed = loop.split("elif url_answers_health", 1)
     assert 'mark_down "cloudflared exited"' in exited
-    assert failed.index("mark_down") < failed.index("start_tunnel || exit 1")
+    assert failed.index("mark_down") < failed.index("\n  connect\n")
     assert 'mark_down "$URL failed $misses health probes"' in failed
 
 
@@ -451,7 +483,8 @@ def test_a_quick_tunnel_tells_the_api_cloudflare_is_the_live_front(tmp_path: Pat
 def test_the_demo_starts_on_the_funnel_and_falls_back_to_a_quick_tunnel():
     text = SCRIPT.read_text()
     head, loop = text.split("# Keep the demo reachable", 1)
-    assert "\nuse_funnel || start_tunnel || exit 1\n" in head
+    assert "\nconnect\n" in head
+    assert "connect() {\n  until use_funnel || start_tunnel; do\n" in head
     assert "FUNNEL_URL=${DEMO_FUNNEL_URL-https://nanoserve.tail0904da.ts.net:8443}" in head
     assert 'export SE_FRONT_FILE="$LOGS/front"' in head
     assert head.index("export SE_FRONT_FILE") < head.index("uvicorn search_engine.serve:app")
@@ -462,4 +495,200 @@ def test_the_demo_starts_on_the_funnel_and_falls_back_to_a_quick_tunnel():
     assert '[[ $MODE == cloudflare ]] && ! kill -0 "$TUNNEL_PID"' in loop
     failed = loop.split("elif url_answers_health", 1)[1]
     assert failed.index("if [[ $MODE == cloudflare ]]; then") < failed.index('kill "$TUNNEL_PID"')
-    assert loop.rstrip().endswith("use_funnel || start_tunnel || exit 1\ndone")
+    assert loop.rstrip().endswith("  connect\ndone")
+    # no tunnel failure ends the script; only the API exiting does
+    assert "start_tunnel || exit" not in text and "|| exit 1\ndone" not in text
+
+
+# -- a tunnel that will not come up never stops the API (2026-12-29: twelve
+# failed quick tunnels ended the script, and the API with it, for 1 h 52 min) --
+
+
+def test_quick_tunnel_attempts_have_no_cap_by_default(tmp_path: Path):
+    bad, good = tmp_path / "cf.log", tmp_path / "good.log"
+    bad.write_text(RATE_LIMITED_LOG)
+    good.write_text(GOOD_LOG)
+    env = {
+        "FAKE_LOG": str(bad),
+        "FAKE_GOOD_LOG": str(good),
+        "FAKE_GOOD_AFTER": "14",
+        "FAKE_HEALTH": "ok",
+        "FUNNEL_URL": "",
+    }
+    run = script_functions(tmp_path, START.format(), env)
+    url = "https://iso-plc-yard-lesson.trycloudflare.com"
+    assert f"rc=0 url={url}" in run.stdout, run.stderr
+    waits = [30, 60, 120, 240, 480] + [600] * 9
+    assert events(tmp_path) == [
+        f"attempt {i} failed (status 429); retrying in {w}s" for i, w in enumerate(waits, 1)
+    ] + [f"up: {url}"]
+
+
+def test_a_funnel_that_comes_back_during_a_retry_wait_is_taken(tmp_path: Path):
+    log = tmp_path / "cf.log"
+    log.write_text(RATE_LIMITED_LOG)
+    # probes: one in the 30 s wait, one in the 60 s wait, the first of two in
+    # the 120 s wait answers (then use_funnel's own probe)
+    env = {"FAKE_LOG": str(log), "FAKE_FUNNEL_OK_AFTER": "2"}
+    run = script_functions(tmp_path, START.format() + 'echo "mode=$MODE"', env)
+    assert f"rc=0 url={FUNNEL}" in run.stdout and "mode=funnel" in run.stdout, run.stderr
+    assert events(tmp_path) == [
+        "attempt 1 failed (status 429); retrying in 30s",
+        "attempt 2 failed (status 429); retrying in 60s",
+        "attempt 3 failed (status 429); retrying in 120s",
+        f"up: funnel {FUNNEL}",
+    ]
+    assert json.loads((tmp_path / "docs" / "api.json").read_text()) == {"api": FUNNEL}
+    assert (tmp_path / "front").read_text() == "funnel\n"
+
+
+def test_a_wait_between_attempts_stops_the_demo_once_the_api_has_exited(tmp_path: Path):
+    body = """sleep 0 & API_PID=$!; wait "$API_PID"
+rc=0; funnel_back_within 120 || rc=$?
+echo "not reached rc=$rc"
+"""
+    run = script_functions(tmp_path, body, {})
+    assert run.returncode == 1 and "not reached" not in run.stdout, (run.stdout, run.stderr)
+    assert "API exited; stopping" in run.stderr
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+# A stand-in for the API (and, on a second port, for the Funnel): /health answers.
+FAKE_API = """import http.server, sys
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = b'{"status": "ok"}'
+        self.send_response(200 if self.path == "/health" else 404)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+    def log_message(self, *a):
+        pass
+http.server.HTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
+"""
+
+
+def health(port: int) -> bool:
+    try:
+        out = subprocess.run(
+            ["curl", "-fsS", "-m", "2", f"http://127.0.0.1:{port}/health"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    except subprocess.TimeoutExpired:
+        return False
+    return out.returncode == 0 and '"ok"' in out.stdout
+
+
+def wait_for(cond, timeout_s: float) -> bool:
+    end = time.monotonic() + timeout_s
+    while time.monotonic() < end:
+        if cond():
+            return True
+        time.sleep(0.2)
+    return cond()
+
+
+@pytest.mark.parametrize("tries", ["", "2"])
+def test_the_whole_script_keeps_the_api_up_while_no_tunnel_comes_up(tmp_path: Path, tries: str):
+    # The real script, from a copy (it writes docs/api.json next to itself), with
+    # a fake `uv` whose uvicorn is a tiny /health server, a cloudflared that is
+    # always rate-limited, and a "Funnel" on a local port that answers only once
+    # the test starts a server there. Real curl and sleep.
+    repo = tmp_path / "repo"
+    (repo / "scripts").mkdir(parents=True)
+    (repo / "docs").mkdir()
+    for f in (SCRIPT, LIB):
+        (repo / "scripts" / f.name).write_text(f.read_text())
+    data = tmp_path / "demo"
+    data.mkdir()
+    (data / "bm25.idx").write_text("")
+    fake_api = tmp_path / "fake_api.py"
+    fake_api.write_text(FAKE_API)
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    fakes = {
+        # `uv run --no-sync python -m ...` does nothing; `... uvicorn ... --port P` serves.
+        "uv": f'[[ "$3" == uvicorn ]] || exit 0\nexec python3 "{fake_api}" "${{@: -1}}"\n',
+        "cloudflared": 'echo "ERR failed to request quick Tunnel: status 429"; exit 1\n',
+    }
+    for name, text in fakes.items():
+        (bin_dir / name).write_text("#!/usr/bin/env bash\n" + text)
+        (bin_dir / name).chmod(0o755)
+    api_port, funnel_port = free_port(), free_port()
+    events_log = tmp_path / "events.log"
+    env = {
+        **os.environ,
+        "PATH": f"{bin_dir}:{os.environ['PATH']}",
+        "DEMO_FUNNEL_URL": f"http://127.0.0.1:{funnel_port}",
+        "TUNNEL_EVENT_LOG": str(events_log),
+        "TUNNEL_TRIES": tries,
+        "TUNNEL_BACKOFF_CAP_S": "1",
+        "PROBE_S": "1",
+        "HEALTH_WAIT_S": "0",
+        "SE_CRAWL_INTERVAL": "0",
+    }
+    out = (tmp_path / "script.out").open("w")
+    proc = subprocess.Popen(
+        [
+            "bash",
+            str(repo / "scripts" / "demo-tunnel.sh"),
+            "--dir",
+            str(data),
+            "--port",
+            str(api_port),
+        ],
+        env=env,
+        stdout=out,
+        stderr=subprocess.STDOUT,
+        start_new_session=True,
+    )
+    funnel = None
+
+    def failed() -> int:
+        text = events_log.read_text() if events_log.exists() else ""
+        return text.count(" failed (status 429)")
+
+    try:
+        assert wait_for(lambda: failed() >= 5, 60), (tmp_path / "script.out").read_text()
+        log = events_log.read_text()
+        assert ("giving up" in log) == bool(tries)
+        if tries:
+            assert "no public URL; the API stays up; trying again in 1s" in log
+        assert proc.poll() is None, (tmp_path / "script.out").read_text()
+        assert health(api_port)
+        # the Funnel comes back: the script takes it
+        funnel = subprocess.Popen(["python3", str(tmp_path / "fake_api.py"), str(funnel_port)])
+        funnel_url = f"http://127.0.0.1:{funnel_port}"
+        assert wait_for(lambda: f"up: funnel {funnel_url}" in events_log.read_text(), 30), (
+            events_log.read_text()
+        )
+        assert json.loads((repo / "docs" / "api.json").read_text()) == {"api": funnel_url}
+        assert proc.poll() is None and health(api_port)
+        # Ctrl-C (TERM here) still ends it, and takes the API with it
+        proc.send_signal(signal.SIGTERM)
+        proc.wait(timeout=20)
+        assert wait_for(lambda: not health(api_port), 10)
+        assert json.loads((repo / "docs" / "api.json").read_text()) == {"api": ""}
+    finally:
+        # Reap whatever is left: the fake Funnel, then the script's process group
+        # (the script and its API): TERM, 1 s, KILL. Reap the script between the
+        # two, since macOS refuses killpg (EPERM) on a group of zombies.
+        if funnel is not None:
+            funnel.terminate()
+            funnel.wait(timeout=10)
+        for sig in (signal.SIGTERM, signal.SIGKILL):
+            try:
+                os.killpg(proc.pid, sig)
+            except (ProcessLookupError, PermissionError):
+                break
+            time.sleep(1)
+            proc.poll()
+        proc.wait(timeout=10)
+        out.close()
