@@ -62,12 +62,17 @@ case "$KIND" in
   splade-ref) SLUG=search-engine-splade-reference SCRIPT=scripts/kaggle_splade_reference.py ;;
   splade-eval) SLUG=search-engine-splade-eval SCRIPT=scripts/kaggle_splade_eval.py ;;
   rerank-ft) SLUG=search-engine-reranker SCRIPT=scripts/kaggle_reranker.py ;;
+  rerank13)
+    [[ ${PHASE:-} == rehearse || ${PHASE:-} == train || ${PHASE:-} == big ]] ||
+      { echo "KIND=rerank13 needs PHASE=rehearse, PHASE=train or PHASE=big" >&2; exit 2; }
+    SLUG=search-engine-rerank13-$PHASE SCRIPT=scripts/kaggle_rerank13.py
+    ;;
   answer-v2)
     [[ ${PHASE:-} == questions || ${PHASE:-} == answers || ${PHASE:-} == judges ]] ||
       { echo "KIND=answer-v2 needs PHASE=questions, PHASE=answers or PHASE=judges" >&2; exit 2; }
     SLUG=search-engine-answer-v2-$PHASE SCRIPT=scripts/kaggle_answer_v2.py
     ;;
-  *) echo "KIND must be answer, judge, judge2, judge3, splade, splade-ref, splade-eval, rerank-ft or answer-v2" >&2; exit 2 ;;
+  *) echo "KIND must be answer, judge, judge2, judge3, splade, splade-ref, splade-eval, rerank-ft, rerank13 or answer-v2" >&2; exit 2 ;;
 esac
 # SUFFIX names a separate kernel of the same kind (search-engine-splade-eval-<SUFFIX>),
 # so shards of one evaluation can run side by side.
@@ -91,6 +96,15 @@ case "${1:-}" in
     if [[ $KIND == splade-eval ]]; then
       [[ -n ${DATASET:-} ]] || { echo "KIND=splade-eval needs DATASET=owner/slug" >&2; exit 2; }
       SOURCES="\"$DATASET\""
+    fi
+    KSOURCES=""
+    if [[ $KIND == rerank13 ]]; then
+      [[ -n ${DATASET:-} ]] || { echo "KIND=rerank13 needs DATASET=owner/slug (the SPLADE model)" >&2; exit 2; }
+      SOURCES="\"$DATASET\""
+      if [[ $PHASE == big ]]; then
+        [[ -n ${RERANKER_KERNEL:-} ]] || { echo "PHASE=big needs RERANKER_KERNEL=owner/slug" >&2; exit 2; }
+        KSOURCES="\"$RERANKER_KERNEL\""
+      fi
     fi
     if [[ $KIND == splade && -n ${RESUME:-} ]]; then
       [[ -n ${DATASET:-} ]] || { echo "RESUME=1 needs DATASET=owner/slug" >&2; exit 2; }
@@ -128,7 +142,7 @@ case "${1:-}" in
   "enable_internet": true,
   $SHAPE
   "dataset_sources": [$SOURCES],
-  "kernel_sources": [],
+  "kernel_sources": [$KSOURCES],
   "competition_sources": [],
   "model_sources": []
 }

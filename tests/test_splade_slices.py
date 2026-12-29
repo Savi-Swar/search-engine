@@ -223,14 +223,37 @@ def test_main_writes_rows_and_the_check(tiny, monkeypatch) -> None:
         sys,
         "argv",
         ["x", "toy", "--model", str(tiny / "model"), "--slice-docs", "30", "--device", "cpu",
-         "--max-length", "24", "--q-len", "8", "--check", "toy", "--out", "t"],
+         "--max-length", "24", "--q-len", "8", "--check", "toy", "--out", "t",
+         "--hits-out", str(tiny / "hits")],
     )  # fmt: skip
     sl.main()
     (r,) = saved["results"]
+    kept = sl.load_hits(tiny / "hits" / "toy.hits.json.gz")
+    assert r["hits_file"]["queries"] == len(kept) == r["num_queries"]
+    assert all(len(h) <= 100 for h in kept.values())
+    assert "hits_out" not in saved["settings"]
     assert r["dataset"] == "toy" and r["q_len"] == 8 and r["slices"] == 3
     assert r["delta_ndcg10_points"] == pytest.approx((r["ndcg@10"] - 0.25) * 100)
     assert saved["shard_check"] == {"datasets": ["toy"], "queries": 12, "mismatched_queries": 0}
     assert saved["doc_max_length"] == 24 and saved["amp_float16"] is False
+
+
+def test_saved_hits_round_trip_without_the_query_itself(tmp_path) -> None:
+    hits = [
+        [("q1", 9.0), ("d1", 3.0), ("d2", 2.0), ("d3", 1.0)],  # q1 retrieves itself
+        [("d2", 5.0), ("d1", 5.0)],
+    ]
+    info = sl.save_hits(tmp_path, "toy", ["q1", "q2"], hits, k=2)
+    blob = (tmp_path / "toy.hits.json.gz").read_bytes()
+    assert info["file"] == "toy.hits.json.gz" and info["queries"] == 2 and info["k"] == 2
+    import hashlib
+
+    assert info["sha256"] == hashlib.sha256(blob).hexdigest()
+    got = sl.load_hits(tmp_path / "toy.hits.json.gz")
+    assert got == {"q1": [("d1", 3.0), ("d2", 2.0)], "q2": [("d2", 5.0), ("d1", 5.0)]}
+    # the same hits give the same bytes (no time in the gzip header)
+    sl.save_hits(tmp_path / "again", "toy", ["q1", "q2"], hits, k=2)
+    assert (tmp_path / "again" / "toy.hits.json.gz").read_bytes() == blob
 
 
 def test_the_check_compares_the_whole_top_k() -> None:
