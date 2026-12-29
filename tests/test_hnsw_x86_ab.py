@@ -8,7 +8,13 @@ import sys
 import pytest
 
 from search_engine import hnsw_kernel
-from search_engine.bench.hnsw_x86_ab import block_ratios, paired_summary, summarize
+from search_engine.bench.hnsw_x86_ab import (
+    block_ratios,
+    paired_summary,
+    parse_arm,
+    recall_matched,
+    summarize,
+)
 
 
 def test_a_block_ratio_is_hnswlib_mean_time_over_ours():
@@ -64,3 +70,65 @@ def test_the_env_switches(env, kernel, prefetch):
     got_kernel, available, got_pf = _in_child(env)
     assert got_kernel == (kernel or available[-1])
     assert got_pf == prefetch
+
+
+def test_arm_options_combine():
+    assert parse_arm("best") == ("best", None, "none")
+    assert parse_arm("best-pf8-hp") == ("best", "8", "huge")
+    assert parse_arm("avx2-heap-nopf") == ("avx2", "0", "heap")
+    assert parse_arm("best-pfall") == ("best", "all", "none")
+    for bad in ("best-pfx", "best-huge", "fast"):
+        with pytest.raises(SystemExit):
+            parse_arm(bad)
+
+
+def _point(ef, r_ours, t_ours, r_h, t_h):
+    return {
+        "ef": ef,
+        "recall@10_ours": r_ours,
+        "recall@10_hnswlib": r_h,
+        "one_thread_paired": {"ours_us_per_query": t_ours, "hnswlib_us_per_query": t_h},
+    }
+
+
+def test_recall_matched_interpolates_hnswlib_at_our_recall():
+    import math
+
+    # our recalls outside hnswlib's range (under 0.88, over 0.98) are left out
+    pts = [_point(10, 0.85, 10.0, 0.88, 10.0), _point(20, 0.99, 20.0, 0.98, 20.0)]
+    assert recall_matched(pts) == []
+    pts = [_point(10, 0.90, 10.0, 0.88, 10.0), _point(20, 0.95, 20.0, 0.98, 30.0)]
+    (m0, m1) = recall_matched(pts)
+    f = lambda r: -math.log(1 - r)  # noqa: E731
+    a = (f(0.90) - f(0.88)) / (f(0.98) - f(0.88))
+    assert m0["hnswlib_us"] == pytest.approx(math.exp(math.log(10) + a * math.log(3)))
+    assert m0["ratio"] == pytest.approx(m0["hnswlib_us"] / 10.0)
+    a = (f(0.95) - f(0.88)) / (f(0.98) - f(0.88))
+    assert m1["ratio"] == pytest.approx(math.exp(math.log(10) + a * math.log(3)) / 20.0)
+    # equal curves give 1 wherever they overlap
+    same = [
+        _point(e, r, t, r, t) for e, r, t in ((10, 0.9, 10.0), (20, 0.95, 15.0), (40, 0.99, 30.0))
+    ]
+    assert all(m["ratio"] == pytest.approx(1.0) for m in recall_matched(same))
+
+
+def test_relocate_keeps_every_answer(tmp_path):
+    import numpy as np
+
+    from search_engine import Hnsw
+
+    rng = np.random.default_rng(0)
+    x = rng.standard_normal((600, 16)).astype(np.float32)
+    q = rng.standard_normal((20, 16)).astype(np.float32)
+    path = tmp_path / "i.hnsw"
+    Hnsw(x, m=8, ef_construction=40, metric="cosine").save(str(path))
+    ref = Hnsw.load(str(path))
+    want = ref.search_batch(q, k=5, ef=32)
+    for huge in (False, True):
+        moved = Hnsw.load(str(path))
+        assert moved.vectors_mapped
+        info = moved.relocate(huge=huge)
+        assert info["vector_bytes"] == x.nbytes
+        assert (info["links_collapse"] is None) == (not huge)
+        assert not moved.vectors_mapped
+        assert moved.search_batch(q, k=5, ef=32) == want

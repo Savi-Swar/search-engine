@@ -1082,6 +1082,25 @@ impl PyHnsw {
             .map_err(|e| PyValueError::new_err(e.to_string()))
     }
 
+    /// Move the vectors into this process's own memory (off a mapped
+    /// file), with `huge` onto 2 MiB pages (Linux), and collapse the layer-0
+    /// links onto huge pages. Answers are unchanged. Returns
+    /// ``{"vector_bytes": int, "links_collapse": int | None}`` (0 or the errno).
+    #[pyo3(signature = (huge = false))]
+    fn relocate<'py>(
+        &mut self,
+        py: Python<'py>,
+        huge: bool,
+    ) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
+        let (bytes, links) = py
+            .detach(|| self.inner.relocate(huge))
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let d = pyo3::types::PyDict::new(py);
+        d.set_item("vector_bytes", bytes)?;
+        d.set_item("links_collapse", links)?;
+        Ok(d)
+    }
+
     /// Load an index written by `save`.
     #[staticmethod]
     fn load(py: Python<'_>, path: &str) -> PyResult<Self> {

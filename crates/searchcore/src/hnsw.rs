@@ -616,6 +616,8 @@ struct Slab<T: Plain> {
 enum Owner<T> {
     Heap(Vec<T>),
     Map(Arc<Mmap>),
+    /// An anonymous mapping (`Hnsw::relocate` with huge pages).
+    Anon(memmap2::MmapMut),
 }
 
 // SAFETY: `ptr..ptr + len` points into `owner`, which is never changed after
@@ -661,6 +663,30 @@ impl<T: Plain> Slab<T> {
         matches!(self.owner, Owner::Map(_))
     }
 
+    /// The same values in memory of this process's own: a `Vec`, or with
+    /// `huge` an anonymous mapping advised `MADV_HUGEPAGE` before the copy
+    /// touches it, so the kernel can back it with 2 MiB pages (Linux; other
+    /// systems take the `Vec`).
+    fn relocated(&self, huge: bool) -> std::io::Result<Slab<T>> {
+        let bytes = self.len * size_of::<T>();
+        if huge && cfg!(target_os = "linux") && bytes > 0 {
+            let mut map = memmap2::MmapMut::map_anon(bytes)?;
+            #[cfg(target_os = "linux")]
+            map.advise(memmap2::Advice::HugePage)?;
+            // SAFETY: both ranges are `bytes` long, the source is valid for
+            // reads (`Deref`), the fresh map for writes, and they cannot overlap.
+            unsafe {
+                std::ptr::copy_nonoverlapping(self.ptr as *const u8, map.as_mut_ptr(), bytes);
+            }
+            return Ok(Slab {
+                ptr: map.as_ptr() as *const T,
+                len: self.len,
+                owner: Owner::Anon(map),
+            });
+        }
+        Ok(Slab::heap(self.to_vec()))
+    }
+
     /// Ask the kernel to read the mapped range in ahead of use
     /// (`madvise(MADV_WILLNEED)`). A no-op for values on the heap.
     fn will_need(&self) -> std::io::Result<()> {
@@ -681,6 +707,34 @@ impl<T: Plain> Deref for Slab<T> {
         // lies inside the map); every bit pattern is a valid `T` (`Plain`);
         // the memory is not written while `self` exists.
         unsafe { std::slice::from_raw_parts(self.ptr, self.len) }
+    }
+}
+
+/// Ask Linux to back the 2 MiB-aligned middle of `v` with huge pages now
+/// (`MADV_HUGEPAGE`, then `MADV_COLLAPSE`, 25, Linux 6.1+). Returns 0 or the
+/// errno of the call that failed; -1 off Linux or when no whole huge page fits.
+fn collapse<T>(v: &[T]) -> i32 {
+    #[cfg(target_os = "linux")]
+    {
+        const HUGE: usize = 2 << 20;
+        let start = (v.as_ptr() as usize).next_multiple_of(HUGE);
+        let end = (v.as_ptr() as usize + std::mem::size_of_val(v)) / HUGE * HUGE;
+        if end <= start {
+            return -1;
+        }
+        for advice in [libc::MADV_HUGEPAGE, 25] {
+            // SAFETY: `start..end` lies inside `v`'s live allocation; neither
+            // advice changes its contents.
+            if unsafe { libc::madvise(start as *mut libc::c_void, end - start, advice) } != 0 {
+                return std::io::Error::last_os_error().raw_os_error().unwrap_or(-1);
+            }
+        }
+        0
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = v;
+        -1
     }
 }
 
@@ -1545,6 +1599,33 @@ impl Hnsw {
         self.store.data.will_need()
     }
 
+    /// Move the vectors into this process's own memory (a mapped file's
+    /// vectors are copied off the page cache) and, with `huge`, onto 2 MiB
+    /// pages: the vectors through a fresh mapping advised `MADV_HUGEPAGE`,
+    /// the layer-0 links in place by `MADV_HUGEPAGE` then `MADV_COLLAPSE`
+    /// (Linux 6.1+). Results are unchanged; only where the bytes live moves.
+    /// Returns the vector bytes copied and the collapse's outcome for the
+    /// links (`None` without `huge`, else 0 or the errno).
+    pub fn relocate(&mut self, huge: bool) -> std::io::Result<(usize, Option<i32>)> {
+        let data = match &self.store.data {
+            Vectors::F32(d) => Vectors::F32(d.relocated(huge)?),
+            Vectors::F16(d) => Vectors::F16(d.relocated(huge)?),
+            Vectors::I8(d, scale) => Vectors::I8(d.relocated(huge)?, *scale),
+        };
+        let bytes = match &data {
+            Vectors::F32(d) => d.len() * 4,
+            Vectors::F16(d) => d.len() * 2,
+            Vectors::I8(d, _) => d.len(),
+        };
+        self.store.data = data;
+        let links = if huge {
+            Some(collapse(&self.adj0))
+        } else {
+            None
+        };
+        Ok((bytes, links))
+    }
+
     /// Self-links removed when this index was built or loaded.
     pub fn self_links_removed(&self) -> usize {
         self.self_links_removed
@@ -2260,6 +2341,25 @@ mod tests {
             hit as f64 / (10 * truth.len()) as f64
         };
         let base = recall(&idx);
+        // relocating a mapped index (heap, or huge pages) changes no answer
+        let relocates = |path: &std::path::Path, storage: Storage| {
+            let reference = Hnsw::load(path).unwrap();
+            for huge in [false, true] {
+                let mut moved = Hnsw::load(path).unwrap();
+                assert!(moved.vectors_mapped());
+                let (bytes, links) = moved.relocate(huge).unwrap();
+                assert!(!moved.vectors_mapped());
+                assert_eq!(moved.storage(), storage);
+                assert_eq!(bytes, n * dim * storage.value_bytes());
+                assert_eq!(links.is_some(), huge);
+                for q in queries.chunks(dim) {
+                    assert_eq!(moved.search(q, 10, 64), reference.search(q, 10, 64));
+                }
+            }
+        };
+        let f32_path = dir.join("F32.hnsw");
+        idx.save_as(&f32_path, Storage::F32).unwrap();
+        relocates(&f32_path, Storage::F32);
         for (storage, min_recall) in [(Storage::F16, base - 0.005), (Storage::I8, base - 0.05)] {
             let path = dir.join(format!("{storage:?}.hnsw"));
             idx.save_as(&path, storage).unwrap();
@@ -2275,6 +2375,7 @@ mod tests {
             for q in queries.chunks(dim) {
                 assert_eq!(mapped.search(q, 10, 64), heap.search(q, 10, 64));
             }
+            relocates(&path, storage);
             let r = recall(&mapped);
             assert!(
                 r >= min_recall,
