@@ -663,15 +663,18 @@ def test_the_whole_script_keeps_the_api_up_while_no_tunnel_comes_up(tmp_path: Pa
         assert wait_for(lambda: not health(api_port), 10)
         assert json.loads((repo / "docs" / "api.json").read_text()) == {"api": ""}
     finally:
-        # reap whatever is left: the script's process group, then the fake Funnel
-        for sig in (signal.SIGTERM, signal.SIGKILL):
-            try:
-                os.killpg(proc.pid, sig)
-            except ProcessLookupError:
-                break
-            time.sleep(1)
-        proc.wait(timeout=10)
+        # Reap whatever is left: the fake Funnel, then the script's process group
+        # (the script and its API): TERM, 1 s, KILL. Reap the script between the
+        # two, since macOS refuses killpg (EPERM) on a group of zombies.
         if funnel is not None:
             funnel.terminate()
             funnel.wait(timeout=10)
+        for sig in (signal.SIGTERM, signal.SIGKILL):
+            try:
+                os.killpg(proc.pid, sig)
+            except (ProcessLookupError, PermissionError):
+                break
+            time.sleep(1)
+            proc.poll()
+        proc.wait(timeout=10)
         out.close()
