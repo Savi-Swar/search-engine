@@ -108,7 +108,7 @@ case "${1:-}" in
       if [[ $PHASE != rehearse ]]; then
         # a scored session must be the prediction's session, with its cap
         [[ ${SESSION:-} =~ ^[ABC]$ ]] || { echo "PHASE=$PHASE needs SESSION=A, B or C (results/rerank13_prediction.json)" >&2; exit 2; }
-        PLAN=$(mktemp -d -t rerank13-plan)
+        PLAN=$(mktemp -d "${TMPDIR:-/tmp}/rerank13-plan.XXXXXX")
         git show "$SHA:results/rerank13_prediction.json" >"$PLAN/prediction.json" ||
           { echo "$SHA has no results/rerank13_prediction.json" >&2; exit 1; }
         ADDENDUM=()
@@ -118,7 +118,8 @@ case "${1:-}" in
         fi
         CAP_S=$(uv run --no-sync python -m search_engine.bench.rerank13_score session "$SESSION" \
           "$PLAN/prediction.json" ${ADDENDUM[@]+"${ADDENDUM[@]}"} --phase "$PHASE" --eval "${EVAL:-}" \
-          --result "${RESULT:-}" --kernel "$KERNEL" ${CAP_S:+--cap "$CAP_S"}) || exit 2
+          --result "${RESULT:-}" --kernel "$KERNEL" --steps "${STEPS:-0}" --slices="${SLICES:-}" \
+          ${CAP_S:+--cap "$CAP_S"}) || exit 2
         echo "session $SESSION: CAP_S $CAP_S from the plan at $SHA"
       fi
     fi
@@ -131,7 +132,7 @@ case "${1:-}" in
       uv run --no-sync python -c "import sys; from search_engine.pins import revision_for as r; sys.exit(r('$BASE') is None)" ||
         { echo "BASE=$BASE is not a pinned repo (search_engine/pins.py)" >&2; exit 2; }
     fi
-    DIR=$(mktemp -d -t kaggle-answer-eval)
+    DIR=$(mktemp -d "${TMPDIR:-/tmp}/kaggle-answer-eval.XXXXXX")
     sed -e "s/__SHA__/$SHA/" -e "s/__QWEN__/$(pin OLLAMA_ANSWER model)/" \
       -e "s/__QWEN_DIGEST__/$(pin OLLAMA_ANSWER digest)/" -e "s/__LLAMA__/$(pin OLLAMA_JUDGE model)/" \
       -e "s/__LLAMA_DIGEST__/$(pin OLLAMA_JUDGE digest)/" -e "s/__JUDGE_SET__/${SET:-public}/" \
@@ -177,7 +178,7 @@ EOF
     kaggle kernels status "$KERNEL"
     ;;
   fetch)
-    DIR=$(mktemp -d -t kaggle-answer-eval-out)
+    DIR=$(mktemp -d "${TMPDIR:-/tmp}/kaggle-answer-eval-out.XXXXXX")
     kaggle kernels output "$KERNEL" -p "$DIR" >/dev/null
     find "$DIR" -maxdepth 2 -type f | sort
     for f in "$DIR"/out/answer_eval_7b*.json "$DIR"/answer_eval_7b*.json \

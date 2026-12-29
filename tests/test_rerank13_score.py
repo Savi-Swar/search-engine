@@ -236,9 +236,9 @@ def test_the_committed_plan_gives_each_session_its_cap():
 
 
 def push_args(plan, **change):
-    a = {k: plan[k] for k in ("phase", "eval", "result", "kernel")} | {"cap": None}
-    a.update(change)
-    return a["phase"], a["eval"], a["result"], a["kernel"], a["cap"]
+    a = {k: plan[k] for k in ("phase", "eval", "result", "kernel", "steps", "slices")}
+    a |= {"cap": None} | change
+    return a["phase"], a["eval"], a["result"], a["kernel"], a["cap"], a["steps"], a["slices"]
 
 
 def test_a_push_must_match_its_session():
@@ -247,7 +247,16 @@ def test_a_push_must_match_its_session():
         plan = rs.session_plan(pred, add, n)
         assert rs.check_push(plan, *push_args(plan)) == []
         assert rs.check_push(plan, *push_args(plan, cap=plan["cap_s"])) == []
-        for key, bad in (("phase", "rehearse"), ("eval", "nq"), ("result", "x"), ("kernel", "o/k")):
+        assert (plan["steps"], plan["slices"]) == (25000, "--slice-docs 200000")
+        bad_values = (
+            ("phase", "rehearse"),
+            ("eval", "nq"),
+            ("result", "x"),
+            ("kernel", "o/k"),
+            ("steps", 24999),
+            ("slices", ""),
+        )
+        for key, bad in bad_values:
             assert len(rs.check_push(plan, *push_args(plan, **{key: bad}))) == 1, (n, key)
         assert rs.check_push(plan, *push_args(plan, cap=plan["cap_s"] + 1)) == [
             f"CAP_S {plan['cap_s'] + 1}, planned {plan['cap_s']}"
@@ -271,7 +280,7 @@ def test_the_session_command_prints_the_cap_or_refuses():
         str(RESULTS_DIR / "rerank13_prediction.json"),
         str(RESULTS_DIR / "rerank13_prediction_addendum.json"),
         "--phase", plan["phase"], "--eval", plan["eval"], "--result", plan["result"],
-        "--kernel", plan["kernel"],
+        "--kernel", plan["kernel"], "--steps", "25000", "--slices=--slice-docs 200000",
     ]  # fmt: skip
     ok = subprocess.run(base, capture_output=True, text=True)
     assert ok.returncode == 0 and ok.stdout.strip() == "15120"

@@ -26,7 +26,7 @@ scores ``CLAIMS`` against ``results/rerank13_prediction.json`` (frozen once
 pushed) into ``results/rerank13_outcome.json``, keeping its prose keys.
 
     python -m search_engine.bench.rerank13_score session NAME PREDICTION [ADDENDUM] \
-        --phase P --eval E --result R --kernel K [--cap S]
+        --phase P --eval E --result R --kernel K --steps N --slices S [--cap S]
 
 is the push script's check before a scored session: the session ``NAME``
 (A, B or C) as the prediction and its dated addendum plan it
@@ -48,6 +48,10 @@ RERANK_FILES = ("rerank13_a_rerank", "rerank13_b_rerank", "rerank13_c_rerank")
 SPLADE13 = "splade13_outcome"
 BM25_FILE = "bm25_by_query"
 TARGET = 7.0
+# splade13's slice size (``beir_splade13_big_*.json`` settings: slice_docs
+# 200000); the prediction keeps splade13's settings, and its time plan reads
+# splade13's slice timings
+SLICES = "--slice-docs 200000"
 
 CLAIMS = (
     ("target", "mean over the 13 datasets, points over BM25 (the row: 7.0)", "ge", TARGET),
@@ -231,18 +235,39 @@ def session_plan(pred: dict, addendum: dict | None, name: str) -> dict:
     found = [x for x in pred["experiment"]["sessions"] if x["name"] == name]
     if len(found) != 1:
         raise SystemExit(f"session {name!r}: {len(found)} entries in the prediction")
-    plan = dict(found[0]) | dict(pred["time_plan"]["sessions"][name])
+    plan = (
+        dict(found[0])
+        | dict(pred["time_plan"]["sessions"][name])
+        | {"steps": pred["experiment"]["steps"], "slices": SLICES}
+    )
     if addendum is not None:
         plan |= addendum.get("sessions", {}).get(name, {})
     return plan
 
 
 def check_push(
-    plan: dict, phase: str, eval_: str, result: str, kernel: str, cap: int | None
+    plan: dict,
+    phase: str,
+    eval_: str,
+    result: str,
+    kernel: str,
+    cap: int | None,
+    steps: int,
+    slices: str,
 ) -> list[str]:
-    """What about a push differs from the session's plan (empty: it may go)."""
+    """What about a push differs from the session's plan (empty: it may go).
+    Every scored session carries the planned ``STEPS`` (only A trains, but a
+    pushed kernel then always reads 25000) and splade13's ``SLICES``."""
     problems = []
-    for key, got in (("phase", phase), ("eval", eval_), ("result", result), ("kernel", kernel)):
+    fields = (
+        ("phase", phase),
+        ("eval", eval_),
+        ("result", result),
+        ("kernel", kernel),
+        ("steps", steps),
+        ("slices", slices),
+    )
+    for key, got in fields:
         if got != plan[key]:
             problems.append(f"{key} {got!r}, planned {plan[key]!r}")
     if not isinstance(plan.get("cap_s"), int) or plan["cap_s"] <= 0:
@@ -262,11 +287,13 @@ def session_main(argv: list[str]) -> None:
     for flag in ("--phase", "--eval", "--result", "--kernel"):
         ap.add_argument(flag, required=True)
     ap.add_argument("--cap", type=int)
+    ap.add_argument("--steps", type=int, required=True)
+    ap.add_argument("--slices", required=True)
     a = ap.parse_args(argv)
     pred = json.loads(a.prediction.read_text())
     add = json.loads(a.addendum.read_text()) if a.addendum else None
     plan = session_plan(pred, add, a.name)
-    problems = check_push(plan, a.phase, a.eval, a.result, a.kernel, a.cap)
+    problems = check_push(plan, a.phase, a.eval, a.result, a.kernel, a.cap, a.steps, a.slices)
     if problems:
         raise SystemExit(f"session {a.name} does not match its plan: " + "; ".join(problems))
     print(plan["cap_s"])
@@ -282,7 +309,8 @@ def main() -> None:
         return
     raise SystemExit(
         "usage: python -m search_engine.bench.rerank13_score outcome [NAME [DIR]]"
-        " | session NAME PREDICTION [ADDENDUM] --phase P --eval E --result R --kernel K [--cap S]"
+        " | session NAME PREDICTION [ADDENDUM] --phase P --eval E --result R --kernel K"
+        " --steps N --slices S [--cap S]"
     )
 
 
