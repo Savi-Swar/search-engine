@@ -8,7 +8,7 @@ import sys
 import pytest
 
 from search_engine import hnsw_kernel
-from search_engine.bench.hnsw_x86_ab import block_ratios, summarize
+from search_engine.bench.hnsw_x86_ab import block_ratios, paired_summary, summarize
 
 
 def test_a_block_ratio_is_hnswlib_mean_time_over_ours():
@@ -20,6 +20,17 @@ def test_a_block_ratio_is_hnswlib_mean_time_over_ours():
 
 def test_summary_is_median_min_max():
     assert summarize([1.0, 3.0, 2.0]) == {"median": 2.0, "min": 1.0, "max": 3.0, "blocks": 3}
+
+
+def test_paired_summary_is_total_time_over_ours():
+    # query 1: ours 1 us, hnswlib 2 us; query 2: ours 3 us, hnswlib 3 us
+    rows = [[1e-6, 2e-6, 2e-6, 1e-6], [2e-6, 3e-6, 3e-6, 4e-6]]
+    got = paired_summary(rows)
+    assert got["total_time_ratio"] == pytest.approx(5 / 4)
+    assert got["median_query_ratio"] == pytest.approx((2.0 + 1.0) / 2)
+    lo, hi = got["total_time_ratio_ci95"]
+    assert 1.0 <= lo <= got["total_time_ratio"] <= hi <= 2.0
+    assert got["queries"] == 2
 
 
 def test_the_kernel_in_use_is_one_the_cpu_has():

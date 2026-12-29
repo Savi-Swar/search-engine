@@ -1764,6 +1764,14 @@ impl Hnsw {
             if d > worst && results.len() >= ef {
                 break;
             }
+            if pf && layer == 0 {
+                // The next candidate's level-0 links, so its expansion does
+                // not start with a miss (hnswlib does the same).
+                if let Some(Near(_, next)) = cands.peek() {
+                    let s = *next as usize * self.m0;
+                    prefetch(self.adj0[s..].as_ptr() as *const u8);
+                }
+            }
             fresh.clear();
             for &nb in self.neighbors(c, layer) {
                 if visited.insert(nb) {

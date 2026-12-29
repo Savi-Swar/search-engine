@@ -10,8 +10,14 @@ distance) loads both saved indexes and, at each ``ef``, times the 1,000-query
 batch with all cores busy in the order ours, hnswlib, hnswlib, ours, repeated
 ``--blocks`` times. A block's ratio is the mean of its two ours batches over the
 mean of its two hnswlib batches, so drift on the machine within a block hits
-both arms alike. Both indexes stay loaded in the same process for the whole
-worker, so neither is timed cold while the other is warm.
+both arms alike. Then, on one thread, every query is timed ours, hnswlib,
+hnswlib, ours as single-query calls (``--pq-rounds`` passes, forward then
+back), and the one-thread ratio is hnswlib's total time over ours with a
+bootstrap interval over queries. Both indexes stay loaded in the same process
+for the whole worker, so neither is timed cold while the other is warm.
+
+The summary goes to ``results/<name>.json``; the per-query times to
+``results/<name>_raw.json.gz``.
 
 Every batch time is kept, and the file is rewritten after each worker, so a
 runner that dies part way keeps what it measured.
@@ -20,6 +26,7 @@ runner that dies part way keeps what it measured.
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import os
 import statistics
@@ -32,7 +39,7 @@ from typing import Any
 import numpy as np
 
 from search_engine.bench.hnsw import K, ground_truth, rows, sha256_file
-from search_engine.bench.util import machine, save
+from search_engine.bench.util import RESULTS_DIR, machine, save, write_atomic
 from search_engine.evaluation import recall_at_k_ann
 
 M, EFC = 16, 200
@@ -55,6 +62,49 @@ def summarize(ratios: list[float]) -> dict[str, float]:
         "max": max(ratios),
         "blocks": len(ratios),
     }
+
+
+def paired_summary(per_query: list[list[float]], seed: int = 0) -> dict[str, Any]:
+    """Per-query ABBA rows ``[ours, hnswlib, hnswlib, ours]`` (seconds): the
+    one-thread throughput ratio ours/hnswlib (hnswlib's total time over ours,
+    each side the mean of its two calls), the median of the per-query ratios,
+    and a 95% bootstrap interval of the total-time ratio over queries."""
+    a = np.asarray(per_query, dtype=np.float64)
+    ours = (a[:, 0] + a[:, 3]) / 2
+    theirs = (a[:, 1] + a[:, 2]) / 2
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, len(a), size=(1000, len(a)))
+    boot = theirs[idx].sum(axis=1) / ours[idx].sum(axis=1)
+    return {
+        "total_time_ratio": float(theirs.sum() / ours.sum()),
+        "median_query_ratio": float(np.median(theirs / ours)),
+        "total_time_ratio_ci95": [float(np.quantile(boot, 0.025)), float(np.quantile(boot, 0.975))],
+        "ours_us_per_query": float(ours.mean() * 1e6),
+        "hnswlib_us_per_query": float(theirs.mean() * 1e6),
+        "queries": len(a),
+    }
+
+
+def per_query_pass(
+    ours: Any, h: Any, q: np.ndarray, ef: int, order: list[int]
+) -> list[list[float]]:
+    """One thread, both indexes in this process: for each query in ``order``
+    time ours, hnswlib, hnswlib, ours (each a single-query call)."""
+    pc = time.perf_counter
+    out = []
+    for i in order:
+        row = q[i]
+        t0 = pc()
+        ours.search(row, K, ef)
+        t1 = pc()
+        h.knn_query(row, k=K)
+        t2 = pc()
+        h.knn_query(row, k=K)
+        t3 = pc()
+        ours.search(row, K, ef)
+        t4 = pc()
+        out.append([t1 - t0, t2 - t1, t3 - t2, t4 - t3])
+    return out
 
 
 def worker(args: argparse.Namespace) -> dict[str, Any]:
@@ -93,6 +143,22 @@ def worker(args: argparse.Namespace) -> dict[str, Any]:
         times = [[t_ours(), t_h(), t_h(), t_ours()] for _ in range(args.blocks)]
         ratios = block_ratios(times)
         n = len(q)
+        # one thread, interleaved inside each query; rounds alternate the
+        # query order (forward, back) so a drift over the pass hits both arms
+        h.set_num_threads(1)
+        fwd = list(range(n))
+        per_query_pass(ours, h, q, ef, fwd[:100])  # warm
+        rounds = []
+        for r in range(args.pq_rounds):
+            order = fwd if r % 2 == 0 else fwd[::-1]
+            rows_r = per_query_pass(ours, h, q, ef, order)
+            # back in query order, so rounds line up query by query
+            by_q = [None] * n
+            for i, t in zip(order, rows_r, strict=True):
+                by_q[i] = t
+            rounds.append(by_q)
+        h.set_num_threads(threads)
+        pooled = [t for rnd in rounds for t in rnd]
         points.append(
             {
                 "ef": ef,
@@ -102,6 +168,9 @@ def worker(args: argparse.Namespace) -> dict[str, Any]:
                 "qps_ours_median": statistics.median(n / t for b in times for t in (b[0], b[3])),
                 "qps_hnswlib_median": statistics.median(n / t for b in times for t in (b[1], b[2])),
                 "qps_ratio_ours_over_hnswlib": summarize(ratios),
+                "one_thread_paired": paired_summary(pooled),
+                "one_thread_paired_by_round": [paired_summary(rnd) for rnd in rounds],
+                "per_query_seconds_abba": rounds,
             }
         )
     return {
@@ -123,6 +192,7 @@ def main() -> None:
         help="comma list of arms: best, portable, avx2, avx512; a -nopf suffix turns prefetch off",
     )
     ap.add_argument("--blocks", type=int, default=5, help="ABBA blocks per ef")
+    ap.add_argument("--pq-rounds", type=int, default=2, help="per-query ABBA passes per ef")
     ap.add_argument("--efs", type=lambda s: [int(x) for x in s.split(",")], default=EFS)
     ap.add_argument("--work", type=Path, default=Path("data/hnsw_x86_ab"))
     ap.add_argument("--note", default="")
@@ -185,6 +255,7 @@ def main() -> None:
     del h, x
     save(args.name, out)
 
+    raw: list[dict[str, Any]] = []
     for kernel in args.kernels.split(","):
         env = dict(os.environ)
         env.pop("SE_HNSW_KERNEL", None)
@@ -202,18 +273,29 @@ def main() -> None:
             "--queries", str(qpath), "--truth", str(truth_path),
             "--ours", str(ours_path), "--hnswlib", str(h_path),
             "--blocks", str(args.blocks), "--efs", ",".join(map(str, args.efs)),
+            "--pq-rounds", str(args.pq_rounds),
         ]  # fmt: skip
         res = subprocess.run(cmd, env=env, capture_output=True, text=True, check=True)
         got = json.loads(res.stdout.strip().splitlines()[-1])
         got["requested"] = kernel
+        raw.append({"requested": kernel, "per_query_seconds_abba": {}})
+        for p in got["points"]:
+            raw[-1]["per_query_seconds_abba"][str(p["ef"])] = p.pop("per_query_seconds_abba")
         out["workers"].append(got)
         save(args.name, out)
+        write_atomic(
+            RESULTS_DIR / f"{args.name}_raw.json.gz",
+            gzip.compress(json.dumps(raw).encode(), mtime=0),
+        )
         for p in got["points"]:
             r = p["qps_ratio_ours_over_hnswlib"]
+            o = p["one_thread_paired"]
             print(
                 f"{kernel:>12} {got['kernel']:>8} ef={p['ef']:>3} recall {p['recall@10_ours']:.4f}"
                 f" vs {p['recall@10_hnswlib']:.4f}  ratio {r['median']:.3f}"
-                f" [{r['min']:.3f}, {r['max']:.3f}]",
+                f" [{r['min']:.3f}, {r['max']:.3f}]"
+                f"  1-thread {o['total_time_ratio']:.3f}"
+                f" [{o['total_time_ratio_ci95'][0]:.3f}, {o['total_time_ratio_ci95'][1]:.3f}]",
                 flush=True,
             )
 
