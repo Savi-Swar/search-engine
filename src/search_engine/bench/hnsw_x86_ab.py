@@ -8,13 +8,15 @@ saves it, and exact ground truth is computed once. Then, for each kernel in
 ``--kernels``, a fresh worker process (``SE_HNSW_KERNEL`` set before the first
 distance) loads both saved indexes and, at each ``ef``, times the 1,000-query
 batch with all cores busy in the order ours, hnswlib, hnswlib, ours, repeated
-``--blocks`` times. A block's ratio is the mean of its two ours batches over the
-mean of its two hnswlib batches, so drift on the machine within a block hits
-both arms alike. Then, on one thread, every query is timed ours, hnswlib,
-hnswlib, ours as single-query calls (``--pq-rounds`` passes, forward then
-back), and the one-thread ratio is hnswlib's total time over ours with a
-bootstrap interval over queries. Both indexes stay loaded in the same process
-for the whole worker, so neither is timed cold while the other is warm.
+``--blocks`` times, then the same blocks on one thread (``threads=1`` for
+ours, ``set_num_threads(1)`` for hnswlib). A block's ratio is the mean of its
+two ours batches over the mean of its two hnswlib batches, so drift on the
+machine within a block hits both arms alike. Then, on one thread, every query
+is timed ours, hnswlib, hnswlib, ours as single-query calls (``--pq-rounds``
+passes, forward then back), and the one-thread ratio is hnswlib's total time
+over ours with a bootstrap interval over queries. Both indexes stay loaded in
+the same process for the whole worker, so neither is timed cold while the
+other is warm.
 
 The summary goes to ``results/<name>.json``; the per-query times to
 ``results/<name>_raw.json.gz``.
@@ -138,11 +140,23 @@ def worker(args: argparse.Namespace) -> dict[str, Any]:
             h.knn_query(q, k=K)
             return time.perf_counter() - t
 
+        def t_ours1(ef: int = ef) -> float:
+            t = time.perf_counter()
+            ours.search_batch(q, k=K, ef=ef, threads=1)
+            return time.perf_counter() - t
+
         t_ours()  # warm both before the first block
         t_h()
         times = [[t_ours(), t_h(), t_h(), t_ours()] for _ in range(args.blocks)]
         ratios = block_ratios(times)
         n = len(q)
+        # the same blocks with one thread each: the batch call's overhead is
+        # spread over 1,000 queries, so this is the search itself
+        h.set_num_threads(1)
+        t_ours1()
+        t_h()
+        times1 = [[t_ours1(), t_h(), t_h(), t_ours1()] for _ in range(args.blocks)]
+        h.set_num_threads(threads)
         # one thread, interleaved inside each query; rounds alternate the
         # query order (forward, back) so a drift over the pass hits both arms
         h.set_num_threads(1)
@@ -168,6 +182,8 @@ def worker(args: argparse.Namespace) -> dict[str, Any]:
                 "qps_ours_median": statistics.median(n / t for b in times for t in (b[0], b[3])),
                 "qps_hnswlib_median": statistics.median(n / t for b in times for t in (b[1], b[2])),
                 "qps_ratio_ours_over_hnswlib": summarize(ratios),
+                "one_thread_batch_seconds_abba": times1,
+                "one_thread_batch_ratio": summarize(block_ratios(times1)),
                 "one_thread_paired": paired_summary(pooled),
                 "one_thread_paired_by_round": [paired_summary(rnd) for rnd in rounds],
                 "per_query_seconds_abba": rounds,
@@ -290,11 +306,13 @@ def main() -> None:
         for p in got["points"]:
             r = p["qps_ratio_ours_over_hnswlib"]
             o = p["one_thread_paired"]
+            b1 = p["one_thread_batch_ratio"]
             print(
                 f"{kernel:>12} {got['kernel']:>8} ef={p['ef']:>3} recall {p['recall@10_ours']:.4f}"
                 f" vs {p['recall@10_hnswlib']:.4f}  ratio {r['median']:.3f}"
                 f" [{r['min']:.3f}, {r['max']:.3f}]"
-                f"  1-thread {o['total_time_ratio']:.3f}"
+                f"  1-thread batch {b1['median']:.3f}"
+                f"  1-thread per query {o['total_time_ratio']:.3f}"
                 f" [{o['total_time_ratio_ci95'][0]:.3f}, {o['total_time_ratio_ci95'][1]:.3f}]",
                 flush=True,
             )
