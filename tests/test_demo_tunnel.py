@@ -162,7 +162,11 @@ FAKES = {
         "h=${FAKE_HEALTH:-fail}\n"
         'if [[ "$*" == *demo.example.ts.net* && -n "${FAKE_FUNNEL_OK_AFTER:-}" ]]; then\n'
         '  echo x >> "$FAKE_FUNNEL_CALLS"\n'
-        '  if (($(wc -l < "$FAKE_FUNNEL_CALLS") > FAKE_FUNNEL_OK_AFTER)); then h=ok; else h=fail; fi\n'
+        '  if (($(wc -l < "$FAKE_FUNNEL_CALLS") > FAKE_FUNNEL_OK_AFTER)); then\n'
+        "    h=ok\n"
+        "  else\n"
+        "    h=fail\n"
+        "  fi\n"
         "fi\n"
         'case "$h" in\n'
         '  ok) echo \'{"status": "ok"}\' ;;\n'
@@ -260,7 +264,9 @@ def test_start_tunnel_rejects_a_url_that_never_answers_health(tmp_path: Path):
     assert run.stderr.count("never answered /health\n") == 12  # one per attempt
     # logged as a URL that did not answer, not as "no URL" (12-29: the log said
     # "no URL" while cloudflared had printed one)
-    assert events(tmp_path)[0] == "attempt 1/12 failed (URL never answered /health); retrying in 30s"
+    assert (
+        events(tmp_path)[0] == "attempt 1/12 failed (URL never answered /health); retrying in 30s"
+    )
     assert not (tmp_path / "docs" / "api.json").exists()
     assert not (tmp_path / "published.txt").exists()
 
@@ -603,12 +609,13 @@ def test_the_whole_script_keeps_the_api_up_while_no_tunnel_comes_up(tmp_path: Pa
     data = tmp_path / "demo"
     data.mkdir()
     (data / "bm25.idx").write_text("")
-    (tmp_path / "fake_api.py").write_text(FAKE_API)
+    fake_api = tmp_path / "fake_api.py"
+    fake_api.write_text(FAKE_API)
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     fakes = {
         # `uv run --no-sync python -m ...` does nothing; `... uvicorn ... --port P` serves.
-        "uv": f'[[ "$3" == uvicorn ]] || exit 0\nexec python3 "{tmp_path}/fake_api.py" "${{@: -1}}"\n',
+        "uv": f'[[ "$3" == uvicorn ]] || exit 0\nexec python3 "{fake_api}" "${{@: -1}}"\n',
         "cloudflared": 'echo "ERR failed to request quick Tunnel: status 429"; exit 1\n',
     }
     for name, text in fakes.items():
@@ -629,7 +636,14 @@ def test_the_whole_script_keeps_the_api_up_while_no_tunnel_comes_up(tmp_path: Pa
     }
     out = (tmp_path / "script.out").open("w")
     proc = subprocess.Popen(
-        ["bash", str(repo / "scripts" / "demo-tunnel.sh"), "--dir", str(data), "--port", str(api_port)],
+        [
+            "bash",
+            str(repo / "scripts" / "demo-tunnel.sh"),
+            "--dir",
+            str(data),
+            "--port",
+            str(api_port),
+        ],
         env=env,
         stdout=out,
         stderr=subprocess.STDOUT,
