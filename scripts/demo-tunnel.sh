@@ -84,7 +84,8 @@ export SE_CLICK_LOG="${SE_CLICK_LOG:-$DIR/clicks.jsonl}"
 export SE_PUBLIC=1
 
 FUNNEL_URL=${DEMO_FUNNEL_URL-https://nanoserve.tail0904da.ts.net:8443}
-LOGS=$(mktemp -d -t demo-tunnel)
+# An explicit template: BSD mktemp -t takes a prefix, GNU mktemp -t wants X's.
+LOGS=$(mktemp -d "${TMPDIR:-/tmp}/demo-tunnel.XXXXXX")
 EVENTS="${TUNNEL_EVENT_LOG:-$DIR/tunnel-events.log}"
 # Which front is live, for the API's rate limit: each front passes on whatever
 # headers a client sends, so the API trusts only the live front's own client
@@ -121,7 +122,7 @@ publish() {
   api_json_publishable docs/api.json || { echo "not publishing docs/api.json" >&2; return 1; }
   timeout 60 git fetch -q origin main || { echo "fetch failed; not published" >&2; return 1; }
   local idx blob tree commit
-  idx=$(mktemp -t api-index)
+  idx=$(mktemp "${TMPDIR:-/tmp}/api-index.XXXXXX")
   blob=$(git hash-object -w docs/api.json)
   GIT_INDEX_FILE=$idx git read-tree origin/main
   GIT_INDEX_FILE=$idx git update-index --cacheinfo "100644,$blob,docs/api.json"
