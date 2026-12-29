@@ -17,8 +17,9 @@ A row per dataset (written after each one, so a late failure keeps the earlier
 rows) holds nDCG@10 after reranking and of the first stage itself, both by
 query, BM25's nDCG@10 from ``results/beir_bm25.json``, the pair count and
 scoring time, and the sha256 of the hits file and of the model weights.
-``results/<out>_raw.json.gz`` keeps each query's reranked top 10 (ids and
-scores, no text).
+``results/<out>_raw.json.gz`` keeps each query's whole reranked list (ids and
+cross-encoder scores, no text), so a later analysis (fusion with the first
+stage, say) needs no GPU.
 """
 
 from __future__ import annotations
@@ -191,7 +192,7 @@ def rerank_dataset(name: str, hits_dir: Path, model_dir: str, args: dict) -> tup
         "mean_pairs_per_query": statistics.mean(min(depth, len(first[q])) for q in qids),
         "hits_sha256": _sha256(hits_path),
     }
-    raw = {q: [[doc, s] for doc, s in h[:10]] for q, h in run.items()}
+    raw = {q: [[doc, s] for doc, s in h] for q, h in run.items()}
     return row, raw
 
 

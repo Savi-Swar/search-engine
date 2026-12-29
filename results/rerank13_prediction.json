@@ -1,0 +1,203 @@
+{
+  "written_at": "2026-12-29T21:41:29+00:00",
+  "state_when_written": "two unscored rehearsals only (search-engine-rerank13-rehearse v1 and v2: 1,500 and 300 training steps, four and two small datasets); no scored session pushed; no reranker trained past 1,500 steps; no large corpus encoded with top-100 hits",
+  "row": "+7 nDCG@10 over our BM25, mean over the 13 public BEIR datasets, with SPLADE self-training plus a cross-encoder reranker fine-tuned on MS MARCO",
+  "experiment": {
+    "first_stage": "our SPLADE v4 (private Kaggle dataset search-engine-splade-v4, the model splade13 scored: +4.12), splade13's settings unchanged (documents at 256 tokens, 256 terms kept, queries at 64 tokens, exact sparse dot product, the query id removed from its own hits), each judged query's top 100 saved (splade_slices --hits-out)",
+    "reranker": "MiniLM-L12 (microsoft/MiniLM-L12-H384-uncased at the pinned revision) with a one-logit head, trained by MarginMSE on the pinned MS MARCO margin data (bert-ensemble-margin-mse), batch 32 triples (64 pairs), 256 tokens, AdamW lr 3e-5, weight decay 0.01, 5% warmup then linear decay, fp16, seed 13 (bench/train_reranker.py defaults)",
+    "steps": 25000,
+    "scored_list": "each query's SPLADE top 100 re-sorted by the cross-encoder's score alone (ties keep SPLADE's order); pairs cut to 256 tokens longest_first",
+    "baseline": "BM25 per query on all 13 (results/bm25_by_query.json)",
+    "comparison": "bench/compare_splade.compare: per-dataset paired per-query change in nDCG@10 points, mean over 13 with a bootstrap 95% interval over queries (10,000 rounds, seed 0)",
+    "sessions": [
+      {
+        "name": "A",
+        "kernel": "saviturswarup1/search-engine-rerank13-train",
+        "phase": "train",
+        "eval": "scifact nfcorpus arguana scidocs fiqa trec-covid quora touche2020",
+        "result": "rerank13_a",
+        "what": "train on GPU 0 while GPU 1 encodes the eight smaller datasets, then rerank them on both GPUs"
+      },
+      {
+        "name": "B",
+        "kernel": "saviturswarup1/search-engine-rerank13-big",
+        "phase": "big",
+        "eval": "nq dbpedia-entity hotpotqa",
+        "result": "rerank13_b",
+        "what": "encode and rerank on both GPUs with session A's model (attached as its kernel output)"
+      },
+      {
+        "name": "C",
+        "kernel": "saviturswarup1/search-engine-rerank13-big",
+        "phase": "big",
+        "eval": "fever+climate-fever",
+        "result": "rerank13_c",
+        "what": "as B; FEVER and Climate-FEVER share one corpus, encoded once"
+      }
+    ],
+    "outputs": "results/rerank13_a_train.json, results/rerank13_{a,b,c}_rerank.json (+ _raw.json.gz: ids and cross-encoder scores, no text), results/rerank13_{a,b,c}_splade.json; the reranker's weights stay in private Kaggle storage (MS MARCO terms)",
+    "scorer": "python -m search_engine.bench.rerank13_score outcome rerank13"
+  },
+  "basis": {
+    "splade13": "SPLADE v4 alone +4.12 over BM25 (interval +3.34 to +4.87); BM25's 13-dataset mean 0.4364, so +7 is a mean of about 0.5064",
+    "published": "BEIR (Thakur et al. 2021) reranks BM25's top 100 with the MS MARCO MiniLM-L6 cross-encoder: mean about 0.495 on these 13, with ArguAna (0.311) and Touche-2020 (0.271) below BM25; our SPLADE's top 100 holds more of the relevant documents than BM25's on NQ, DBPedia and TREC-COVID, which a reranker can only use if they are in the list",
+    "rehearsal_1": "1,500 steps (4.30 steps/s on one T4): SciFact 0.6744 against SPLADE's 0.6562, NFCorpus 0.3378 against 0.3361; the first stage repeated splade13 within 0.0005 on SciFact, NFCorpus, ArguAna and FiQA; reranking crashed on ArguAna (a query alone over 256 tokens), fixed by cutting pairs longest_first",
+    "rehearsal_2": "300 steps at 349fbda (4.51 steps/s): ArguAna now completes; the first stage repeated splade13 (ArguAna 0.4697 against 0.4692, FiQA 0.3193 against 0.3194); reranking on both GPUs with model loading timed apart: 638 pairs/s on ArguAna, where nearly every pair fills 256 tokens, and 1,150 on FiQA; a 300-step model is under BM25 (ArguAna 0.1216, FiQA 0.2307), as expected this early and not used for any number here",
+    "own_reranking_before": "the published MiniLM-L6 cross-encoder on our BM25 top 100 gained +5.09 on 3 datasets; RRF of reranked lists lost -4.59 on 6 (ArguAna -14.54); so the scored list here is the cross-encoder's alone and nothing is fused on the test sets"
+  },
+  "expected": {
+    "per_dataset_points": {
+      "scifact": 0.3,
+      "nfcorpus": 2.9,
+      "arguana": -7.3,
+      "scidocs": 1.5,
+      "fiqa": 11.5,
+      "trec-covid": 15.5,
+      "quora": 4.0,
+      "touche2020": -15.6,
+      "nq": 26.0,
+      "dbpedia-entity": 13.0,
+      "hotpotqa": 8.7,
+      "fever": 15.0,
+      "climate-fever": 8.0
+    },
+    "mean13_points": 6.42,
+    "chance_target_met": 0.3,
+    "why": "the published reranker is about +5.9 over our BM25 on these 13; SPLADE's better top 100 adds most on NQ, DBPedia and TREC-COVID; ArguAna and Touche-2020 lose to BM25 as every MS MARCO cross-encoder does there; ours trains on 800,000 triples in one session, likely no stronger than the published one, so the centre is under the target"
+  },
+  "claims": [
+    {
+      "id": "target",
+      "what": "mean over the 13 datasets, points over BM25 (the row: 7.0)",
+      "op": "ge",
+      "bound": 7.0
+    },
+    {
+      "id": "mean13_low",
+      "what": "mean over the 13 datasets, points over BM25",
+      "op": "ge",
+      "bound": 4.5
+    },
+    {
+      "id": "mean13_high",
+      "what": "mean over the 13 datasets, points over BM25",
+      "op": "le",
+      "bound": 9.0
+    },
+    {
+      "id": "ci13_low",
+      "what": "lower end of the 13-dataset mean's 95% interval",
+      "op": "gt",
+      "bound": 3.5
+    },
+    {
+      "id": "over_first_stage",
+      "what": "mean over 13, reranked minus SPLADE's own first stage",
+      "op": "ge",
+      "bound": 1.5
+    },
+    {
+      "id": "datasets_above_bm25",
+      "what": "datasets whose reranked nDCG@10 is above BM25's",
+      "op": "ge",
+      "bound": 10
+    },
+    {
+      "id": "nq",
+      "what": "NQ",
+      "op": "ge",
+      "bound": 22.0
+    },
+    {
+      "id": "fever",
+      "what": "FEVER",
+      "op": "ge",
+      "bound": 10.0
+    },
+    {
+      "id": "trec_covid",
+      "what": "TREC-COVID",
+      "op": "ge",
+      "bound": 8.0
+    },
+    {
+      "id": "fiqa",
+      "what": "FiQA",
+      "op": "ge",
+      "bound": 9.0
+    },
+    {
+      "id": "dbpedia",
+      "what": "DBPedia",
+      "op": "ge",
+      "bound": 10.0
+    },
+    {
+      "id": "hotpotqa",
+      "what": "HotpotQA",
+      "op": "ge",
+      "bound": 4.0
+    },
+    {
+      "id": "touche",
+      "what": "Touche-2020",
+      "op": "le",
+      "bound": -8.0
+    },
+    {
+      "id": "arguana_vs_first",
+      "what": "ArguAna, reranked minus SPLADE's first stage",
+      "op": "le",
+      "bound": 0.0
+    },
+    {
+      "id": "first_stage_repeat",
+      "what": "largest |first stage - splade13's SPLADE| nDCG@10",
+      "op": "le",
+      "bound": 0.003
+    },
+    {
+      "id": "one_model",
+      "what": "rerank rows not from the trained model",
+      "op": "eq",
+      "bound": 0
+    },
+    {
+      "id": "steps_done",
+      "what": "training steps done",
+      "op": "eq",
+      "bound": 25000
+    }
+  ],
+  "decision_rule": "row_met = target held (13-dataset mean at least +7.0) and the run counts (one_model, steps_done and first_stage_repeat held). Met: the README says so with the interval and the per-dataset table, and the row closes. Not met: the row stays open; the next run trains a larger cross-encoder (a pinned base-size model, same recipe and data) under its own prediction, and no fusion with the first stage is tuned on these test sets.",
+  "time_plan": {
+    "evidence": "T4 timings already in this repository: training 4.30 and 4.51 steps/s (rehearsals 1 and 2, one T4, batch 32); reranking 638 pairs/s at full 256-token pairs and 1,150 on FiQA (rehearsal 2, two T4s, batches sorted by length); SPLADE v4 encodes from splade13 on two T4s with the same settings: NQ 3,631 s and DBPedia 4,137 s of slice wall (big1, whole kernel 10,235 s with Quora and Touche-2020), HotpotQA 4,688 s (big2, kernel 5,580 s), FEVER and Climate-FEVER's union 8,089 s (big3, kernel 9,438 s); the six small sets 1,188 s and Quora 222 s of encoding, Touche-2020 1,698 s, all on one GPU's worth; nanoserve's T4 runs train other models and are not used here",
+    "pairs": "depth 100 for every judged query: A 1,377,600 (Quora 1,000,000), B 1,125,700, C 820,100",
+    "sessions": {
+      "A": {
+        "expected_h": 2.0,
+        "worst_h": 2.9,
+        "cap_s": 10800,
+        "ledger_cap_h": 3.1,
+        "how": "setup and margin data about 0.1 h; 25,000 steps at 4.30 to 4.51 steps/s is 1.54 to 1.61 h alone, up to 2.1 h if GPU 1's encoding (about 1 h of the eight sets on one GPU) slows it by 30% through the shared CPUs; rerank about 0.25 h (Quora's short pairs sort into fast batches), 0.64 h if every pair ran at 600 pairs/s"
+      },
+      "B": {
+        "expected_h": 4.1,
+        "worst_h": 4.7,
+        "cap_s": 17280,
+        "ledger_cap_h": 4.9,
+        "how": "encode 3.8 h (splade13's slice walls 12,456 s plus big1's 1,065 s of setup, merges and searches), plus 10% in the worst case; rerank 0.31 h at 1,000 pairs/s, 0.52 h at 600"
+      },
+      "C": {
+        "expected_h": 2.9,
+        "worst_h": 3.3,
+        "cap_s": 11880,
+        "ledger_cap_h": 3.4,
+        "how": "big3's whole kernel 2.62 h, plus 10% in the worst case; rerank 0.23 h at 1,000 pairs/s, 0.38 h at 600"
+      }
+    },
+    "cap": "each session runs with CAP_S (scripts/kaggle_rerank13.py): at that many seconds from the script's start it kills every running command and starts nothing more, so a session cannot pass its ledger cap (CAP_S plus 0.1 h for the VM start) unwatched",
+    "week": "Control's line gives search 10.0 h for the week ending 2027-01-02 00:00Z, 0.58 used by the two rehearsals. A then B run this week (ledger caps 3.1 + 4.9 = 8.0 h, inside the 9.42 left). C runs this week only if the hours left after B's actual time are at least its 3.4 h ledger cap; otherwise it waits for a new ledger line in the week from 01-02, and the outcome is written after it",
+    "reruns": "a session that fails or stops at its cap before writing every one of its datasets is rerun unchanged (same commit, settings and EVAL) under its own ledger row; its partial files are not scored. A rerun of A trains a new model, so B and C then run (again) on that model, as one_model requires"
+  }
+}
