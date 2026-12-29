@@ -74,5 +74,8 @@ def test_without_a_cap_commands_run_to_their_end(tmp_path):
 
 def test_scored_phases_refuse_a_push_without_a_cap():
     wrapper = (ROOT / "scripts" / "kaggle-answer-eval.sh").read_text()
-    assert "PHASE=$PHASE needs CAP_S=<seconds>" in wrapper
+    assert "PHASE=$PHASE needs SESSION=A, B or C" in wrapper
+    assert "python -m search_engine.bench.rerank13_score session" in wrapper
+    assert "$SHA:results/rerank13_prediction.json" in wrapper
+    assert "$SHA:results/rerank13_prediction_addendum.json" in wrapper
     assert '-e "s/__CAP_S__/${CAP_S:-0}/"' in wrapper

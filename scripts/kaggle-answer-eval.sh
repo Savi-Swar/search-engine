@@ -106,7 +106,20 @@ case "${1:-}" in
         KSOURCES="\"$RERANKER_KERNEL\""
       fi
       if [[ $PHASE != rehearse ]]; then
-        [[ ${CAP_S:-0} =~ ^[1-9][0-9]*$ ]] || { echo "PHASE=$PHASE needs CAP_S=<seconds> (the session stops itself there)" >&2; exit 2; }
+        # a scored session must be the prediction's session, with its cap
+        [[ ${SESSION:-} =~ ^[ABC]$ ]] || { echo "PHASE=$PHASE needs SESSION=A, B or C (results/rerank13_prediction.json)" >&2; exit 2; }
+        PLAN=$(mktemp -d -t rerank13-plan)
+        git show "$SHA:results/rerank13_prediction.json" >"$PLAN/prediction.json" ||
+          { echo "$SHA has no results/rerank13_prediction.json" >&2; exit 1; }
+        ADDENDUM=()
+        if git cat-file -e "$SHA:results/rerank13_prediction_addendum.json" 2>/dev/null; then
+          git show "$SHA:results/rerank13_prediction_addendum.json" >"$PLAN/addendum.json"
+          ADDENDUM=("$PLAN/addendum.json")
+        fi
+        CAP_S=$(uv run --no-sync python -m search_engine.bench.rerank13_score session "$SESSION" \
+          "$PLAN/prediction.json" ${ADDENDUM[@]+"${ADDENDUM[@]}"} --phase "$PHASE" --eval "${EVAL:-}" \
+          --result "${RESULT:-}" --kernel "$KERNEL" ${CAP_S:+--cap "$CAP_S"}) || exit 2
+        echo "session $SESSION: CAP_S $CAP_S from the plan at $SHA"
       fi
     fi
     if [[ $KIND == splade && -n ${RESUME:-} ]]; then

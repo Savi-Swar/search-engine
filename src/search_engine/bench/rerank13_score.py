@@ -24,6 +24,14 @@ Deltas and the interval of the 13-dataset mean are
 
 scores ``CLAIMS`` against ``results/rerank13_prediction.json`` (frozen once
 pushed) into ``results/rerank13_outcome.json``, keeping its prose keys.
+
+    python -m search_engine.bench.rerank13_score session NAME PREDICTION [ADDENDUM] \
+        --phase P --eval E --result R --kernel K [--cap S]
+
+is the push script's check before a scored session: the session ``NAME``
+(A, B or C) as the prediction and its dated addendum plan it
+(``session_plan``) must match what is about to be pushed, and it prints the
+session's ``cap_s`` (``CAP_S``), which a ``--cap`` given by hand must equal.
 """
 
 from __future__ import annotations
@@ -215,12 +223,67 @@ def outcome(name: str = "rerank13", results: Path | None = None) -> dict:
     return out
 
 
+def session_plan(pred: dict, addendum: dict | None, name: str) -> dict:
+    """Session ``name`` as planned: the prediction's ``experiment.sessions``
+    entry and ``time_plan.sessions`` entry, then the addendum's
+    ``sessions[name]`` changes on top (the addendum is dated and pushed before
+    the pin; the frozen prediction itself is never edited)."""
+    found = [x for x in pred["experiment"]["sessions"] if x["name"] == name]
+    if len(found) != 1:
+        raise SystemExit(f"session {name!r}: {len(found)} entries in the prediction")
+    plan = dict(found[0]) | dict(pred["time_plan"]["sessions"][name])
+    if addendum is not None:
+        plan |= addendum.get("sessions", {}).get(name, {})
+    return plan
+
+
+def check_push(
+    plan: dict, phase: str, eval_: str, result: str, kernel: str, cap: int | None
+) -> list[str]:
+    """What about a push differs from the session's plan (empty: it may go)."""
+    problems = []
+    for key, got in (("phase", phase), ("eval", eval_), ("result", result), ("kernel", kernel)):
+        if got != plan[key]:
+            problems.append(f"{key} {got!r}, planned {plan[key]!r}")
+    if not isinstance(plan.get("cap_s"), int) or plan["cap_s"] <= 0:
+        problems.append(f"no cap_s planned (got {plan.get('cap_s')!r})")
+    elif cap is not None and cap != plan["cap_s"]:
+        problems.append(f"CAP_S {cap}, planned {plan['cap_s']}")
+    return problems
+
+
+def session_main(argv: list[str]) -> None:
+    import argparse
+
+    ap = argparse.ArgumentParser(prog="rerank13_score session")
+    ap.add_argument("name")
+    ap.add_argument("prediction", type=Path)
+    ap.add_argument("addendum", type=Path, nargs="?")
+    for flag in ("--phase", "--eval", "--result", "--kernel"):
+        ap.add_argument(flag, required=True)
+    ap.add_argument("--cap", type=int)
+    a = ap.parse_args(argv)
+    pred = json.loads(a.prediction.read_text())
+    add = json.loads(a.addendum.read_text()) if a.addendum else None
+    plan = session_plan(pred, add, a.name)
+    problems = check_push(plan, a.phase, a.eval, a.result, a.kernel, a.cap)
+    if problems:
+        raise SystemExit(f"session {a.name} does not match its plan: " + "; ".join(problems))
+    print(plan["cap_s"])
+
+
 def main() -> None:
+    if len(sys.argv) >= 2 and sys.argv[1] == "session":
+        session_main(sys.argv[2:])
+        return
     if len(sys.argv) >= 2 and sys.argv[1] == "outcome":
         name = sys.argv[2] if len(sys.argv) > 2 else "rerank13"
         outcome(name, Path(sys.argv[3]) if len(sys.argv) > 3 else None)
         return
-    raise SystemExit("usage: python -m search_engine.bench.rerank13_score outcome [NAME [DIR]]")
+    raise SystemExit(
+        "usage: python -m search_engine.bench.rerank13_score outcome [NAME [DIR]]"
+        " | session NAME PREDICTION [ADDENDUM] --phase P --eval E --result R --kernel K [--cap S]"
+    )
 
 
 if __name__ == "__main__":

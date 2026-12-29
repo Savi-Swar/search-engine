@@ -1,0 +1,14 @@
+{
+  "written_at": "2026-12-29T22:05:42+00:00",
+  "addendum_to": "results/rerank13_prediction.json as pushed in 57945061b432e41dc27d90485f6e17aae51df3a6 (frozen; not edited)",
+  "why": "before the pin, on review: session C's self-stop (11,880 s, 3.3 h) left almost no margin over its worst case (3.3 h as the time plan states; 3.26 h before rounding), so a slow T4 day would end it with nothing; Control asked for about 1.25 times the worst case. No claim, bound, expected value or decision rule changes.",
+  "sessions": {
+    "C": {
+      "cap_s": 15120,
+      "ledger_cap_h": 4.3
+    }
+  },
+  "cap_note": "C's cap is now 15,120 s (4.2 h: 1.25 x the 3.3 h worst case the time plan states, rounded up to a tenth of an hour); its ledger cap is 4.3 h. C runs this week only if the hours left after B are at least 4.3; otherwise under a new ledger line in the week from 2027-01-02, as the time plan says. A and B keep their caps (10,800 s and 17,280 s).",
+  "clone_retry": "the kernel's git clone runs before any capped command and is retried up to 5 times with 60 s between tries, outside the cap's process groups; it can add at most about 5 minutes and only at the session's start, inside the ledger cap's 0.1 h start allowance",
+  "push_binding": "scripts/kaggle-answer-eval.sh needs SESSION=A|B|C for a scored phase and checks the push against this plan (python -m search_engine.bench.rerank13_score session, reading the prediction and this addendum at the commit being pushed): PHASE, EVAL, RESULT and the kernel id must equal the session's, and CAP_S is taken from the plan (a CAP_S set by hand must equal it), so a pushed session cannot run under a cap other than the one stated here"
+}
