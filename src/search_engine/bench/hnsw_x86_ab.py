@@ -1,0 +1,222 @@
+"""Our HNSW against hnswlib on one machine, timed in alternation.
+
+    uv run python -m search_engine.bench.hnsw_x86_ab \\
+        --vectors data/vectors/arxiv_cs_100000.npy --name hnsw_x86_ab_explore
+
+Each library builds its index once (M 16, ef_construction 200, cosine) and
+saves it, and exact ground truth is computed once. Then, for each kernel in
+``--kernels``, a fresh worker process (``SE_HNSW_KERNEL`` set before the first
+distance) loads both saved indexes and, at each ``ef``, times the 1,000-query
+batch with all cores busy in the order ours, hnswlib, hnswlib, ours, repeated
+``--blocks`` times. A block's ratio is the mean of its two ours batches over the
+mean of its two hnswlib batches, so drift on the machine within a block hits
+both arms alike. Both indexes stay loaded in the same process for the whole
+worker, so neither is timed cold while the other is warm.
+
+Every batch time is kept, and the file is rewritten after each worker, so a
+runner that dies part way keeps what it measured.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import statistics
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from search_engine.bench.hnsw import K, ground_truth, rows, sha256_file
+from search_engine.bench.util import machine, save
+from search_engine.evaluation import recall_at_k_ann
+
+M, EFC = 16, 200
+EFS = [10, 20, 40, 80, 160]
+
+
+def block_ratios(times: list[list[float]]) -> list[float]:
+    """Per ABBA block ``[ours, hnswlib, hnswlib, ours]`` (seconds per batch):
+    the ours/hnswlib throughput ratio, i.e. hnswlib's mean time over ours."""
+    out = []
+    for o1, h1, h2, o2 in times:
+        out.append(((h1 + h2) / 2) / ((o1 + o2) / 2))
+    return out
+
+
+def summarize(ratios: list[float]) -> dict[str, float]:
+    return {
+        "median": statistics.median(ratios),
+        "min": min(ratios),
+        "max": max(ratios),
+        "blocks": len(ratios),
+    }
+
+
+def worker(args: argparse.Namespace) -> dict[str, Any]:
+    import hnswlib
+
+    from search_engine import Hnsw, hnsw_kernel
+
+    q = np.load(args.queries)
+    truth = np.load(args.truth)
+    ours = Hnsw.load(str(args.ours))
+    h = hnswlib.Index(space="cosine", dim=q.shape[1])
+    h.load_index(str(args.hnswlib))
+    threads = os.cpu_count() or 1
+    h.set_num_threads(threads)
+    kernel, available, prefetch = hnsw_kernel()
+    points = []
+    for ef in args.efs:
+        h.set_ef(ef)
+        ids, _ = ours.search_batch(q, k=K, ef=ef)
+        labels, _ = h.knn_query(q, k=K)
+        rec_ours = recall_at_k_ann(rows(ids, K), truth.tolist())
+        rec_h = recall_at_k_ann(labels.tolist(), truth.tolist())
+
+        def t_ours(ef: int = ef) -> float:
+            t = time.perf_counter()
+            ours.search_batch(q, k=K, ef=ef)
+            return time.perf_counter() - t
+
+        def t_h() -> float:
+            t = time.perf_counter()
+            h.knn_query(q, k=K)
+            return time.perf_counter() - t
+
+        t_ours()  # warm both before the first block
+        t_h()
+        times = [[t_ours(), t_h(), t_h(), t_ours()] for _ in range(args.blocks)]
+        ratios = block_ratios(times)
+        n = len(q)
+        points.append(
+            {
+                "ef": ef,
+                "recall@10_ours": rec_ours,
+                "recall@10_hnswlib": rec_h,
+                "batch_seconds_abba": times,
+                "qps_ours_median": statistics.median(n / t for b in times for t in (b[0], b[3])),
+                "qps_hnswlib_median": statistics.median(n / t for b in times for t in (b[1], b[2])),
+                "qps_ratio_ours_over_hnswlib": summarize(ratios),
+            }
+        )
+    return {
+        "kernel": kernel,
+        "kernels_available": available,
+        "prefetch": prefetch,
+        "threads": threads,
+        "points": points,
+    }
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--vectors", type=Path, required=True)
+    ap.add_argument("--name", required=True, help="results/<name>.json")
+    ap.add_argument(
+        "--kernels",
+        default="best",
+        help="comma list of arms: best, portable, avx2, avx512; a -nopf suffix turns prefetch off",
+    )
+    ap.add_argument("--blocks", type=int, default=5, help="ABBA blocks per ef")
+    ap.add_argument("--efs", type=lambda s: [int(x) for x in s.split(",")], default=EFS)
+    ap.add_argument("--work", type=Path, default=Path("data/hnsw_x86_ab"))
+    ap.add_argument("--note", default="")
+    # worker mode (internal)
+    ap.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
+    ap.add_argument("--queries", type=Path, help=argparse.SUPPRESS)
+    ap.add_argument("--truth", type=Path, help=argparse.SUPPRESS)
+    ap.add_argument("--ours", type=Path, help=argparse.SUPPRESS)
+    ap.add_argument("--hnswlib", type=Path, help=argparse.SUPPRESS)
+    args = ap.parse_args()
+    if args.worker:
+        print(json.dumps(worker(args)))
+        return
+
+    import hnswlib
+
+    from search_engine import Hnsw
+
+    args.work.mkdir(parents=True, exist_ok=True)
+    base = args.vectors.with_suffix("")
+    x = np.load(args.vectors)
+    qpath = Path(f"{base}.queries.npy")
+    q = np.load(qpath)
+    truth_path = args.work / f"{base.name}.truth{K}.npy"
+    ground_truth(x, q, K, truth_path)
+    out: dict[str, Any] = {
+        "setup": {
+            "vectors": str(args.vectors),
+            "vectors_sha256": sha256_file(args.vectors),
+            "n": len(x),
+            "dim": x.shape[1],
+            "queries": len(q),
+            "m": M,
+            "ef_construction": EFC,
+            "efs": args.efs,
+            "blocks": args.blocks,
+            "order": "ours, hnswlib, hnswlib, ours per block; ratio = hnswlib mean time / ours",
+            "hnswlib_version": getattr(hnswlib, "__version__", "unknown"),
+            "note": args.note,
+        },
+        "machine": machine(),
+        "builds": {},
+        "workers": [],
+    }
+
+    t = time.perf_counter()
+    ours = Hnsw(x, m=M, ef_construction=EFC, metric="cosine")
+    out["builds"]["ours_seconds"] = time.perf_counter() - t
+    ours_path = args.work / "ours.hnsw"
+    ours.save(str(ours_path))
+    del ours
+    t = time.perf_counter()
+    h = hnswlib.Index(space="cosine", dim=x.shape[1])
+    h.init_index(max_elements=len(x), ef_construction=EFC, M=M)
+    h.set_num_threads(os.cpu_count() or 1)
+    h.add_items(x, np.arange(len(x)))
+    out["builds"]["hnswlib_seconds"] = time.perf_counter() - t
+    h_path = args.work / "hnswlib.bin"
+    h.save_index(str(h_path))
+    del h, x
+    save(args.name, out)
+
+    for kernel in args.kernels.split(","):
+        env = dict(os.environ)
+        env.pop("SE_HNSW_KERNEL", None)
+        env.pop("SE_HNSW_PREFETCH", None)
+        name, _, opt = kernel.partition("-")
+        if name != "best":
+            env["SE_HNSW_KERNEL"] = name
+        if opt == "nopf":
+            env["SE_HNSW_PREFETCH"] = "0"
+        elif opt:
+            raise SystemExit(f"unknown arm option {opt!r} in {kernel!r}")
+        cmd = [
+            sys.executable, "-m", "search_engine.bench.hnsw_x86_ab", "--worker",
+            "--vectors", str(args.vectors), "--name", args.name,
+            "--queries", str(qpath), "--truth", str(truth_path),
+            "--ours", str(ours_path), "--hnswlib", str(h_path),
+            "--blocks", str(args.blocks), "--efs", ",".join(map(str, args.efs)),
+        ]  # fmt: skip
+        res = subprocess.run(cmd, env=env, capture_output=True, text=True, check=True)
+        got = json.loads(res.stdout.strip().splitlines()[-1])
+        got["requested"] = kernel
+        out["workers"].append(got)
+        save(args.name, out)
+        for p in got["points"]:
+            r = p["qps_ratio_ours_over_hnswlib"]
+            print(
+                f"{kernel:>12} {got['kernel']:>8} ef={p['ef']:>3} recall {p['recall@10_ours']:.4f}"
+                f" vs {p['recall@10_hnswlib']:.4f}  ratio {r['median']:.3f}"
+                f" [{r['min']:.3f}, {r['max']:.3f}]",
+                flush=True,
+            )
+
+
+if __name__ == "__main__":
+    main()

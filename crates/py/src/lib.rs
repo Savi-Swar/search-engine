@@ -964,6 +964,21 @@ fn analyze(text: &str) -> Vec<String> {
     searchcore::analyzer::Analyzer::new().analyze(text)
 }
 
+/// The float32 distance kernel HNSW uses in this process ("portable", "avx2"
+/// or "avx512"), every kernel this CPU could run, and whether the layer
+/// search prefetches neighbour rows. `SE_HNSW_KERNEL` picks the kernel and
+/// `SE_HNSW_PREFETCH=0` turns prefetch off, each read once.
+#[pyfunction]
+fn hnsw_kernel() -> (String, Vec<String>, bool) {
+    use searchcore::hnsw::Kernel;
+    let avail = Kernel::available()
+        .iter()
+        .map(|k| k.name().to_string())
+        .collect();
+    let pf = searchcore::hnsw::prefetch_rows();
+    (Kernel::current().name().to_string(), avail, pf)
+}
+
 fn parse_storage(s: &str) -> PyResult<Storage> {
     match s {
         "f32" => Ok(Storage::F32),
@@ -1422,5 +1437,6 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyAutocomplete>()?;
     m.add_function(wrap_pyfunction!(analyze, m)?)?;
     m.add_function(wrap_pyfunction!(surface_words, m)?)?;
+    m.add_function(wrap_pyfunction!(hnsw_kernel, m)?)?;
     Ok(())
 }
