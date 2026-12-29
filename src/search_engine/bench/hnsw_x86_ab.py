@@ -205,7 +205,8 @@ def main() -> None:
     ap.add_argument(
         "--kernels",
         default="best",
-        help="comma list of arms: best, portable, avx2, avx512; a -nopf suffix turns prefetch off",
+        help="comma list of arms: best, portable, avx2, avx512; a suffix sets the row prefetch:"
+        " -nopf off, -pfN N lines, -pfall the whole row",
     )
     ap.add_argument("--blocks", type=int, default=5, help="ABBA blocks per ef")
     ap.add_argument("--pq-rounds", type=int, default=2, help="per-query ABBA passes per ef")
@@ -281,6 +282,8 @@ def main() -> None:
             env["SE_HNSW_KERNEL"] = name
         if opt == "nopf":
             env["SE_HNSW_PREFETCH"] = "0"
+        elif opt.startswith("pf") and (opt[2:] == "all" or opt[2:].isdigit()):
+            env["SE_HNSW_PREFETCH"] = opt[2:]
         elif opt:
             raise SystemExit(f"unknown arm option {opt!r} in {kernel!r}")
         cmd = [

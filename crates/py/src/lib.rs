@@ -965,17 +965,19 @@ fn analyze(text: &str) -> Vec<String> {
 }
 
 /// The float32 distance kernel HNSW uses in this process ("portable", "avx2"
-/// or "avx512"), every kernel this CPU could run, and whether the layer
-/// search prefetches neighbour rows. `SE_HNSW_KERNEL` picks the kernel and
-/// `SE_HNSW_PREFETCH=0` turns prefetch off, each read once.
+/// or "avx512"), every kernel this CPU could run, and how many cache lines
+/// of each neighbour row the layer search prefetches (0: none; a very large
+/// number: the whole row). `SE_HNSW_KERNEL` picks the kernel and
+/// `SE_HNSW_PREFETCH` (`0`, a number of lines, or `all`) the prefetch, each
+/// read once.
 #[pyfunction]
-fn hnsw_kernel() -> (String, Vec<String>, bool) {
+fn hnsw_kernel() -> (String, Vec<String>, u32) {
     use searchcore::hnsw::Kernel;
     let avail = Kernel::available()
         .iter()
         .map(|k| k.name().to_string())
         .collect();
-    let pf = searchcore::hnsw::prefetch_rows();
+    let pf = searchcore::hnsw::prefetch_lines();
     (Kernel::current().name().to_string(), avail, pf)
 }
 

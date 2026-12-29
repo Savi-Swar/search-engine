@@ -395,23 +395,47 @@ mod x86 {
     }
 }
 
-static PREFETCH: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+/// Cache lines of a neighbour row the layer search prefetches, plus one (0:
+/// not read yet).
+static PREFETCH: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+/// Lines prefetched per neighbour row by default.
+pub const PREFETCH_LINES_DEFAULT: u32 = 2;
+/// `SE_HNSW_PREFETCH=all`: every line of the row.
+pub const PREFETCH_ALL: u32 = u32::MAX - 1;
 
-/// Whether the query-time layer search prefetches neighbour rows: on unless
-/// `SE_HNSW_PREFETCH=0`, read once, so one binary can time it both ways.
-/// Results are the same either way.
+/// Parse `SE_HNSW_PREFETCH`: unset or unreadable is the default, `0` is off,
+/// `all` the whole row, a number that many lines.
+pub fn parse_prefetch(v: Option<&str>) -> u32 {
+    match v.map(str::trim) {
+        Some("all") => PREFETCH_ALL,
+        Some(n) => n
+            .parse::<u32>()
+            .map_or(PREFETCH_LINES_DEFAULT, |n| n.min(PREFETCH_ALL)),
+        None => PREFETCH_LINES_DEFAULT,
+    }
+}
+
+/// How many cache lines of each neighbour row the query-time layer search
+/// prefetches: `SE_HNSW_PREFETCH` (`0` off, a number of lines, or `all`;
+/// default 2), read once, so one binary can time every setting. Results are
+/// the same whatever it is.
 #[inline]
-pub fn prefetch_rows() -> bool {
+pub fn prefetch_lines() -> u32 {
     use std::sync::atomic::Ordering::Relaxed;
     match PREFETCH.load(Relaxed) {
-        1 => false,
-        2 => true,
-        _ => {
-            let on = std::env::var("SE_HNSW_PREFETCH").map_or(true, |v| v != "0");
-            PREFETCH.store(if on { 2 } else { 1 }, Relaxed);
-            on
+        0 => {
+            let n = parse_prefetch(std::env::var("SE_HNSW_PREFETCH").ok().as_deref());
+            PREFETCH.store(n + 1, Relaxed);
+            n
         }
+        n => n - 1,
     }
+}
+
+/// Whether the layer search prefetches at all.
+#[inline]
+pub fn prefetch_rows() -> bool {
+    prefetch_lines() > 0
 }
 
 /// Ask the CPU to start loading the cache line at `p`. A hint only: no
@@ -816,19 +840,22 @@ impl Store {
     /// follows finds them on their way (the hardware prefetcher takes the
     /// rest of the row once it sees the sequential reads).
     #[inline(always)]
-    fn prefetch_row(&self, i: u32) {
+    fn prefetch_row(&self, i: u32, lines: u32) {
         let s = i as usize * self.dim;
-        let (p, bytes) = match &self.data {
-            Vectors::F32(d) => (d.as_ptr() as *const u8, s * 4),
-            Vectors::F16(d) => (d.as_ptr() as *const u8, s * 2),
-            Vectors::I8(d, _) => (d.as_ptr() as *const u8, s),
+        let (p, bytes, width) = match &self.data {
+            Vectors::F32(d) => (d.as_ptr() as *const u8, s * 4, 4),
+            Vectors::F16(d) => (d.as_ptr() as *const u8, s * 2, 2),
+            Vectors::I8(d, _) => (d.as_ptr() as *const u8, s, 1),
         };
         // SAFETY: `s` is the start of a row that exists, so the address is
-        // inside the allocation; the second line may be past a short row's
-        // end, which a prefetch tolerates (it never faults).
+        // inside the allocation; later lines may be past a short row's end,
+        // which a prefetch tolerates (it never faults).
         let row = unsafe { p.add(bytes) };
-        prefetch(row);
-        prefetch(row.wrapping_add(64));
+        // a row not aligned to a line touches one line more than its length
+        let row_lines = (self.dim * width).div_ceil(64) as u32 + 1;
+        for k in 0..lines.min(row_lines) {
+            prefetch(row.wrapping_add(64 * k as usize));
+        }
     }
     /// Distance from the float32 vector `a` to stored row `i`.
     #[inline]
@@ -1758,7 +1785,8 @@ impl Hnsw {
         // A candidate's unvisited neighbours, gathered first so all their rows
         // are requested from memory before the first distance waits on one.
         let mut fresh: Vec<u32> = Vec::with_capacity(self.m0);
-        let pf = prefetch_rows();
+        let lines = prefetch_lines();
+        let pf = lines > 0;
         while let Some(Near(d, c)) = cands.pop() {
             let worst = results.peek().map(|f| f.0).unwrap_or(f32::INFINITY);
             if d > worst && results.len() >= ef {
@@ -1776,7 +1804,7 @@ impl Hnsw {
             for &nb in self.neighbors(c, layer) {
                 if visited.insert(nb) {
                     if pf {
-                        self.store.prefetch_row(nb);
+                        self.store.prefetch_row(nb, lines);
                     }
                     fresh.push(nb);
                 }
@@ -2055,6 +2083,15 @@ mod tests {
                 assert!((l - l0).abs() <= tol, "{} l2 n={n}: {l} vs {l0}", k.name());
             }
         }
+    }
+
+    #[test]
+    fn prefetch_setting_parses() {
+        assert_eq!(parse_prefetch(None), PREFETCH_LINES_DEFAULT);
+        assert_eq!(parse_prefetch(Some("0")), 0);
+        assert_eq!(parse_prefetch(Some("6")), 6);
+        assert_eq!(parse_prefetch(Some(" all ")), PREFETCH_ALL);
+        assert_eq!(parse_prefetch(Some("lots")), PREFETCH_LINES_DEFAULT);
     }
 
     #[test]

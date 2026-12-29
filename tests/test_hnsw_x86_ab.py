@@ -37,7 +37,7 @@ def test_the_kernel_in_use_is_one_the_cpu_has():
     kernel, available, prefetch = hnsw_kernel()
     assert available[0] == "portable"
     assert kernel == available[-1] or kernel in available
-    assert isinstance(prefetch, bool)
+    assert isinstance(prefetch, int) and prefetch >= 0
 
 
 def _in_child(env: dict[str, str]) -> list:
@@ -51,14 +51,16 @@ def _in_child(env: dict[str, str]) -> list:
 @pytest.mark.parametrize(
     ("env", "kernel", "prefetch"),
     [
-        ({}, None, True),
-        ({"SE_HNSW_KERNEL": "portable"}, "portable", True),
-        ({"SE_HNSW_KERNEL": "no-such"}, None, True),
-        ({"SE_HNSW_PREFETCH": "0"}, None, False),
-        ({"SE_HNSW_PREFETCH": "1"}, None, True),
+        ({}, None, 2),
+        ({"SE_HNSW_KERNEL": "portable"}, "portable", 2),
+        ({"SE_HNSW_KERNEL": "no-such"}, None, 2),
+        ({"SE_HNSW_PREFETCH": "0"}, None, 0),
+        ({"SE_HNSW_PREFETCH": "1"}, None, 1),
+        ({"SE_HNSW_PREFETCH": "8"}, None, 8),
+        ({"SE_HNSW_PREFETCH": "all"}, None, 2**32 - 2),
     ],
 )
 def test_the_env_switches(env, kernel, prefetch):
     got_kernel, available, got_pf = _in_child(env)
     assert got_kernel == (kernel or available[-1])
-    assert got_pf is prefetch
+    assert got_pf == prefetch
