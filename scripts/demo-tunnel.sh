@@ -26,7 +26,11 @@
 # (and published), so the page says the live demo is offline. Every tunnel
 # event (down, each failed attempt with cloudflared's HTTP status, up) is
 # appended to $DIR/tunnel-events.log (TUNNEL_EVENT_LOG), so it is visible how
-# often the quick-tunnel rate limit (429) bites. Nothing here costs money.
+# often the quick-tunnel rate limit (429) bites. A tunnel that will not come
+# up never stops the API: quick-tunnel attempts go on every 10 minutes with no
+# cap (TUNNEL_TRIES sets one), and the Funnel is probed during every wait, so
+# whichever front answers first puts the demo back. Only the API exiting ends
+# the script. Nothing here costs money.
 set -euo pipefail
 
 DIR=data/demo
@@ -142,17 +146,41 @@ mark_down() {
   publish "demo temporarily down; reconnecting" || true
 }
 
+# Stop the demo if the API process has exited; the one reason this script ends
+# on its own. (No API_PID yet: nothing to check.)
+api_alive_or_stop() {
+  [[ -z "${API_PID:-}" ]] || kill -0 "$API_PID" 2>/dev/null || { echo "API exited; stopping" >&2; exit 1; }
+}
+
+# Wait $1 seconds, probing the Funnel every PROBE_S seconds; succeed as soon as
+# its /health answers, so a wait between quick-tunnel attempts never keeps the
+# demo off a Funnel that is back.
+funnel_back_within() {
+  local left=$1 step
+  while ((left > 0)); do
+    step=$((left < PROBE_S ? left : PROBE_S))
+    sleep "$step" || true
+    left=$((left - step))
+    api_alive_or_stop
+    [[ -n "$FUNNEL_URL" ]] && url_answers_health "$FUNNEL_URL" && return 0
+  done
+  return 1
+}
+
 # Quick tunnels are rate-limited (HTTP 429 from trycloudflare.com when many
 # are requested). Retry with a doubling wait from 30 s, capped at
-# TUNNEL_BACKOFF_CAP_S (10 minutes), for TUNNEL_TRIES attempts (12: about 75
-# minutes) before giving up.
+# TUNNEL_BACKOFF_CAP_S (10 minutes), with no cap on attempts unless
+# TUNNEL_TRIES sets one; during each wait the Funnel is probed, and taken as
+# soon as it answers (use_funnel). Fails only when TUNNEL_TRIES runs out.
 start_tunnel() {
   URL=""
   MODE=cloudflare
   echo cloudflare >"$SE_FRONT_FILE"
-  local wait_s=30 try status
-  local tries=${TUNNEL_TRIES:-12} cap=${TUNNEL_BACKOFF_CAP_S:-600}
-  for ((try = 1; try <= tries; try++)); do
+  local try status of=""
+  local tries=${TUNNEL_TRIES:-0} cap=${TUNNEL_BACKOFF_CAP_S:-600}
+  local wait_s=$((cap < 30 ? cap : 30))
+  ((tries > 0)) && of="/$tries"
+  for ((try = 1; tries == 0 || try <= tries; try++)); do
     cloudflared tunnel --no-autoupdate --url "http://127.0.0.1:$PORT" >"$LOGS/tunnel.log" 2>&1 &
     TUNNEL_PID=$!
     for _ in $(seq 1 60); do
@@ -164,18 +192,19 @@ start_tunnel() {
     # A URL counts only once /health answers through it (up to about 90 s while
     # the new hostname starts to resolve).
     if [[ -n "$URL" ]] && url_answers_health "$URL" 30; then break; fi
-    [[ -n "$URL" ]] && echo "tunnel $URL never answered /health" >&2
+    status=$(grep -Eo 'status [0-9]+' "$LOGS/tunnel.log" | tail -1 || true)
+    # A URL that never answered is not "no URL": say which it was.
+    [[ -n "$URL" ]] && { echo "tunnel $URL never answered /health" >&2; status="URL never answered /health"; }
+    status=${status:-no URL}
     URL=""
     kill "$TUNNEL_PID" 2>/dev/null || true
-    status=$(grep -Eo 'status [0-9]+' "$LOGS/tunnel.log" | tail -1 || true)
-    status=${status:-no URL}
     if ((try == tries)); then
-      event "attempt $try/$tries failed ($status); giving up"
+      event "attempt $try$of failed ($status); giving up"
       break
     fi
-    event "attempt $try/$tries failed ($status); retrying in ${wait_s}s"
+    event "attempt $try$of failed ($status); retrying in ${wait_s}s"
     echo "tunnel not up ($status); retrying in ${wait_s}s" >&2
-    sleep "$wait_s"
+    if funnel_back_within "$wait_s" && use_funnel; then return 0; fi
     wait_s=$((wait_s * 2 > cap ? cap : wait_s * 2))
   done
   [[ -n "$URL" ]] || { echo "tunnel did not come up:" >&2; cat "$LOGS/tunnel.log" >&2; return 1; }
@@ -218,8 +247,18 @@ republish_if_needed() {
   return 0
 }
 
+# Put the demo on a public URL: the Funnel if it answers, else a quick tunnel.
+# Never gives up while the API runs: if TUNNEL_TRIES caps the quick-tunnel
+# attempts and they all fail, wait one probe interval and start over.
+connect() {
+  until use_funnel || start_tunnel; do
+    event "no public URL; the API stays up; trying again in ${PROBE_S}s"
+    sleep "$PROBE_S" || true
+    api_alive_or_stop
+  done
+}
 
-use_funnel || start_tunnel || exit 1
+connect
 echo "logs in $LOGS; Ctrl-C to stop"
 # Keep the demo reachable: a new tunnel (new URL, republished) whenever
 # cloudflared exits, or its public hostname stops answering, while the API is
@@ -231,7 +270,7 @@ while true; do
   # A sleep that is killed from outside (a stray pkill once matched it) must
   # not end the demo: under `set -e` its exit status would. Probe early instead.
   sleep "$PROBE_S" || true
-  kill -0 "$API_PID" 2>/dev/null || { echo "API exited; stopping" >&2; exit 1; }
+  api_alive_or_stop
   # On the fallback, go back to the Funnel as soon as it answers.
   if [[ $MODE == cloudflare ]] && use_funnel; then
     misses=0
@@ -255,5 +294,5 @@ while true; do
     mark_down "$URL failed $misses health probes"
   fi
   misses=0
-  use_funnel || start_tunnel || exit 1
+  connect
 done
