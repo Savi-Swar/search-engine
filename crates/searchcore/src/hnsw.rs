@@ -103,8 +103,103 @@ impl Default for HnswParams {
 
 // ---------------------------------------------------------------- distance
 
+/// Which float32 distance kernel `dot` and `l2_sq` run. Picked once per
+/// process: the widest one this CPU has (AVX-512, else AVX2 with FMA, on
+/// x86_64), or the one `SE_HNSW_KERNEL` names (`portable`, `avx2`,
+/// `avx512`), so one binary can time them against each other. A named kernel
+/// the CPU lacks falls back to the best it has. Every float32 distance in this
+/// module goes through the same kernel, so search and brute force agree.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kernel {
+    Portable = 1,
+    Avx2 = 2,
+    Avx512 = 3,
+}
+
+static KERNEL: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+impl Kernel {
+    pub fn name(self) -> &'static str {
+        match self {
+            Kernel::Portable => "portable",
+            Kernel::Avx2 => "avx2",
+            Kernel::Avx512 => "avx512",
+        }
+    }
+    /// The kernels this CPU can run, narrowest first.
+    pub fn available() -> Vec<Kernel> {
+        #[allow(unused_mut)]
+        let mut v = vec![Kernel::Portable];
+        #[cfg(target_arch = "x86_64")]
+        {
+            if is_x86_feature_detected!("avx2") && is_x86_feature_detected!("fma") {
+                v.push(Kernel::Avx2);
+            }
+            if is_x86_feature_detected!("avx512f") {
+                v.push(Kernel::Avx512);
+            }
+        }
+        v
+    }
+    fn choose(requested: Option<&str>) -> Kernel {
+        let avail = Kernel::available();
+        let best = *avail.last().unwrap();
+        match requested {
+            Some(name) => avail
+                .iter()
+                .copied()
+                .find(|k| k.name() == name)
+                .unwrap_or(best),
+            None => best,
+        }
+    }
+    /// The kernel in use (chosen on first call).
+    #[inline]
+    pub fn current() -> Kernel {
+        use std::sync::atomic::Ordering::Relaxed;
+        match KERNEL.load(Relaxed) {
+            1 => Kernel::Portable,
+            2 => Kernel::Avx2,
+            3 => Kernel::Avx512,
+            _ => {
+                let k = Kernel::choose(std::env::var("SE_HNSW_KERNEL").ok().as_deref());
+                KERNEL.store(k as u8, Relaxed);
+                k
+            }
+        }
+    }
+}
+
 #[inline]
 fn dot(a: &[f32], b: &[f32]) -> f32 {
+    debug_assert_eq!(a.len(), b.len());
+    match Kernel::current() {
+        #[cfg(target_arch = "x86_64")]
+        // SAFETY: `current` returns these only when the CPU has the features.
+        Kernel::Avx512 => unsafe { x86::dot_avx512(a, b) },
+        #[cfg(target_arch = "x86_64")]
+        Kernel::Avx2 => unsafe { x86::dot_avx2(a, b) },
+        _ => dot_portable(a, b),
+    }
+}
+
+#[inline]
+fn l2_sq(a: &[f32], b: &[f32]) -> f32 {
+    debug_assert_eq!(a.len(), b.len());
+    match Kernel::current() {
+        #[cfg(target_arch = "x86_64")]
+        // SAFETY: as in `dot`.
+        Kernel::Avx512 => unsafe { x86::l2_avx512(a, b) },
+        #[cfg(target_arch = "x86_64")]
+        Kernel::Avx2 => unsafe { x86::l2_avx2(a, b) },
+        _ => l2_portable(a, b),
+    }
+}
+
+/// Eight lanes at a time; LLVM vectorises this to whatever the build target
+/// has (NEON on Apple silicon, SSE2 in a default x86_64 build).
+#[inline]
+fn dot_portable(a: &[f32], b: &[f32]) -> f32 {
     debug_assert_eq!(a.len(), b.len());
     let (ca, ra) = a.as_chunks::<8>();
     let (cb, rb) = b.as_chunks::<8>();
@@ -122,7 +217,7 @@ fn dot(a: &[f32], b: &[f32]) -> f32 {
 }
 
 #[inline]
-fn l2_sq(a: &[f32], b: &[f32]) -> f32 {
+fn l2_portable(a: &[f32], b: &[f32]) -> f32 {
     debug_assert_eq!(a.len(), b.len());
     let (ca, ra) = a.as_chunks::<8>();
     let (cb, rb) = b.as_chunks::<8>();
@@ -139,6 +234,226 @@ fn l2_sq(a: &[f32], b: &[f32]) -> f32 {
         s += d * d;
     }
     s
+}
+
+/// AVX2+FMA and AVX-512 kernels: several independent accumulators so the
+/// fused multiply-adds overlap, one horizontal sum at the end, a scalar tail.
+#[cfg(target_arch = "x86_64")]
+mod x86 {
+    use std::arch::x86_64::*;
+
+    /// Sum of the eight lanes. No memory access: safe to call from code that
+    /// has the same features enabled.
+    #[inline]
+    #[target_feature(enable = "avx2,fma")]
+    fn hsum256(v: __m256) -> f32 {
+        let s = _mm_add_ps(_mm256_castps256_ps128(v), _mm256_extractf128_ps::<1>(v));
+        let s = _mm_add_ps(s, _mm_movehl_ps(s, s));
+        let s = _mm_add_ss(s, _mm_shuffle_ps::<1>(s, s));
+        _mm_cvtss_f32(s)
+    }
+
+    #[target_feature(enable = "avx2,fma")]
+    pub unsafe fn dot_avx2(a: &[f32], b: &[f32]) -> f32 {
+        // SAFETY: the caller checked the CPU has these features (see
+        // `Kernel::current`); every pointer offset stays below `n`, the
+        // shorter slice's length.
+        unsafe {
+            let n = a.len().min(b.len());
+            let (pa, pb) = (a.as_ptr(), b.as_ptr());
+            let mut acc = [_mm256_setzero_ps(); 4];
+            let mut i = 0;
+            while i + 32 <= n {
+                for (j, a) in acc.iter_mut().enumerate() {
+                    let o = i + 8 * j;
+                    *a =
+                        _mm256_fmadd_ps(_mm256_loadu_ps(pa.add(o)), _mm256_loadu_ps(pb.add(o)), *a);
+                }
+                i += 32;
+            }
+            while i + 8 <= n {
+                acc[0] = _mm256_fmadd_ps(
+                    _mm256_loadu_ps(pa.add(i)),
+                    _mm256_loadu_ps(pb.add(i)),
+                    acc[0],
+                );
+                i += 8;
+            }
+            let v = _mm256_add_ps(_mm256_add_ps(acc[0], acc[1]), _mm256_add_ps(acc[2], acc[3]));
+            let mut s = hsum256(v);
+            while i < n {
+                s += *pa.add(i) * *pb.add(i);
+                i += 1;
+            }
+            s
+        }
+    }
+
+    #[target_feature(enable = "avx2,fma")]
+    pub unsafe fn l2_avx2(a: &[f32], b: &[f32]) -> f32 {
+        // SAFETY: the caller checked the CPU has these features (see
+        // `Kernel::current`); every pointer offset stays below `n`, the
+        // shorter slice's length.
+        unsafe {
+            let n = a.len().min(b.len());
+            let (pa, pb) = (a.as_ptr(), b.as_ptr());
+            let mut acc = [_mm256_setzero_ps(); 4];
+            let mut i = 0;
+            while i + 32 <= n {
+                for (j, a) in acc.iter_mut().enumerate() {
+                    let o = i + 8 * j;
+                    let d = _mm256_sub_ps(_mm256_loadu_ps(pa.add(o)), _mm256_loadu_ps(pb.add(o)));
+                    *a = _mm256_fmadd_ps(d, d, *a);
+                }
+                i += 32;
+            }
+            while i + 8 <= n {
+                let d = _mm256_sub_ps(_mm256_loadu_ps(pa.add(i)), _mm256_loadu_ps(pb.add(i)));
+                acc[0] = _mm256_fmadd_ps(d, d, acc[0]);
+                i += 8;
+            }
+            let v = _mm256_add_ps(_mm256_add_ps(acc[0], acc[1]), _mm256_add_ps(acc[2], acc[3]));
+            let mut s = hsum256(v);
+            while i < n {
+                let d = *pa.add(i) - *pb.add(i);
+                s += d * d;
+                i += 1;
+            }
+            s
+        }
+    }
+
+    #[target_feature(enable = "avx512f")]
+    pub unsafe fn dot_avx512(a: &[f32], b: &[f32]) -> f32 {
+        // SAFETY: the caller checked the CPU has these features (see
+        // `Kernel::current`); every pointer offset stays below `n`, the
+        // shorter slice's length.
+        unsafe {
+            let n = a.len().min(b.len());
+            let (pa, pb) = (a.as_ptr(), b.as_ptr());
+            let mut acc0 = _mm512_setzero_ps();
+            let mut acc1 = _mm512_setzero_ps();
+            let mut i = 0;
+            while i + 32 <= n {
+                acc0 =
+                    _mm512_fmadd_ps(_mm512_loadu_ps(pa.add(i)), _mm512_loadu_ps(pb.add(i)), acc0);
+                acc1 = _mm512_fmadd_ps(
+                    _mm512_loadu_ps(pa.add(i + 16)),
+                    _mm512_loadu_ps(pb.add(i + 16)),
+                    acc1,
+                );
+                i += 32;
+            }
+            if i + 16 <= n {
+                acc0 =
+                    _mm512_fmadd_ps(_mm512_loadu_ps(pa.add(i)), _mm512_loadu_ps(pb.add(i)), acc0);
+                i += 16;
+            }
+            let mut s = _mm512_reduce_add_ps(_mm512_add_ps(acc0, acc1));
+            while i < n {
+                s += *pa.add(i) * *pb.add(i);
+                i += 1;
+            }
+            s
+        }
+    }
+
+    #[target_feature(enable = "avx512f")]
+    pub unsafe fn l2_avx512(a: &[f32], b: &[f32]) -> f32 {
+        // SAFETY: the caller checked the CPU has these features (see
+        // `Kernel::current`); every pointer offset stays below `n`, the
+        // shorter slice's length.
+        unsafe {
+            let n = a.len().min(b.len());
+            let (pa, pb) = (a.as_ptr(), b.as_ptr());
+            let mut acc0 = _mm512_setzero_ps();
+            let mut acc1 = _mm512_setzero_ps();
+            let mut i = 0;
+            while i + 32 <= n {
+                let d0 = _mm512_sub_ps(_mm512_loadu_ps(pa.add(i)), _mm512_loadu_ps(pb.add(i)));
+                let d1 = _mm512_sub_ps(
+                    _mm512_loadu_ps(pa.add(i + 16)),
+                    _mm512_loadu_ps(pb.add(i + 16)),
+                );
+                acc0 = _mm512_fmadd_ps(d0, d0, acc0);
+                acc1 = _mm512_fmadd_ps(d1, d1, acc1);
+                i += 32;
+            }
+            if i + 16 <= n {
+                let d = _mm512_sub_ps(_mm512_loadu_ps(pa.add(i)), _mm512_loadu_ps(pb.add(i)));
+                acc0 = _mm512_fmadd_ps(d, d, acc0);
+                i += 16;
+            }
+            let mut s = _mm512_reduce_add_ps(_mm512_add_ps(acc0, acc1));
+            while i < n {
+                let d = *pa.add(i) - *pb.add(i);
+                s += d * d;
+                i += 1;
+            }
+            s
+        }
+    }
+}
+
+/// Cache lines of a neighbour row the layer search prefetches, plus one (0:
+/// not read yet).
+static PREFETCH: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+/// Lines prefetched per neighbour row by default.
+pub const PREFETCH_LINES_DEFAULT: u32 = 2;
+/// `SE_HNSW_PREFETCH=all`: every line of the row.
+pub const PREFETCH_ALL: u32 = u32::MAX - 1;
+
+/// Parse `SE_HNSW_PREFETCH`: unset or unreadable is the default, `0` is off,
+/// `all` the whole row, a number that many lines.
+pub fn parse_prefetch(v: Option<&str>) -> u32 {
+    match v.map(str::trim) {
+        Some("all") => PREFETCH_ALL,
+        Some(n) => n
+            .parse::<u32>()
+            .map_or(PREFETCH_LINES_DEFAULT, |n| n.min(PREFETCH_ALL)),
+        None => PREFETCH_LINES_DEFAULT,
+    }
+}
+
+/// How many cache lines of each neighbour row the query-time layer search
+/// prefetches: `SE_HNSW_PREFETCH` (`0` off, a number of lines, or `all`;
+/// default 2), read once, so one binary can time every setting. Results are
+/// the same whatever it is.
+#[inline]
+pub fn prefetch_lines() -> u32 {
+    use std::sync::atomic::Ordering::Relaxed;
+    match PREFETCH.load(Relaxed) {
+        0 => {
+            let n = parse_prefetch(std::env::var("SE_HNSW_PREFETCH").ok().as_deref());
+            PREFETCH.store(n + 1, Relaxed);
+            n
+        }
+        n => n - 1,
+    }
+}
+
+/// Whether the layer search prefetches at all.
+#[inline]
+pub fn prefetch_rows() -> bool {
+    prefetch_lines() > 0
+}
+
+/// Ask the CPU to start loading the cache line at `p`. A hint only: no
+/// effect on results, and a no-op on targets without an instruction for it.
+#[inline(always)]
+fn prefetch(p: *const u8) {
+    #[cfg(target_arch = "x86_64")]
+    // SAFETY: a prefetch never faults, whatever the address.
+    unsafe {
+        std::arch::x86_64::_mm_prefetch::<{ std::arch::x86_64::_MM_HINT_T0 }>(p as *const i8)
+    }
+    #[cfg(target_arch = "aarch64")]
+    // SAFETY: as above; PRFM does not fault.
+    unsafe {
+        std::arch::asm!("prfm pldl1keep, [{0}]", in(reg) p, options(nostack, preserves_flags, readonly))
+    }
+    #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+    let _ = p;
 }
 
 #[inline]
@@ -301,6 +616,8 @@ struct Slab<T: Plain> {
 enum Owner<T> {
     Heap(Vec<T>),
     Map(Arc<Mmap>),
+    /// An anonymous mapping (`Hnsw::relocate` with huge pages).
+    Anon(memmap2::MmapMut),
 }
 
 // SAFETY: `ptr..ptr + len` points into `owner`, which is never changed after
@@ -346,6 +663,30 @@ impl<T: Plain> Slab<T> {
         matches!(self.owner, Owner::Map(_))
     }
 
+    /// The same values in memory of this process's own: a `Vec`, or with
+    /// `huge` an anonymous mapping advised `MADV_HUGEPAGE` before the copy
+    /// touches it, so the kernel can back it with 2 MiB pages (Linux; other
+    /// systems take the `Vec`).
+    fn relocated(&self, huge: bool) -> std::io::Result<Slab<T>> {
+        let bytes = self.len * size_of::<T>();
+        if huge && cfg!(target_os = "linux") && bytes > 0 {
+            let mut map = memmap2::MmapMut::map_anon(bytes)?;
+            #[cfg(target_os = "linux")]
+            map.advise(memmap2::Advice::HugePage)?;
+            // SAFETY: both ranges are `bytes` long, the source is valid for
+            // reads (`Deref`), the fresh map for writes, and they cannot overlap.
+            unsafe {
+                std::ptr::copy_nonoverlapping(self.ptr as *const u8, map.as_mut_ptr(), bytes);
+            }
+            return Ok(Slab {
+                ptr: map.as_ptr() as *const T,
+                len: self.len,
+                owner: Owner::Anon(map),
+            });
+        }
+        Ok(Slab::heap(self.to_vec()))
+    }
+
     /// Ask the kernel to read the mapped range in ahead of use
     /// (`madvise(MADV_WILLNEED)`). A no-op for values on the heap.
     fn will_need(&self) -> std::io::Result<()> {
@@ -366,6 +707,34 @@ impl<T: Plain> Deref for Slab<T> {
         // lies inside the map); every bit pattern is a valid `T` (`Plain`);
         // the memory is not written while `self` exists.
         unsafe { std::slice::from_raw_parts(self.ptr, self.len) }
+    }
+}
+
+/// Ask Linux to back the 2 MiB-aligned middle of `v` with huge pages now
+/// (`MADV_HUGEPAGE`, then `MADV_COLLAPSE`, 25, Linux 6.1+). Returns 0 or the
+/// errno of the call that failed; -1 off Linux or when no whole huge page fits.
+fn collapse<T>(v: &[T]) -> i32 {
+    #[cfg(target_os = "linux")]
+    {
+        const HUGE: usize = 2 << 20;
+        let start = (v.as_ptr() as usize).next_multiple_of(HUGE);
+        let end = (v.as_ptr() as usize + std::mem::size_of_val(v)) / HUGE * HUGE;
+        if end <= start {
+            return -1;
+        }
+        for advice in [libc::MADV_HUGEPAGE, 25] {
+            // SAFETY: `start..end` lies inside `v`'s live allocation; neither
+            // advice changes its contents.
+            if unsafe { libc::madvise(start as *mut libc::c_void, end - start, advice) } != 0 {
+                return std::io::Error::last_os_error().raw_os_error().unwrap_or(-1);
+            }
+        }
+        0
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = v;
+        -1
     }
 }
 
@@ -520,6 +889,27 @@ impl Store {
     fn row(&self, i: u32) -> std::borrow::Cow<'_, [f32]> {
         let s = i as usize * self.dim;
         self.data.decode(s, s + self.dim)
+    }
+    /// Start loading the first cache lines of row `i`, so the distance that
+    /// follows finds them on their way (the hardware prefetcher takes the
+    /// rest of the row once it sees the sequential reads).
+    #[inline(always)]
+    fn prefetch_row(&self, i: u32, lines: u32) {
+        let s = i as usize * self.dim;
+        let (p, bytes, width) = match &self.data {
+            Vectors::F32(d) => (d.as_ptr() as *const u8, s * 4, 4),
+            Vectors::F16(d) => (d.as_ptr() as *const u8, s * 2, 2),
+            Vectors::I8(d, _) => (d.as_ptr() as *const u8, s, 1),
+        };
+        // SAFETY: `s` is the start of a row that exists, so the address is
+        // inside the allocation; later lines may be past a short row's end,
+        // which a prefetch tolerates (it never faults).
+        let row = unsafe { p.add(bytes) };
+        // a row not aligned to a line touches one line more than its length
+        let row_lines = (self.dim * width).div_ceil(64) as u32 + 1;
+        for k in 0..lines.min(row_lines) {
+            prefetch(row.wrapping_add(64 * k as usize));
+        }
     }
     /// Distance from the float32 vector `a` to stored row `i`.
     #[inline]
@@ -1209,6 +1599,33 @@ impl Hnsw {
         self.store.data.will_need()
     }
 
+    /// Move the vectors into this process's own memory (a mapped file's
+    /// vectors are copied off the page cache) and, with `huge`, onto 2 MiB
+    /// pages: the vectors through a fresh mapping advised `MADV_HUGEPAGE`,
+    /// the layer-0 links in place by `MADV_HUGEPAGE` then `MADV_COLLAPSE`
+    /// (Linux 6.1+). Results are unchanged; only where the bytes live moves.
+    /// Returns the vector bytes copied and the collapse's outcome for the
+    /// links (`None` without `huge`, else 0 or the errno).
+    pub fn relocate(&mut self, huge: bool) -> std::io::Result<(usize, Option<i32>)> {
+        let data = match &self.store.data {
+            Vectors::F32(d) => Vectors::F32(d.relocated(huge)?),
+            Vectors::F16(d) => Vectors::F16(d.relocated(huge)?),
+            Vectors::I8(d, scale) => Vectors::I8(d.relocated(huge)?, *scale),
+        };
+        let bytes = match &data {
+            Vectors::F32(d) => d.len() * 4,
+            Vectors::F16(d) => d.len() * 2,
+            Vectors::I8(d, _) => d.len(),
+        };
+        self.store.data = data;
+        let links = if huge {
+            Some(collapse(&self.adj0))
+        } else {
+            None
+        };
+        Ok((bytes, links))
+    }
+
     /// Self-links removed when this index was built or loaded.
     pub fn self_links_removed(&self) -> usize {
         self.self_links_removed
@@ -1446,15 +1863,34 @@ impl Hnsw {
         visited.insert(ep.1);
         cands.push(Near(ep.0, ep.1));
         results.push(ep);
+        // A candidate's unvisited neighbours, gathered first so all their rows
+        // are requested from memory before the first distance waits on one.
+        let mut fresh: Vec<u32> = Vec::with_capacity(self.m0);
+        let lines = prefetch_lines();
+        let pf = lines > 0;
         while let Some(Near(d, c)) = cands.pop() {
             let worst = results.peek().map(|f| f.0).unwrap_or(f32::INFINITY);
             if d > worst && results.len() >= ef {
                 break;
             }
-            for &nb in self.neighbors(c, layer) {
-                if !visited.insert(nb) {
-                    continue;
+            if pf && layer == 0 {
+                // The next candidate's level-0 links, so its expansion does
+                // not start with a miss (hnswlib does the same).
+                if let Some(Near(_, next)) = cands.peek() {
+                    let s = *next as usize * self.m0;
+                    prefetch(self.adj0[s..].as_ptr() as *const u8);
                 }
+            }
+            fresh.clear();
+            for &nb in self.neighbors(c, layer) {
+                if visited.insert(nb) {
+                    if pf {
+                        self.store.prefetch_row(nb, lines);
+                    }
+                    fresh.push(nb);
+                }
+            }
+            for &nb in &fresh {
                 let dn = self.store.dist(q, nb);
                 let worst = results.peek().map(|f| f.0).unwrap_or(f32::INFINITY);
                 if results.len() < ef || dn < worst {
@@ -1704,6 +2140,55 @@ mod tests {
         assert!((l2_sq(&a, &b) - naive_l2).abs() < 1e-3);
     }
 
+    /// Each kernel this CPU has, on lengths that exercise every tail: the
+    /// 32-wide body, the 8- or 16-wide step and the scalar remainder.
+    #[test]
+    fn every_available_kernel_matches_the_portable_one() {
+        let mut rng = rand::rngs::StdRng::seed_from_u64(7);
+        for n in [
+            0usize, 1, 7, 8, 9, 15, 16, 17, 31, 32, 33, 47, 48, 63, 64, 100, 384, 385,
+        ] {
+            let a: Vec<f32> = (0..n).map(|_| rng.random_range(-1.0f32..1.0)).collect();
+            let b: Vec<f32> = (0..n).map(|_| rng.random_range(-1.0f32..1.0)).collect();
+            let (d0, l0) = (dot_portable(&a, &b), l2_portable(&a, &b));
+            let tol = 1e-4 * (1.0 + n as f32);
+            for k in Kernel::available() {
+                let (d, l) = match k {
+                    #[cfg(target_arch = "x86_64")]
+                    Kernel::Avx512 => unsafe { (x86::dot_avx512(&a, &b), x86::l2_avx512(&a, &b)) },
+                    #[cfg(target_arch = "x86_64")]
+                    Kernel::Avx2 => unsafe { (x86::dot_avx2(&a, &b), x86::l2_avx2(&a, &b)) },
+                    _ => (dot_portable(&a, &b), l2_portable(&a, &b)),
+                };
+                assert!((d - d0).abs() <= tol, "{} dot n={n}: {d} vs {d0}", k.name());
+                assert!((l - l0).abs() <= tol, "{} l2 n={n}: {l} vs {l0}", k.name());
+            }
+        }
+    }
+
+    #[test]
+    fn prefetch_setting_parses() {
+        assert_eq!(parse_prefetch(None), PREFETCH_LINES_DEFAULT);
+        assert_eq!(parse_prefetch(Some("0")), 0);
+        assert_eq!(parse_prefetch(Some("6")), 6);
+        assert_eq!(parse_prefetch(Some(" all ")), PREFETCH_ALL);
+        assert_eq!(parse_prefetch(Some("lots")), PREFETCH_LINES_DEFAULT);
+    }
+
+    #[test]
+    fn a_named_kernel_is_used_only_if_the_cpu_has_it() {
+        let avail = Kernel::available();
+        let best = *avail.last().unwrap();
+        assert_eq!(avail[0], Kernel::Portable);
+        assert_eq!(Kernel::choose(None), best);
+        assert_eq!(Kernel::choose(Some("portable")), Kernel::Portable);
+        assert_eq!(Kernel::choose(Some("no-such-kernel")), best);
+        for k in [Kernel::Avx2, Kernel::Avx512] {
+            let want = if avail.contains(&k) { k } else { best };
+            assert_eq!(Kernel::choose(Some(k.name())), want);
+        }
+    }
+
     #[test]
     fn recall_on_random_vectors_is_high() {
         let (n, dim) = (5000, 32);
@@ -1856,6 +2341,25 @@ mod tests {
             hit as f64 / (10 * truth.len()) as f64
         };
         let base = recall(&idx);
+        // relocating a mapped index (heap, or huge pages) changes no answer
+        let relocates = |path: &std::path::Path, storage: Storage| {
+            let reference = Hnsw::load(path).unwrap();
+            for huge in [false, true] {
+                let mut moved = Hnsw::load(path).unwrap();
+                assert!(moved.vectors_mapped());
+                let (bytes, links) = moved.relocate(huge).unwrap();
+                assert!(!moved.vectors_mapped());
+                assert_eq!(moved.storage(), storage);
+                assert_eq!(bytes, n * dim * storage.value_bytes());
+                assert_eq!(links.is_some(), huge);
+                for q in queries.chunks(dim) {
+                    assert_eq!(moved.search(q, 10, 64), reference.search(q, 10, 64));
+                }
+            }
+        };
+        let f32_path = dir.join("F32.hnsw");
+        idx.save_as(&f32_path, Storage::F32).unwrap();
+        relocates(&f32_path, Storage::F32);
         for (storage, min_recall) in [(Storage::F16, base - 0.005), (Storage::I8, base - 0.05)] {
             let path = dir.join(format!("{storage:?}.hnsw"));
             idx.save_as(&path, storage).unwrap();
@@ -1871,6 +2375,7 @@ mod tests {
             for q in queries.chunks(dim) {
                 assert_eq!(mapped.search(q, 10, 64), heap.search(q, 10, 64));
             }
+            relocates(&path, storage);
             let r = recall(&mapped);
             assert!(
                 r >= min_recall,
