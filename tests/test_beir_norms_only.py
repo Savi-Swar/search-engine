@@ -70,9 +70,15 @@ def test_six_datasets_match_lucene_to_the_fourth_decimal():
         "fever": "FEVER",
         "climate-fever": "Climate-FEVER",
     }
-    listed = ", ".join(names[d] for d in ("scifact", "fiqa", "scidocs", "nq", "fever"))
-    sentence = f"{listed} and {names['climate-fever']} match Lucene's nDCG@10 to the fourth decimal"
-    assert readme.count(sentence) == 1, sentence
+    # the names between "same index) " and " match Lucene's nDCG@10", parsed
+    # whole, so a name added anywhere or one dropped fails
+    head, tail = "same index) ", " match Lucene's nDCG@10 to the fourth decimal"
+    assert readme.count(tail) == 1
+    before = readme.split(tail, 1)[0]
+    assert head in before
+    listed = before.rsplit(head, 1)[1]
+    parts = [x.strip() for x in listed.replace(" and ", ", ").split(",")]
+    assert sorted(parts) == sorted(names[d] for d in same), listed
     for r in rows:
         assert r["lucene_norms_run"]["commit_dirty"] is False
 
