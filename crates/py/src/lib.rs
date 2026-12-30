@@ -1084,20 +1084,23 @@ impl PyHnsw {
 
     /// Move the vectors into this process's own memory (off a mapped
     /// file), with `huge` onto 2 MiB pages (Linux), and collapse the layer-0
-    /// links onto huge pages. Answers are unchanged. Returns
-    /// ``{"vector_bytes": int, "links_collapse": int | None}`` (0 or the errno).
+    /// links onto huge pages. Answers are unchanged, and it never fails for
+    /// want of huge pages: the vectors then go to the heap. Returns
+    /// ``{"vector_bytes": int, "vectors_huge": int | None,
+    /// "links_collapse": int | None}``; each huge-page entry is None without
+    /// ``huge``, 0 on success, -1 when there was nothing to try (not Linux,
+    /// nothing whole to advise) or the errno of the call that failed.
     #[pyo3(signature = (huge = false))]
     fn relocate<'py>(
         &mut self,
         py: Python<'py>,
         huge: bool,
     ) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
-        let (bytes, links) = py
-            .detach(|| self.inner.relocate(huge))
-            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let r = py.detach(|| self.inner.relocate(huge));
         let d = pyo3::types::PyDict::new(py);
-        d.set_item("vector_bytes", bytes)?;
-        d.set_item("links_collapse", links)?;
+        d.set_item("vector_bytes", r.vector_bytes)?;
+        d.set_item("vectors_huge", r.vectors_huge)?;
+        d.set_item("links_collapse", r.links_collapse)?;
         Ok(d)
     }
 

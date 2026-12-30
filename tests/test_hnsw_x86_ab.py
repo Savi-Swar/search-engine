@@ -130,5 +130,51 @@ def test_relocate_keeps_every_answer(tmp_path):
         info = moved.relocate(huge=huge)
         assert info["vector_bytes"] == x.nbytes
         assert (info["links_collapse"] is None) == (not huge)
+        assert (info["vectors_huge"] is None) == (not huge)
+        if huge and sys.platform != "linux":
+            assert info["vectors_huge"] == -1
         assert not moved.vectors_mapped
         assert moved.search_batch(q, k=5, ef=32) == want
+
+
+_FORCED = """
+import json, sys
+import numpy as np
+from search_engine import Hnsw, hnsw_kernel
+rng = np.random.default_rng(3)
+x = rng.standard_normal((2000, 100)).astype(np.float32)
+q = rng.standard_normal((50, 100)).astype(np.float32)
+idx = Hnsw(x, m=12, ef_construction=80, metric="cosine")
+bf = idx.brute_force_batch(q, k=10)
+sr = idx.search_batch(q, k=10, ef=100)
+print(json.dumps({"kernel": hnsw_kernel()[0], "bf_ids": [int(i) for i in bf[0]],
+    "bf_d": [float(d).hex() for d in bf[1]], "sr_ids": [int(i) for i in sr[0]]}))
+"""
+
+
+def _forced(kernel: str) -> dict:
+    full = {k: v for k, v in os.environ.items() if not k.startswith("SE_HNSW_")}
+    full["SE_HNSW_KERNEL"] = kernel
+    out = subprocess.run([sys.executable, "-c", _FORCED], env=full, capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr
+    return json.loads(out.stdout)
+
+
+def test_every_kernel_end_to_end_and_brute_force_is_the_same_on_all():
+    """Each kernel this CPU has, forced through SE_HNSW_KERNEL in its own
+    process (the portable kernel stands in for a CPU without AVX2), builds
+    and searches the same index: brute force answers identically to the bit
+    under every kernel (it always uses the portable one), and each kernel's
+    search finds at least 95% of brute force's top 10."""
+    _, available, _ = hnsw_kernel()
+    runs = {k: _forced(k) for k in available}
+    for k, r in runs.items():
+        assert r["kernel"] == k
+    base = runs["portable"]
+    for k, r in runs.items():
+        assert r["bf_ids"] == base["bf_ids"], k
+        assert r["bf_d"] == base["bf_d"], k
+        truth = [set(base["bf_ids"][i : i + 10]) for i in range(0, len(base["bf_ids"]), 10)]
+        got = [r["sr_ids"][i : i + 10] for i in range(0, len(r["sr_ids"]), 10)]
+        hit = sum(len(t & set(g)) for t, g in zip(truth, got, strict=True))
+        assert hit >= 0.95 * 10 * len(truth), (k, hit)
