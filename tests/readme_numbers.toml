@@ -6951,7 +6951,7 @@ expr = "J('marco_v2_scale')['query_time']['k10']['queries']"
 fmt = ","
 
 [[n]]
-near = "over all 138,364,198 MS MARCO v2 passages, built"
+near = "| One BM25 index over all 138,364,198 MS MARCO v2 passages, built"
 text = "138,364,198"
 expr = "J('marco_v2_full')['index']['docs']"
 fmt = ","
@@ -6990,7 +6990,7 @@ fmt = ".4f"
 round = "down"
 
 [[n]]
-near = "on the 3,903 dev queries | Anserini"
+near = "on the 3,903 dev queries | Lucene"
 text = "3,903"
 expr = "J('marco_v2_full')['retrieval']['dev']['kept']"
 fmt = ","
@@ -9540,14 +9540,14 @@ round = "down"
 # -- Four shard runners at 50M (shard_hosts) ---------------------------------------
 
 [[n]]
-near = "#### Four shard runners at 50M: one client's p99 at 36.8 ms net, under 50 ms with one client\n"
+near = "#### Four shard runners at 50M, one client, one run: p99 36.8 ms net, under the 50 ms target\n"
 text = "36.8"
 expr = "J('shard_hosts')['summary']['s1r_net_p99_ms']"
 fmt = ".1f"
 round = "up"
 
 [[n]]
-near = "#### Four shard runners at 50M:"
+near = "#### Four shard runners at 50M,"
 kind = "target"
 reason = "the Distributed index row's collection size (50M passages)"
 
@@ -10149,7 +10149,7 @@ kind = "target"
 reason = "the roadmap's interleaving win-rate bar"
 
 [[n]]
-near = "36.8 ms net, under 50 ms with one client"
+near = "36.8 ms net, under the 50 ms target"
 kind = "target"
 reason = "the Distributed index row's p99 bound, from the roadmap"
 
@@ -10506,3 +10506,36 @@ near = "of v2's 987 (`results"
 text = "987"
 expr = "J('answer_v2_1000_outcome')['headline']['llama']['final_sentences']"
 fmt = "d"
+
+[[n]]
+near = "**One BM25 index over all 138,364,198 MS MARCO v2"
+text = "138,364,198"
+expr = "J('marco_v2_full')['index']['docs']"
+fmt = ","
+
+[[n]]
+near = "passages, built in 64 minutes on one free"
+text = "64"
+# the whole-collection build (add, build, save) in minutes, rounded up
+expr = "J('marco_v2_full')['build_summary']['add_build_save_s'] / 60"
+fmt = ".0f"
+round = "up"
+
+[[n]]
+near = "minutes on one free 16 GB GitHub runner, at the recall"
+kind = "definition"
+reason = "the size of a GitHub-hosted standard runner; the run's JSON records 4 CPUs and 15.6 GiB"
+
+[[n]]
+near = "Lucene's BM25 (0.5735 against"
+text = "0.5735"
+expr = "J('marco_v2_full')['retrieval']['dev']['r1000']"
+fmt = ".4f"
+round = "down"
+
+[[n]]
+near = "against Anserini's published 0.5733).**"
+text = "0.5733"
+expr = "J('marco_v2_full_prediction')['reference']['dev']['r1000']"
+fmt = ".4f"
+round = "down"
