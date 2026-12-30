@@ -1,0 +1,110 @@
+"""The Lucene comparison's ranking verdicts and timing summaries."""
+
+import statistics
+
+import pytest
+
+from search_engine.bench import lucene_ab as la
+
+
+def hits(*pairs):
+    return [(d, s) for d, s in pairs]
+
+
+def test_identical_lists():
+    a = hits(("a", 3.0), ("b", 2.0), ("c", 1.0))
+    v = la.compare_hits(a, list(a), 3)
+    assert v["verdict"] == "identical" and v["score_ok"] and v["max_rel"] == 0.0
+
+
+def test_a_swap_inside_a_tie_is_tie_only():
+    a = hits(("a", 3.0), ("b", 2.0), ("c", 2.0), ("d", 1.0))
+    b = hits(("a", 3.0), ("c", 2.0), ("b", 2.0000001), ("d", 1.0))
+    v = la.compare_hits(a, b, 4)
+    assert v["verdict"] == "tie_only" and v["first"] == 1
+
+
+def test_a_swap_across_distinct_scores_is_a_mismatch():
+    a = hits(("a", 3.0), ("b", 2.0), ("c", 1.0))
+    b = hits(("b", 3.0), ("a", 2.0), ("c", 1.0))
+    assert la.compare_hits(a, b, 3)["verdict"] == "mismatch"
+
+
+def test_a_different_document_tied_at_the_cut_is_tie_only():
+    a = hits(("a", 3.0), ("b", 1.0))
+    b = hits(("a", 3.0), ("z", 1.0))
+    assert la.compare_hits(a, b, 2)["verdict"] == "tie_only"
+    # but not when the list is shorter than k: then nothing ran past the cut
+    assert la.compare_hits(a, b, 3)["verdict"] == "mismatch"
+
+
+def test_a_different_document_inside_the_list_is_a_mismatch():
+    a = hits(("a", 3.0), ("b", 2.0), ("c", 1.0))
+    b = hits(("a", 3.0), ("z", 2.0), ("c", 1.0))
+    assert la.compare_hits(a, b, 3)["verdict"] == "mismatch"
+
+
+def test_scores_that_disagree_fail_the_score_check():
+    a = hits(("a", 3.0), ("b", 2.0))
+    b = hits(("a", 3.0), ("b", 2.01))
+    v = la.compare_hits(a, b, 2)
+    assert v["verdict"] == "identical" and not v["score_ok"]
+    assert v["max_rel"] == pytest.approx(0.01 / 2.01)
+
+
+def test_lists_of_different_length_are_a_mismatch():
+    a = hits(("a", 3.0), ("b", 2.0))
+    assert la.compare_hits(a, a[:1], 2)["verdict"] == "mismatch"
+
+
+def test_tie_groups():
+    assert la.tie_groups([3.0, 2.0, 2.0, 1.0]) == [(0, 1), (1, 3), (3, 4)]
+    assert la.tie_groups([]) == []
+
+
+def test_ranking_summary_counts():
+    vs = [
+        {"verdict": "identical", "score_ok": True, "max_rel": 0.0},
+        {"verdict": "tie_only", "score_ok": True, "max_rel": 1e-6},
+        {"verdict": "mismatch", "score_ok": False, "max_rel": 0.5},
+    ]
+    s = la.ranking_summary(vs)
+    assert (s["identical"], s["tie_only"], s["mismatch"], s["score_not_ok"]) == (1, 1, 1, 1)
+    assert s["max_rel"] == 0.5
+
+
+def test_p99_interpolates_like_numpy():
+    xs = list(range(1, 101))
+    assert la.p99(xs) == pytest.approx(99.01)
+    assert la.p99([5.0]) == 5.0
+
+
+def test_per_query_takes_round_means_then_the_median():
+    rounds = [[[10, 20], [1, 1]], [[30, 30], [3, 5]], [[0, 2], [2, 2]]]
+    assert la.per_query(rounds) == [statistics.median([15, 30, 1]), statistics.median([1, 4, 2])]
+
+
+def test_ratios_are_lucene_over_ours():
+    s = la.timing_summary([2e6, 4e6], [1e6, 2e6])
+    assert s["mean_ratio"] == pytest.approx(2.0) and s["p99_ratio"] == pytest.approx(2.0)
+    assert s["lucene_mean_ms"] == pytest.approx(3.0)
+
+
+def test_warm_passes():
+    assert la.warm_passes(3452, 2, 20_000) == 6
+    assert la.warm_passes(6980, 2, 20_000) == 3
+    assert la.warm_passes(100_000, 2, 20_000) == 2
+
+
+def test_default_build_order_runs_each_arm_twice_in_both_positions():
+    order = la.DEFAULT_ORDER.split()
+    assert order == order[::-1]
+    assert all(order.count(a) == 2 for a in set(order))
+    args = la.parser().parse_args(["run", "--dataset", "nq", "--out", "x"])
+    assert args.build_order == la.DEFAULT_ORDER and args.k == 10 and args.rounds == 3
+
+
+def test_the_pinned_jar_is_anserini_2_4_0():
+    assert la.ANSERINI["version"] == "2.4.0" and la.ANSERINI["lucene"] == "10.5.0"
+    assert la.ANSERINI["url"].endswith("anserini-2.4.0-fatjar.jar")
+    assert len(la.ANSERINI["sha256"]) == 64
