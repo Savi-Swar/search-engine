@@ -43,3 +43,22 @@ def test_only_the_norm_columns_change():
 def test_a_dataset_without_a_row_is_refused():
     with pytest.raises(SystemExit):
         update_norms([row("a", 0.1)], [{"dataset": "z", "lucene_norms_run": {}}])
+
+
+def test_six_datasets_match_lucene_to_the_fourth_decimal():
+    """README 'Where the gap comes from', item 1: with the fixed norms these
+    datasets' nDCG@10 equals Pyserini's published value at four decimals."""
+    import json
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1] / "results"
+    rows = json.loads((root / "beir_bm25.json").read_text())["results"]
+    ref = json.loads((root / "pyserini_bm25.json").read_text())
+    same = {
+        r["dataset"]
+        for r in rows
+        if f"{r['ndcg@10_lucene_norms']:.4f}" == f"{ref[r['dataset']]['ndcg@10']:.4f}"
+    }
+    assert same == {"scifact", "fiqa", "scidocs", "nq", "fever", "climate-fever"}
+    for r in rows:
+        assert r["lucene_norms_run"]["commit_dirty"] is False
