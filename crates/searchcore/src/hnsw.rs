@@ -2577,6 +2577,11 @@ mod tests {
         // without huge pages asked for, a plain copy and no outcome
         let (moved, out) = slab.relocated(false);
         assert_eq!((&moved[..], out), (&vals[..], None));
+        // (Miri runs everything above, the anonymous mapping and the copy
+        // included, but has no MADV_HUGEPAGE, which the real path calls.)
+        if cfg!(miri) {
+            return;
+        }
         let (moved, out) = slab.relocated(true);
         assert_eq!(&moved[..], &vals[..]);
         if cfg!(target_os = "linux") {
