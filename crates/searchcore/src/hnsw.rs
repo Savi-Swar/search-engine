@@ -132,21 +132,24 @@ impl Kernel {
             Kernel::Avx512 => "avx512",
         }
     }
+    /// The CPU features kernel `self` runs on, spelled as /proc/cpuinfo
+    /// spells them. A table, so a test pins it on any CPU: on one that has
+    /// every feature, checking the wrong one gives the same answer.
+    pub const fn needs(self) -> &'static [&'static str] {
+        match self {
+            Kernel::Portable => &[],
+            Kernel::Avx2 => &["avx2", "fma"],
+            Kernel::Avx512 => &["avx512f"],
+        }
+    }
     /// Whether this CPU has the instructions kernel `self` runs. The x86
     /// kernels are `unsafe` to call without them; this is the one check
     /// every dispatch rests on (`is_x86_feature_detected!` caches its answer,
-    /// so a call is a load and a bit test).
+    /// so a call is a few loads and bit tests; the dispatch calls it only in
+    /// debug builds, and `current` caches its choice).
     #[inline]
     pub fn usable(self) -> bool {
-        match self {
-            Kernel::Portable => true,
-            #[cfg(target_arch = "x86_64")]
-            Kernel::Avx2 => is_x86_feature_detected!("avx2") && is_x86_feature_detected!("fma"),
-            #[cfg(target_arch = "x86_64")]
-            Kernel::Avx512 => is_x86_feature_detected!("avx512f"),
-            #[cfg(not(target_arch = "x86_64"))]
-            _ => false,
-        }
+        self.needs().iter().all(|f| cpu_has(f))
     }
     /// The kernels this CPU can run, narrowest first.
     pub fn available() -> Vec<Kernel> {
@@ -186,6 +189,22 @@ impl Kernel {
                 k
             }
         }
+    }
+}
+
+/// Whether this CPU has x86 feature `f`: one `is_x86_feature_detected!` per
+/// name `Kernel::needs` uses; any other name, and every name off x86, is
+/// false.
+#[inline]
+fn cpu_has(f: &str) -> bool {
+    match f {
+        #[cfg(target_arch = "x86_64")]
+        "avx2" => is_x86_feature_detected!("avx2"),
+        #[cfg(target_arch = "x86_64")]
+        "fma" => is_x86_feature_detected!("fma"),
+        #[cfg(target_arch = "x86_64")]
+        "avx512f" => is_x86_feature_detected!("avx512f"),
+        _ => false,
     }
 }
 
@@ -2636,6 +2655,9 @@ mod tests {
             .1
             .split_whitespace()
             .collect();
+        for f in ["avx2", "fma", "avx512f"] {
+            assert_eq!(cpu_has(f), flags.contains(f), "{f}");
+        }
         let mut want = vec![Kernel::Portable];
         if flags.contains("avx2") && flags.contains("fma") {
             want.push(Kernel::Avx2);
@@ -2651,6 +2673,21 @@ mod tests {
             flags.contains("fma"),
             flags.contains("avx512f")
         );
+    }
+
+    /// What each kernel needs, pinned: these are the instructions its
+    /// `target_feature` attribute enables.
+    #[test]
+    fn each_kernel_needs_the_features_it_is_compiled_for() {
+        assert!(Kernel::Portable.needs().is_empty());
+        assert_eq!(Kernel::Avx2.needs(), ["avx2", "fma"]);
+        assert_eq!(Kernel::Avx512.needs(), ["avx512f"]);
+        assert!(Kernel::Portable.usable());
+        assert!(!cpu_has("no-such-feature"));
+        #[cfg(not(target_arch = "x86_64"))]
+        for f in ["avx2", "fma", "avx512f"] {
+            assert!(!cpu_has(f));
+        }
     }
 
     #[test]
