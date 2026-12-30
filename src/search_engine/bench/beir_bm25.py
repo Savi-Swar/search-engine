@@ -10,8 +10,8 @@ and reports index build time and per-query latency with a 5-run noise floor.
 ``--lucene-norms-only`` recomputes only the two Lucene-norm columns of the
 named datasets' committed rows (no timing), recording the run that made them
 under ``lucene_norms_run``; every other key of a row stays as committed. It
-was added when the norm encoding was found wrong (lengths under 40 were kept
-exact where Lucene keeps only those under 24, 2026-12-30).
+was added when the norm encoding was found wrong (lengths up to 56 were kept
+exact where Lucene keeps those up to 40, 2026-12-30).
 """
 
 from __future__ import annotations

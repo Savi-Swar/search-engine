@@ -355,9 +355,9 @@ text = "13"
 expr = "len([k for k, v in J('pyserini_bm25').items() if isinstance(v, dict)])"
 
 [[n]]
-near = "exact below 24 tokens, 4 significant bits above"
+near = "exact up to 40 tokens; above that 24 plus the top four bits"
 kind = "definition"
-reason = "Lucene SmallFloat.intToByte4 behaviour, from the Lucene source"
+reason = "Lucene SmallFloat.intToByte4 behaviour: the exact range is derived from the pinned table by tests/test_beir_norms_only.py (test_the_exact_ranges_in_the_readme_follow_the_table)"
 
 [[n]]
 near = "produces for the first 2,000 SciFact documents"
@@ -6951,7 +6951,7 @@ expr = "J('marco_v2_scale')['query_time']['k10']['queries']"
 fmt = ","
 
 [[n]]
-near = "over all 138,364,198 MS MARCO v2 passages, built"
+near = "| One BM25 index over all 138,364,198 MS MARCO v2 passages, built"
 text = "138,364,198"
 expr = "J('marco_v2_full')['index']['docs']"
 fmt = ","
@@ -6990,7 +6990,7 @@ fmt = ".4f"
 round = "down"
 
 [[n]]
-near = "on the 3,903 dev queries | Anserini"
+near = "on the 3,903 dev queries | Lucene"
 text = "3,903"
 expr = "J('marco_v2_full')['retrieval']['dev']['kept']"
 fmt = ","
@@ -9540,14 +9540,14 @@ round = "down"
 # -- Four shard runners at 50M (shard_hosts) ---------------------------------------
 
 [[n]]
-near = "#### Four shard runners at 50M: one client's p99 at 36.8 ms net, under 50 ms with one client\n"
+near = "#### Four shard runners at 50M, one client, one run: p99 36.8 ms net, under the 50 ms target\n"
 text = "36.8"
 expr = "J('shard_hosts')['summary']['s1r_net_p99_ms']"
 fmt = ".1f"
 round = "up"
 
 [[n]]
-near = "#### Four shard runners at 50M:"
+near = "#### Four shard runners at 50M,"
 kind = "target"
 reason = "the Distributed index row's collection size (50M passages)"
 
@@ -10149,7 +10149,7 @@ kind = "target"
 reason = "the roadmap's interleaving win-rate bar"
 
 [[n]]
-near = "36.8 ms net, under 50 ms with one client"
+near = "36.8 ms net, under the 50 ms target"
 kind = "target"
 reason = "the Distributed index row's p99 bound, from the roadmap"
 
@@ -10508,9 +10508,9 @@ expr = "J('answer_v2_1000_outcome')['headline']['llama']['final_sentences']"
 fmt = "d"
 
 [[n]]
-near = "kept lengths under 40 exact where Lucene keeps only those under 24"
+near = "kept lengths up to 56 exact where Lucene keeps those up to 40 (it used 40 for the constant Lucene sets to 24)"
 kind = "definition"
-reason = "the old and the correct SmallFloat free-value counts, pinned in crates/searchcore/src/inverted_index.rs (lucene_length_quantisation_matches_smallfloat)"
+reason = "the old and the correct exact ranges and free-value constants: derived from the table in crates/searchcore/src/inverted_index.rs by tests/test_beir_norms_only.py (test_the_exact_ranges_in_the_readme_follow_the_table)"
 
 [[n]]
 near = "Lucene scores a 167-token document as 152 tokens; we used 160"
@@ -10531,3 +10531,49 @@ reason = "the date of the correction and the PR that made it"
 near = "before it the headline read \"within 0.3 points\" with a mean gap of -0.04"
 kind = "definition"
 reason = "the superseded headline wording, quoted from main before PR 148 (git history), not a current result"
+
+[[n]]
+near = "**One BM25 index over all 138,364,198 MS MARCO v2"
+text = "138,364,198"
+expr = "J('marco_v2_full')['index']['docs']"
+fmt = ","
+
+[[n]]
+near = "passages, built in 64 minutes on one free"
+text = "64"
+# the whole-collection build (add, build, save) in minutes, rounded up
+expr = "J('marco_v2_full')['build_summary']['add_build_save_s'] / 60"
+fmt = ".0f"
+round = "up"
+
+[[n]]
+near = "minutes on one free 16 GB GitHub runner, at the recall"
+kind = "definition"
+reason = "the size of a GitHub-hosted standard runner; the run's JSON records 4 CPUs and 15.6 GiB"
+
+[[n]]
+near = "Lucene's BM25 (0.5735 against"
+text = "0.5735"
+expr = "J('marco_v2_full')['retrieval']['dev']['r1000']"
+fmt = ".4f"
+round = "down"
+
+[[n]]
+near = "against Anserini's published 0.5733).**"
+text = "0.5733"
+expr = "J('marco_v2_full_prediction')['reference']['dev']['r1000']"
+fmt = ".4f"
+round = "down"
+
+[[n]]
+near = "the scored claim on it (0.1838)"
+text = "0.1838"
+# as the scored claims table prints it: trec_eval tie order, the old encoding
+expr = "J('index_scale_msmarco')['quality']['lucene_norms']['mrr@10_trec_ties']"
+fmt = ".4f"
+round = "down"
+
+[[n]]
+near = "the top four bits of the length minus 24, rounded down"
+kind = "definition"
+reason = "Lucene SmallFloat's free-value constant (NUM_FREE_VALUES), pinned as FREE in crates/searchcore/src/inverted_index.rs"
