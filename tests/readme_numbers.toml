@@ -4661,12 +4661,14 @@ near = "sentences (1.52%)"
 text = "1.52%"
 expr = "J('answer_v2_1000_outcome')['headline']['llama']['f']"
 fmt = ".2%"
+round = "up"
 
 [[n]]
 near = "rejection rate is 0.794"
 text = "0.794"
 expr = "J('answer_v2_1000_outcome')['headline']['llama']['sp']"
 fmt = ".3f"
+round = "down"
 
 [[n]]
 near = "negative, the 95% upper end"
@@ -4674,10 +4676,11 @@ kind = "definition"
 reason = "the confidence level of the plan's upper end (DESIGN.md)"
 
 [[n]]
-near = "unsupported rate is 3.78%"
-text = "3.78%"
+near = "unsupported rate is 3.79%"
+text = "3.79%"
 expr = "J('answer_v2_1000_outcome')['headline']['llama']['B']"
 fmt = ".2%"
+round = "up"
 
 [[n]]
 near = "not under 2%. With no 7B flag"
@@ -4689,12 +4692,14 @@ near = "It answers 78.8% of the"
 text = "78.8%"
 expr = "J('answer_v2_1000_outcome')['answered_in_corpus']['v2']['answered_share']"
 fmt = ".1%"
+round = "down"
 
 [[n]]
-near = "against v1's 84.7%"
-text = "84.7%"
+near = "against v1's 84.8%"
+text = "84.8%"
 expr = "J('answer_v2_1000_outcome')['answered_in_corpus']['v1']['answered_share']"
 fmt = ".1%"
+round = "up"
 
 [[n]]
 near = "On the existing 200 questions"
@@ -4772,12 +4777,14 @@ near = "(22.4% against"
 text = "22.4%"
 expr = "J('answer_v2_1000_outcome')['multihop']['v2']['both_sources_cited']"
 fmt = ".1%"
+round = "down"
 
 [[n]]
 near = "against 40.8%)"
 text = "40.8%"
 expr = "J('answer_v2_1000_outcome')['multihop']['v1']['both_sources_cited']"
 fmt = ".1%"
+round = "up"
 
 [[n]]
 near = "refused all 150 out-of-corpus"
@@ -4801,6 +4808,7 @@ near = "flags 16.3% of v1's"
 text = "16.3%"
 expr = "J('answer_v2_1000_outcome')['v1_in_corpus']['qwen7b']"
 fmt = ".1%"
+round = "down"
 
 [[n]]
 near = "| Answer layer v2 (later row) | under 2% unsupported claims, 1,000 questions |"
@@ -4819,28 +4827,31 @@ expr = "J('answer_v2_1000_outcome')['headline']['qwen']['flagged']"
 fmt = "d"
 
 [[n]]
-near = "of 987 sentences (0.30%)"
+near = "of 987 sentences (0.31%)"
 text = "987"
 expr = "J('answer_v2_1000_outcome')['headline']['qwen']['final_sentences']"
 fmt = "d"
 
 [[n]]
-near = "sentences (0.30%)"
-text = "0.30%"
+near = "sentences (0.31%)"
+text = "0.31%"
 expr = "J('answer_v2_1000_outcome')['headline']['qwen']['f']"
 fmt = ".2%"
+round = "up"
 
 [[n]]
 near = "rejection rate is 0.960 (also"
 text = "0.960"
 expr = "J('answer_v2_1000_outcome')['headline']['qwen']['sp']"
 fmt = ".3f"
+round = "down"
 
 [[n]]
 near = "the same \"if\", is 1.25%"
 text = "1.25%"
 expr = "J('answer_v2_1000_outcome')['headline']['qwen']['B']"
 fmt = ".2%"
+round = "up"
 
 [[n]]
 near = "- The 7B judge was predicted"

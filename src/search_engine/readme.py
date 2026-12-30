@@ -2349,7 +2349,7 @@ def up(value: float, fmt: str) -> str:
 
 # Measured entries whose fmt rounds a fraction (``.Nf`` or ``.N%``, N >= 0)
 # and that carry no ``round`` direction: this may only fall.
-UNDIRECTED_LIMIT = 751
+UNDIRECTED_LIMIT = 740
 
 
 def undirected(manifest: dict) -> list[dict]:
