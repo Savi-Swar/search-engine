@@ -1,7 +1,9 @@
 # Absence claims in README.md prose and docs/index.html (search_engine.readme,
 # check_absences). Each names the results files whose existence would make
 # it false (contradicted_by, globs under results/); --check fails once one
-# exists. `none` gives the reason no run could contradict it.
+# exists. `unchanged` pins files a re-run would rewrite in place (a harness's
+# default output, or a file that merges rows): --check fails once one's sha256
+# differs. `none` gives the reason no run could contradict it.
 
 [[a]]
 near = "Switching evaluator by k is not built"
@@ -38,6 +40,7 @@ none = "history of the first runs; the reruns that measured the part files are r
 [[a]]
 near = "I did not run Pyserini here"
 contradicted_by = ["results/pyserini_nq*.json", "results/pyserini_wiki*.json", "results/wiki_scale_pyserini*.json"]
+unchanged = { "results/pyserini_bm25.json" = "a24394095e0a3c71083f7aceeb2d32464ecb1513161c2bf561f69efe53bdbaaf" }
 
 [[a]]
 near = "I have not measured why either is slower"
@@ -90,6 +93,7 @@ contradicted_by = ["results/bp_doc_*threshold*.json", "results/bp_doc_*profile*.
 [[a]]
 near = "the full set was not timed"
 contradicted_by = ["results/shard50m_full*.json"]
+unchanged = { "results/shard50m.json" = "7d4c191eed6d3a3ef3e697b3c13c0dbedcf14dbe008fd86b35faaa7f9cfa7d6c" }
 
 [[a]]
 near = "the roadmap's 10,000 q/s is not claimed"
@@ -114,10 +118,12 @@ none = "latency is in the committed file; a reporting choice, not a missing run"
 [[a]]
 near = "was not scored at 32"
 contradicted_by = ["results/beir_splade_v2_qlen_*.json"]
+unchanged = { "results/beir_splade_v2_qlen.json" = "f5cdfec09466412e8b9b7e7c5c70c57d4a393164862854b87e00d55b13bfe6a6" }
 
 [[a]]
 near = "p99 under that query rate was not measured"
 contradicted_by = ["results/hnsw_1000000_loaded*.json", "results/hnsw_*p99_under_load*.json"]
+unchanged = { "results/hnsw_1000000.json" = "b5f22f30c7d0063af483e95f783429a97f216a67f2df1fa6b3080455ccc0bd4b" }
 
 [[a]]
 near = "though that cause was not measured on the Mac"
@@ -146,6 +152,7 @@ contradicted_by = ["results/answer_eval_*human*.json"]
 [[a]]
 near = "Not measured: concurrent read throughput during a refresh"
 contradicted_by = ["results/live_index_concurrent*.json", "results/freshness*_readload*.json"]
+unchanged = { "results/live_index.json" = "e386ef768450101a9735fbad6d7de9e520c4e3510777d056992c0e1cfc9bf268" }
 
 [[a]]
 near = "Not measured: latency or throughput with segments in rkv"
@@ -162,10 +169,12 @@ contradicted_by = ["results/qps10k*_outcome.json"]
 [[a]]
 near = "not repeated, so there is no noise floor for these rows"
 contradicted_by = ["results/xproc_scale_nq_r[0-9]*.json", "results/xproc_scale_nq_repeat*.json"]
+unchanged = { "results/xproc_scale_nq.json" = "d0a5e5e5e23799f247ce76a5666f81eb9fc57c279b1b6bb378f791aaf21ae9c1" }
 
 [[a]]
 near = "the cost of falling back after a refresh was not measured"
 contradicted_by = ["results/coord_*fallback*.json"]
+unchanged = { "results/coord_ab_nq.json" = "67491d43b864ab210fdc90a2ae1d187c2f266a26038e19a88c86d0209599ab5c" }
 
 [[a]]
 near = "so the two runs are not compared"
@@ -174,6 +183,7 @@ none = "a method choice: the runs drew different CPU models"
 [[a]]
 near = "covered by tests, not timed here"
 contradicted_by = ["results/coord_*failover*.json", "results/coord_*stale*.json"]
+unchanged = { "results/coord_rs_nq.json" = "33b38f8b52dadae590f2e242db3bf63c4f37b2d31094a19534986308c9c45d3a" }
 
 [[a]]
 near = "so the Targets row stays not claimed"
@@ -226,6 +236,7 @@ contradicted_by = ["results/demo_startup*.json", "results/serve_memory_*_r3*.jso
 [[a]]
 near = "Multi-machine throughput beyond that one run is not claimed"
 contradicted_by = ["results/shard_hosts_r[0-9]*.json", "results/shard_hosts_repeat*.json"]
+unchanged = { "results/shard_hosts.json" = "3c87952105d279092dc467773668af5e92ce8ac8343665e51dff5106419a62b4" }
 
 [[a]]
 near = "how much of the file stays resident under other memory pressure is not measured"

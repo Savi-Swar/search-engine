@@ -97,7 +97,7 @@ def test_an_entry_needs_files_or_a_reason_not_both():
     for e in (entry("It was not run"), entry("It was not run", ["results/a*.json"], "why")):
         problems = check_absences({"README.md": text}, {"a": [e]}, no_files)
         assert problems == [
-            "absence entry 'It was not run' needs contradicted_by or none, not both"
+            "absence entry 'It was not run' needs contradicted_by or unchanged, or none; not both"
         ]
 
 
@@ -167,3 +167,61 @@ def test_check_reads_the_absence_manifest(tmp_path, monkeypatch):
     problems = readme.check()
     assert problems
     assert all("has no entry in tests/readme_absences.toml" in p for p in problems)
+
+
+def pin(near: str, path: str, sha: str) -> dict:
+    return {"near": near, "unchanged": {path: sha}}
+
+
+def test_a_rewritten_pinned_file_is_caught():
+    # A re-run that writes its default output name rewrites the file in place,
+    # which no existence glob sees (Verifier 3, PR 145).
+    text = "This is one run, not repeated.\n"
+    m = {"a": [pin("one run, not repeated", "results/xproc_scale_nq.json", "a" * 64)]}
+    assert check_absences({"README.md": text}, m, no_files, lambda p: "a" * 64) == []
+    problems = check_absences({"README.md": text}, m, no_files, lambda p: "b" * 64)
+    assert problems == [
+        "README.md: results/xproc_scale_nq.json changed since absence claim"
+        " 'one run, not repeated' was written: re-read the claim against it,"
+        " then update its sha256"
+    ]
+
+
+def test_a_pinned_file_must_exist_and_be_results():
+    text = "This is one run, not repeated.\n"
+    m = {"a": [pin("one run, not repeated", "results/gone.json", "a" * 64)]}
+    problems = check_absences({"README.md": text}, m, no_files, lambda p: None)
+    assert problems == [
+        "absence entry 'one run, not repeated': pinned results/gone.json does not exist"
+    ]
+    m = {"a": [pin("one run, not repeated", "docs/api.json", "a" * 64)]}
+    problems = check_absences({"README.md": text}, m, no_files, lambda p: "a" * 64)
+    assert problems == [
+        "absence entry 'one run, not repeated': 'docs/api.json' is not under results/"
+    ]
+
+
+def test_pins_read_the_committed_bytes():
+    sha = readme.file_sha256("results/xproc_scale_nq.json")
+    assert sha == next(
+        e["unchanged"]["results/xproc_scale_nq.json"]
+        for e in manifest()["a"]
+        if "results/xproc_scale_nq.json" in e.get("unchanged", {})
+    )
+    assert readme.file_sha256("results/no_such_file.json") is None
+    text = "This is one run, not repeated.\n"
+    m = {"a": [pin("one run, not repeated", "results/xproc_scale_nq.json", "0" * 64)]}
+    assert len(check_absences({"README.md": text}, m, no_files)) == 1
+
+
+def test_harness_default_outputs_are_pinned():
+    # Each harness here writes this name unless told otherwise, so its claim
+    # needs a pin, not only a glob.
+    pinned = {p for e in manifest()["a"] for p in e.get("unchanged", {})}
+    assert {
+        "results/xproc_scale_nq.json",
+        "results/shard_hosts.json",
+        "results/pyserini_bm25.json",
+        "results/live_index.json",
+        "results/hnsw_1000000.json",
+    } <= pinned

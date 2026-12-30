@@ -29,15 +29,22 @@ such phrase (``ABSENCE``) in README.md prose and docs/index.html needs an entry
 in ``tests/readme_absences.toml``: a ``near`` string holding the phrase, and
 ``contradicted_by``, the results files (globs under ``results/``) whose
 existence would make it false. ``--check`` fails once one of them exists, so
-the sentence is rewritten with the run that answers it. A phrase that no run
-can contradict (a label, a method choice, a quoted verdict) gives ``none =
-"reason"`` instead; ``NO_FILE_LIMIT`` caps those, so the count only falls.
+the sentence is rewritten with the run that answers it. A re-run that would
+write into a file that already exists (a harness's default output name, or a
+file that merges new rows) is caught by ``unchanged``, a table of committed
+files and their sha256: ``--check`` fails once one differs, so the claim is
+re-read and the hash updated. A phrase that no run can contradict (a label, a
+method choice, a quoted verdict) gives ``none = "reason"`` instead;
+``NO_FILE_LIMIT`` caps those, so the count only falls. A glob is a guess at a
+future run's file name: a run meant to answer a claim writes the name its
+entry gives.
 """
 
 from __future__ import annotations
 
 import argparse
 import decimal
+import hashlib
 import json
 import math
 import re
@@ -2440,6 +2447,14 @@ def prose_mask(text: str) -> str:
     return "".join(out)
 
 
+def file_sha256(path: str) -> str | None:
+    """sha256 of a committed file (relative to the repo), None if it is absent."""
+    f = ROOT / path
+    if not f.is_file():
+        return None
+    return hashlib.sha256(f.read_bytes()).hexdigest()
+
+
 def results_matching(pattern: str) -> list[str]:
     """Committed-tree paths (relative to the repo) that ``pattern`` matches."""
     return sorted(str(p.relative_to(ROOT)) for p in ROOT.glob(pattern))
@@ -2449,10 +2464,12 @@ def check_absences(
     texts: dict[str, str],
     manifest: dict,
     matching: Callable[[str], list[str]] = results_matching,
+    digest: Callable[[str], str | None] = file_sha256,
 ) -> list[str]:
     """Problems with absence claims in ``texts`` (file name -> text; README.md
     is read as prose, other files whole): unregistered, ambiguous, stale
-    entries, and claims a committed results file now contradicts."""
+    entries, and claims a committed results file now contradicts, by
+    existing or by no longer matching its pinned hash."""
     problems: list[str] = []
     hits: dict[str, list[re.Match[str]]] = {}
     for name, text in texts.items():
@@ -2475,13 +2492,27 @@ def check_absences(
         if not inside:
             problems.append(f"absence entry {near!r} holds no absence phrase: drop it")
         covered.update((name, m.start()) for m in inside)
-        globs, none = e.get("contradicted_by"), e.get("none")
-        if bool(globs) == bool(none):
-            problems.append(f"absence entry {near!r} needs contradicted_by or none, not both")
+        globs, pins, none = e.get("contradicted_by", []), e.get("unchanged", {}), e.get("none")
+        if bool(globs or pins) == bool(none):
+            problems.append(
+                f"absence entry {near!r} needs contradicted_by or unchanged, or none; not both"
+            )
             continue
         if none:
             n_none += 1
             continue
+        for path, want in pins.items():
+            if not path.startswith("results/"):
+                problems.append(f"absence entry {near!r}: {path!r} is not under results/")
+                continue
+            got = digest(path)
+            if got is None:
+                problems.append(f"absence entry {near!r}: pinned {path} does not exist")
+            elif got != want:
+                problems.append(
+                    f"{name}: {path} changed since absence claim {near!r} was written:"
+                    " re-read the claim against it, then update its sha256"
+                )
         for g in globs:
             if not g.startswith("results/"):
                 problems.append(f"absence entry {near!r}: {g!r} is not under results/")
