@@ -188,3 +188,37 @@ def test_a_matching_hand_cap_is_accepted(repo, tmp_path):
     r, _, rec = push(repo, tmp_path, **SESSION_C, CAP_S="15120")
     assert r.returncode == 0, r.stdout + r.stderr
     assert 'CAP_S = int("15120")' in _pushed(rec)[0]
+
+
+XL = {"PHASE": "xlprobe", "BASE": "google/electra-base-discriminator", "STEPS": "1500",
+      "RESULT": "rerank_xl_probe", "CAP_S": "9000", "DATASET": ""}  # fmt: skip
+
+
+def test_the_unscored_xl_probe_pushes_its_base_and_cap_without_a_plan(repo, tmp_path):
+    r, _, rec = push(repo, tmp_path, **XL)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "session" not in r.stdout  # no plan read: it is unscored
+    run, meta = _pushed(rec)
+    assert 'PHASE = "xlprobe"' in run and 'CAP_S = int("9000")' in run
+    assert 'BASE = "google/electra-base-discriminator"' in run
+    assert 'STEPS = int("1500")' in run and 'RESULT = "rerank_xl_probe"' in run
+    assert meta["id"] == "saviturswarup1/search-engine-rerank13-xlprobe"
+    assert meta["dataset_sources"] == [] and meta["kernel_sources"] == []
+    assert meta["is_private"] is True and meta["enable_gpu"] is True
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"BASE": None}, "PHASE=xlprobe needs BASE"),
+        ({"CAP_S": None}, "PHASE=xlprobe needs CAP_S > 0"),
+        ({"CAP_S": "0"}, "PHASE=xlprobe needs CAP_S > 0"),
+        ({"BASE": "bert-large-uncased"}, "is not a pinned repo"),
+    ],
+)
+def test_the_xl_probe_is_refused_without_a_pinned_base_or_a_cap(repo, tmp_path, change, message):
+    env = {k: v for k, v in (XL | change).items() if v is not None}
+    r, calls, _ = push(repo, tmp_path, **env)
+    assert r.returncode == 2, r.stdout + r.stderr
+    assert message in r.stderr
+    assert calls == []

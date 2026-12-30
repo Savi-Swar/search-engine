@@ -23,6 +23,14 @@ MINILM_L12 = {
     "repo": "microsoft/MiniLM-L12-H384-uncased",
     "revision": "44acabbec0ef496f6dbc93adadea57f376b7c0ec",
 }
+# A base-size model for the larger cross-encoder (the rerank13 row's fallback):
+# ELECTRA-base's discriminator (Clark et al., 2020), no relevance training; the
+# shape of BERT-base (12 layers, 768 wide, 3,072 feed-forward), three to four
+# times MiniLM-L12-H384's compute a token. Ships only pytorch_model.bin.
+ELECTRA_BASE = {
+    "repo": "google/electra-base-discriminator",
+    "revision": "1ae76a97c7e84a4e640876a07453fccd636f0667",
+}
 # A published SPLADE checkpoint, evaluated through our own pipeline to check
 # the pipeline against its published BEIR numbers and to give a ceiling.
 # coCondenser (Gao and Callan, 2022): BERT-base further pretrained on the MS MARCO
@@ -173,7 +181,14 @@ OLLAMA_JUDGE = {
 
 def revision_for(name: str) -> str | None:
     """The pinned revision of a Hugging Face repo id, if it is one we pin."""
-    for pin in (DISTILBERT, COCONDENSER, CROSS_ENCODER, SPLADE_REFERENCE, MINILM_L12):
+    for pin in (
+        DISTILBERT,
+        COCONDENSER,
+        CROSS_ENCODER,
+        SPLADE_REFERENCE,
+        MINILM_L12,
+        ELECTRA_BASE,
+    ):
         if pin["repo"] == name:
             return pin["revision"]
     return None

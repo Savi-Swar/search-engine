@@ -23,6 +23,13 @@ the ``EVAL`` datasets with SPLADE keeping their top 100; then rerank them on
 both GPUs with the trained model. The model is saved to the output for the
 next phase.
 
+``xlprobe`` (unscored): for the row's fallback, a larger cross-encoder
+(``BASE``, a pinned base-size model): fetch the MarginMSE data, time ``STEPS``
+training steps of ``BASE`` on GPU 0 with the experiment's recipe (batch 32,
+256 tokens, fp16; peak GPU memory recorded, no weights saved), then time its
+scoring of MS MARCO training pairs on one and two GPUs
+(``bench/rerank_timing.py``). No BEIR set, SPLADE model or test query is read.
+
 ``big``: encode the ``EVAL`` datasets (``a+b`` shares one corpus) with SPLADE
 on both GPUs keeping their top 100, then rerank them on both GPUs.
 
@@ -58,6 +65,7 @@ STEPS = int("__STEPS__")
 RESULT = "__RESULT__"  # file name stem: <RESULT>_splade, <RESULT>_rerank, <RESULT>_train
 CAP_S = int("__CAP_S__")  # stop everything this many seconds after the start; 0: no cap
 SLICES = "__SLICES__"  # extra splade_slices arguments, e.g. --slice-docs 200000
+BASE = "__BASE__"  # phase xlprobe only: the pinned base model
 DISTIL = "data/msmarco-margin"
 HITS = "data/hits"
 RERANKER_OUT = f"{OUT}/reranker-minilm-l12"
@@ -167,14 +175,15 @@ def on_gpu(gpu: int) -> dict:
 
 
 def main() -> int:
-    if PHASE not in ("rehearse", "train", "big"):
-        raise SystemExit(f"PHASE must be rehearse, train or big, not {PHASE!r}")
+    if PHASE not in ("rehearse", "train", "big", "xlprobe"):
+        raise SystemExit(f"PHASE must be rehearse, train, big or xlprobe, not {PHASE!r}")
     os.makedirs(OUT, exist_ok=True)
     if CAP_S > 0:
         deadline = time.time() + CAP_S
         threading.Thread(target=cap_watch, args=(deadline,), daemon=True).start()
-    splade = attached("splade")
-    print(f"splade {splade} sha256 {sha256(f'{splade}/model.safetensors')}", flush=True)
+    if PHASE != "xlprobe":
+        splade = attached("splade")
+        print(f"splade {splade} sha256 {sha256(f'{splade}/model.safetensors')}", flush=True)
     reranker = attached("reranker") if PHASE == "big" else RERANKER_OUT
     # GitHub answers a clone with a 503 now and then (probe v1, 2026-12-18)
     for attempt in range(5):
@@ -212,8 +221,21 @@ def main() -> int:
         f"{py}.rerank13 {' '.join(names)} --hits {HITS} --model {reranker} --amp --gpus 2 "
         f"--out {RESULT}_rerank 2>&1 | tee -a {OUT}/rerank.log; exit ${{PIPESTATUS[0]}}"
     )
+    probe = (
+        f"{py}.train_reranker --distil {DISTIL} --base {BASE} --amp --probe {STEPS} "
+        f"--name {RESULT}_train 2>&1 | tee -a {OUT}/train.log; exit ${{PIPESTATUS[0]}}"
+    )
+    timing = (
+        f"{py}.rerank_timing --base {BASE} --distil {DISTIL} --gpus 1 2 "
+        f"--name {RESULT}_timing 2>&1 | tee -a {OUT}/timing.log; exit ${{PIPESTATUS[0]}}"
+    )
     rc = 0
     try:
+        if PHASE == "xlprobe":
+            sh(f"{py}.train_reranker --distil {DISTIL} --fetch-distil")
+            rc |= sh(probe, check=False, env=on_gpu(0))
+            rc |= sh(timing, check=False)
+            return rc
         if PHASE in ("rehearse", "train"):
             t0 = time.time()
             sh(f"{py}.train_reranker --distil {DISTIL} --fetch-distil")

@@ -138,6 +138,8 @@ def main() -> None:
         payload["steps_done"] = done
         payload["train_s"] = elapsed
         payload["steps_per_s"] = done / elapsed if elapsed > 0 else None
+        if dev == "cuda":
+            payload["peak_allocated_bytes"] = torch.cuda.max_memory_allocated()
         save(a.name, payload)
 
     def checkpoint() -> str:

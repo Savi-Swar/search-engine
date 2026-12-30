@@ -63,8 +63,8 @@ case "$KIND" in
   splade-eval) SLUG=search-engine-splade-eval SCRIPT=scripts/kaggle_splade_eval.py ;;
   rerank-ft) SLUG=search-engine-reranker SCRIPT=scripts/kaggle_reranker.py ;;
   rerank13)
-    [[ ${PHASE:-} == rehearse || ${PHASE:-} == train || ${PHASE:-} == big ]] ||
-      { echo "KIND=rerank13 needs PHASE=rehearse, PHASE=train or PHASE=big" >&2; exit 2; }
+    [[ ${PHASE:-} == rehearse || ${PHASE:-} == train || ${PHASE:-} == big || ${PHASE:-} == xlprobe ]] ||
+      { echo "KIND=rerank13 needs PHASE=rehearse, PHASE=train, PHASE=big or PHASE=xlprobe" >&2; exit 2; }
     SLUG=search-engine-rerank13-$PHASE SCRIPT=scripts/kaggle_rerank13.py
     ;;
   answer-v2)
@@ -99,13 +99,19 @@ case "${1:-}" in
     fi
     KSOURCES=""
     if [[ $KIND == rerank13 ]]; then
-      [[ -n ${DATASET:-} ]] || { echo "KIND=rerank13 needs DATASET=owner/slug (the SPLADE model)" >&2; exit 2; }
-      SOURCES="\"$DATASET\""
+      if [[ $PHASE != xlprobe ]]; then
+        [[ -n ${DATASET:-} ]] || { echo "KIND=rerank13 needs DATASET=owner/slug (the SPLADE model)" >&2; exit 2; }
+        SOURCES="\"$DATASET\""
+      fi
       if [[ $PHASE == big ]]; then
         [[ -n ${RERANKER_KERNEL:-} ]] || { echo "PHASE=big needs RERANKER_KERNEL=owner/slug" >&2; exit 2; }
         KSOURCES="\"$RERANKER_KERNEL\""
       fi
-      if [[ $PHASE != rehearse ]]; then
+      if [[ $PHASE == xlprobe ]]; then
+        # unscored, but never without a named base or a self-stop cap
+        [[ -n ${BASE:-} ]] || { echo "PHASE=xlprobe needs BASE=<pinned repo>" >&2; exit 2; }
+        [[ ${CAP_S:-0} -gt 0 ]] || { echo "PHASE=xlprobe needs CAP_S > 0" >&2; exit 2; }
+      elif [[ $PHASE != rehearse ]]; then
         # a scored session must be the prediction's session, with its cap
         [[ ${SESSION:-} =~ ^[ABC]$ ]] || { echo "PHASE=$PHASE needs SESSION=A, B or C (results/rerank13_prediction.json)" >&2; exit 2; }
         PLAN=$(mktemp -d "${TMPDIR:-/tmp}/rerank13-plan.XXXXXX")
