@@ -1,0 +1,261 @@
+# Absence claims in README.md prose and docs/index.html (search_engine.readme,
+# check_absences). Each names the results files whose existence would make
+# it false (contradicted_by, globs under results/); --check fails once one
+# exists. `unchanged` pins files a re-run would rewrite in place (a harness's
+# default output, or a file that merges rows): --check fails once one's sha256
+# differs. `none` gives the reason no run could contradict it.
+
+[[a]]
+near = "Switching evaluator by k is not built"
+contradicted_by = ["results/evaluator_by_k*.json"]
+
+[[a]]
+near = "picking an evaluator per query is not supported by this data and is not built"
+contradicted_by = ["results/evaluator_per_query*.json", "results/evaluator_router*.json"]
+
+[[a]]
+near = "are not compared with these"
+none = "superseded rows kept in the same results file; a choice about what to compare, not a missing run"
+
+[[a]]
+near = "and the new arm was not was not measured"
+contradicted_by = ["results/evaluator_ab_*_counters*.json", "results/evaluator_ab_*_cache*.json"]
+
+[[a]]
+near = "no run counted cache misses"
+contradicted_by = ["results/*cache_miss*.json", "results/*perf_counters*.json"]
+
+[[a]]
+near = "that was not measured under load"
+contradicted_by = ["results/norm_table_live*.json", "results/*norm_table*load*.json"]
+
+[[a]]
+near = "A third check, planned before it ran"
+none = "says when a plan file was written; the plan and its run are both committed"
+
+[[a]]
+near = "were not measured by the first runs"
+none = "history of the first runs; the reruns that measured the part files are reported in the same section"
+
+[[a]]
+near = "I did not run Pyserini here"
+contradicted_by = ["results/pyserini_nq*.json", "results/pyserini_wiki*.json", "results/wiki_scale_pyserini*.json"]
+unchanged = { "results/pyserini_bm25.json" = "a24394095e0a3c71083f7aceeb2d32464ecb1513161c2bf561f69efe53bdbaaf" }
+
+[[a]]
+near = "I have not measured why either is slower"
+contradicted_by = ["results/wiki_scale_profile*.json", "results/wiki_scale_cpu*.json"]
+
+[[a]]
+near = "is not served anywhere"
+contradicted_by = ["results/wiki_scale_served*.json"]
+
+[[a]]
+near = "(read on its main branch, not run)"
+contradicted_by = ["results/anserini*.json"]
+
+[[a]]
+near = "Anserini's order is emulated from its code, not run"
+contradicted_by = ["results/anserini*.json"]
+
+[[a]]
+near = "Projection, not measured"
+contradicted_by = ["results/replica*.json", "results/qps10k*_outcome.json"]
+
+[[a]]
+near = "an inference that no run measured"
+contradicted_by = ["results/*cache_miss*.json", "results/*perf_counters*.json"]
+
+[[a]]
+near = "the likely reason, not measured,"
+contradicted_by = ["results/*essential_set*.json"]
+
+[[a]]
+near = "so they were not run at 50M"
+contradicted_by = ["results/marco_v2_tiers*.json"]
+
+[[a]]
+near = "not claimed. `bench/bp_ab.py`"
+none = "a counting rule for tied documents (exact.*.tie_only), not a missing run"
+
+[[a]]
+near = "not the 20 minutes planned"
+none = "a plan's time estimate, not a missing run"
+
+[[a]]
+near = "so passage-level BP is not run at 50M"
+contradicted_by = ["results/bp_ab_marco*.json", "results/bp_ab_msmarco*.json", "results/marco_v2_bp*.json"]
+
+[[a]]
+near = "high-scoring documents early (not measured)"
+contradicted_by = ["results/bp_doc_*threshold*.json", "results/bp_doc_*profile*.json"]
+
+[[a]]
+near = "the full set was not timed"
+contradicted_by = ["results/shard50m_full*.json"]
+unchanged = { "results/shard50m.json" = "7d4c191eed6d3a3ef3e697b3c13c0dbedcf14dbe008fd86b35faaa7f9cfa7d6c" }
+
+[[a]]
+near = "the roadmap's 10,000 q/s is not claimed"
+contradicted_by = ["results/qps10k*_outcome.json"]
+
+[[a]]
+near = "Two unscored explorations on one 12.5M shard with its own statistics, not claims,"
+contradicted_by = ["results/qps10k_prune*_outcome.json"]
+
+[[a]]
+near = "Other exact levers were not measured"
+contradicted_by = ["results/qps10k_exact*.json"]
+
+[[a]]
+near = "drops the ones the zero-shot model scores above the positive has not been run"
+contradicted_by = ["results/reranker_finetune_hardneg*.json", "results/reranker_finetune_denoised*.json"]
+
+[[a]]
+near = "but not claimed. The p50"
+none = "latency is in the committed file; a reporting choice, not a missing run"
+
+[[a]]
+near = "was not scored at 32"
+contradicted_by = ["results/beir_splade_v2_qlen_*.json"]
+unchanged = { "results/beir_splade_v2_qlen.json" = "f5cdfec09466412e8b9b7e7c5c70c57d4a393164862854b87e00d55b13bfe6a6" }
+
+[[a]]
+near = "p99 under that query rate was not measured"
+contradicted_by = ["results/hnsw_1000000_loaded*.json", "results/hnsw_*p99_under_load*.json"]
+unchanged = { "results/hnsw_1000000.json" = "b5f22f30c7d0063af483e95f783429a97f216a67f2df1fa6b3080455ccc0bd4b" }
+
+[[a]]
+near = "though that cause was not measured on the Mac"
+contradicted_by = ["results/hnswlib_neon*.json", "results/hnsw_*neon*.json"]
+
+[[a]]
+near = "Throughput on that shared four-core runner is not a claim"
+none = "a reading rule for numbers shown beside it, not a missing run"
+
+[[a]]
+near = "The 100 million point is not measured"
+contradicted_by = ["results/deep100m*.json"]
+
+[[a]]
+near = "it is not tried here"
+contradicted_by = ["results/hnsw_quant_perdim*.json", "results/hnsw_*int8_perdim*.json"]
+
+[[a]]
+near = "The 32-client runs it planned were not made"
+contradicted_by = ["results/demo_quant_*_c32*.json", "results/demo_quant_*32_clients*.json"]
+
+[[a]]
+near = "the roadmap's human-judged 90% stays unmeasured"
+contradicted_by = ["results/answer_eval_*human*.json"]
+
+[[a]]
+near = "Not measured: concurrent read throughput during a refresh"
+contradicted_by = ["results/live_index_concurrent*.json", "results/freshness*_readload*.json"]
+unchanged = { "results/live_index.json" = "e386ef768450101a9735fbad6d7de9e520c4e3510777d056992c0e1cfc9bf268" }
+
+[[a]]
+near = "Not measured: latency or throughput with segments in rkv"
+contradicted_by = ["results/live_index_rkv*.json", "results/segment_store_rkv*.json"]
+
+[[a]]
+near = "a planned stop for a timing run"
+none = "says the stop was planned, not a missing run"
+
+[[a]]
+near = "The cluster-scale target needs more than one machine and is not claimed"
+contradicted_by = ["results/qps10k*_outcome.json"]
+
+[[a]]
+near = "not repeated, so there is no noise floor for these rows"
+contradicted_by = ["results/xproc_scale_nq_r[0-9]*.json", "results/xproc_scale_nq_repeat*.json"]
+unchanged = { "results/xproc_scale_nq.json" = "d0a5e5e5e23799f247ce76a5666f81eb9fc57c279b1b6bb378f791aaf21ae9c1" }
+
+[[a]]
+near = "the cost of falling back after a refresh was not measured"
+contradicted_by = ["results/coord_*fallback*.json"]
+unchanged = { "results/coord_ab_nq.json" = "67491d43b864ab210fdc90a2ae1d187c2f266a26038e19a88c86d0209599ab5c" }
+
+[[a]]
+near = "so the two runs are not compared"
+none = "a method choice: the runs drew different CPU models"
+
+[[a]]
+near = "covered by tests, not timed here"
+contradicted_by = ["results/coord_*failover*.json", "results/coord_*stale*.json"]
+unchanged = { "results/coord_rs_nq.json" = "33b38f8b52dadae590f2e242db3bf63c4f37b2d31094a19534986308c9c45d3a" }
+
+[[a]]
+near = "so the Targets row stays not claimed"
+contradicted_by = ["results/qps10k*_outcome.json"]
+
+[[a]]
+near = "The term floor is not served"
+contradicted_by = ["results/shard_floor_*served*.json", "results/term_floor_served*.json"]
+
+[[a]]
+near = "cannot be produced on this machine and are not claimed"
+none = "the engine has no real users; no run on this machine can produce these numbers"
+
+[[a]]
+near = "this run does not claim it"
+contradicted_by = ["results/*real_clicks*.json", "results/fairpairs*.json"]
+
+[[a]]
+near = "no null run's interval excludes it"
+none = "describes runs that exist (the null control), not a missing run"
+
+[[a]]
+near = "So the cold-start claim is scored \"not measured\""
+none = "quotes the verdict in results/demo_load_r3_outcome.json"
+
+[[a]]
+near = "and 1 was not measured (`results/demo_load_r3_outcome.json`)"
+none = "quotes the verdict in results/demo_load_r3_outcome.json"
+
+[[a]]
+near = "A cold start is not measured in this run"
+contradicted_by = ["results/demo_load_r3_cold*.json"]
+
+[[a]]
+near = "a machine with the index resident is not measured"
+contradicted_by = ["results/demo_load_*resident*.json"]
+
+[[a]]
+near = "How much of the paging a lone demo server would see is not measured either way"
+contradicted_by = ["results/demo_load_*lone*.json", "results/demo_load_*single_server*.json"]
+
+[[a]]
+near = "More server processes were not tried"
+contradicted_by = ["results/demo_load_*procs*.json", "results/demo_*processes*.json"]
+
+[[a]]
+near = "Startup and the cold query pass have not been re-measured as a whole"
+contradicted_by = ["results/demo_startup*.json", "results/serve_memory_*_r3*.json"]
+
+[[a]]
+near = "Multi-machine throughput beyond that one run is not claimed"
+contradicted_by = ["results/shard_hosts_r[0-9]*.json", "results/shard_hosts_repeat*.json"]
+unchanged = { "results/shard_hosts.json" = "3c87952105d279092dc467773668af5e92ce8ac8343665e51dff5106419a62b4" }
+
+[[a]]
+near = "how much of the file stays resident under other memory pressure is not measured"
+contradicted_by = ["results/mmap_pressure*.json", "results/serve_memory_*pressure*.json"]
+
+[[a]]
+near = "and the 100M point is not claimed"
+contradicted_by = ["results/deep100m*.json"]
+
+[[a]]
+near = "(from hnswlib's build, not measured here)"
+contradicted_by = ["results/hnswlib_neon*.json", "results/hnsw_*neon*.json"]
+
+[[a]]
+file = "docs/index.html"
+near = ": \"not recorded\""
+none = "the label shown for a results file with no machine record"
+
+[[a]]
+file = "docs/index.html"
+near = "(from hnswlib's build, not measured here)"
+contradicted_by = ["results/hnswlib_neon*.json", "results/hnsw_*neon*.json"]

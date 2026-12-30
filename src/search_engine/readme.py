@@ -22,12 +22,29 @@ the unrounded value, and the checker rounds it that way at ``fmt``'s precision
 (``directed``). Entries without ``round`` are rounded to nearest by ``format``;
 ``UNDIRECTED_LIMIT`` caps how many rounded entries may still lack a direction,
 so the count only falls.
+
+Absence claims (2026-12-30): a sentence that says something was not measured,
+not run or not claimed goes stale silently when a later run measures it. Every
+such phrase (``ABSENCE``) in README.md prose and docs/index.html needs an entry
+in ``tests/readme_absences.toml``: a ``near`` string holding the phrase, and
+``contradicted_by``, the results files (globs under ``results/``) whose
+existence would make it false. ``--check`` fails once one of them exists, so
+the sentence is rewritten with the run that answers it. A re-run that would
+write into a file that already exists (a harness's default output name, or a
+file that merges new rows) is caught by ``unchanged``, a table of committed
+files and their sha256: ``--check`` fails once one differs, so the claim is
+re-read and the hash updated. A phrase that no run can contradict (a label, a
+method choice, a quoted verdict) gives ``none = "reason"`` instead;
+``NO_FILE_LIMIT`` caps those, so the count only falls. A glob is a guess at a
+future run's file name: a run meant to answer a claim writes the name its
+entry gives.
 """
 
 from __future__ import annotations
 
 import argparse
 import decimal
+import hashlib
 import json
 import math
 import re
@@ -45,6 +62,8 @@ ROOT = Path(__file__).resolve().parents[2]
 RESULTS = ROOT / "results"
 README = ROOT / "README.md"
 MANIFEST = ROOT / "tests" / "readme_numbers.toml"
+ABSENCES = ROOT / "tests" / "readme_absences.toml"
+PAGES = ROOT / "docs" / "index.html"
 
 
 @cache
@@ -2337,7 +2356,7 @@ def up(value: float, fmt: str) -> str:
 
 # Measured entries whose fmt rounds a fraction (``.Nf`` or ``.N%``, N >= 0)
 # and that carry no ``round`` direction: this may only fall.
-UNDIRECTED_LIMIT = 751
+UNDIRECTED_LIMIT = 740
 
 
 def undirected(manifest: dict) -> list[dict]:
@@ -2400,6 +2419,125 @@ def check_numbers(text: str, manifest: dict) -> list[str]:
     return problems
 
 
+# -- absence claims ------------------------------------------------------------
+
+# A phrase saying something was not measured, run or claimed.
+ABSENCE = re.compile(
+    r"\b(?:not|never)\s+(?:yet\s+|been\s+|ever\s+|re-)*"
+    r"(?:measured|run|timed|tested|tried|claimed|scored|evaluated|recorded|done|built"
+    r"|repeated|compared|checked|served|made)\b"
+    r"|\b(?:has|have|had)\s+not\s+(?:yet\s+)?(?:run|been)\b|\bhasn't\b"
+    r"|\bno\s+(?:\w+\s+){0,2}(?:run|runs|measurement|measurements)\b(?!\s+(?:of|is))"
+    r"|\bnot\s+yet\b|\buntested\b|\bunmeasured\b|\bplanned\b|\bunscored\b"
+    r"|\bnot\s+(?:a\s+)?(?:result|claim)s?\b|\bdoes\s+not\s+claim\b",
+    re.I,
+)
+# Entries with ``none`` (no file could contradict them): this may only fall.
+NO_FILE_LIMIT = 14
+
+
+def prose_mask(text: str) -> str:
+    """``text`` with code, link targets, comments and generated blocks blanked,
+    newlines kept, so offsets and line numbers still match ``text``."""
+    out = list(text)
+    for m in SKIP.finditer(text):
+        for i in range(m.start(), m.end()):
+            if out[i] != "\n":
+                out[i] = " "
+    return "".join(out)
+
+
+def file_sha256(path: str) -> str | None:
+    """sha256 of a committed file (relative to the repo), None if it is absent."""
+    f = ROOT / path
+    if not f.is_file():
+        return None
+    return hashlib.sha256(f.read_bytes()).hexdigest()
+
+
+def results_matching(pattern: str) -> list[str]:
+    """Committed-tree paths (relative to the repo) that ``pattern`` matches."""
+    return sorted(str(p.relative_to(ROOT)) for p in ROOT.glob(pattern))
+
+
+def check_absences(
+    texts: dict[str, str],
+    manifest: dict,
+    matching: Callable[[str], list[str]] = results_matching,
+    digest: Callable[[str], str | None] = file_sha256,
+) -> list[str]:
+    """Problems with absence claims in ``texts`` (file name -> text; README.md
+    is read as prose, other files whole): unregistered, ambiguous, stale
+    entries, and claims a committed results file now contradicts, by
+    existing or by no longer matching its pinned hash."""
+    problems: list[str] = []
+    hits: dict[str, list[re.Match[str]]] = {}
+    for name, text in texts.items():
+        scan = prose_mask(text) if name.endswith(".md") else text
+        hits[name] = list(ABSENCE.finditer(scan))
+    covered: set[tuple[str, int]] = set()
+    n_none = 0
+    for e in manifest.get("a", []):
+        name, near = e.get("file", "README.md"), e["near"]
+        text = texts.get(name)
+        if text is None:
+            problems.append(f"absence entry {near!r}: unknown file {name!r}")
+            continue
+        at = [m.start() for m in re.finditer(re.escape(near), text)]
+        if len(at) != 1:
+            problems.append(f"absence near {near!r} occurs {len(at)} times in {name} (need 1)")
+            continue
+        lo, hi = at[0], at[0] + len(near)
+        inside = [m for m in hits[name] if lo <= m.start() and m.end() <= hi]
+        if not inside:
+            problems.append(f"absence entry {near!r} holds no absence phrase: drop it")
+        covered.update((name, m.start()) for m in inside)
+        globs, pins, none = e.get("contradicted_by", []), e.get("unchanged", {}), e.get("none")
+        if bool(globs or pins) == bool(none):
+            problems.append(
+                f"absence entry {near!r} needs contradicted_by or unchanged, or none; not both"
+            )
+            continue
+        if none:
+            n_none += 1
+            continue
+        for path, want in pins.items():
+            if not path.startswith("results/"):
+                problems.append(f"absence entry {near!r}: {path!r} is not under results/")
+                continue
+            got = digest(path)
+            if got is None:
+                problems.append(f"absence entry {near!r}: pinned {path} does not exist")
+            elif got != want:
+                problems.append(
+                    f"{name}: {path} changed since absence claim {near!r} was written:"
+                    " re-read the claim against it, then update its sha256"
+                )
+        for g in globs:
+            if not g.startswith("results/"):
+                problems.append(f"absence entry {near!r}: {g!r} is not under results/")
+                continue
+            for path in matching(g):
+                problems.append(
+                    f"{name}: absence claim {near!r} is contradicted by {path}:"
+                    " rewrite it with that run, or narrow it"
+                )
+    if n_none > NO_FILE_LIMIT:
+        problems.append(
+            f"{n_none} absence entries name no file (limit {NO_FILE_LIMIT}):"
+            " name the results file that would contradict a new claim"
+        )
+    for name, ms in hits.items():
+        for m in ms:
+            if (name, m.start()) not in covered:
+                line = texts[name].count("\n", 0, m.start()) + 1
+                problems.append(
+                    f"{name}:{line}: absence claim {m.group()!r} has no entry in"
+                    " tests/readme_absences.toml"
+                )
+    return problems
+
+
 def check(text: str | None = None) -> list[str]:
     text = README.read_text() if text is None else text
     problems = []
@@ -2417,6 +2555,8 @@ def check(text: str | None = None) -> list[str]:
             problems.append(f"generated block {m.group('name')!r} is empty")
     manifest = tomllib.loads(MANIFEST.read_text())
     problems += check_numbers(text, manifest)
+    texts = {"README.md": text, "docs/index.html": PAGES.read_text()}
+    problems += check_absences(texts, tomllib.loads(ABSENCES.read_text()))
     return problems
 
 
