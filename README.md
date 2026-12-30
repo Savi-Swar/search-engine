@@ -10,7 +10,7 @@
 
 | What | Result | Baseline |
 | --- | --- | --- |
-| BM25 on 13 BEIR datasets (nDCG@10) | within 0.3 points of Lucene on every dataset with Lucene's 1-byte length norms (mean gap -0.04) | Pyserini's Lucene BM25, `k1 = 0.9`, `b = 0.4` |
+| BM25 on 13 BEIR datasets (nDCG@10) | within 0.4 points of Lucene on every dataset with Lucene's 1-byte length norms (mean gap +0.02) | Pyserini's Lucene BM25, `k1 = 0.9`, `b = 0.4` |
 | SPLADE (learned sparse) fine-tuned here from coCondenser on a free Kaggle T4, all 13 public BEIR datasets | +4.11 nDCG@10 over our BM25 on the mean (95% interval +3.33 to +4.86), the roadmap's +4 met on the mean; below BM25 on Touché-2020 (-19.04) | our BM25, same queries, paired bootstrap |
 | HNSW on 1,000,000 arXiv abstract vectors (the target scale), `ef = 40`, all cores of an Apple M4 | recall@10 0.9661 at 29,360 queries/s | hnswlib on the same 1M vectors: 0.9626 at 24,636 queries/s, but its macOS arm64 build has no NEON kernels, so this is not a fair speed comparison |
 | HNSW against hnswlib on x86, one thread per query at equal recall (100,000 vectors, four GitHub Actions jobs, three CPU models) | ahead on `AMD EPYC 9V74` (1.130x its queries/s) and `Xeon Platinum 8573C` (1.009x), behind on `Xeon 6975P-C` (0.931x): the prediction that ours is at or above hnswlib on every model drawn missed | hnswlib `0.8.0` built from source with `-march=native`, each query timed ours, hnswlib, hnswlib, ours in one process |
@@ -18,7 +18,7 @@
 | One BM25 index over all 138,364,198 MS MARCO v2 passages, built on one free 16 GB GitHub runner | built in 3,813 s at a peak of 14.46 GiB; MRR@100 0.0698 and R@1000 0.5735 on the 3,903 dev queries | Lucene's BM25 as Anserini publishes it, on the same collection: 0.0719 and 0.5733. Recall matches; our MRR@100 is lower and missed the bound written before the run. A rerun found the cause, the tie order: ranked as Anserini ranks ties, MRR@100 is 0.0718, 0.0001 under Anserini's |
 | Live demo | hybrid search (BM25 + dense vectors, fused), autocomplete and spelling correction over 2M arXiv documents: **https://saviturswarup.com/search-engine/**; the page's request answered at a p99 of 50.1 ms with one client, warm, against a 100 ms target, in one 30 s window on the laptop itself (not through the tunnel, torch encoder, swap activity flagged) | runs on a laptop behind a free tunnel; when it is down the page shows committed example results |
 
-The 0.3 holds with Lucene's 1-byte norms only. With exact document lengths instead, the mean BM25 gap is -0.06 and single gaps reach ArguAna's +0.62 (in this index's favour) and Touché-2020's -0.58 (against it). Every number comes from a committed file in `results/`; CI fails if the README drifts from it.
+The 0.4 holds with Lucene's 1-byte norms only. With exact document lengths instead, the mean BM25 gap is -0.06 and single gaps reach ArguAna's +0.62 (in this index's favour) and Touché-2020's -0.58 (against it). Every number comes from a committed file in `results/`; CI fails if the README drifts from it.
 
 ## Quickstart
 
@@ -43,25 +43,25 @@ Reference: Pyserini's Lucene BM25 (`k1 = 0.9`, `b = 0.4`, prebuilt `beir-v1.0.0-
 | Dataset | Docs | Queries | Pyserini (Lucene) BM25 | Ours, exact lengths | Delta | Ours, Lucene 1-byte norms | Delta | Ours R@100 / Pyserini R@100 | Build s (median, min-max of 5) | p50 / p99 ms | Threads / load at start |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | scifact | 5,183 | 300 | 0.6789 | 0.6777 | -0.12 | 0.6789 | +0.00 | 0.9253 / 0.9253 | 0.23 (0.23-0.24) | 0.07 / 0.20 | 1 / 3.1 |
-| nfcorpus | 3,633 | 323 | 0.3218 | 0.3206 | -0.12 | 0.3217 | -0.01 | 0.2456 / 0.2457 | 0.18 (0.18-0.18) | 0.01 / 0.07 | 1 / 2.9 |
-| fiqa | 57,638 | 648 | 0.2361 | 0.2353 | -0.08 | 0.2356 | -0.05 | 0.5400 / 0.5395 | 1.35 (1.34-1.41) | 0.51 / 1.55 | 1 / 2.9 |
-| arguana | 8,674 | 1,406 | 0.3970 | 0.4032 | +0.62 | 0.3995 | +0.25 | 0.9324 / 0.9324 | 0.31 (0.30-0.31) | 1.39 / 3.37 | 1 / 2.9 |
-| scidocs | 25,657 | 1,000 | 0.1490 | 0.1498 | +0.08 | 0.1491 | +0.01 | 0.3473 / 0.3477 | 1.29 (1.25-1.37) | 0.20 / 0.61 | 1 / 2.7 |
-| trec-covid | 171,332 | 50 | 0.5947 | 0.5946 | -0.01 | 0.5930 | -0.17 | 0.1090 / 0.1091 | 6.09 (5.99-6.20) | 1.61 / 5.96 | 1 / 2.5 |
+| nfcorpus | 3,633 | 323 | 0.3218 | 0.3206 | -0.12 | 0.3216 | -0.02 | 0.2456 / 0.2457 | 0.18 (0.18-0.18) | 0.01 / 0.07 | 1 / 2.9 |
+| fiqa | 57,638 | 648 | 0.2361 | 0.2353 | -0.08 | 0.2361 | -0.00 | 0.5400 / 0.5395 | 1.35 (1.34-1.41) | 0.51 / 1.55 | 1 / 2.9 |
+| arguana | 8,674 | 1,406 | 0.3970 | 0.4032 | +0.62 | 0.4005 | +0.35 | 0.9324 / 0.9324 | 0.31 (0.30-0.31) | 1.39 / 3.37 | 1 / 2.9 |
+| scidocs | 25,657 | 1,000 | 0.1490 | 0.1498 | +0.08 | 0.1490 | +0.00 | 0.3473 / 0.3477 | 1.29 (1.25-1.37) | 0.20 / 0.61 | 1 / 2.7 |
+| trec-covid | 171,332 | 50 | 0.5947 | 0.5946 | -0.01 | 0.5937 | -0.10 | 0.1090 / 0.1091 | 6.09 (5.99-6.20) | 1.61 / 5.96 | 1 / 2.5 |
 | quora | 522,931 | 10,000 | 0.7886 | 0.7888 | +0.02 | 0.7888 | +0.02 | 0.9733 / 0.9733 | 1.49 (1.48-1.52) | 1.73 / 6.70 | 1 / 2.4 |
-| touche2020 | 382,545 | 49 | 0.4422 | 0.4364 | -0.58 | 0.4394 | -0.28 | 0.5915 / 0.5822 | 21.73 (19.73-23.04) | 1.69 / 5.78 | 1 / 2.5 |
-| nq | 2,681,468 | 3,452 | 0.3055 | 0.3064 | +0.09 | 0.3050 | -0.05 | 0.7530 / 0.7513 | 43.96 (43.81-44.49) | 6.14 / 19.25 | 1 / 5.1 |
-| dbpedia-entity | 4,635,922 | 400 | 0.3180 | 0.3180 | -0.00 | 0.3185 | +0.05 | 0.4683 / 0.4682 | 54.25 (54.20-54.58) | 3.11 / 24.09 | 1 / 1.8 |
+| touche2020 | 382,545 | 49 | 0.4422 | 0.4364 | -0.58 | 0.4423 | +0.01 | 0.5915 / 0.5822 | 21.73 (19.73-23.04) | 1.69 / 5.78 | 1 / 2.5 |
+| nq | 2,681,468 | 3,452 | 0.3055 | 0.3064 | +0.09 | 0.3055 | -0.00 | 0.7530 / 0.7513 | 43.96 (43.81-44.49) | 6.14 / 19.25 | 1 / 5.1 |
+| dbpedia-entity | 4,635,922 | 400 | 0.3180 | 0.3180 | -0.00 | 0.3183 | +0.03 | 0.4683 / 0.4682 | 54.25 (54.20-54.58) | 3.11 / 24.09 | 1 / 1.8 |
 | hotpotqa | 5,233,329 | 7,405 | 0.6330 | 0.6333 | +0.03 | 0.6331 | +0.01 | 0.7961 / 0.7957 | 56.41 (56.28-56.69) | 17.43 / 57.76 | 1 / 1.6 |
-| fever | 5,416,568 | 6,666 | 0.6513 | 0.6483 | -0.30 | 0.6522 | +0.09 | 0.9177 / 0.9185 | 97.47 (97.12-99.62) | 6.81 / 35.88 | 1 / 1.8 |
-| climate-fever | 5,416,593 | 1,535 | 0.1651 | 0.1613 | -0.38 | 0.1623 | -0.28 | 0.4215 / 0.4249 | 105.21 (97.43-106.28) | 21.30 / 102.60 | 1 / 2.2 |
+| fever | 5,416,568 | 6,666 | 0.6513 | 0.6483 | -0.30 | 0.6513 | -0.00 | 0.9177 / 0.9185 | 97.47 (97.12-99.62) | 6.81 / 35.88 | 1 / 1.8 |
+| climate-fever | 5,416,593 | 1,535 | 0.1651 | 0.1613 | -0.38 | 0.1651 | -0.00 | 0.4215 / 0.4249 | 105.21 (97.43-106.28) | 21.30 / 102.60 | 1 / 2.2 |
 <!-- END GENERATED: beir_bm25 -->
 
-Mean gap to Lucene over the 13 datasets: -0.06 nDCG@10 points with exact document lengths and -0.04 with Lucene's norm quantisation. The largest gaps are +0.62 on ArguAna and -0.58 on Touché-2020. **The quarter's target, within 1.0 point of Lucene on 5 BEIR datasets, is met on all 13 of the 13 BEIR datasets with Pyserini references** (`tests/test_beir_regression.py` fails if any row leaves that band). The five largest (NQ, DBpedia, HotpotQA, FEVER, Climate-FEVER) ran with other sessions allowed to build on the efficiency cores (`bg_work: true` in their results): nDCG and recall do not depend on it, but their build-time and latency columns are not headline numbers.
+Mean gap to Lucene over the 13 datasets: -0.06 nDCG@10 points with exact document lengths and +0.02 with Lucene's norm quantisation. The largest gaps are +0.62 on ArguAna and -0.58 on Touché-2020. **The quarter's target, within 1.0 point of Lucene on 5 BEIR datasets, is met on all 13 of the 13 BEIR datasets with Pyserini references** (`tests/test_beir_regression.py` fails if any row leaves that band). The five largest (NQ, DBpedia, HotpotQA, FEVER, Climate-FEVER) ran with other sessions allowed to build on the efficiency cores (`bg_work: true` in their results): nDCG and recall do not depend on it, but their build-time and latency columns are not headline numbers.
 
 **Where the gap comes from.** Three things differ from Lucene:
 
-1. Lucene stores each document's length in one byte (`SmallFloat.intToByte4`: exact below 40 tokens, 4 significant bits above, rounded down); our index keeps exact lengths. With the quantisation switched on (`InvertedIndex(lucene_norms=True)`, same index) SciFact matches Lucene exactly, so the gap there is Lucene's lossy norms, not the index or the scorer.
+1. Lucene stores each document's length in one byte (`SmallFloat.intToByte4`: exact up to 40 tokens; above that 24 plus the top four bits of the length minus 24, rounded down); our index keeps exact lengths. With the quantisation switched on (`InvertedIndex(lucene_norms=True)`, same index) SciFact, FiQA, SciDocs, NQ, FEVER and Climate-FEVER match Lucene's nDCG@10 to the fourth decimal (`tests/test_beir_norms_only.py`), so the gap there is Lucene's lossy norms, not the index or the scorer.
 2. ArguAna's queries are themselves corpus documents, so like Pyserini's `--remove-query` the harness drops a hit whose id equals the query id; without that step every query's top hit is itself.
 3. The analyzer. Against the token streams Pyserini's Lucene analyzer produces for the first 2,000 SciFact documents, ours is identical on 1,992 of them; every difference is a symbol token Lucene keeps and we drop, which never matches a query (`tests/test_analyzer_lucene.py` checks a committed 200-document sample; `results/analyzer_agreement.json` has the full run).
 
@@ -72,6 +72,8 @@ Mean gap to Lucene over the 13 datasets: -0.06 nDCG@10 points with exact documen
 <!-- END GENERATED: analyzer_agreement -->
 
 Scripts: `RAYON_NUM_THREADS=1 uv run python -m search_engine.bench.beir_bm25 scifact nfcorpus fiqa --reference results/pyserini_bm25.json` measures the datasets named and merges them into `results/beir_bm25.json`; `bench/analyzer_agreement.py` takes a Lucene token file (generator in the test's docstring).
+
+**Correction (2026-12-30): Lucene's length encoding.** Until PR 148, `lucene_norms` kept lengths up to 56 exact where Lucene keeps those up to 40 (it used 40 for the constant Lucene sets to 24), so most longer documents got the wrong one-byte length (Lucene scores a 167-token document as 152 tokens; we used 160). The Rust test now pins every decoded length as Lucene itself prints it (`SmallFloat.byte4ToInt` in Anserini 2.4.0's Lucene 10.5.0). The Lucene-norm column above, its mean gap and the headline are recomputed with the fix (before it the headline read "within 0.3 points" with a mean gap of -0.04; the old wording stays in the history) (`beir_bm25 --lucene-norms-only`: each row's `lucene_norms_run` names that run, and every other column is the original run's). Climate-FEVER and Touché-2020, the two largest gaps with the old encoding, are now within a hundredth of a point of Lucene (Climate-FEVER and FEVER match it to the fourth decimal); ArguAna's gap grew and is now the largest. Still from the old encoding: the Lucene-norm timing columns of the exact-pruning table below (its equality checks hold whatever the encoding), the MS MARCO dev row with one-byte norms and the scored claim on it (0.1838), the two parts-build claims that the merged NQ and MS MARCO files repeat the one-build runs with Lucene's norms (both runs used the old encoding, so the equality holds but the norm figures are old), and the norm arms of the MS MARCO v2 tie run; they are rerun when those collections are next built.
 
 ### Exact dynamic pruning: MaxScore is faster at k = 10 on all 13 BEIR datasets, not at k = 100 on all
 

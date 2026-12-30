@@ -18,8 +18,8 @@ def test_the_splade_model_is_described_as_fine_tuned_from_cocondenser() -> None:
 
 def test_the_lucene_parity_claim_names_its_norms() -> None:
     headline = next(line for line in README.splitlines() if line.startswith("| BM25 on 13 BEIR"))
-    assert "within 0.3 points of Lucene on every dataset with Lucene's 1-byte length norms" in (
+    assert "within 0.4 points of Lucene on every dataset with Lucene's 1-byte length norms" in (
         headline
     )
-    assert "The 0.3 holds with Lucene's 1-byte norms only. With exact document lengths" in README
+    assert "The 0.4 holds with Lucene's 1-byte norms only. With exact document lengths" in README
     assert "Touché-2020's -0.58 (against it)" in README

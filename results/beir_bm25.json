@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-04T04:13:19+00:00",
+  "generated_at": "2026-12-30T15:10:21+00:00",
   "bm25": {
     "k1": 0.9,
     "b": 0.4
@@ -112,6 +112,64 @@
         "p99": 0.2012920003835461,
         "max": 0.21470800038514426,
         "n": 300
+      },
+      "lucene_norms_run": {
+        "machine": {
+          "platform": "macOS-27.2.1-arm64-arm-64bit",
+          "python": "3.12.16",
+          "machine": "arm64",
+          "cpu_busy_at_start": 8.8,
+          "loadavg_at_start": [
+            13.0419921875,
+            14.97509765625,
+            14.857421875
+          ],
+          "rayon_threads": "4",
+          "extension_build": "release",
+          "cpu": "Apple M4",
+          "cores": 10,
+          "memory_gb": 16.0,
+          "swap_used_gb": 4.45306640625,
+          "memory_free_pct": 49,
+          "heavy_processes": [
+            {
+              "command": "python",
+              "cpu_pct": 99.9,
+              "rss_gb": 0.3
+            },
+            {
+              "command": "python",
+              "cpu_pct": 98.3,
+              "rss_gb": 0.08
+            },
+            {
+              "command": "python",
+              "cpu_pct": 97.9,
+              "rss_gb": 0.27
+            },
+            {
+              "command": "python",
+              "cpu_pct": 97.5,
+              "rss_gb": 0.29
+            },
+            {
+              "command": "python",
+              "cpu_pct": 81.0,
+              "rss_gb": 0.18
+            },
+            {
+              "command": "python",
+              "cpu_pct": 69.0,
+              "rss_gb": 0.05
+            }
+          ],
+          "power_source": "Battery Power",
+          "battery_pct": 62,
+          "battery_state": "discharging"
+        },
+        "commit": "0c0373f0d703be641bd4aa003a214cf1a96e07b5",
+        "commit_source": "git rev-parse HEAD",
+        "commit_dirty": false
       }
     },
     {
@@ -136,8 +194,8 @@
       "num_queries": 323,
       "ndcg@10": 0.32064930019307614,
       "recall@100": 0.245611063354864,
-      "ndcg@10_lucene_norms": 0.32169396142511736,
-      "recall@100_lucene_norms": 0.24556260442955294,
+      "ndcg@10_lucene_norms": 0.32164481825817104,
+      "recall@100_lucene_norms": 0.24567317497356003,
       "build_seconds": {
         "median": 0.17932795900014753,
         "min": 0.17756499999995867,
@@ -151,6 +209,64 @@
         "p99": 0.06625000060012098,
         "max": 0.09116599994740682,
         "n": 323
+      },
+      "lucene_norms_run": {
+        "machine": {
+          "platform": "macOS-27.2.1-arm64-arm-64bit",
+          "python": "3.12.16",
+          "machine": "arm64",
+          "cpu_busy_at_start": 8.4,
+          "loadavg_at_start": [
+            13.0419921875,
+            14.97509765625,
+            14.857421875
+          ],
+          "rayon_threads": "4",
+          "extension_build": "release",
+          "cpu": "Apple M4",
+          "cores": 10,
+          "memory_gb": 16.0,
+          "swap_used_gb": 4.45306640625,
+          "memory_free_pct": 47,
+          "heavy_processes": [
+            {
+              "command": "python",
+              "cpu_pct": 217.0,
+              "rss_gb": 0.72
+            },
+            {
+              "command": "python",
+              "cpu_pct": 98.7,
+              "rss_gb": 0.23
+            },
+            {
+              "command": "python",
+              "cpu_pct": 97.6,
+              "rss_gb": 0.24
+            },
+            {
+              "command": "python",
+              "cpu_pct": 97.5,
+              "rss_gb": 0.24
+            },
+            {
+              "command": "python",
+              "cpu_pct": 96.9,
+              "rss_gb": 0.05
+            },
+            {
+              "command": "python",
+              "cpu_pct": 68.2,
+              "rss_gb": 0.1
+            }
+          ],
+          "power_source": "Battery Power",
+          "battery_pct": 62,
+          "battery_state": "discharging"
+        },
+        "commit": "0c0373f0d703be641bd4aa003a214cf1a96e07b5",
+        "commit_source": "git rev-parse HEAD",
+        "commit_dirty": false
       }
     },
     {
@@ -175,8 +291,8 @@
       "num_queries": 648,
       "ndcg@10": 0.2353297867473428,
       "recall@100": 0.5400261732437656,
-      "ndcg@10_lucene_norms": 0.23564752804471936,
-      "recall@100_lucene_norms": 0.5374651797105497,
+      "ndcg@10_lucene_norms": 0.23606680758494014,
+      "recall@100_lucene_norms": 0.5394860497869755,
       "build_seconds": {
         "median": 1.3540361249997659,
         "min": 1.3427628749996074,
@@ -190,6 +306,69 @@
         "p99": 1.5475830005016178,
         "max": 2.1802910005135345,
         "n": 648
+      },
+      "lucene_norms_run": {
+        "machine": {
+          "platform": "macOS-27.2.1-arm64-arm-64bit",
+          "python": "3.12.16",
+          "machine": "arm64",
+          "cpu_busy_at_start": 8.6,
+          "loadavg_at_start": [
+            13.0419921875,
+            14.97509765625,
+            14.857421875
+          ],
+          "rayon_threads": "4",
+          "extension_build": "release",
+          "cpu": "Apple M4",
+          "cores": 10,
+          "memory_gb": 16.0,
+          "swap_used_gb": 4.45306640625,
+          "memory_free_pct": 46,
+          "heavy_processes": [
+            {
+              "command": "python",
+              "cpu_pct": 204.9,
+              "rss_gb": 0.76
+            },
+            {
+              "command": "python",
+              "cpu_pct": 98.6,
+              "rss_gb": 0.25
+            },
+            {
+              "command": "python",
+              "cpu_pct": 97.6,
+              "rss_gb": 0.27
+            },
+            {
+              "command": "python",
+              "cpu_pct": 97.3,
+              "rss_gb": 0.04
+            },
+            {
+              "command": "python",
+              "cpu_pct": 90.2,
+              "rss_gb": 0.29
+            },
+            {
+              "command": "python",
+              "cpu_pct": 73.6,
+              "rss_gb": 0.13
+            },
+            {
+              "command": "python",
+              "cpu_pct": 71.1,
+              "rss_gb": 0.25
+            }
+          ],
+          "power_source": "Battery Power",
+          "battery_pct": 62,
+          "battery_state": "discharging"
+        },
+        "commit": "0c0373f0d703be641bd4aa003a214cf1a96e07b5",
+        "commit_source": "git rev-parse HEAD",
+        "commit_dirty": false
       }
     },
     {
@@ -214,7 +393,7 @@
       "num_queries": 1406,
       "ndcg@10": 0.4032136411612813,
       "recall@100": 0.9324324324324325,
-      "ndcg@10_lucene_norms": 0.39954528883621904,
+      "ndcg@10_lucene_norms": 0.4005275154557905,
       "recall@100_lucene_norms": 0.9324324324324325,
       "build_seconds": {
         "median": 0.30503412500002014,
@@ -229,6 +408,69 @@
         "p99": 3.3682080002108705,
         "max": 5.417583000053128,
         "n": 1406
+      },
+      "lucene_norms_run": {
+        "machine": {
+          "platform": "macOS-27.2.1-arm64-arm-64bit",
+          "python": "3.12.16",
+          "machine": "arm64",
+          "cpu_busy_at_start": 9.7,
+          "loadavg_at_start": [
+            12.71826171875,
+            14.87548828125,
+            14.82275390625
+          ],
+          "rayon_threads": "4",
+          "extension_build": "release",
+          "cpu": "Apple M4",
+          "cores": 10,
+          "memory_gb": 16.0,
+          "swap_used_gb": 4.45306640625,
+          "memory_free_pct": 45,
+          "heavy_processes": [
+            {
+              "command": "python",
+              "cpu_pct": 148.8,
+              "rss_gb": 0.75
+            },
+            {
+              "command": "python",
+              "cpu_pct": 96.0,
+              "rss_gb": 0.31
+            },
+            {
+              "command": "python",
+              "cpu_pct": 96.0,
+              "rss_gb": 0.19
+            },
+            {
+              "command": "python",
+              "cpu_pct": 95.8,
+              "rss_gb": 0.33
+            },
+            {
+              "command": "python",
+              "cpu_pct": 95.4,
+              "rss_gb": 0.04
+            },
+            {
+              "command": "python",
+              "cpu_pct": 92.4,
+              "rss_gb": 0.23
+            },
+            {
+              "command": "python",
+              "cpu_pct": 88.8,
+              "rss_gb": 0.26
+            }
+          ],
+          "power_source": "Battery Power",
+          "battery_pct": 61,
+          "battery_state": "discharging"
+        },
+        "commit": "0c0373f0d703be641bd4aa003a214cf1a96e07b5",
+        "commit_source": "git rev-parse HEAD",
+        "commit_dirty": false
       }
     },
     {
@@ -253,8 +495,8 @@
       "num_queries": 1000,
       "ndcg@10": 0.1498242879768623,
       "recall@100": 0.34733333333333233,
-      "ndcg@10_lucene_norms": 0.14906916684041216,
-      "recall@100_lucene_norms": 0.34733333333333233,
+      "ndcg@10_lucene_norms": 0.1490480986997867,
+      "recall@100_lucene_norms": 0.3477333333333324,
       "build_seconds": {
         "median": 1.290115791000062,
         "min": 1.252652083000612,
@@ -268,6 +510,69 @@
         "p99": 0.6135000003268942,
         "max": 0.9196250002787565,
         "n": 1000
+      },
+      "lucene_norms_run": {
+        "machine": {
+          "platform": "macOS-27.2.1-arm64-arm-64bit",
+          "python": "3.12.16",
+          "machine": "arm64",
+          "cpu_busy_at_start": 9.8,
+          "loadavg_at_start": [
+            13.14111328125,
+            14.92724609375,
+            14.84130859375
+          ],
+          "rayon_threads": "4",
+          "extension_build": "release",
+          "cpu": "Apple M4",
+          "cores": 10,
+          "memory_gb": 16.0,
+          "swap_used_gb": 4.45306640625,
+          "memory_free_pct": 46,
+          "heavy_processes": [
+            {
+              "command": "python",
+              "cpu_pct": 168.4,
+              "rss_gb": 0.84
+            },
+            {
+              "command": "python",
+              "cpu_pct": 85.0,
+              "rss_gb": 0.06
+            },
+            {
+              "command": "python",
+              "cpu_pct": 81.6,
+              "rss_gb": 0.32
+            },
+            {
+              "command": "python",
+              "cpu_pct": 81.2,
+              "rss_gb": 0.18
+            },
+            {
+              "command": "python",
+              "cpu_pct": 80.7,
+              "rss_gb": 0.11
+            },
+            {
+              "command": "python",
+              "cpu_pct": 79.2,
+              "rss_gb": 0.04
+            },
+            {
+              "command": "python",
+              "cpu_pct": 78.0,
+              "rss_gb": 0.33
+            }
+          ],
+          "power_source": "Battery Power",
+          "battery_pct": 61,
+          "battery_state": "discharging"
+        },
+        "commit": "0c0373f0d703be641bd4aa003a214cf1a96e07b5",
+        "commit_source": "git rev-parse HEAD",
+        "commit_dirty": false
       }
     },
     {
@@ -292,8 +597,8 @@
       "num_queries": 50,
       "ndcg@10": 0.5945845166676363,
       "recall@100": 0.10903587505330524,
-      "ndcg@10_lucene_norms": 0.5929607171739716,
-      "recall@100_lucene_norms": 0.10922938685348665,
+      "ndcg@10_lucene_norms": 0.5937037005442164,
+      "recall@100_lucene_norms": 0.1090979738798375,
       "build_seconds": {
         "median": 6.092435417000161,
         "min": 5.993664582999372,
@@ -307,6 +612,69 @@
         "p99": 5.9604580001177965,
         "max": 5.9604580001177965,
         "n": 50
+      },
+      "lucene_norms_run": {
+        "machine": {
+          "platform": "macOS-27.2.1-arm64-arm-64bit",
+          "python": "3.12.16",
+          "machine": "arm64",
+          "cpu_busy_at_start": 9.8,
+          "loadavg_at_start": [
+            14.65087890625,
+            15.21044921875,
+            14.94140625
+          ],
+          "rayon_threads": "4",
+          "extension_build": "release",
+          "cpu": "Apple M4",
+          "cores": 10,
+          "memory_gb": 16.0,
+          "swap_used_gb": 4.44525390625,
+          "memory_free_pct": 46,
+          "heavy_processes": [
+            {
+              "command": "python",
+              "cpu_pct": 163.2,
+              "rss_gb": 0.8
+            },
+            {
+              "command": "python",
+              "cpu_pct": 96.7,
+              "rss_gb": 0.28
+            },
+            {
+              "command": "python",
+              "cpu_pct": 96.3,
+              "rss_gb": 0.28
+            },
+            {
+              "command": "python",
+              "cpu_pct": 96.1,
+              "rss_gb": 0.03
+            },
+            {
+              "command": "python",
+              "cpu_pct": 93.3,
+              "rss_gb": 0.22
+            },
+            {
+              "command": "python",
+              "cpu_pct": 79.8,
+              "rss_gb": 0.26
+            },
+            {
+              "command": "python",
+              "cpu_pct": 60.5,
+              "rss_gb": 0.04
+            }
+          ],
+          "power_source": "Battery Power",
+          "battery_pct": 61,
+          "battery_state": "discharging"
+        },
+        "commit": "0c0373f0d703be641bd4aa003a214cf1a96e07b5",
+        "commit_source": "git rev-parse HEAD",
+        "commit_dirty": false
       }
     },
     {
@@ -331,7 +699,7 @@
       "num_queries": 10000,
       "ndcg@10": 0.788849180335446,
       "recall@100": 0.9733286201484963,
-      "ndcg@10_lucene_norms": 0.788849180335446,
+      "ndcg@10_lucene_norms": 0.7888226518371323,
       "recall@100_lucene_norms": 0.9733286201484963,
       "build_seconds": {
         "median": 1.4947936250000566,
@@ -346,6 +714,69 @@
         "p99": 6.695457999740029,
         "max": 12.551959000120405,
         "n": 10000
+      },
+      "lucene_norms_run": {
+        "machine": {
+          "platform": "macOS-27.2.1-arm64-arm-64bit",
+          "python": "3.12.16",
+          "machine": "arm64",
+          "cpu_busy_at_start": 8.9,
+          "loadavg_at_start": [
+            13.916015625,
+            15.02001953125,
+            14.87744140625
+          ],
+          "rayon_threads": "4",
+          "extension_build": "release",
+          "cpu": "Apple M4",
+          "cores": 10,
+          "memory_gb": 16.0,
+          "swap_used_gb": 4.44525390625,
+          "memory_free_pct": 49,
+          "heavy_processes": [
+            {
+              "command": "python",
+              "cpu_pct": 181.7,
+              "rss_gb": 0.73
+            },
+            {
+              "command": "python",
+              "cpu_pct": 97.5,
+              "rss_gb": 0.07
+            },
+            {
+              "command": "python",
+              "cpu_pct": 96.9,
+              "rss_gb": 0.33
+            },
+            {
+              "command": "python",
+              "cpu_pct": 95.2,
+              "rss_gb": 0.34
+            },
+            {
+              "command": "python",
+              "cpu_pct": 93.3,
+              "rss_gb": 0.25
+            },
+            {
+              "command": "python",
+              "cpu_pct": 81.5,
+              "rss_gb": 0.23
+            },
+            {
+              "command": "python",
+              "cpu_pct": 60.6,
+              "rss_gb": 0.16
+            }
+          ],
+          "power_source": "Battery Power",
+          "battery_pct": 61,
+          "battery_state": "discharging"
+        },
+        "commit": "0c0373f0d703be641bd4aa003a214cf1a96e07b5",
+        "commit_source": "git rev-parse HEAD",
+        "commit_dirty": false
       }
     },
     {
@@ -370,8 +801,8 @@
       "num_queries": 49,
       "ndcg@10": 0.4364366099543843,
       "recall@100": 0.591452170718383,
-      "ndcg@10_lucene_norms": 0.439405477511499,
-      "recall@100_lucene_norms": 0.5862636942288861,
+      "ndcg@10_lucene_norms": 0.44227214553952404,
+      "recall@100_lucene_norms": 0.5821586039168993,
       "build_seconds": {
         "median": 21.72576433299946,
         "min": 19.731251666999924,
@@ -385,6 +816,74 @@
         "p99": 5.7815829995888635,
         "max": 5.7815829995888635,
         "n": 49
+      },
+      "lucene_norms_run": {
+        "machine": {
+          "platform": "macOS-27.2.1-arm64-arm-64bit",
+          "python": "3.12.16",
+          "machine": "arm64",
+          "cpu_busy_at_start": 9.3,
+          "loadavg_at_start": [
+            13.8291015625,
+            14.96875,
+            14.86083984375
+          ],
+          "rayon_threads": "4",
+          "extension_build": "release",
+          "cpu": "Apple M4",
+          "cores": 10,
+          "memory_gb": 16.0,
+          "swap_used_gb": 4.44525390625,
+          "memory_free_pct": 51,
+          "heavy_processes": [
+            {
+              "command": "python",
+              "cpu_pct": 166.6,
+              "rss_gb": 0.82
+            },
+            {
+              "command": "python",
+              "cpu_pct": 97.3,
+              "rss_gb": 0.31
+            },
+            {
+              "command": "python",
+              "cpu_pct": 97.1,
+              "rss_gb": 0.07
+            },
+            {
+              "command": "Python",
+              "cpu_pct": 96.5,
+              "rss_gb": 0.12
+            },
+            {
+              "command": "python",
+              "cpu_pct": 96.3,
+              "rss_gb": 0.25
+            },
+            {
+              "command": "python",
+              "cpu_pct": 90.9,
+              "rss_gb": 0.21
+            },
+            {
+              "command": "python",
+              "cpu_pct": 90.1,
+              "rss_gb": 0.2
+            },
+            {
+              "command": "python",
+              "cpu_pct": 56.0,
+              "rss_gb": 0.1
+            }
+          ],
+          "power_source": "Battery Power",
+          "battery_pct": 61,
+          "battery_state": "discharging"
+        },
+        "commit": "0c0373f0d703be641bd4aa003a214cf1a96e07b5",
+        "commit_source": "git rev-parse HEAD",
+        "commit_dirty": false
       }
     },
     {
@@ -420,8 +919,8 @@
       "num_queries": 3452,
       "ndcg@10": 0.30640593003332994,
       "recall@100": 0.7530417149478564,
-      "ndcg@10_lucene_norms": 0.30499233274515325,
-      "recall@100_lucene_norms": 0.7523174971031288,
+      "ndcg@10_lucene_norms": 0.30545231716364746,
+      "recall@100_lucene_norms": 0.7514484356894555,
       "build_seconds": {
         "median": 43.95825566699932,
         "min": 43.81413508300102,
@@ -435,6 +934,69 @@
         "p99": 19.24654099639156,
         "max": 28.621667002880713,
         "n": 3452
+      },
+      "lucene_norms_run": {
+        "machine": {
+          "platform": "macOS-27.2.1-arm64-arm-64bit",
+          "python": "3.12.16",
+          "machine": "arm64",
+          "cpu_busy_at_start": 7.8,
+          "loadavg_at_start": [
+            14.84326171875,
+            15.13330078125,
+            14.92724609375
+          ],
+          "rayon_threads": "4",
+          "extension_build": "release",
+          "cpu": "Apple M4",
+          "cores": 10,
+          "memory_gb": 16.0,
+          "swap_used_gb": 4.43744140625,
+          "memory_free_pct": 47,
+          "heavy_processes": [
+            {
+              "command": "python",
+              "cpu_pct": 98.1,
+              "rss_gb": 0.04
+            },
+            {
+              "command": "python",
+              "cpu_pct": 97.9,
+              "rss_gb": 0.33
+            },
+            {
+              "command": "python",
+              "cpu_pct": 97.5,
+              "rss_gb": 0.25
+            },
+            {
+              "command": "python",
+              "cpu_pct": 95.8,
+              "rss_gb": 0.27
+            },
+            {
+              "command": "python",
+              "cpu_pct": 93.4,
+              "rss_gb": 0.28
+            },
+            {
+              "command": "python",
+              "cpu_pct": 90.2,
+              "rss_gb": 0.19
+            },
+            {
+              "command": "python",
+              "cpu_pct": 88.3,
+              "rss_gb": 0.11
+            }
+          ],
+          "power_source": "Battery Power",
+          "battery_pct": 60,
+          "battery_state": "discharging"
+        },
+        "commit": "0c0373f0d703be641bd4aa003a214cf1a96e07b5",
+        "commit_source": "git rev-parse HEAD",
+        "commit_dirty": false
       }
     },
     {
@@ -470,8 +1032,8 @@
       "num_queries": 400,
       "ndcg@10": 0.3179862572612478,
       "recall@100": 0.4683130209997786,
-      "ndcg@10_lucene_norms": 0.3185289516598154,
-      "recall@100_lucene_norms": 0.46853866879581424,
+      "ndcg@10_lucene_norms": 0.318322792465926,
+      "recall@100_lucene_norms": 0.4687757344942377,
       "build_seconds": {
         "median": 54.25084729200171,
         "min": 54.20354845900147,
@@ -485,6 +1047,64 @@
         "p99": 24.089874998026062,
         "max": 29.256249999889405,
         "n": 400
+      },
+      "lucene_norms_run": {
+        "machine": {
+          "platform": "macOS-27.2.1-arm64-arm-64bit",
+          "python": "3.12.16",
+          "machine": "arm64",
+          "cpu_busy_at_start": 7.1,
+          "loadavg_at_start": [
+            14.03662109375,
+            14.73779296875,
+            14.7861328125
+          ],
+          "rayon_threads": "4",
+          "extension_build": "release",
+          "cpu": "Apple M4",
+          "cores": 10,
+          "memory_gb": 16.0,
+          "swap_used_gb": 4.41400390625,
+          "memory_free_pct": 45,
+          "heavy_processes": [
+            {
+              "command": "mds_stores",
+              "cpu_pct": 104.9,
+              "rss_gb": 0.07
+            },
+            {
+              "command": "python",
+              "cpu_pct": 100.0,
+              "rss_gb": 0.04
+            },
+            {
+              "command": "python",
+              "cpu_pct": 93.3,
+              "rss_gb": 0.34
+            },
+            {
+              "command": "python",
+              "cpu_pct": 91.6,
+              "rss_gb": 0.06
+            },
+            {
+              "command": "top",
+              "cpu_pct": 87.4,
+              "rss_gb": 0.01
+            },
+            {
+              "command": "python",
+              "cpu_pct": 60.6,
+              "rss_gb": 0.28
+            }
+          ],
+          "power_source": "Battery Power",
+          "battery_pct": 59,
+          "battery_state": "discharging"
+        },
+        "commit": "0c0373f0d703be641bd4aa003a214cf1a96e07b5",
+        "commit_source": "git rev-parse HEAD",
+        "commit_dirty": false
       }
     },
     {
@@ -520,7 +1140,7 @@
       "num_queries": 7405,
       "ndcg@10": 0.6332781901104352,
       "recall@100": 0.7960837272113437,
-      "ndcg@10_lucene_norms": 0.6330885478446555,
+      "ndcg@10_lucene_norms": 0.6330750158257682,
       "recall@100_lucene_norms": 0.7957461174881837,
       "build_seconds": {
         "median": 56.41091266699732,
@@ -535,6 +1155,84 @@
         "p99": 57.760083000175655,
         "max": 101.81341700081248,
         "n": 7405
+      },
+      "lucene_norms_run": {
+        "machine": {
+          "platform": "macOS-27.2.1-arm64-arm-64bit",
+          "python": "3.12.16",
+          "machine": "arm64",
+          "cpu_busy_at_start": 10.0,
+          "loadavg_at_start": [
+            18.55908203125,
+            16.42626953125,
+            15.45068359375
+          ],
+          "rayon_threads": "4",
+          "extension_build": "release",
+          "cpu": "Apple M4",
+          "cores": 10,
+          "memory_gb": 16.0,
+          "swap_used_gb": 4.527099609375,
+          "memory_free_pct": 45,
+          "heavy_processes": [
+            {
+              "command": "python",
+              "cpu_pct": 71.4,
+              "rss_gb": 0.13
+            },
+            {
+              "command": "python",
+              "cpu_pct": 69.9,
+              "rss_gb": 0.19
+            },
+            {
+              "command": "python",
+              "cpu_pct": 69.8,
+              "rss_gb": 0.13
+            },
+            {
+              "command": "python",
+              "cpu_pct": 68.7,
+              "rss_gb": 0.17
+            },
+            {
+              "command": "python",
+              "cpu_pct": 68.6,
+              "rss_gb": 0.1
+            },
+            {
+              "command": "python",
+              "cpu_pct": 67.5,
+              "rss_gb": 0.16
+            },
+            {
+              "command": "python",
+              "cpu_pct": 67.3,
+              "rss_gb": 0.02
+            },
+            {
+              "command": "python",
+              "cpu_pct": 66.6,
+              "rss_gb": 0.14
+            },
+            {
+              "command": "top",
+              "cpu_pct": 64.3,
+              "rss_gb": 0.0
+            },
+            {
+              "command": "python",
+              "cpu_pct": 64.0,
+              "rss_gb": 0.18
+            }
+          ],
+          "power_source": "Battery Power",
+          "battery_pct": 57,
+          "battery_state": "discharging"
+        },
+        "commit": "0c0373f0d703be641bd4aa003a214cf1a96e07b5",
+        "commit_source": "git rev-parse HEAD",
+        "commit_dirty": false
       }
     },
     {
@@ -576,8 +1274,8 @@
       "num_queries": 6666,
       "ndcg@10": 0.648343000166324,
       "recall@100": 0.9177107591711557,
-      "ndcg@10_lucene_norms": 0.6522230677961534,
-      "recall@100_lucene_norms": 0.9187158596812068,
+      "ndcg@10_lucene_norms": 0.6512898203741293,
+      "recall@100_lucene_norms": 0.9185158396792066,
       "build_seconds": {
         "median": 97.47192295899731,
         "min": 97.11680083300234,
@@ -591,6 +1289,79 @@
         "p99": 35.877792000974296,
         "max": 84.51933399919653,
         "n": 6666
+      },
+      "lucene_norms_run": {
+        "machine": {
+          "platform": "macOS-27.2.1-arm64-arm-64bit",
+          "python": "3.12.16",
+          "machine": "arm64",
+          "cpu_busy_at_start": 9.8,
+          "loadavg_at_start": [
+            27.56591796875,
+            20.40478515625,
+            17.18505859375
+          ],
+          "rayon_threads": "4",
+          "extension_build": "release",
+          "cpu": "Apple M4",
+          "cores": 10,
+          "memory_gb": 16.0,
+          "swap_used_gb": 4.511474609375,
+          "memory_free_pct": 46,
+          "heavy_processes": [
+            {
+              "command": "python",
+              "cpu_pct": 97.3,
+              "rss_gb": 0.04
+            },
+            {
+              "command": "python",
+              "cpu_pct": 97.2,
+              "rss_gb": 0.29
+            },
+            {
+              "command": "python",
+              "cpu_pct": 96.4,
+              "rss_gb": 0.28
+            },
+            {
+              "command": "python",
+              "cpu_pct": 91.9,
+              "rss_gb": 0.06
+            },
+            {
+              "command": "python",
+              "cpu_pct": 90.9,
+              "rss_gb": 0.19
+            },
+            {
+              "command": "python",
+              "cpu_pct": 89.5,
+              "rss_gb": 0.06
+            },
+            {
+              "command": "mds_stores",
+              "cpu_pct": 86.8,
+              "rss_gb": 0.09
+            },
+            {
+              "command": "python",
+              "cpu_pct": 82.2,
+              "rss_gb": 0.08
+            },
+            {
+              "command": "python",
+              "cpu_pct": 59.4,
+              "rss_gb": 0.05
+            }
+          ],
+          "power_source": "AC Power",
+          "battery_pct": 56,
+          "battery_state": "charging"
+        },
+        "commit": "0c0373f0d703be641bd4aa003a214cf1a96e07b5",
+        "commit_source": "git rev-parse HEAD",
+        "commit_dirty": false
       }
     },
     {
@@ -626,8 +1397,8 @@
       "num_queries": 1535,
       "ndcg@10": 0.16128335535283161,
       "recall@100": 0.4214875135722038,
-      "ndcg@10_lucene_norms": 0.16228426595676176,
-      "recall@100_lucene_norms": 0.4237133550488597,
+      "ndcg@10_lucene_norms": 0.16508719508662417,
+      "recall@100_lucene_norms": 0.4249185667752441,
       "build_seconds": {
         "median": 105.20965641699877,
         "min": 97.42535937499997,
@@ -641,9 +1412,77 @@
         "p99": 102.5991669994255,
         "max": 182.77437500000815,
         "n": 1535
+      },
+      "lucene_norms_run": {
+        "machine": {
+          "platform": "macOS-27.2.1-arm64-arm-64bit",
+          "python": "3.12.16",
+          "machine": "arm64",
+          "cpu_busy_at_start": 8.3,
+          "loadavg_at_start": [
+            22.5498046875,
+            20.14453125,
+            17.728515625
+          ],
+          "rayon_threads": "4",
+          "extension_build": "release",
+          "cpu": "Apple M4",
+          "cores": 10,
+          "memory_gb": 16.0,
+          "swap_used_gb": 5.6683984375,
+          "memory_free_pct": 49,
+          "heavy_processes": [
+            {
+              "command": "python",
+              "cpu_pct": 100.0,
+              "rss_gb": 0.24
+            },
+            {
+              "command": "python",
+              "cpu_pct": 99.4,
+              "rss_gb": 0.25
+            },
+            {
+              "command": "python",
+              "cpu_pct": 98.4,
+              "rss_gb": 0.04
+            },
+            {
+              "command": "python",
+              "cpu_pct": 98.3,
+              "rss_gb": 0.24
+            },
+            {
+              "command": "python",
+              "cpu_pct": 98.1,
+              "rss_gb": 0.22
+            },
+            {
+              "command": "top",
+              "cpu_pct": 84.3,
+              "rss_gb": 0.0
+            },
+            {
+              "command": "top",
+              "cpu_pct": 83.5,
+              "rss_gb": 0.0
+            },
+            {
+              "command": "python",
+              "cpu_pct": 80.1,
+              "rss_gb": 0.06
+            }
+          ],
+          "power_source": "AC Power",
+          "battery_pct": 57,
+          "battery_state": "charging"
+        },
+        "commit": "0c0373f0d703be641bd4aa003a214cf1a96e07b5",
+        "commit_source": "git rev-parse HEAD",
+        "commit_dirty": false
       }
     }
   ],
   "mean_delta_ndcg10_points": -0.05645047005678515,
-  "mean_delta_ndcg10_points_lucene_norms": -0.030785279840350732
+  "mean_delta_ndcg10_points_lucene_norms": 0.02324850989605259
 }

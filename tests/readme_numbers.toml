@@ -18,15 +18,15 @@ text = "13"
 expr = "len(J('beir_bm25')['results'])"
 
 [[n]]
-near = "within 0.3 points of Lucene on every dataset"
-text = "0.3"
-# the largest gap with Lucene's norms, rounded up to a tenth: 0.3 while every gap is at most 0.3
+near = "within 0.4 points of Lucene on every dataset"
+text = "0.4"
+# the largest gap with Lucene's norms, rounded up to a tenth: 0.4 while every gap is at most 0.4
 expr = "-(-max(abs(r['ndcg@10_lucene_norms'] - J('pyserini_bm25')[r['dataset']]['ndcg@10']) * 100 for r in J('beir_bm25')['results']) * 10 // 1) / 10"
 fmt = ".1f"
 
 [[n]]
-near = "The 0.3 holds with Lucene's 1-byte norms only"
-text = "0.3"
+near = "The 0.4 holds with Lucene's 1-byte norms only"
+text = "0.4"
 # the headline's bound, the largest gap with Lucene's norms rounded up to a tenth
 expr = "-(-max(abs(r['ndcg@10_lucene_norms'] - J('pyserini_bm25')[r['dataset']]['ndcg@10']) * 100 for r in J('beir_bm25')['results']) * 10 // 1) / 10"
 fmt = ".1f"
@@ -43,8 +43,8 @@ kind = "definition"
 reason = "Lucene's norm encoding width, a design constant"
 
 [[n]]
-near = "(mean gap -0.04)"
-text = "-0.04"
+near = "(mean gap +0.02)"
+text = "+0.02"
 expr = "J('beir_bm25')['mean_delta_ndcg10_points_lucene_norms']"
 fmt = "+.2f"
 round = "down"
@@ -271,8 +271,8 @@ fmt = "+.2f"
 round = "down"
 
 [[n]]
-near = "and -0.04 with Lucene's norm quantisation"
-text = "-0.04"
+near = "and +0.02 with Lucene's norm quantisation"
+text = "+0.02"
 expr = "J('beir_bm25')['mean_delta_ndcg10_points_lucene_norms']"
 fmt = "+.2f"
 round = "down"
@@ -314,9 +314,9 @@ text = "13"
 expr = "len([k for k, v in J('pyserini_bm25').items() if isinstance(v, dict)])"
 
 [[n]]
-near = "exact below 40 tokens, 4 significant bits above"
+near = "exact up to 40 tokens; above that 24 plus the top four bits"
 kind = "definition"
-reason = "Lucene SmallFloat.intToByte4 behaviour, from the Lucene source"
+reason = "Lucene SmallFloat.intToByte4 behaviour: the exact range is derived from the pinned table by tests/test_beir_norms_only.py (test_the_exact_ranges_in_the_readme_follow_the_table)"
 
 [[n]]
 near = "produces for the first 2,000 SciFact documents"
@@ -10467,6 +10467,31 @@ expr = "J('answer_v2_1000_outcome')['headline']['llama']['final_sentences']"
 fmt = "d"
 
 [[n]]
+near = "kept lengths up to 56 exact where Lucene keeps those up to 40 (it used 40 for the constant Lucene sets to 24)"
+kind = "definition"
+reason = "the old and the correct exact ranges and free-value constants: derived from the table in crates/searchcore/src/inverted_index.rs by tests/test_beir_norms_only.py (test_the_exact_ranges_in_the_readme_follow_the_table)"
+
+[[n]]
+near = "Lucene scores a 167-token document as 152 tokens; we used 160"
+kind = "definition"
+reason = "Lucene's byte4ToInt(intToByte4(167)) and the old encoding's value, pinned in the same Rust test"
+
+[[n]]
+near = "in Anserini 2.4.0's Lucene 10.5.0"
+kind = "definition"
+reason = "versions of the Lucene the decoded-length table was printed by"
+
+[[n]]
+near = "**Correction (2026-12-30): Lucene's length encoding.** Until PR 148,"
+kind = "definition"
+reason = "the date of the correction and the PR that made it"
+
+[[n]]
+near = "before it the headline read \"within 0.3 points\" with a mean gap of -0.04"
+kind = "definition"
+reason = "the superseded headline wording, quoted from main before PR 148 (git history), not a current result"
+
+[[n]]
 near = "at equal recall (100,000 vectors, four"
 text = "100,000"
 expr = "J('hnsw_x86_eq_1')['setup']['n']"
@@ -10602,3 +10627,16 @@ text = "0.5733"
 expr = "J('marco_v2_full_prediction')['reference']['dev']['r1000']"
 fmt = ".4f"
 round = "down"
+
+[[n]]
+near = "the scored claim on it (0.1838)"
+text = "0.1838"
+# as the scored claims table prints it: trec_eval tie order, the old encoding
+expr = "J('index_scale_msmarco')['quality']['lucene_norms']['mrr@10_trec_ties']"
+fmt = ".4f"
+round = "down"
+
+[[n]]
+near = "the top four bits of the length minus 24, rounded down"
+kind = "definition"
+reason = "Lucene SmallFloat's free-value constant (NUM_FREE_VALUES), pinned as FREE in crates/searchcore/src/inverted_index.rs"
