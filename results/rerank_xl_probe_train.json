@@ -1,0 +1,137 @@
+{
+  "generated_at": "2026-12-30T05:38:10+00:00",
+  "base": "google/electra-base-discriminator",
+  "base_revision": "1ae76a97c7e84a4e640876a07453fccd636f0667",
+  "data": {
+    "repo": "sentence-transformers/msmarco",
+    "revision": "2a16a97b87802876f28636ca673e872248336951"
+  },
+  "loss": "margin_mse",
+  "settings": {
+    "steps": 2000,
+    "probe": true,
+    "batch": 32,
+    "pairs_per_step": 64,
+    "max_len": 256,
+    "lr": 3e-05,
+    "warmup_steps": 100,
+    "seed": 13,
+    "amp_float16": true,
+    "device": "cuda"
+  },
+  "rows_sampled": 64000,
+  "data_load_s": 14.954227182000011,
+  "machine": {
+    "platform": "Linux-6.18.67+-x86_64-with-glibc2.39",
+    "python": "3.12.3",
+    "machine": "x86_64",
+    "cpu_busy_at_start": 0.7,
+    "loadavg_at_start": [
+      3.10986328125,
+      2.02099609375,
+      0.85595703125
+    ],
+    "rayon_threads": "all",
+    "extension_build": "release",
+    "cpu": "Intel(R) Xeon(R) CPU @ 2.00GHz",
+    "cores": 4,
+    "cpu_simd_flags": [
+      "sse4_2",
+      "avx",
+      "avx2",
+      "fma",
+      "avx512f",
+      "avx512bw",
+      "avx512vl"
+    ],
+    "memory_gb": 31.346481323242188,
+    "lscpu": {
+      "CPU(s)": "4",
+      "Model name": "Intel(R) Xeon(R) CPU @ 2.00GHz",
+      "Thread(s) per core": "2",
+      "Core(s) per socket": "2",
+      "Socket(s)": "1",
+      "Hypervisor vendor": "KVM",
+      "L1d cache": "64 KiB (2 instances)",
+      "L1i cache": "64 KiB (2 instances)",
+      "L2 cache": "2 MiB (2 instances)",
+      "L3 cache": "38.5 MiB (1 instance)"
+    },
+    "cpu_topology": [
+      "CPU NODE SOCKET CORE L1d:L1i:L2:L3 ONLINE",
+      "  0    0      0    0 0:0:0:0          yes",
+      "  1    0      0    1 1:1:1:0          yes",
+      "  2    0      0    0 0:0:0:0          yes",
+      "  3    0      0    1 1:1:1:0          yes"
+    ],
+    "swap_used_gb": 0.0,
+    "heavy_processes": []
+  },
+  "log": [
+    {
+      "step": 200,
+      "loss": 137.44752729415893,
+      "lr": 2.8436842105263156e-05,
+      "elapsed_s": 111.480446594
+    },
+    {
+      "step": 400,
+      "loss": 22.531919922828674,
+      "lr": 2.527894736842105e-05,
+      "elapsed_s": 231.24202469399995
+    },
+    {
+      "step": 600,
+      "loss": 11.278317058086396,
+      "lr": 2.2121052631578946e-05,
+      "elapsed_s": 351.91353460899995
+    },
+    {
+      "step": 800,
+      "loss": 8.44138509273529,
+      "lr": 1.896315789473684e-05,
+      "elapsed_s": 476.61385664399995
+    },
+    {
+      "step": 1000,
+      "loss": 7.798914806842804,
+      "lr": 1.5805263157894735e-05,
+      "elapsed_s": 597.156376904
+    },
+    {
+      "step": 1200,
+      "loss": 6.76299889087677,
+      "lr": 1.2647368421052632e-05,
+      "elapsed_s": 716.0334947880001
+    },
+    {
+      "step": 1400,
+      "loss": 6.414075479507447,
+      "lr": 9.489473684210527e-06,
+      "elapsed_s": 836.536473808
+    },
+    {
+      "step": 1600,
+      "loss": 6.140003979206085,
+      "lr": 6.331578947368422e-06,
+      "elapsed_s": 956.8306202040001
+    },
+    {
+      "step": 1800,
+      "loss": 5.647966762781143,
+      "lr": 3.173684210526316e-06,
+      "elapsed_s": 1078.100946786
+    },
+    {
+      "step": 2000,
+      "loss": 5.261620095968246,
+      "lr": 1.5789473684210525e-08,
+      "elapsed_s": 1198.373668869
+    }
+  ],
+  "gpu": "Tesla T4",
+  "steps_done": 2000,
+  "train_s": 1198.386226399,
+  "steps_per_s": 1.6689110371451354,
+  "peak_allocated_bytes": 8739298304
+}
