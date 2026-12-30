@@ -22,7 +22,7 @@ uname -r
 cat /sys/kernel/mm/transparent_hugepage/enabled /sys/kernel/mm/transparent_hugepage/defrag
 grep -o -w -E 'avx512f|avx2' /proc/cpuinfo | sort -u | tr '\n' ' '
 echo
-uv sync -q
+uv sync --frozen -q
 uv pip install -q pip
 .venv/bin/python -m pip wheel -q --no-binary :all: --no-deps hnswlib==0.8.0 -w wheels
 uv pip install -q wheels/hnswlib-*.whl

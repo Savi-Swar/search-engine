@@ -77,6 +77,8 @@ def test_the_row_chance_is_the_product_over_drawn_models():
 def test_the_job_script_runs_the_modules_arguments():
     script = (ROOT / "scripts" / "hnsw-x86-eq-job.sh").read_text()
     assert "python -m search_engine.bench.hnsw_x86_eq args" in script
+    # a lock re-resolved on a runner would dirty uv.lock, a tracked file
+    assert "uv sync --frozen -q" in script and "uv sync -q" not in script
     assert '--name "$NAME"' in script and 'NAME="hnsw_x86_eq_$N"' in script
     assert "1 | 2 | 3 | 4)" in script and e.JOBS == (1, 2, 3, 4)
     got = subprocess.run(
@@ -105,6 +107,8 @@ def test_a_job_score_is_the_geometric_mean_over_the_claim_efs():
         (lambda j: j["setup"].update(commit="b" * 40), "commit"),
         (lambda j: j["setup"].update(commit_dirty=True), "commit_dirty"),
         (lambda j: j["setup"].update(commit_dirty=None), "commit_dirty"),
+        (lambda j: j["setup"].update(commit=None), "commit"),
+        (lambda j: j["setup"].pop("commit"), "commit"),
         (lambda j: j["setup"].update(efs=[10, 20]), "setup efs"),
         (lambda j: j["setup"].update(pq_rounds=1), "setup pq_rounds"),
         (lambda j: j["workers"].reverse(), "arms"),
@@ -185,6 +189,46 @@ def test_fewer_than_three_counting_jobs_call_nothing():
     assert out["jobs"]["4"]["problems"] == ["no file"]
     with pytest.raises(SystemExit, match="40-character"):
         e.score(jobs, "abc")
+
+
+def test_a_model_claims_its_scored_arms_median():
+    # base arm unlike the scored one, so reading the wrong arm shows
+    jobs = {1: make_job(EPYC, 1.2, 0.5), 2: make_job(EPYC, 1.4, 0.7), 3: make_job(EPYC, 1.3, 0.6),
+            4: make_job(XEON, 1.05, 2.0)}  # fmt: skip
+    out = e.score(jobs, HEAD)
+    for cpu, want in ((EPYC, 1.3), (XEON, 1.05)):
+        (c,) = [c for c in out["claims"] if c["id"] == f"at_or_above:{cpu}"]
+        assert c["value"] == pytest.approx(want) == out["by_model"][cpu][e.SCORED]
+    assert held(out, f"at_or_above:{XEON}") is True
+
+
+def test_recall_fails_when_one_ef_is_past_the_slack():
+    # one ef 0.004 below hnswlib, every other 0.02 above: the mean gap is
+    # positive, but the claim is at every ef
+    jobs = {n: make_job(EPYC, 1.3, gap=0.02) for n in e.JOBS}
+    jobs[3]["workers"][1]["points"][4]["recall@10_ours"] = 0.95 - 0.004
+    out = e.score(jobs, HEAD)
+    assert out["jobs"]["3"]["recall_gap_min"] == pytest.approx(-0.004)
+    assert held(out, "recall") is False
+
+
+def test_the_bench_records_every_planned_setup_key(tmp_path):
+    from search_engine.bench import hnsw_x86_ab as ab
+
+    vectors = tmp_path / "v.npy"
+    vectors.write_bytes(b"not read as vectors here")
+    plan = subprocess.run(
+        [sys.executable, "-m", "search_engine.bench.hnsw_x86_eq", "args"],
+        capture_output=True, text=True, check=True,
+    ).stdout.split()  # fmt: skip
+    args = ab.parser().parse_args(["--vectors", str(vectors), "--name", "x", *plan])
+    setup = ab.setup_record(args, e.SETUP["n"], e.SETUP["dim"], e.SETUP["queries"])
+    missing = set(e.SETUP) | {"commit", "commit_dirty"}
+    assert missing <= set(setup), missing - set(setup)
+    assert {k: setup[k] for k in e.SETUP} == e.SETUP
+    assert isinstance(setup["commit_dirty"], bool)
+    assert not [p for p in e.job_problems({"setup": setup}, setup["commit"])
+                if p.startswith(("setup ", "commit "))]  # fmt: skip
 
 
 def test_the_outcome_command_scores_the_files_and_keeps_prose(tmp_path):

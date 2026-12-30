@@ -287,7 +287,7 @@ def worker(args: argparse.Namespace) -> dict[str, Any]:
     }
 
 
-def main() -> None:
+def parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--vectors", type=Path, required=True)
     ap.add_argument("--name", required=True, help="results/<name>.json")
@@ -309,7 +309,33 @@ def main() -> None:
     ap.add_argument("--ours", type=Path, help=argparse.SUPPRESS)
     ap.add_argument("--hnswlib", type=Path, help=argparse.SUPPRESS)
     ap.add_argument("--relocate", default="none", help=argparse.SUPPRESS)
-    args = ap.parse_args()
+    return ap
+
+
+def setup_record(args: argparse.Namespace, n: int, dim: int, queries: int) -> dict[str, Any]:
+    """What a results file records about its run; the scored row's job check
+    (``hnsw_x86_eq.SETUP`` plus the commit) reads it."""
+    return {
+        "vectors": str(args.vectors),
+        "vectors_sha256": sha256_file(args.vectors),
+        "n": n,
+        "dim": dim,
+        "queries": queries,
+        "m": M,
+        "ef_construction": EFC,
+        "efs": args.efs,
+        "blocks": args.blocks,
+        "pq_rounds": args.pq_rounds,
+        "kernels": args.kernels.split(","),
+        "order": "ours, hnswlib, hnswlib, ours per block; ratio = hnswlib mean time / ours",
+        "hnswlib_version": hnswlib_version(),
+        "note": args.note,
+        **run_commit(),
+    }
+
+
+def main() -> None:
+    args = parser().parse_args()
     if args.worker:
         print(json.dumps(worker(args)))
         return
@@ -326,23 +352,7 @@ def main() -> None:
     truth_path = args.work / f"{base.name}.truth{K}.npy"
     ground_truth(x, q, K, truth_path)
     out: dict[str, Any] = {
-        "setup": {
-            "vectors": str(args.vectors),
-            "vectors_sha256": sha256_file(args.vectors),
-            "n": len(x),
-            "dim": x.shape[1],
-            "queries": len(q),
-            "m": M,
-            "ef_construction": EFC,
-            "efs": args.efs,
-            "blocks": args.blocks,
-            "pq_rounds": args.pq_rounds,
-            "kernels": args.kernels.split(","),
-            "order": "ours, hnswlib, hnswlib, ours per block; ratio = hnswlib mean time / ours",
-            "hnswlib_version": hnswlib_version(),
-            "note": args.note,
-            **run_commit(),
-        },
+        "setup": setup_record(args, len(x), x.shape[1], len(q)),
         "machine": machine(),
         "builds": {},
         "workers": [],
