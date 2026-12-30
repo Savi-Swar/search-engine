@@ -9687,12 +9687,13 @@ text = "6"
 expr = "max(max(a['usable_by_region'].values()) for a in J('shard_hosts_runs')['attempts'] if a['records_kept'] == 16)"
 
 [[n]]
-near = "better than about 1.35 times"
-text = "1.35"
-# one over the oracle floor's time ratio on the 12.5M shard, both passes of each arm
+near = "better than about 1.36 times"
+text = "1.36"
+# one over the oracle floor's time ratio on the 12.5M shard, both passes of each
+# arm; an upper bound on what a floor can gain, so it rounds up
 expr = "(J('qps10k_sizes_explore')['sizes']['25']['base1']['total_ms'] + J('qps10k_sizes_explore')['sizes']['25']['base2']['total_ms']) / (J('qps10k_sizes_explore')['sizes']['25']['oracle1']['total_ms'] + J('qps10k_sizes_explore')['sizes']['25']['oracle2']['total_ms'])"
 fmt = ".2f"
-round = "down"
+round = "up"
 
 [[n]]
 near = "took 0.740 of the shard's time"
