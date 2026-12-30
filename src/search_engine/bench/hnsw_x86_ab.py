@@ -56,7 +56,7 @@ from typing import Any
 import numpy as np
 
 from search_engine.bench.hnsw import K, ground_truth, rows, sha256_file
-from search_engine.bench.util import RESULTS_DIR, machine, save, write_atomic
+from search_engine.bench.util import RESULTS_DIR, machine, run_commit, save, write_atomic
 from search_engine.evaluation import recall_at_k_ann
 
 M, EFC = 16, 200
@@ -155,6 +155,16 @@ def huge_page_state() -> dict[str, Any]:
     except OSError:
         pass
     return out
+
+
+def hnswlib_version() -> str:
+    """The installed hnswlib's version (the module has no ``__version__``)."""
+    from importlib.metadata import PackageNotFoundError, version
+
+    try:
+        return version("hnswlib")
+    except PackageNotFoundError:
+        return "unknown"
 
 
 def recall_matched(points: list[dict[str, Any]]) -> list[dict[str, float]]:
@@ -326,9 +336,12 @@ def main() -> None:
             "ef_construction": EFC,
             "efs": args.efs,
             "blocks": args.blocks,
+            "pq_rounds": args.pq_rounds,
+            "kernels": args.kernels.split(","),
             "order": "ours, hnswlib, hnswlib, ours per block; ratio = hnswlib mean time / ours",
-            "hnswlib_version": getattr(hnswlib, "__version__", "unknown"),
+            "hnswlib_version": hnswlib_version(),
             "note": args.note,
+            **run_commit(),
         },
         "machine": machine(),
         "builds": {},
