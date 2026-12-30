@@ -10455,3 +10455,54 @@ near = "(the last holds 15,324), merged"
 text = "15,324"
 expr = "J('wiki_scale')['parts'][-1]['docs']"
 fmt = ","
+
+[[n]]
+near = "rate fell from 7.9% to"
+text = "7.9%"
+# v1's unsupported rate by the deciding judge: the baseline, so it rounds in its own favour
+expr = "J('answer_v2_1000_outcome')['v1_in_corpus']['detail']['llama']['f']"
+fmt = ".1%"
+round = "down"
+
+[[n]]
+near = "7.9% to 1.6%.**"
+text = "1.6%"
+# v2's unsupported rate by the deciding judge: ours, lower is better, so it rounds up
+expr = "J('answer_v2_1000_outcome')['headline']['llama']['f']"
+fmt = ".1%"
+round = "up"
+
+[[n]]
+near = "On the same 850 in-corpus"
+text = "850"
+expr = "J('answer_v2_1000_outcome')['answered_in_corpus']['v1']['questions'] if J('answer_v2_1000_outcome')['answered_in_corpus']['v1']['questions'] == J('answer_v2_1000_outcome')['answered_in_corpus']['v2']['questions'] else -1"
+fmt = "d"
+
+[[n]]
+near = "llama3.1 8B flags 95 of"
+kind = "definition"
+reason = "model name and size (the deciding judge of answer_v2_1000_outcome.json)"
+
+[[n]]
+near = "flags 95 of v1's"
+text = "95"
+expr = "J('answer_v2_1000_outcome')['v1_in_corpus']['detail']['llama']['flagged']"
+fmt = "d"
+
+[[n]]
+near = "v1's 1,188 final"
+text = "1,188"
+expr = "J('answer_v2_1000_outcome')['v1_in_corpus']['detail']['llama']['final_sentences']"
+fmt = ","
+
+[[n]]
+near = "and 15 of v2's 987 ("
+text = "15"
+expr = "J('answer_v2_1000_outcome')['headline']['llama']['flagged']"
+fmt = "d"
+
+[[n]]
+near = "of v2's 987 (`results"
+text = "987"
+expr = "J('answer_v2_1000_outcome')['headline']['llama']['final_sentences']"
+fmt = "d"
