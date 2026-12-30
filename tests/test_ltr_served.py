@@ -369,7 +369,12 @@ class FakeEncoder:
 
 def test_the_dense_features_are_an_exact_search(corpus, tmp_path) -> None:
     """With ``ltr_features="dense"`` the pool adds the exact top 50 by cosine
-    (ltr_sim's ``exact_top``), up to float32 rounding of the score."""
+    (ltr_sim's ``exact_top``), up to float32 rounding of the score. Scores
+    within that rounding (``TIE``) are a tie: the engine's distance kernel
+    (AVX2/AVX-512 with fused multiply-adds on x86) and numpy's matrix product
+    sum in different orders, so a tied document's dense rank, and which tied
+    documents make the cut at 50, may differ inside its tie group and nowhere
+    else."""
     from search_engine import Hnsw
     from search_engine.bench.ltr_sim import exact_top
 
@@ -391,8 +396,12 @@ def test_the_dense_features_are_an_exact_search(corpus, tmp_path) -> None:
         for i, x in zip(ids, (corpus["dir"] / "corpus.jsonl").read_text().splitlines(), strict=True)
     }
     lengths = {i: len(t.split()) for i, t in corpus["docs"].items()}
-    tops = exact_top(emb, enc.encode(QUERIES, query=True), 50)
-    for q, top in zip(QUERIES, tops, strict=True):
+    qemb = enc.encode(QUERIES, query=True)
+    tops = exact_top(emb, qemb, 50)
+    fulls = exact_top(emb, qemb, len(emb))
+    tie = 1e-6
+    exact = [0, 1, 2, 5, 6]
+    for q, top, full in zip(QUERIES, tops, fulls, strict=True):
         lists = {
             "bm25": corpus["ix"].search(q, 50),
             "bm25_b0": corpus["ix0"].search(q, 50),
@@ -400,10 +409,23 @@ def test_the_dense_features_are_an_exact_search(corpus, tmp_path) -> None:
         }
         want = candidates(q, lists, titles, lengths, 50)
         _, feats = e.ltr_pool(q)
-        assert set(feats) == {c.doc_id for c in want}
+        score = {ids[j]: s for j, s in full}
+        rank = {ids[j]: r for r, (j, _) in enumerate(full, 1)}
+        near_cut = {d for d, s in score.items() if abs(s - top[-1][1]) <= tie}
+        assert set(feats) ^ {c.doc_id for c in want} <= near_cut
         for c in want:
-            assert feats[c.doc_id] == pytest.approx(c.features, abs=1e-6)
-        assert any(feats[c.doc_id][3] > 0 for c in want)
+            if c.doc_id not in feats:
+                continue
+            got = feats[c.doc_id]
+            assert got[exact] == pytest.approx(c.features[exact], abs=1e-6)
+            group = [rank[d] for d, s in score.items() if abs(s - score[c.doc_id]) <= tie]
+            allowed = [1 / r if r <= 50 else 0.0 for r in range(min(group), max(group) + 1)]
+            assert min(abs(got[4] - a) for a in allowed) <= 1e-12, (c.doc_id, got[4], group)
+            if got[4] > 0:
+                assert got[3] == pytest.approx(score[c.doc_id], abs=1e-6)
+            else:
+                assert got[3] == 0.0 and c.doc_id in near_cut | {d for d in score if rank[d] > 50}
+        assert any(feats[c.doc_id][3] > 0 for c in want if c.doc_id in feats)
 
 
 # --- the model ---------------------------------------------------------------------
