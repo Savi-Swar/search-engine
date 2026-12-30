@@ -619,17 +619,18 @@ kind = "definition"
 reason = "confidence level"
 
 [[n]]
-near = "interval 0.858 to 0.939, resampling the"
+near = "interval 0.858 to 0.938, resampling the"
 text = "0.858"
 expr = "J('answer_eval_7b_stats')['judges']['source']['question_bootstrap95'][0]"
 fmt = ".3f"
 round = "down"
 
 [[n]]
-near = "0.939, resampling the 185"
-text = "0.939"
+near = "0.938, resampling the 185"
+text = "0.938"
 expr = "J('answer_eval_7b_stats')['judges']['source']['question_bootstrap95'][1]"
 fmt = ".3f"
+round = "down"
 
 [[n]]
 near = "resampling the 185 questions"
@@ -642,17 +643,18 @@ text = "263"
 expr = "J('answer_eval_7b_stats')['judges']['source']['pairs']"
 
 [[n]]
-near = "pairs, 0.859 to 0.932"
+near = "pairs, 0.859 to 0.931"
 text = "0.859"
 expr = "J('answer_eval_7b_stats')['judges']['source']['wilson95'][0]"
 fmt = ".3f"
 round = "down"
 
 [[n]]
-near = "0.859 to 0.932, ignores"
-text = "0.932"
+near = "0.859 to 0.931, ignores"
+text = "0.931"
 expr = "J('answer_eval_7b_stats')['judges']['source']['wilson95'][1]"
 fmt = ".3f"
+round = "down"
 
 [[n]]
 near = "from the 90% target"
@@ -665,10 +667,11 @@ kind = "definition"
 reason = "model name and size (the judge field of answer_eval_7b_judge_llama8b.json)"
 
 [[n]]
-near = "pairs at 0.943 and"
-text = "0.943"
+near = "pairs at 0.942 and"
+text = "0.942"
 expr = "J('answer_eval_7b_judge_llama8b')['citation_precision_model_judged']"
 fmt = ".3f"
+round = "down"
 
 [[n]]
 near = "gives the 7B judge's"
@@ -770,6 +773,7 @@ near = "score 0.238 with"
 text = "0.238"
 expr = "J('answer_eval_3b')['citation_precision_model_judged']"
 fmt = ".3f"
+round = "down"
 
 [[n]]
 near = "with the 3B judge and"
@@ -781,6 +785,7 @@ near = "and 0.769 with"
 text = "0.769"
 expr = "J('answer_eval_probe20_3b_judge7b')['citation_precision_model_judged']"
 fmt = ".3f"
+round = "down"
 
 [[n]]
 near = "with the 7B one"
@@ -2113,6 +2118,7 @@ near = "at least 0.896 of our"
 text = "0.896"
 expr = "J('judge_negatives_bound')['judges']['judge_negatives_qwen7b']['bound']"
 fmt = ".3f"
+round = "down"
 
 [[n]]
 near = "of our 263 cited pairs are supported"
@@ -2130,12 +2136,14 @@ near = "interval 0.851 to"
 text = "0.851"
 expr = "J('judge_negatives_bound')['judges']['judge_negatives_qwen7b']['bootstrap95'][0]"
 fmt = ".3f"
+round = "down"
 
 [[n]]
-near = "to 0.936).** That"
-text = "0.936"
+near = "to 0.935).** That"
+text = "0.935"
 expr = "J('judge_negatives_bound')['judges']['judge_negatives_qwen7b']['bootstrap95'][1]"
 fmt = ".3f"
+round = "down"
 
 [[n]]
 near = "does not show the 90% target is met"
@@ -3743,7 +3751,7 @@ fmt = ".2f"
 round = "down"
 
 [[n]]
-near = "Recall@10 reaches 0.97 at 10 million from `ef = 160` (0.975)."
+near = "Recall@10 reaches 0.97 at 10 million from `ef = 160` (0.974)."
 text = "0.97"
 kind = "target"
 reason = "roadmap recall@10 target, set for 100M"
@@ -3754,10 +3762,11 @@ text = "10"
 expr = "J('deep10m_ours')['n'] // 1000000"
 
 [[n]]
-near = "Recall@10 reaches 0.97 at 10 million from `ef = 160` (0.975)."
-text = "0.975"
+near = "Recall@10 reaches 0.97 at 10 million from `ef = 160` (0.974)."
+text = "0.974"
 expr = "[p['recall@10'] for p in J('deep10m_ours')['points'] if p['ef'] == 160][0]"
 fmt = ".3f"
+round = "down"
 
 [[n]]
 near = "The 100 million point is not measured: it needs about 52 GB of RAM"
@@ -7226,6 +7235,7 @@ near = "One node answers 154 queries a second with all"
 text = "154"
 expr = "J('marco_v2_cost_summary')['all_cores_qps']"
 fmt = ".0f"
+round = "down"
 
 [[n]]
 near = "busy, 3.0 times its one-thread rate"
@@ -7326,10 +7336,11 @@ expr = "J('marco_v2_cost_summary')['projection']['replicas_for_target_qps']"
 fmt = "d"
 
 [[n]]
-near = "the loaded p99 of 130 ms under"
-text = "130"
+near = "the loaded p99 of 131 ms under"
+text = "131"
 expr = "J('marco_v2_cost_summary')['projection']['p99_loaded_ms']"
 fmt = ".0f"
+round = "up"
 
 [[n]]
 near = "to cost 2.7 times less"
@@ -7373,22 +7384,25 @@ expr = "int(J('marco_v2_cost')['machine']['lscpu']['Core(s) per socket']) * int(
 fmt = "d"
 
 [[n]]
-near = "and took 1.02 times as long as the per-query median"
-text = "1.02"
+near = "and took 1.03 times as long as the per-query median"
+text = "1.03"
 expr = "J('marco_v2_cost_summary')['cold']['time_over_warm']"
 fmt = ".2f"
+round = "up"
 
 [[n]]
-near = "ranged from 0.98 to"
-text = "0.98"
+near = "ranged from 0.97 to"
+text = "0.97"
 expr = "min(p['time_over_median'] for p in J('marco_v2_cost_summary')['cold']['warm_passes'])"
 fmt = ".2f"
+round = "down"
 
 [[n]]
-near = "to 1.01 times it."
-text = "1.01"
+near = "to 1.02 times it."
+text = "1.02"
 expr = "max(p['time_over_median'] for p in J('marco_v2_cost_summary')['cold']['warm_passes'])"
 fmt = ".2f"
+round = "up"
 
 [[n]]
 near = "Its first 100 queries took"
@@ -7396,22 +7410,25 @@ kind = "definition"
 reason = "the first cut of the cold pass by query position (marco_v2_cost.summarize)"
 
 [[n]]
-near = "queries took 1.52 times as long, against"
-text = "1.52"
+near = "queries took 1.53 times as long, against"
+text = "1.53"
 expr = "J('marco_v2_cost_summary')['cold']['time_over_warm_by_position']['0-100']"
 fmt = ".2f"
+round = "up"
 
 [[n]]
 near = "against 0.99 to 1.26 for"
 text = "0.99"
 expr = "min(p['first_100_over_median'] for p in J('marco_v2_cost_summary')['cold']['warm_passes'])"
 fmt = ".2f"
+round = "down"
 
 [[n]]
 near = "0.99 to 1.26 for the warm passes"
 text = "1.26"
 expr = "max(p['first_100_over_median'] for p in J('marco_v2_cost_summary')['cold']['warm_passes'])"
 fmt = ".2f"
+round = "up"
 
 [[n]]
 near = "still read 0.33 GB from disk"
@@ -7420,7 +7437,7 @@ expr = "J('marco_v2_cost_summary')['cold']['warm_passes'][0]['read_gb']"
 fmt = ".2f"
 
 [[n]]
-near = "130 ms under 50 ms: even one"
+near = "131 ms under 50 ms: even one"
 kind = "target"
 reason = "the roadmap's p99 target"
 
@@ -7429,6 +7446,7 @@ near = "at a time, the p99 is 93.6 ms"
 text = "93.6"
 expr = "J('marco_v2_cost_summary')['projection']['p99_one_thread_ms']"
 fmt = ".1f"
+round = "up"
 
 [[n]]
 near = "under load (1.9 times less on one thread)"
@@ -7807,12 +7825,14 @@ near = "took out 8.1% of the steps"
 text = "8.1"
 expr = "(1 - J('evaluator_ab_hotpotqa_tiers2_steps')['arms']['maxscore+nt+pf8+fp+t32']['all']['per_query']['steps'] / J('evaluator_ab_hotpotqa_tiers2_steps')['arms']['maxscore+nt+pf8+fp']['all']['per_query']['steps']) * 100"
 fmt = ".1f"
+round = "down"
 
 [[n]]
-near = "step cost 6% more"
-text = "6"
+near = "step cost 7% more"
+text = "7"
 expr = "(J('evaluator_ab_hotpotqa_tiers2_steps')['arms']['maxscore+nt+pf8+fp+t32']['all']['time_over_base'] / (J('evaluator_ab_hotpotqa_tiers2_steps')['arms']['maxscore+nt+pf8+fp+t32']['all']['per_query']['steps'] / J('evaluator_ab_hotpotqa_tiers2_steps')['arms']['maxscore+nt+pf8+fp']['all']['per_query']['steps']) - 1) * 100"
 fmt = ".0f"
+round = "up"
 
 [[n]]
 near = "seeking: 0.258 seeks"
@@ -7832,16 +7852,18 @@ kind = "definition"
 reason = "the share of slowest queries the tail is cut at"
 
 [[n]]
-near = "took out only 3.7%"
-text = "3.7"
+near = "took out only 3.6%"
+text = "3.6"
 expr = "(1 - J('evaluator_ab_hotpotqa_tiers2_steps')['arms']['maxscore+nt+pf8+fp+t32']['slowest_1pct']['per_query']['steps'] / J('evaluator_ab_hotpotqa_tiers2_steps')['arms']['maxscore+nt+pf8+fp']['slowest_1pct']['per_query']['steps']) * 100"
 fmt = ".1f"
+round = "down"
 
 [[n]]
-near = "and steps 4% dearer"
-text = "4"
+near = "and steps 5% dearer"
+text = "5"
 expr = "(J('evaluator_ab_hotpotqa_tiers2_steps')['arms']['maxscore+nt+pf8+fp+t32']['slowest_1pct']['time_over_base'] / (J('evaluator_ab_hotpotqa_tiers2_steps')['arms']['maxscore+nt+pf8+fp+t32']['slowest_1pct']['per_query']['steps'] / J('evaluator_ab_hotpotqa_tiers2_steps')['arms']['maxscore+nt+pf8+fp']['slowest_1pct']['per_query']['steps']) - 1) * 100"
 fmt = ".0f"
+round = "up"
 
 [[n]]
 near = "queries scan 14.4 essential"
@@ -8324,16 +8346,18 @@ kind = "definition"
 reason = "the row the sentence reads (--shards 4, --concurrency 8)"
 
 [[n]]
-near = "keeps 0.09 of a vCPU busy"
-text = "0.09"
+near = "keeps 0.10 of a vCPU busy"
+text = "0.10"
 expr = "[r for r in J('coord_rs_nq_outcome')['summary'] if r['shards'] == 4 and r['clients'] == 8][0]['rs1']['coordinator_vcpus']"
 fmt = ".2f"
+round = "up"
 
 [[n]]
-near = "against 1.01 for two Python coordinators together"
-text = "1.01"
+near = "against 1.00 for two Python coordinators together"
+text = "1.00"
 expr = "[r for r in J('coord_rs_nq_outcome')['summary'] if r['shards'] == 4 and r['clients'] == 8][0]['py2']['coordinator_vcpus']"
 fmt = ".2f"
+round = "down"
 
 [[n]]
 near = "gives back: 2.82 vCPUs"
@@ -9489,18 +9513,18 @@ kind = "target"
 reason = "the Distributed index row's p99 target"
 
 [[n]]
-near = "Building the four ranges at once took 461 s against 1,088 s for the serial build"
+near = "Building the four ranges at once took 461 s against 1,087 s for the serial build"
 text = "461"
 expr = "J('shard50m')['phases']['build']['wall_s']"
 fmt = ".0f"
 round = "up"
 
 [[n]]
-near = "Building the four ranges at once took 461 s against 1,088 s for the serial build"
-text = "1,088"
+near = "Building the four ranges at once took 461 s against 1,087 s for the serial build"
+text = "1,087"
 expr = "J('marco_v2_scale')['phases']['parts']['wall_s']"
 fmt = ",.0f"
-round = "up"
+round = "down"
 
 # -- Four shard runners at 50M (shard_hosts) ---------------------------------------
 
@@ -9576,16 +9600,18 @@ kind = "definition"
 reason = "CPU model names of the hub and the shard runners"
 
 [[n]]
-near = "over their shard took 0.76 to"
-text = "0.76"
+near = "over their shard took 0.75 to"
+text = "0.75"
 expr = "min(J('shard_hosts')['summary']['remote_over_hub_cpu_time'])"
 fmt = ".2f"
+round = "down"
 
 [[n]]
-near = "0.76 to 1.12 times the hub's"
-text = "1.12"
+near = "0.75 to 1.13 times the hub's"
+text = "1.13"
 expr = "max(J('shard_hosts')['summary']['remote_over_hub_cpu_time'])"
 fmt = ".2f"
+round = "up"
 
 [[n]]
 near = "Under load S1R served 387 q/s"
@@ -9661,23 +9687,19 @@ text = "6"
 expr = "max(max(a['usable_by_region'].values()) for a in J('shard_hosts_runs')['attempts'] if a['records_kept'] == 16)"
 
 [[n]]
-near = "top out at about 1.35 times"
+near = "better than about 1.35 times"
 text = "1.35"
 # one over the oracle floor's time ratio on the 12.5M shard, both passes of each arm
 expr = "(J('qps10k_sizes_explore')['sizes']['25']['base1']['total_ms'] + J('qps10k_sizes_explore')['sizes']['25']['base2']['total_ms']) / (J('qps10k_sizes_explore')['sizes']['25']['oracle1']['total_ms'] + J('qps10k_sizes_explore')['sizes']['25']['oracle2']['total_ms'])"
 fmt = ".2f"
+round = "down"
 
 [[n]]
-near = "the most any exact floor can do, took 0.739 of"
-text = "0.739"
+near = "took 0.740 of the shard's time"
+text = "0.740"
 expr = "(J('qps10k_sizes_explore')['sizes']['25']['oracle1']['total_ms'] + J('qps10k_sizes_explore')['sizes']['25']['oracle2']['total_ms']) / (J('qps10k_sizes_explore')['sizes']['25']['base1']['total_ms'] + J('qps10k_sizes_explore')['sizes']['25']['base2']['total_ms'])"
 fmt = ".3f"
-
-[[n]]
-near = "took 0.739 of a 12.5M shard's time"
-text = "12.5"
-expr = "J('qps10k_sizes_explore')['sizes']['25']['docs'] / 1e6"
-fmt = ".1f"
+round = "up"
 
 [[n]]
 near = "found in more than 3% of the documents"
@@ -9685,19 +9707,21 @@ kind = "definition"
 reason = "the df03 pruning rule's threshold (a setting, qps10k_explore.RULES)"
 
 [[n]]
-near = "of the documents took 0.357 of the time"
+near = "took 0.357 of the time"
 text = "0.357"
 expr = "J('qps10k_prune_explore')['summary']['df03']['time_over_base']"
 fmt = ".3f"
+round = "up"
 
 [[n]]
-near = "at 0.961 of MRR@10"
-text = "0.961"
+near = "at 0.960 of MRR@10"
+text = "0.960"
 expr = "J('qps10k_prune_explore')['summary']['df03']['mrr_at_10'] / J('qps10k_prune_explore')['summary']['base']['mrr_at_10']"
 fmt = ".3f"
+round = "down"
 
 [[n]]
-near = "an unscored exploration on one 12.5M shard"
+near = "explorations on one 12.5M shard"
 text = "12.5"
 expr = "J('qps10k_prune_explore')['limit'] / 1e6"
 fmt = ".1f"

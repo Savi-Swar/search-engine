@@ -380,8 +380,8 @@
       <h2>Measured results</h2>
       <p class="meta">
         Loaded from the committed results files in the repository (each table
-        names its file); the same files generate the README tables. Machine:
-        <span id="machine">…</span>.
+        names its file); the same files generate the README tables. Machine,
+        unless a table says otherwise: <span id="machine">…</span>.
       </p>
       <div id="results"><p class="meta">Loading…</p></div>
 
@@ -438,6 +438,18 @@
         const fx = (x, d) => Number(x).toFixed(d);
         const int = (x) => Math.round(x).toLocaleString("en-US");
         const signed = (x, d) => (x >= 0 ? "+" : "") + fx(x, d);
+        // a quality score rounded down, as the README rounds it; float noise
+        // is snapped first (to d + 5 places), so a product that lands just
+        // under a whole number is not floored a whole unit
+        const fdn = (x, d) =>
+          (Math.floor(Number((Number(x) * 10 ** d).toFixed(5))) / 10 ** d).toFixed(d);
+        // where a run happened: its CPU, or the GPU of a Kaggle run
+        const ranOn = (d) => {
+          const m = d.machine || {};
+          if (m.cpu) return m.cpu;
+          const gpu = m.run_env && m.run_env.gpu;
+          return gpu ? `Kaggle ${gpu.split(",")[0].replace("Tesla ", "")}` : "not recorded";
+        };
         const day = (iso) => (iso || "").slice(0, 10);
 
         async function api(path, opts) {
@@ -902,7 +914,8 @@
                   String(a.num_questions),
                   String(a.abstained),
                   String(d.cited_pairs),
-                  fx(d.citation_precision_model_judged, 3),
+                  fdn(d.citation_precision_model_judged, 3),
+                  esc(ranOn(d)),
                 ];
               });
               return (
@@ -914,6 +927,7 @@
                     "Abstained",
                     "Cited pairs",
                     "Precision",
+                    "Ran on",
                   ],
                   rows,
                 ) +

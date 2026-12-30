@@ -343,7 +343,8 @@ def answer_eval() -> str:
         "answer_eval_probe20_3b_judge7b": "3B answers, larger judge",
         "answer_eval_probe20_7b": "20-question probe of the full run's setup",
         "answer_eval_7b": "the full run, self-judged (the answer model judges its own citations); "
-        f"95% interval {ci[0]:.3f} to {ci[1]:.3f}, resampling questions; on a free Kaggle T4 "
+        f"95% interval {dn(ci[0], '.3f')} to {dn(ci[1], '.3f')}, resampling questions; "
+        "on a free Kaggle T4 "
         "from frozen inputs (`machine.run_env`: GPU, commit, model digests)",
     }
     for name, note in notes.items():
@@ -362,12 +363,14 @@ def answer_eval() -> str:
             )
         rows.append(
             f"| {model(r['llm'])} | {model(r['judge'])} | {r['num_questions']} | {r['abstained']} "
-            f"| {r['cited_pairs']} | {r['citation_precision_model_judged']:.3f} | {cal} | {note} |"
+            f"| {r['cited_pairs']} | {dn(r['citation_precision_model_judged'], '.3f')} "
+            f"| {cal} | {note} |"
         )
     src, rj = J("answer_eval_7b"), J("answer_eval_7b_judge_llama8b")
     rows.append(
         f"| {model(src['llm'])} | {model(rj['judge'])} | {src['num_questions']} "
-        f"| {src['abstained']} | {rj['cited_pairs']} | {rj['citation_precision_model_judged']:.3f} "
+        f"| {src['abstained']} | {rj['cited_pairs']} "
+        f"| {dn(rj['citation_precision_model_judged'], '.3f')} "
         f"| not run | the full run's pairs re-judged by a model from another family; same "
         f"verdict as the 7B judge on {rj['agreement_with_source_judge']:.1%} of pairs, but "
         f"Cohen's kappa is {ag['cohen_kappa']:.2f}: of the "
@@ -506,12 +509,12 @@ def judge_validation() -> str:
             c = j[g]
             lo, hi = c["accept_rate_range_if_rates_transfer"]
             verdict = (
-                f"{c['corrected_precision']:.3f}"
+                f"{dn(c['corrected_precision'], '.3f')}"
                 if c["identifiable"]
                 else "not identifiable: the rates do not transfer"
             )
             rows.append(
-                f"| {model(j['judge'])} | {label} | {c['observed_precision']:.3f} "
+                f"| {model(j['judge'])} | {label} | {dn(c['observed_precision'], '.3f')} "
                 f"| {lo:.3f} to {hi:.3f} | {verdict} |"
             )
         # closer sources, judged in a separate run with the same judge
@@ -520,14 +523,14 @@ def judge_validation() -> str:
                 continue
             lo, hi = c["accept_rate_range_if_rates_transfer"]
             verdict = (
-                f"{c['corrected_precision']:.3f} ({c['bootstrap95'][0]:.3f} to "
-                f"{c['bootstrap95'][1]:.3f})"
+                f"{dn(c['corrected_precision'], '.3f')} ({dn(c['bootstrap95'][0], '.3f')} to "
+                f"{dn(c['bootstrap95'][1], '.3f')})"
                 if c["identifiable"]
                 else "not identifiable: the rates do not transfer"
             )
             rows.append(
                 f"| {model(j['judge'])} | {name} (closer source, "
-                f"{c['validation_items']:,} items) | {c['observed_precision']:.3f} "
+                f"{c['validation_items']:,} items) | {dn(c['observed_precision'], '.3f')} "
                 f"| {lo:.3f} to {hi:.3f} | {verdict} |"
             )
     return "\n".join(rows)
@@ -546,9 +549,10 @@ def judge_negatives() -> str:
         sp = j["specificity"]
         lo, hi = j["bootstrap95"]
         rows.append(
-            f"| {model(j['judge'])} | {j['positive_reproduced']:.1%} | {j['accept_rate']:.3f} "
+            f"| {model(j['judge'])} | {j['positive_reproduced']:.1%} "
+            f"| {dn(j['accept_rate'], '.3f')} "
             f"| {sp['retrieved']:.3f} | {sp['neighbour']:.3f} | {sp['random']:.3f} "
-            f"| {j['bound']:.3f} ({lo:.3f} to {hi:.3f}) |"
+            f"| {dn(j['bound'], '.3f')} ({dn(lo, '.3f')} to {dn(hi, '.3f')}) |"
         )
     return "\n".join(rows)
 
@@ -1274,6 +1278,7 @@ SCALE_RUNS = (("index_scale_nq", "NQ"), ("index_scale_msmarco", "MS MARCO passag
 def index_scale() -> str:
     """One row per corpus: what the index is, what building it took and what
     its postings would take packed."""
+    # sizes, seconds, memory and bits are costs: rounded up
     rows = [
         "| Corpus | Passages | Postings (per passage) | Index file, MB "
         "| Postings' share of the file | Add + build + save, s "
@@ -1289,12 +1294,14 @@ def index_scale() -> str:
         width_bits = 8 * p["width_bytes"] / p["postings"]
         rows.append(
             f"| {label} | {ix['docs']:,} | {ix['postings']:,} ({ix['postings_per_doc']:.1f}) "
-            f"| {ix['file_bytes'] / 1e6:,.1f} | {plan['postings_share'] * 100:.1f}% "
-            f"| {b['add_build_save_s']:.1f} "
-            f"| {b['peak_rss_bytes'] / 2**30:.2f} ({b['peak_rss_bytes_per_posting']:.1f}) "
-            f"| {p['doc_bits_per_posting']:.2f} + {p['tf_bits_per_posting']:.2f} "
-            f"+ {width_bits:.2f} = {p['bits_per_posting']:.2f} "
-            f"| {plan['planned_bytes'] / 1e6:,.1f} ({plan['planned_over_current']:.3f}) "
+            f"| {up(ix['file_bytes'] / 1e6, ',.1f')} | {plan['postings_share'] * 100:.1f}% "
+            f"| {up(b['add_build_save_s'], '.1f')} "
+            f"| {up(b['peak_rss_bytes'] / 2**30, '.2f')} "
+            f"({up(b['peak_rss_bytes_per_posting'], '.1f')}) "
+            f"| {up(p['doc_bits_per_posting'], '.2f')} + {up(p['tf_bits_per_posting'], '.2f')} "
+            f"+ {up(width_bits, '.2f')} = {up(p['bits_per_posting'], '.2f')} "
+            f"| {up(plan['planned_bytes'] / 1e6, ',.1f')} "
+            f"({up(plan['planned_over_current'], '.3f')}) "
             f"| {plan['other_share_of_planned'] * 100:.1f}% | {d['machine']['cpu']} |"
         )
     return "\n".join(rows)
@@ -1309,9 +1316,10 @@ def index_scale_quality() -> str:
         f"| BM25, k1 = 0.9, b = 0.4, {exact['queries']:,} dev queries | MRR@10 | Recall@1000 |",
         "|---|---:|---:|",
         f"| Pyserini, published | {ref['rr@10']:.4f} | {ref['recall@1000']:.4f} |",
-        f"| Ours, exact lengths | {exact['mrr@10_trec_ties']:.4f} | {exact['recall@1000']:.4f} |",
-        f"| Ours, Lucene's one-byte norms | {lucene['mrr@10_trec_ties']:.4f} "
-        f"| {lucene['recall@1000']:.4f} |",
+        f"| Ours, exact lengths | {dn(exact['mrr@10_trec_ties'], '.4f')} "
+        f"| {dn(exact['recall@1000'], '.4f')} |",
+        f"| Ours, Lucene's one-byte norms | {dn(lucene['mrr@10_trec_ties'], '.4f')} "
+        f"| {dn(lucene['recall@1000'], '.4f')} |",
     ]
     return "\n".join(rows)
 
@@ -1322,18 +1330,19 @@ def scale_value(claim_id: str, v: Any) -> str:
         return "not scored"
     if isinstance(v, list):
         return " and ".join(scale_value(claim_id, x) for x in v)
+    # costs round up, quality down (the rounding rule in the docstring)
     if "peak" in claim_id and "per_posting" not in claim_id:
-        return f"{v / 2**30:.2f} GiB"
+        return f"{up(v / 2**30, '.2f')} GiB"
     if claim_id.endswith("_file"):
-        return f"{v / 1e9:.2f} GB"
+        return f"{up(v / 1e9, '.2f')} GB"
     if claim_id.endswith("_postings"):
         return f"{v / 1e6:.1f}M"
     if claim_id.endswith("_build_s"):
-        return f"{v:.1f} s"
+        return f"{up(v, '.1f')} s"
     if "mrr" in claim_id or "recall" in claim_id:
-        return f"{v:.4f}"
+        return dn(v, ".4f")
     if "bits" in claim_id or "per_posting" in claim_id:
-        return f"{v:.2f}"
+        return up(v, ".2f")
     return f"{v:.3f}"
 
 
@@ -2328,7 +2337,7 @@ def up(value: float, fmt: str) -> str:
 
 # Measured entries whose fmt rounds a fraction (``.Nf`` or ``.N%``, N >= 0)
 # and that carry no ``round`` direction: this may only fall.
-UNDIRECTED_LIMIT = 782
+UNDIRECTED_LIMIT = 751
 
 
 def undirected(manifest: dict) -> list[dict]:
