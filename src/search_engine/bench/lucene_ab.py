@@ -8,6 +8,12 @@ per-query series in ``<out>_raw.json.gz``, both through ``write_atomic``):
 
 * ``setup``: the Anserini fatjar is fetched and checked against its pinned
   sha256, ``bench/lucene/LuceneTimer.java`` is compiled against it.
+* ``--dataset msmarco-v2 --v2-limit N``: MS MARCO v2's first N passages in
+  file order (``marco_v2_scale``'s reader, each tar member fetched by byte
+  range and deleted once read), and the dev and dev2 queries with a judged
+  passage among them (ids prefixed ``dev:`` and ``dev2:``); with
+  ``--ours-format packed`` ours queries the merged file as built (a raw file
+  of 50M passages would not fit a runner's memory).
 * ``split``: the BEIR corpus is written as ``--files`` JSON-lines files of
   ``{"id", "contents"}`` (contents = ``beir.iter_corpus``'s ``title + " " +
   text``), contiguous in corpus order. Both engines read these files, so the
@@ -369,6 +375,68 @@ def split_corpus(d: Path, files: int, out: Path) -> dict[str, Any]:
     }
 
 
+def split_v2(limit: int, files: int, out: Path, data: Path, judged: set[str]) -> dict[str, Any]:
+    """MS MARCO v2's first ``limit`` passages in file and line order (as
+    marco_v2_scale reads them), as ``files`` contiguous JSON-lines files.
+    Each tar member is fetched by its byte range when reached and deleted
+    once read; ``judged`` is reduced in place to the judged passages seen."""
+    from search_engine.bench import marco_v2_scale as mv
+
+    out.mkdir(parents=True, exist_ok=True)
+    data.mkdir(parents=True, exist_ok=True)
+    table = [m for m in mv.members(mv.TAR_URL) if m["name"].endswith(".gz")]
+    per = -(-limit // files)
+    seen: set[str] = set()
+    counts: dict[str, int] = {}
+    t0 = time.perf_counter()
+
+    def paths():
+        for m in table:
+            dest = mv.fetch_member(mv.TAR_URL, m, data / m["name"])
+            yield dest
+            dest.unlink(missing_ok=True)
+
+    n = 0
+    with contextlib.ExitStack() as stack:
+        handles = [
+            stack.enter_context(open(out / f"docs{i:02d}.jsonl", "w", encoding="utf-8"))
+            for i in range(files)
+        ]
+        for pid, text in mv.iter_passages(paths(), limit, counts):
+            handles[n // per].write(json.dumps({"id": pid, "contents": text}) + "\n")
+            if pid in judged:
+                seen.add(pid)
+            n += 1
+    judged &= seen
+    paths_ = sorted(out.glob("docs*.jsonl"))
+    return {
+        "docs": n,
+        "files": len(paths_),
+        "bytes": sum(p.stat().st_size for p in paths_),
+        "tar_members_read": len(counts),
+        "split_s": time.perf_counter() - t0,
+    }
+
+
+def v2_queries(data: Path) -> tuple[dict[str, str], dict[str, set[str]]]:
+    """dev and dev2 queries and judged passages, query ids prefixed by set."""
+    from search_engine.bench import marco_v2_scale as mv
+
+    queries: dict[str, str] = {}
+    qrels: dict[str, set[str]] = {}
+    data.mkdir(parents=True, exist_ok=True)
+    for name, (qf, rf) in mv.SETS.items():
+        for f in (qf, rf):
+            if not (data / f).exists():
+                urllib.request.urlretrieve(mv.BASE + f, data / (f + ".part"))
+                (data / (f + ".part")).replace(data / f)
+        for qid, text in mv.load_queries(data / qf).items():
+            queries[f"{name}:{qid}"] = text
+        for qid, pids in mv.load_qrels(data / rf).items():
+            qrels[f"{name}:{qid}"] = pids
+    return queries, qrels
+
+
 def read_files(paths: list[Path]):
     for path in paths:
         with open(path, encoding="utf-8") as f:
@@ -583,8 +651,21 @@ def run(args: argparse.Namespace) -> None:
     jar = fetch_jar(Path(args.jar_cache))
     classes = compile_timer(jar, work / "classes")
     r.payload["java"] = java_version()
-    d = download(args.dataset)
-    queries, qrels = judged_queries(d, split_for(args.dataset))
+    v2 = args.dataset == "msmarco-v2"
+    if v2:
+        if not args.v2_limit:
+            raise SystemExit("msmarco-v2 needs --v2-limit")
+        queries, v2_qrels = v2_queries(work / "v2")
+        judged = set().union(*v2_qrels.values())
+        # split first: only queries with a judged passage in the prefix count
+        inputs = work / "input"
+        shutil.rmtree(inputs, ignore_errors=True)
+        r.payload["input"] = split_v2(args.v2_limit, args.files, inputs, work / "v2", judged)
+        queries = {q: t for q, t in queries.items() if v2_qrels.get(q, set()) & judged}
+        qrels = {}
+    else:
+        d = download(args.dataset)
+        queries, qrels = judged_queries(d, split_for(args.dataset))
     qids = list(queries)[: args.limit_queries or None]
     texts = [clean(queries[q]) for q in qids]
     r.payload["queries"] = len(qids)
@@ -592,9 +673,10 @@ def run(args: argparse.Namespace) -> None:
     r.save("setup")
 
     # split
-    inputs = work / "input"
-    shutil.rmtree(inputs, ignore_errors=True)
-    r.payload["input"] = split_corpus(d, args.files, inputs)
+    if not v2:
+        inputs = work / "input"
+        shutil.rmtree(inputs, ignore_errors=True)
+        r.payload["input"] = split_corpus(d, args.files, inputs)
     r.save("split")
 
     # analyzer
@@ -663,19 +745,26 @@ def run(args: argparse.Namespace) -> None:
         "codec": f[6],
         "index_bytes": dir_bytes(lucene_index),
     }
-    t0 = time.perf_counter()
-    ix = InvertedIndex.load(str(ours_packed))
-    ix.unpack()
-    ours_raw = work / "ours.v2"
-    ix.save(str(ours_raw), packed=False)
-    del ix
-    r.payload["convert"] = {"s": time.perf_counter() - t0, "raw_bytes": ours_raw.stat().st_size}
-    ours_packed.unlink()
+    if args.ours_format == "raw":
+        t0 = time.perf_counter()
+        ix = InvertedIndex.load(str(ours_packed))
+        ix.unpack()
+        ours_file = work / "ours.v2"
+        ix.save(str(ours_file), packed=False)
+        del ix
+        r.payload["convert"] = {
+            "s": time.perf_counter() - t0,
+            "raw_bytes": ours_file.stat().st_size,
+        }
+        ours_packed.unlink()
+    else:
+        ours_file = ours_packed
+        r.payload["convert"] = None
     r.save("convert")
 
     # quality (msmarco): the README correction's row, with the fixed norms
     if args.dataset == "msmarco":
-        ixq = InvertedIndex.load(str(ours_raw), k1=K1, b=B)
+        ixq = InvertedIndex.load(str(ours_file), k1=K1, b=B)
         quality = {}
         for norms in (False, True):
             ixq.lucene_norms = norms
@@ -700,7 +789,7 @@ def run(args: argparse.Namespace) -> None:
         "jvm_queries": jvm_cpus,
     }
     lu = Lucene(jar, classes, lucene_index, jvm_cpus)
-    ours = Ours(ours_raw)
+    ours = Ours(ours_file)
     r.payload["lucene_reader"] = {"docs": lu.docs, "segments": lu.segments}
     verdicts = []
     for q in texts:
@@ -768,7 +857,14 @@ def parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("run")
-    p.add_argument("--dataset", required=True)
+    p.add_argument("--dataset", required=True, help="a BEIR name, or msmarco-v2")
+    p.add_argument("--v2-limit", type=int, default=0, help="msmarco-v2: the first N passages")
+    p.add_argument(
+        "--ours-format",
+        choices=("raw", "packed"),
+        default="raw",
+        help="the file our engine queries (raw: converted after the builds, untimed)",
+    )
     p.add_argument("--out", required=True)
     p.add_argument("--out-dir", default=str(RESULTS_DIR))
     p.add_argument("--work", default=str(REPO_ROOT / "data" / "lucene_ab"))
