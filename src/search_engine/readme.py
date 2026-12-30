@@ -13,11 +13,21 @@ Two mechanisms:
   files whose formatted value must equal the text. Targets and definitions
   (``kind = "target"`` or ``"definition"``) are listed with a reason instead of
   an expression, so every number in the README is accounted for.
+
+Rounding (2026-12-30): a number is rounded in the direction unfavourable to
+the engine, never in its favour. An entry says which way with ``round =
+"down"`` (a speed-up, a gain, a quality score, a lower bound) or ``round =
+"up"`` (a cost, a latency, a loss, an "at most" bound); its ``expr`` then gives
+the unrounded value, and the checker rounds it that way at ``fmt``'s precision
+(``directed``). Entries without ``round`` are rounded to nearest by ``format``;
+``UNDIRECTED_LIMIT`` caps how many rounded entries may still lack a direction,
+so the count only falls.
 """
 
 from __future__ import annotations
 
 import argparse
+import decimal
 import json
 import math
 import re
@@ -142,11 +152,15 @@ def splade13() -> str:
     for r in o["datasets"]:
         lo, hi = r["ci95_points"]
         rows.append(
-            f"| {r['dataset']} | {r['queries']:,} | {r['baseline_ndcg@10']:.4f} "
-            f"| {r['candidate_ndcg@10']:.4f} | {r['delta_points']:+.2f} ({lo:+.2f} to {hi:+.2f}) |"
+            f"| {r['dataset']} | {r['queries']:,} | {up(r['baseline_ndcg@10'], '.4f')} "
+            f"| {dn(r['candidate_ndcg@10'], '.4f')} | {dn(r['delta_points'], '+.2f')} "
+            f"({dn(lo, '+.2f')} to {dn(hi, '+.2f')}) |"
         )
     lo, hi = o["mean13_ci95"]
-    rows.append(f"| **mean of 13** | | | | **{o['mean13']:+.2f}** ({lo:+.2f} to {hi:+.2f}) |")
+    rows.append(
+        f"| **mean of 13** | | | | **{dn(o['mean13'], '+.2f')}** "
+        f"({dn(lo, '+.2f')} to {dn(hi, '+.2f')}) |"
+    )
     return "\n".join(rows)
 
 
@@ -158,17 +172,24 @@ def hnsw(name: str) -> str:
         "|---|---:|---:|---:|---:|",
     ]
     for lib in ("ours", "hnswlib"):
+        # ours rounded against itself, the baseline in its favour
+        good, bad = (dn, up) if lib == "ours" else (up, dn)
         for p in h[lib]["points"]:
             q, lat = p["qps"], p["latency_ms"]
             rows.append(
-                f"| {lib} | {p['ef']} | {p['recall@10']:.4f} "
-                f"| {q['median']:,.0f} ({q['min']:,.0f}-{q['max']:,.0f}) "
-                f"| {lat['p50']:.3f} / {lat['p99']:.3f} |"
+                f"| {lib} | {p['ef']} | {good(p['recall@10'], '.4f')} "
+                f"| {good(q['median'], ',.0f')} "
+                f"({good(q['min'], ',.0f')}-{good(q['max'], ',.0f')}) "
+                f"| {bad(lat['p50'], '.3f')} / {bad(lat['p99'], '.3f')} |"
             )
     rows += ["", "| Library | Build s (fresh process) | Peak RSS |", "|---|---:|---:|"]
     for lib in ("ours", "hnswlib"):
         b = h["build"][lib]
-        rows.append(f"| {lib} | {b['build_seconds']:.1f} | {b['peak_rss_bytes'] / 2**30:.2f} GiB |")
+        bad = up if lib == "ours" else dn
+        rows.append(
+            f"| {lib} | {bad(b['build_seconds'], '.1f')} "
+            f"| {bad(b['peak_rss_bytes'] / 2**30, '.2f')} GiB |"
+        )
     return "\n".join(rows)
 
 
@@ -239,9 +260,9 @@ def demo_load_r3() -> str:
             lat, srv, pg = r["external_latency_ms"], r["server_took_ms"], r["paging"]
             flag = "yes" if flags[(run, r["concurrency"])] else "no"
             rows.append(
-                f"| {label} | {r['concurrency']} | {r['qps']:,.0f} "
-                f"| {lat['p50']:.1f} / {lat['p90']:.1f} / {lat['p99']:.1f} "
-                f"| {srv['p99']:.1f} | {pg['swapins']:,} | {pg['swapouts']:,} "
+                f"| {label} | {r['concurrency']} | {dn(r['qps'], ',.0f')} "
+                f"| {up(lat['p50'], '.1f')} / {up(lat['p90'], '.1f')} / {up(lat['p99'], '.1f')} "
+                f"| {up(srv['p99'], '.1f')} | {pg['swapins']:,} | {pg['swapouts']:,} "
                 f"| {pg['pageins'] / 1000:,.0f} | {flag} | {r['errors']} |"
             )
     return "\n".join(rows)
@@ -322,7 +343,8 @@ def answer_eval() -> str:
         "answer_eval_probe20_3b_judge7b": "3B answers, larger judge",
         "answer_eval_probe20_7b": "20-question probe of the full run's setup",
         "answer_eval_7b": "the full run, self-judged (the answer model judges its own citations); "
-        f"95% interval {ci[0]:.3f} to {ci[1]:.3f}, resampling questions; on a free Kaggle T4 "
+        f"95% interval {dn(ci[0], '.3f')} to {dn(ci[1], '.3f')}, resampling questions; "
+        "on a free Kaggle T4 "
         "from frozen inputs (`machine.run_env`: GPU, commit, model digests)",
     }
     for name, note in notes.items():
@@ -341,12 +363,14 @@ def answer_eval() -> str:
             )
         rows.append(
             f"| {model(r['llm'])} | {model(r['judge'])} | {r['num_questions']} | {r['abstained']} "
-            f"| {r['cited_pairs']} | {r['citation_precision_model_judged']:.3f} | {cal} | {note} |"
+            f"| {r['cited_pairs']} | {dn(r['citation_precision_model_judged'], '.3f')} "
+            f"| {cal} | {note} |"
         )
     src, rj = J("answer_eval_7b"), J("answer_eval_7b_judge_llama8b")
     rows.append(
         f"| {model(src['llm'])} | {model(rj['judge'])} | {src['num_questions']} "
-        f"| {src['abstained']} | {rj['cited_pairs']} | {rj['citation_precision_model_judged']:.3f} "
+        f"| {src['abstained']} | {rj['cited_pairs']} "
+        f"| {dn(rj['citation_precision_model_judged'], '.3f')} "
         f"| not run | the full run's pairs re-judged by a model from another family; same "
         f"verdict as the 7B judge on {rj['agreement_with_source_judge']:.1%} of pairs, but "
         f"Cohen's kappa is {ag['cohen_kappa']:.2f}: of the "
@@ -485,12 +509,12 @@ def judge_validation() -> str:
             c = j[g]
             lo, hi = c["accept_rate_range_if_rates_transfer"]
             verdict = (
-                f"{c['corrected_precision']:.3f}"
+                f"{dn(c['corrected_precision'], '.3f')}"
                 if c["identifiable"]
                 else "not identifiable: the rates do not transfer"
             )
             rows.append(
-                f"| {model(j['judge'])} | {label} | {c['observed_precision']:.3f} "
+                f"| {model(j['judge'])} | {label} | {dn(c['observed_precision'], '.3f')} "
                 f"| {lo:.3f} to {hi:.3f} | {verdict} |"
             )
         # closer sources, judged in a separate run with the same judge
@@ -499,14 +523,14 @@ def judge_validation() -> str:
                 continue
             lo, hi = c["accept_rate_range_if_rates_transfer"]
             verdict = (
-                f"{c['corrected_precision']:.3f} ({c['bootstrap95'][0]:.3f} to "
-                f"{c['bootstrap95'][1]:.3f})"
+                f"{dn(c['corrected_precision'], '.3f')} ({dn(c['bootstrap95'][0], '.3f')} to "
+                f"{dn(c['bootstrap95'][1], '.3f')})"
                 if c["identifiable"]
                 else "not identifiable: the rates do not transfer"
             )
             rows.append(
                 f"| {model(j['judge'])} | {name} (closer source, "
-                f"{c['validation_items']:,} items) | {c['observed_precision']:.3f} "
+                f"{c['validation_items']:,} items) | {dn(c['observed_precision'], '.3f')} "
                 f"| {lo:.3f} to {hi:.3f} | {verdict} |"
             )
     return "\n".join(rows)
@@ -525,9 +549,10 @@ def judge_negatives() -> str:
         sp = j["specificity"]
         lo, hi = j["bootstrap95"]
         rows.append(
-            f"| {model(j['judge'])} | {j['positive_reproduced']:.1%} | {j['accept_rate']:.3f} "
+            f"| {model(j['judge'])} | {j['positive_reproduced']:.1%} "
+            f"| {dn(j['accept_rate'], '.3f')} "
             f"| {sp['retrieved']:.3f} | {sp['neighbour']:.3f} | {sp['random']:.3f} "
-            f"| {j['bound']:.3f} ({lo:.3f} to {hi:.3f}) |"
+            f"| {dn(j['bound'], '.3f')} ({dn(lo, '.3f')} to {dn(hi, '.3f')}) |"
         )
     return "\n".join(rows)
 
@@ -1253,6 +1278,7 @@ SCALE_RUNS = (("index_scale_nq", "NQ"), ("index_scale_msmarco", "MS MARCO passag
 def index_scale() -> str:
     """One row per corpus: what the index is, what building it took and what
     its postings would take packed."""
+    # sizes, seconds, memory and bits are costs: rounded up
     rows = [
         "| Corpus | Passages | Postings (per passage) | Index file, MB "
         "| Postings' share of the file | Add + build + save, s "
@@ -1268,12 +1294,14 @@ def index_scale() -> str:
         width_bits = 8 * p["width_bytes"] / p["postings"]
         rows.append(
             f"| {label} | {ix['docs']:,} | {ix['postings']:,} ({ix['postings_per_doc']:.1f}) "
-            f"| {ix['file_bytes'] / 1e6:,.1f} | {plan['postings_share'] * 100:.1f}% "
-            f"| {b['add_build_save_s']:.1f} "
-            f"| {b['peak_rss_bytes'] / 2**30:.2f} ({b['peak_rss_bytes_per_posting']:.1f}) "
-            f"| {p['doc_bits_per_posting']:.2f} + {p['tf_bits_per_posting']:.2f} "
-            f"+ {width_bits:.2f} = {p['bits_per_posting']:.2f} "
-            f"| {plan['planned_bytes'] / 1e6:,.1f} ({plan['planned_over_current']:.3f}) "
+            f"| {up(ix['file_bytes'] / 1e6, ',.1f')} | {plan['postings_share'] * 100:.1f}% "
+            f"| {up(b['add_build_save_s'], '.1f')} "
+            f"| {up(b['peak_rss_bytes'] / 2**30, '.2f')} "
+            f"({up(b['peak_rss_bytes_per_posting'], '.1f')}) "
+            f"| {up(p['doc_bits_per_posting'], '.2f')} + {up(p['tf_bits_per_posting'], '.2f')} "
+            f"+ {up(width_bits, '.2f')} = {up(p['bits_per_posting'], '.2f')} "
+            f"| {up(plan['planned_bytes'] / 1e6, ',.1f')} "
+            f"({up(plan['planned_over_current'], '.3f')}) "
             f"| {plan['other_share_of_planned'] * 100:.1f}% | {d['machine']['cpu']} |"
         )
     return "\n".join(rows)
@@ -1288,9 +1316,10 @@ def index_scale_quality() -> str:
         f"| BM25, k1 = 0.9, b = 0.4, {exact['queries']:,} dev queries | MRR@10 | Recall@1000 |",
         "|---|---:|---:|",
         f"| Pyserini, published | {ref['rr@10']:.4f} | {ref['recall@1000']:.4f} |",
-        f"| Ours, exact lengths | {exact['mrr@10_trec_ties']:.4f} | {exact['recall@1000']:.4f} |",
-        f"| Ours, Lucene's one-byte norms | {lucene['mrr@10_trec_ties']:.4f} "
-        f"| {lucene['recall@1000']:.4f} |",
+        f"| Ours, exact lengths | {dn(exact['mrr@10_trec_ties'], '.4f')} "
+        f"| {dn(exact['recall@1000'], '.4f')} |",
+        f"| Ours, Lucene's one-byte norms | {dn(lucene['mrr@10_trec_ties'], '.4f')} "
+        f"| {dn(lucene['recall@1000'], '.4f')} |",
     ]
     return "\n".join(rows)
 
@@ -1301,18 +1330,19 @@ def scale_value(claim_id: str, v: Any) -> str:
         return "not scored"
     if isinstance(v, list):
         return " and ".join(scale_value(claim_id, x) for x in v)
+    # costs round up, quality down (the rounding rule in the docstring)
     if "peak" in claim_id and "per_posting" not in claim_id:
-        return f"{v / 2**30:.2f} GiB"
+        return f"{up(v / 2**30, '.2f')} GiB"
     if claim_id.endswith("_file"):
-        return f"{v / 1e9:.2f} GB"
+        return f"{up(v / 1e9, '.2f')} GB"
     if claim_id.endswith("_postings"):
         return f"{v / 1e6:.1f}M"
     if claim_id.endswith("_build_s"):
-        return f"{v:.1f} s"
+        return f"{up(v, '.1f')} s"
     if "mrr" in claim_id or "recall" in claim_id:
-        return f"{v:.4f}"
+        return dn(v, ".4f")
     if "bits" in claim_id or "per_posting" in claim_id:
-        return f"{v:.2f}"
+        return up(v, ".2f")
     return f"{v:.3f}"
 
 
@@ -1512,9 +1542,10 @@ def scale_size_rows(runs: tuple[tuple[str, str], ...]) -> str:
         rows.append(
             f"| {label} | {ix['docs']:,} | {postings:,} | {b['parts']} "
             f"| {ix['file_bytes'] / 1e9:.2f} "
-            f"| {b['add_build_save_s']:,.0f} ({b['merge_s']:.0f}) "
-            f"| {b['part_peak_rss_bytes'] / gib:.2f} | {b['merge_anon_peak_bytes'] / gib:.2f} "
-            f"| {b['peak_rss_bytes'] / gib:.2f} | {ms:.1f} | {r['machine']['cpu']} |"
+            f"| {up(b['add_build_save_s'], ',.0f')} ({up(b['merge_s'], '.0f')}) "
+            f"| {up(b['part_peak_rss_bytes'] / gib, '.2f')} "
+            f"| {up(b['merge_anon_peak_bytes'] / gib, '.2f')} "
+            f"| {up(b['peak_rss_bytes'] / gib, '.2f')} | {up(ms, '.1f')} | {r['machine']['cpu']} |"
         )
     return "\n".join(rows)
 
@@ -1554,8 +1585,8 @@ def marco_v2_quality() -> str:
         )
         rows.append(
             f"| Ours, first {J('marco_v2_scale')['index']['docs']:,} passages, {s} queries "
-            f"judged in them | {r[s]['kept']:,} | {r[s]['rr100']:.4f} | {r[s]['r100']:.4f} "
-            f"| {r[s]['r1000']:.4f} |"
+            f"judged in them | {r[s]['kept']:,} | {dn(r[s]['rr100'], '.4f')} "
+            f"| {dn(r[s]['r100'], '.4f')} | {dn(r[s]['r1000'], '.4f')} |"
         )
     return "\n".join(rows)
 
@@ -1584,8 +1615,8 @@ def marco_v2_full_quality() -> str:
             f"| {ref[s]['r100']:.4f} | {ref[s]['r1000']:.4f} |"
         )
         rows.append(
-            f"| Ours, {docs:,} passages, {s} | {r[s]['kept']:,} | {r[s]['rr100']:.4f} "
-            f"| {r[s]['r100']:.4f} | {r[s]['r1000']:.4f} |"
+            f"| Ours, {docs:,} passages, {s} | {r[s]['kept']:,} | {dn(r[s]['rr100'], '.4f')} "
+            f"| {dn(r[s]['r100'], '.4f')} | {dn(r[s]['r1000'], '.4f')} |"
         )
     return "\n".join(rows)
 
@@ -1600,7 +1631,7 @@ def wiki_scale_quality() -> str:
             "| Top-20 accuracy | Top-100 accuracy |",
             "|---|---:|---:|",
             f"| Pyserini, published | {ref['top20']:.4f} | {ref['top100']:.4f} |",
-            f"| Ours, exact lengths | {r['top20']:.4f} | {r['top100']:.4f} |",
+            f"| Ours, exact lengths | {dn(r['top20'], '.4f')} | {dn(r['top100'], '.4f')} |",
         ]
     )
 
@@ -1618,12 +1649,14 @@ def scale_claim_rows(
             shown = "not measured"
         elif isinstance(v, int) or c["id"] == "postings":
             shown = f"{v:,.0f}"
-        elif c["id"] in five_places:
-            shown = f"{v:.5f}"
+        elif c["id"] in five_places:  # quality: rounded down
+            shown = dn(v, ".5f")
         elif c["id"] in four_places:
-            shown = f"{v:.4f}"
-        elif c["id"] == "build_s":
-            shown = f"{v:,.0f}"
+            shown = dn(v, ".4f")
+        elif c["id"] == "build_s":  # time: rounded up
+            shown = up(v, ",.0f")
+        elif "peak" in c["id"] or "gib" in c["id"] or c["id"].startswith("query_ms"):
+            shown = up(v, ".2f")  # memory and latency: rounded up
         else:
             shown = f"{v:.2f}"
         held = {True: "yes", False: "**no**", None: "not scored"}[c["held"]]
@@ -1872,12 +1905,14 @@ def shard_hosts() -> str:
     ):
         x, l4 = a[arm], ld[arm]["4"]
         rows.append(
-            f"| {label} | {x['p50_ms']:.2f} ms | {x['p99_ms']:.1f} ms | {x['p99.9_ms']:.1f} ms "
-            f"| {l4['qps']:.0f} | {l4['p99_ms']:.1f} ms |"
+            f"| {label} | {up(x['p50_ms'], '.2f')} ms | {up(x['p99_ms'], '.1f')} ms "
+            f"| {up(x['p99.9_ms'], '.1f')} ms | {dn(l4['qps'], '.0f')} "
+            f"| {up(l4['p99_ms'], '.1f')} ms |"
         )
     rows.append(
         f"| S1R net of the tunnel ({s['slowest_tunnel_pingpong_p50_ms']:.2f} ms) | - "
-        f"| {s['s1r_net_p99_ms']:.1f} ms | - | - | {s['s1r_loaded_net_p99_ms']:.1f} ms |"
+        f"| {up(s['s1r_net_p99_ms'], '.1f')} ms | - | - "
+        f"| {up(s['s1r_loaded_net_p99_ms'], '.1f')} ms |"
     )
     return "\n".join(rows)
 
@@ -2267,6 +2302,55 @@ SAFE = {
 }
 
 
+def directed(value: float, fmt: str, way: str) -> str:
+    """``value`` rounded down or up (``way``) at ``fmt``'s precision, then
+    formatted: ``.Nf`` keeps N decimals, ``.N%`` N decimals of the percentage,
+    ``d`` and ``,`` (no precision) whole numbers. The value is first rounded to
+    10 decimals, so float noise (0.1 + 0.2, 1.0500000000000003) is not rounded
+    up a whole display unit."""
+    if way not in ("down", "up"):
+        raise ValueError(f"round must be 'down' or 'up', not {way!r}")
+    m = re.search(r"\.(\d+)([f%])", fmt)
+    places = int(m.group(1)) if m else 0
+    pct = bool(m) and m.group(2) == "%"
+    d = decimal.Decimal(repr(float(value))) * (100 if pct else 1)
+    # float noise first: 1.0500000000000003 is 1.05, not a value to round up
+    d = d.quantize(decimal.Decimal("1e-10"), rounding=decimal.ROUND_HALF_EVEN)
+    mode = decimal.ROUND_FLOOR if way == "down" else decimal.ROUND_CEILING
+    q = d.quantize(decimal.Decimal(1).scaleb(-places), rounding=mode)
+    if pct:
+        q = q / 100
+    if not m:
+        return format(int(q), fmt)
+    return format(float(q), fmt)
+
+
+def dn(value: float, fmt: str) -> str:
+    """A gain, speed or score in a generated table: rounded down."""
+    return directed(value, fmt, "down")
+
+
+def up(value: float, fmt: str) -> str:
+    """A cost, latency, loss or memory figure in a generated table: rounded up."""
+    return directed(value, fmt, "up")
+
+
+# Measured entries whose fmt rounds a fraction (``.Nf`` or ``.N%``, N >= 0)
+# and that carry no ``round`` direction: this may only fall.
+UNDIRECTED_LIMIT = 751
+
+
+def undirected(manifest: dict) -> list[dict]:
+    """Measured entries that round a fraction to nearest, with no direction."""
+    return [
+        e
+        for e in manifest.get("n", [])
+        if e.get("kind", "measured") == "measured"
+        and "round" not in e
+        and re.search(r"\.\d+[f%]", e.get("fmt", ""))
+    ]
+
+
 def check_numbers(text: str, manifest: dict) -> list[str]:
     """Problems with README prose numbers: unmapped, ambiguous or mismatched."""
     problems: list[str] = []
@@ -2292,13 +2376,22 @@ def check_numbers(text: str, manifest: dict) -> list[str]:
         try:
             # Globals, not locals, so names resolve inside comprehensions.
             value = eval(e["expr"], {"__builtins__": {}, **SAFE})
-            shown = format(value, e.get("fmt", ""))
+            if "round" in e:
+                shown = directed(value, e.get("fmt", ""), e["round"])
+            else:
+                shown = format(value, e.get("fmt", ""))
         except Exception as exc:
             problems.append(f"{t!r} near {near!r}: expr failed: {exc}")
             continue
         if shown != t:
             problems.append(f"{t!r} near {near!r}: results give {shown!r}")
         covered.update(range(pos, pos + len(t)))
+    n_undirected = len(undirected(manifest))
+    if n_undirected > UNDIRECTED_LIMIT:
+        problems.append(
+            f"{n_undirected} rounded entries have no round direction"
+            f" (limit {UNDIRECTED_LIMIT}): give new entries round = 'down' or 'up'"
+        )
     for off, tok in number_tokens(text):
         if off not in covered:
             line = text.count("\n", 0, off) + 1
