@@ -2467,6 +2467,192 @@ mod tests {
         assert_eq!(dot_k(Kernel::Portable, &a, &b).to_bits(), want.to_bits());
     }
 
+    /// The x86 kernels' summation orders written out in scalar code, one
+    /// rounding per step as the vector code rounds (`mul_add` is the fused
+    /// multiply-add). `squared` takes the difference first, as the l2
+    /// kernels do.
+    fn term(squared: bool, x: f32, y: f32, acc: f32) -> f32 {
+        if squared {
+            let d = x - y;
+            d.mul_add(d, acc)
+        } else {
+            x.mul_add(y, acc)
+        }
+    }
+
+    fn tail(squared: bool, a: &[f32], b: &[f32], mut s: f32) -> f32 {
+        for (x, y) in a.iter().zip(b) {
+            s += if squared { (x - y) * (x - y) } else { x * y };
+        }
+        s
+    }
+
+    /// `hsum256` and `_mm512_reduce_add_ps` both end the same way: the
+    /// low half of four lanes plus the high half, then lane 0 + lane 1.
+    fn sum4(v: [f32; 4]) -> f32 {
+        (v[0] + v[2]) + (v[1] + v[3])
+    }
+
+    /// `dot_avx2` / `l2_avx2`: four 8-lane accumulators over 32-value
+    /// blocks, then 8-value blocks into the first, the accumulators added
+    /// (0 + 1) + (2 + 3), `hsum256` (low 4 lanes + high 4, then `sum4`),
+    /// then the tail one by one.
+    fn emulate_avx2(squared: bool, a: &[f32], b: &[f32]) -> f32 {
+        let n = a.len().min(b.len());
+        let mut acc = [[0f32; 8]; 4];
+        let mut i = 0;
+        while i + 32 <= n {
+            for (j, lanes) in acc.iter_mut().enumerate() {
+                for (l, v) in lanes.iter_mut().enumerate() {
+                    *v = term(squared, a[i + 8 * j + l], b[i + 8 * j + l], *v);
+                }
+            }
+            i += 32;
+        }
+        while i + 8 <= n {
+            for (l, v) in acc[0].iter_mut().enumerate() {
+                *v = term(squared, a[i + l], b[i + l], *v);
+            }
+            i += 8;
+        }
+        let v: [f32; 8] =
+            std::array::from_fn(|l| (acc[0][l] + acc[1][l]) + (acc[2][l] + acc[3][l]));
+        let s = sum4(std::array::from_fn(|l| v[l] + v[l + 4]));
+        tail(squared, &a[i..n], &b[i..n], s)
+    }
+
+    /// `dot_avx512` / `l2_avx512`: two 16-lane accumulators over 32-value
+    /// blocks, one more 16-value block into the first, the two added, then
+    /// `_mm512_reduce_add_ps` (lanes k + k+8, then k + k+4, then `sum4`),
+    /// then the tail one by one.
+    fn emulate_avx512(squared: bool, a: &[f32], b: &[f32]) -> f32 {
+        let n = a.len().min(b.len());
+        let (mut acc0, mut acc1) = ([0f32; 16], [0f32; 16]);
+        let mut i = 0;
+        while i + 32 <= n {
+            for l in 0..16 {
+                acc0[l] = term(squared, a[i + l], b[i + l], acc0[l]);
+                acc1[l] = term(squared, a[i + 16 + l], b[i + 16 + l], acc1[l]);
+            }
+            i += 32;
+        }
+        if i + 16 <= n {
+            for (l, v) in acc0.iter_mut().enumerate() {
+                *v = term(squared, a[i + l], b[i + l], *v);
+            }
+            i += 16;
+        }
+        let v: [f32; 16] = std::array::from_fn(|l| acc0[l] + acc1[l]);
+        let h: [f32; 8] = std::array::from_fn(|l| v[l] + v[l + 8]);
+        let s = sum4(std::array::from_fn(|l| h[l] + h[l + 4]));
+        tail(squared, &a[i..n], &b[i..n], s)
+    }
+
+    /// Inputs whose sum depends on the order: lengths across every block
+    /// edge, values of mixed sign and size.
+    fn order_inputs() -> Vec<(Vec<f32>, Vec<f32>)> {
+        let mut rng = rand::rngs::StdRng::seed_from_u64(31);
+        let mut lens: Vec<usize> = (0..=100).collect();
+        lens.extend([127, 128, 129, 255, 256, 257, 384, 768, 1000, 1536]);
+        lens.into_iter()
+            .map(|n| {
+                let mut v = || -> Vec<f32> {
+                    (0..n)
+                        .map(|_| (rng.random::<f32>() - 0.5) * 10f32.powi(rng.random_range(-3..4)))
+                        .collect()
+                };
+                (v(), v())
+            })
+            .collect()
+    }
+
+    /// The emulations tell the kernels apart: on these inputs each order
+    /// gives other bits than the others somewhere, so a dispatch arm that
+    /// runs the wrong kernel fails the test below on any x86 CPU that has
+    /// the kernel it should run.
+    #[test]
+    fn the_kernel_orders_differ_on_the_test_inputs() {
+        let ins = order_inputs();
+        for squared in [false, true] {
+            let portable = |a: &[f32], b: &[f32]| {
+                if squared {
+                    l2_portable(a, b)
+                } else {
+                    dot_portable(a, b)
+                }
+            };
+            let differ = |f: &dyn Fn(&[f32], &[f32]) -> f32, g: &dyn Fn(&[f32], &[f32]) -> f32| {
+                ins.iter()
+                    .filter(|(a, b)| f(a, b).to_bits() != g(a, b).to_bits())
+                    .count()
+            };
+            let avx2 = |a: &[f32], b: &[f32]| emulate_avx2(squared, a, b);
+            let avx512 = |a: &[f32], b: &[f32]| emulate_avx512(squared, a, b);
+            assert!(differ(&avx2, &avx512) >= 20, "squared {squared}");
+            assert!(differ(&avx2, &portable) >= 20, "squared {squared}");
+            assert!(differ(&avx512, &portable) >= 20, "squared {squared}");
+        }
+    }
+
+    /// Each x86 kernel this CPU has, reached through the dispatch
+    /// (`dot_k` / `l2_k`), sums in its own order to the bit.
+    #[test]
+    fn every_x86_kernel_sums_in_its_own_order() {
+        let ins = order_inputs();
+        for k in Kernel::available() {
+            let emulate: fn(bool, &[f32], &[f32]) -> f32 = match k {
+                Kernel::Portable => continue,
+                Kernel::Avx2 => emulate_avx2,
+                Kernel::Avx512 => emulate_avx512,
+            };
+            for (a, b) in &ins {
+                let n = a.len();
+                assert_eq!(
+                    dot_k(k, a, b).to_bits(),
+                    emulate(false, a, b).to_bits(),
+                    "{k:?} dot n {n}"
+                );
+                assert_eq!(
+                    l2_k(k, a, b).to_bits(),
+                    emulate(true, a, b).to_bits(),
+                    "{k:?} l2 n {n}"
+                );
+            }
+        }
+    }
+
+    /// On Linux the kernels offered are exactly what /proc/cpuinfo says the
+    /// CPU has (Miri has no /proc and reports only the features it was
+    /// built with).
+    #[cfg(all(target_os = "linux", target_arch = "x86_64", not(miri)))]
+    #[test]
+    fn the_kernels_offered_match_the_cpu_flags() {
+        let info = std::fs::read_to_string("/proc/cpuinfo").unwrap();
+        let flags: std::collections::HashSet<&str> = info
+            .lines()
+            .find(|l| l.starts_with("flags"))
+            .and_then(|l| l.split_once(':'))
+            .unwrap()
+            .1
+            .split_whitespace()
+            .collect();
+        let mut want = vec![Kernel::Portable];
+        if flags.contains("avx2") && flags.contains("fma") {
+            want.push(Kernel::Avx2);
+        }
+        if flags.contains("avx512f") {
+            want.push(Kernel::Avx512);
+        }
+        assert_eq!(
+            Kernel::available(),
+            want,
+            "flags avx2 {} fma {} avx512f {}",
+            flags.contains("avx2"),
+            flags.contains("fma"),
+            flags.contains("avx512f")
+        );
+    }
+
     #[test]
     fn a_named_kernel_is_used_only_if_the_cpu_has_it() {
         let avail = Kernel::available();
