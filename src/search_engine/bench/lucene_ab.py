@@ -20,14 +20,23 @@ per-query series in ``<out>_raw.json.gz``, both through ``write_atomic``):
   each build their files as packed parts (``parts.write_parts``), then
   ``InvertedIndex.merge_files`` over every part in order, wall time from the
   first worker's start to the merged file. Both end with a searchable index on
-  local disk. Each build deletes the previous one of its engine first.
+  local disk. Each build deletes the previous one of its engine first. No build
+  is pinned: both see every vCPU; the process pins itself (``--cpu``) only
+  after the builds, for the queries.
 * ``optimize``: the last Anserini index is force-merged to one segment
   (``LuceneTimer merge``, the codec it was written with), as ``-optimize``
   would; timed and reported apart from the build.
 * ``convert``: our last (packed) file is rewritten raw (``unpack`` + ``save``),
   timed and reported apart; the queries run on the raw file, our faster format.
+* ``analyzer``: every document and query run through Lucene's analyzer
+  (``LuceneTimer analyze``) and ours; the ids of documents whose token
+  streams differ, and the terms whose document frequency can differ (a token
+  one side has more of in some document), are kept for ``rank``.
 * ``rank``: every query's top ``k`` from both engines (warm, untimed),
-  compared by ``compare_hits``.
+  compared by ``compare_hits``; each query that is not identical with
+  agreeing scores is checked by ``attribute``: it is attributed to the
+  analyzers when a document in either list has a differing token stream or
+  a query term's document frequency can differ.
 * ``warm``: untimed passes of every query on each engine, ``--warm`` passes
   or as many as it takes to run ``--warm-min`` queries on each (the JIT's
   warm-up on a small query set), whichever is more (``warm_passes``).
@@ -164,6 +173,94 @@ def ranking_summary(verdicts: list[dict[str, Any]]) -> dict[str, Any]:
         "score_not_ok": sum(not x["score_ok"] for x in verdicts),
         "max_rel": max((x["max_rel"] for x in verdicts), default=0.0),
     }
+
+
+def attribute(
+    lucene: list[tuple[str, float]],
+    ours: list[tuple[str, float]],
+    query_terms: list[str],
+    diff_docs: set[str],
+    diff_terms: set[str],
+) -> dict[str, Any]:
+    """Why a query's two lists may disagree: documents in either list whose
+    token streams differ, and query terms whose document frequency can
+    differ. ``attributed`` when either is non-empty."""
+    docs = sorted(({d for d, _ in lucene} | {d for d, _ in ours}) & diff_docs)
+    terms = sorted(set(query_terms) & diff_terms)
+    return {"docs": docs, "terms": terms, "attributed": bool(docs or terms)}
+
+
+def attribution_summary(verdicts: list[dict[str, Any]]) -> dict[str, Any]:
+    flagged = [v for v in verdicts if v["verdict"] != "identical" or not v["score_ok"]]
+    unexplained = [v for v in flagged if v["verdict"] == "mismatch" or not v["score_ok"]]
+    return {
+        "flagged": len(flagged),
+        "mismatch_or_score": len(unexplained),
+        "attributed": sum(v["why"]["attributed"] for v in unexplained),
+        "not_attributed": sum(not v["why"]["attributed"] for v in unexplained),
+    }
+
+
+def compare_analyzers(
+    jar: Path, classes: Path, items, analyze_ours
+) -> tuple[dict[str, Any], set[str], set[str]]:
+    """``items`` yields (id, text). Lucene's tokens come from one JVM fed on
+    a thread, so neither pipe fills."""
+    import collections
+    import threading
+
+    proc = subprocess.Popen(
+        [java_bin("java"), "-cp", f"{jar}{os.pathsep}{classes}", "LuceneTimer", "analyze"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        bufsize=1 << 16,
+    )
+    ids: list[str] = []
+    texts: list[str] = []
+    lock = threading.Condition()
+
+    def feed():
+        for doc_id, text in items:
+            line = " ".join(text.split())
+            with lock:
+                ids.append(doc_id)
+                texts.append(line)
+            proc.stdin.write(line + "\n")
+        proc.stdin.close()
+
+    writer = threading.Thread(target=feed, daemon=True)
+    writer.start()
+    n = 0
+    diff_docs: set[str] = set()
+    only_l: collections.Counter = collections.Counter()
+    only_o: collections.Counter = collections.Counter()
+    lens: collections.Counter = collections.Counter()
+    for out in proc.stdout:
+        with lock:
+            doc_id, text = ids[n], texts[n]
+            ids[n] = texts[n] = None  # type: ignore[call-overload]
+        n += 1
+        lt = [x for x in out.rstrip("\n").split("\u0001") if x]
+        ot = analyze_ours(text)
+        if lt != ot:
+            diff_docs.add(doc_id)
+            lens[len(lt) - len(ot)] += 1
+            cl, co = collections.Counter(lt), collections.Counter(ot)
+            only_l.update((cl - co).elements())
+            only_o.update((co - cl).elements())
+    writer.join()
+    if proc.wait() != 0 or n != len(ids):
+        raise SystemExit(f"LuceneTimer analyze failed after {n} of {len(ids)} lines")
+    summary = {
+        "n": n,
+        "differ": len(diff_docs),
+        "length_lucene_minus_ours": sorted(lens.items()),
+        "only_lucene_top": only_l.most_common(30),
+        "only_ours_top": only_o.most_common(30),
+    }
+    return summary, diff_docs, set(only_l) | set(only_o)
 
 
 # ---------------------------------------------------------------- timing summary
@@ -470,8 +567,7 @@ def run(args: argparse.Namespace) -> None:
     work = Path(args.work)
     work.mkdir(parents=True, exist_ok=True)
     r = Run(args.out, Path(args.out_dir))
-    if args.cpu is not None and hasattr(os, "sched_setaffinity"):
-        os.sched_setaffinity(0, {int(args.cpu)})
+    all_cpus = sorted(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else None
     jvm_cpus = None if args.cpu is None else ",".join(x for x in (args.cpu, args.jvm_cpu) if x)
     r.payload = {
         "config": {k: v for k, v in vars(args).items() if k != "func"},
@@ -501,14 +597,35 @@ def run(args: argparse.Namespace) -> None:
     r.payload["input"] = split_corpus(d, args.files, inputs)
     r.save("split")
 
+    # analyzer
+    from search_engine import analyze
+
+    t0 = time.perf_counter()
+    docs_summary, diff_docs, diff_terms = compare_analyzers(
+        jar, classes, read_files(sorted(inputs.glob("docs*.jsonl"))), analyze
+    )
+    q_summary, diff_queries, _ = compare_analyzers(
+        jar, classes, zip(qids, texts, strict=True), analyze
+    )
+    r.payload["analyzer"] = {
+        "docs": docs_summary,
+        "queries": q_summary,
+        "s": time.perf_counter() - t0,
+    }
+    r.raw["analyzer_diff_docs"] = sorted(diff_docs)
+    r.raw["analyzer_diff_queries"] = sorted(diff_queries)
+    r.save("analyzer")
+
     # build
     lucene_index, ours_packed = work / "lucene.idx", work / "ours.v3"
     builds = []
     for arm in args.build_order.split():
         engine, threads = arm[0], int(arm[1:])
-        cpus = None if threads != 1 or args.cpu is None else args.cpu
+        # no build is pinned: both engines see every vCPU and differ only in
+        # their thread (worker) count; the JVM's collector and compiler threads
+        # are part of Anserini's build as it ships
         if engine == "A":
-            b = build_anserini(jar, inputs, lucene_index, threads, cpus)
+            b = build_anserini(jar, inputs, lucene_index, threads, None)
         else:
             b = build_ours(inputs, ours_packed, threads, args.part_docs)
         builds.append({"arm": arm, **b})
@@ -572,7 +689,16 @@ def run(args: argparse.Namespace) -> None:
         r.payload["quality"] = quality
         r.save("quality")
 
-    # rank, warm
+    # rank, warm: only now is this process pinned (the builds' children
+    # inherit this process's affinity, so pinning earlier put every build
+    # thread on one vCPU)
+    if args.cpu is not None and hasattr(os, "sched_setaffinity"):
+        os.sched_setaffinity(0, {int(args.cpu)})
+    r.payload["affinity"] = {
+        "builds": all_cpus,
+        "ours_queries": sorted(os.sched_getaffinity(0)) if all_cpus is not None else None,
+        "jvm_queries": jvm_cpus,
+    }
     lu = Lucene(jar, classes, lucene_index, jvm_cpus)
     ours = Ours(ours_raw)
     r.payload["lucene_reader"] = {"docs": lu.docs, "segments": lu.segments}
@@ -580,8 +706,13 @@ def run(args: argparse.Namespace) -> None:
     for q in texts:
         _, lh = lu.search(q, args.k)
         oh = [(dd, s / (K1 + 1)) for dd, s in ours.hits(q, args.k)]
-        verdicts.append(compare_hits(lh, oh, args.k))
+        v = compare_hits(lh, oh, args.k)
+        if v["verdict"] != "identical" or not v["score_ok"]:
+            v["why"] = attribute(lh, oh, analyze(q), diff_docs, diff_terms)
+            v["lucene"], v["ours"] = lh, oh  # ids and scores only, no text
+        verdicts.append(v)
     r.payload["ranking"] = ranking_summary(verdicts)
+    r.payload["ranking"]["analyzer"] = attribution_summary(verdicts)
     r.raw["verdicts"] = verdicts
     r.save("rank")
     r.payload["warm_passes"] = warm_passes(len(texts), args.warm, args.warm_min)

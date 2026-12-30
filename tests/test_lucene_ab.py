@@ -1,6 +1,8 @@
 """The Lucene comparison's ranking verdicts and timing summaries."""
 
+import shutil
 import statistics
+from pathlib import Path
 
 import pytest
 
@@ -108,3 +110,47 @@ def test_the_pinned_jar_is_anserini_2_4_0():
     assert la.ANSERINI["version"] == "2.4.0" and la.ANSERINI["lucene"] == "10.5.0"
     assert la.ANSERINI["url"].endswith("anserini-2.4.0-fatjar.jar")
     assert len(la.ANSERINI["sha256"]) == 64
+
+
+def test_attribute_names_differing_documents_and_terms():
+    a = hits(("a", 3.0), ("b", 2.0))
+    b = hits(("a", 3.0), ("c", 2.0))
+    why = la.attribute(a, b, ["istanbul", "visit"], {"c", "z"}, {"istanbul"})
+    assert why == {"docs": ["c"], "terms": ["istanbul"], "attributed": True}
+    assert la.attribute(a, b, ["visit"], {"z"}, set())["attributed"] is False
+
+
+def test_attribution_summary_counts_only_mismatches_and_score_gaps():
+    vs = [
+        {"verdict": "identical", "score_ok": True},
+        {"verdict": "tie_only", "score_ok": True, "why": {"attributed": False}},
+        {"verdict": "mismatch", "score_ok": True, "why": {"attributed": True}},
+        {"verdict": "identical", "score_ok": False, "why": {"attributed": False}},
+    ]
+    s = la.attribution_summary(vs)
+    assert s == {"flagged": 3, "mismatch_or_score": 2, "attributed": 1, "not_attributed": 1}
+
+
+def test_compare_analyzers_against_lucene(tmp_path):
+    cache = Path.home() / "Projects" / ".cache" / "anserini"
+    jars = list(cache.glob("anserini-2.4.0-fatjar.jar"))
+    if not jars:
+        pytest.skip("no Anserini jar here")
+    if shutil.which(la.java_bin("javac")) is None:
+        pytest.skip("no javac")
+    jar = jars[0]
+    classes = la.compile_timer(jar, tmp_path / "classes")
+    items = [
+        ("1", "Visit Istanbul today"),
+        ("2", "plain words only"),
+        ("3", "a trademark\u2122 sign"),
+    ]
+    summary, docs, terms = la.compare_analyzers(jar, classes, iter(items), la_analyze())
+    assert summary["n"] == 3 and "2" not in docs and "3" in docs
+    assert "\u2122" in terms
+
+
+def la_analyze():
+    from search_engine import analyze
+
+    return analyze

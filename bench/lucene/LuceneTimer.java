@@ -2,6 +2,7 @@
 //
 // java -cp anserini-fatjar.jar:. LuceneTimer INDEX K1 B
 // java -cp anserini-fatjar.jar:. LuceneTimer merge INDEX   (forceMerge(1), timed)
+// java -cp anserini-fatjar.jar:. LuceneTimer analyze       (stdin lines -> tokens joined by U+0001)
 //
 // Reads requests on stdin, one per line, and answers each on one stdout line:
 //   "q <k> <query text>"  ->  "<ns> <cpu_ns> <id>:<score bits hex> ..."
@@ -60,7 +61,40 @@ public final class LuceneTimer {
     System.out.println("merged " + ms + " segments " + before + " " + after + " codec " + codec.getName());
   }
 
+  // Each stdin line analysed by the analyzer the index and queries use; one
+  // output line per input line, its tokens joined by U+0001.
+  static void analyze() throws Exception {
+    org.apache.lucene.analysis.Analyzer an = DefaultEnglishAnalyzer.newDefaultInstance();
+    BufferedReader in =
+        new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8), 1 << 16);
+    BufferedWriter out =
+        new BufferedWriter(new OutputStreamWriter(System.out, StandardCharsets.UTF_8), 1 << 16);
+    String line;
+    while ((line = in.readLine()) != null) {
+      StringBuilder sb = new StringBuilder();
+      try (org.apache.lucene.analysis.TokenStream ts = an.tokenStream(Constants.CONTENTS, line)) {
+        org.apache.lucene.analysis.tokenattributes.CharTermAttribute term =
+            ts.addAttribute(org.apache.lucene.analysis.tokenattributes.CharTermAttribute.class);
+        ts.reset();
+        boolean first = true;
+        while (ts.incrementToken()) {
+          if (!first) sb.append('\u0001');
+          sb.append(term);
+          first = false;
+        }
+        ts.end();
+      }
+      out.write(sb.toString());
+      out.write('\n');
+    }
+    out.flush();
+  }
+
   public static void main(String[] args) throws Exception {
+    if (args[0].equals("analyze")) {
+      analyze();
+      return;
+    }
     if (args[0].equals("merge")) {
       merge(args[1]);
       return;
