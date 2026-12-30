@@ -89,47 +89,6 @@ fmt = ",.0f"
 round = "up"
 
 [[n]]
-near = "| HNSW against hnswlib on x86 (100,000 vectors"
-text = "100,000"
-expr = "J('hnsw_x86_100000_native')['n']"
-fmt = ",.0f"
-
-[[n]]
-near = "ours reaches 0.76x its queries/s (16,904 against 21,960) at recall@10 0.9849 against 0.9811"
-text = "0.76"
-expr = "[p['qps']['median'] for p in J('hnsw_x86_100000_native')['ours']['points'] if p['ef'] == 40][0] / [p['qps']['median'] for p in J('hnsw_x86_100000_native')['hnswlib']['points'] if p['ef'] == 40][0]"
-fmt = ".2f"
-round = "down"
-
-[[n]]
-near = "ours reaches 0.76x its queries/s (16,904 against 21,960) at recall@10 0.9849 against 0.9811"
-text = "16,904"
-expr = "[p['qps']['median'] for p in J('hnsw_x86_100000_native')['ours']['points'] if p['ef'] == 40][0]"
-fmt = ",.0f"
-round = "down"
-
-[[n]]
-near = "ours reaches 0.76x its queries/s (16,904 against 21,960) at recall@10 0.9849 against 0.9811"
-text = "21,960"
-expr = "[p['qps']['median'] for p in J('hnsw_x86_100000_native')['hnswlib']['points'] if p['ef'] == 40][0]"
-fmt = ",.0f"
-round = "up"
-
-[[n]]
-near = "ours reaches 0.76x its queries/s (16,904 against 21,960) at recall@10 0.9849 against 0.9811"
-text = "0.9849"
-expr = "[p['recall@10'] for p in J('hnsw_x86_100000_native')['ours']['points'] if p['ef'] == 40][0]"
-fmt = ".4f"
-round = "down"
-
-[[n]]
-near = "ours reaches 0.76x its queries/s (16,904 against 21,960) at recall@10 0.9849 against 0.9811"
-text = "0.9811"
-expr = "[p['recall@10'] for p in J('hnsw_x86_100000_native')['hnswlib']['points'] if p['ef'] == 40][0]"
-fmt = ".4f"
-round = "up"
-
-[[n]]
 near = ", 4 vCPUs, AVX-512), on the same 100,000 papers"
 text = "4"
 expr = "J('hnsw_x86_100000_native')['machine']['cores']"
@@ -10506,3 +10465,102 @@ near = "of v2's 987 (`results"
 text = "987"
 expr = "J('answer_v2_1000_outcome')['headline']['llama']['final_sentences']"
 fmt = "d"
+
+[[n]]
+near = "at equal recall (100,000 vectors, four"
+text = "100,000"
+expr = "J('hnsw_x86_eq_1')['setup']['n']"
+fmt = ","
+
+[[n]]
+near = "`AMD EPYC 9V74` (1.130x its"
+text = "1.130"
+# ours over hnswlib's queries/s at matched recall, the model's median: a speed-up of ours, rounded down
+expr = "J('hnsw_x86_eq_outcome')['by_model']['AMD EPYC 9V74 80-Core Processor']['best-pf8-hp']"
+fmt = ".3f"
+round = "down"
+
+[[n]]
+near = "`Xeon Platinum 8573C` (1.009x)"
+text = "1.009"
+# ours over hnswlib's queries/s at matched recall, the model's median: a speed-up of ours, rounded down
+expr = "J('hnsw_x86_eq_outcome')['by_model']['INTEL(R) XEON(R) PLATINUM 8573C']['best-pf8-hp']"
+fmt = ".3f"
+round = "down"
+
+[[n]]
+near = "`Xeon 6975P-C` (0.931x):"
+text = "0.931"
+# ours over hnswlib's queries/s at matched recall, the model's median: a speed-up of ours, rounded down
+expr = "J('hnsw_x86_eq_outcome')['by_model']['Intel(R) Xeon(R) 6975P-C']['best-pf8-hp']"
+fmt = ".3f"
+round = "down"
+
+[[n]]
+near = "re-embedded the same 100,000 papers"
+text = "100,000"
+expr = "J('hnsw_x86_eq_1')['setup']['n']"
+fmt = ","
+
+[[n]]
+near = "`ef` 14 to 113"
+kind = "definition"
+reason = "the prediction's claim efs (hnsw_x86_eq.CLAIM_EFS)"
+
+[[n]]
+near = "Ours ran at 1.130x hnswlib's"
+text = "1.130"
+# ours over hnswlib's queries/s at matched recall, the model's median: a speed-up of ours, rounded down
+expr = "J('hnsw_x86_eq_outcome')['by_model']['AMD EPYC 9V74 80-Core Processor']['best-pf8-hp']"
+fmt = ".3f"
+round = "down"
+
+[[n]]
+near = "9V74`, 1.009x on"
+text = "1.009"
+# ours over hnswlib's queries/s at matched recall, the model's median: a speed-up of ours, rounded down
+expr = "J('hnsw_x86_eq_outcome')['by_model']['INTEL(R) XEON(R) PLATINUM 8573C']['best-pf8-hp']"
+fmt = ".3f"
+round = "down"
+
+[[n]]
+near = "and 0.931x on `Xeon 6975P-C` (two jobs)"
+text = "0.931"
+# ours over hnswlib's queries/s at matched recall, the model's median: a speed-up of ours, rounded down
+expr = "J('hnsw_x86_eq_outcome')['by_model']['Intel(R) Xeon(R) 6975P-C']['best-pf8-hp']"
+fmt = ".3f"
+round = "down"
+
+[[n]]
+near = "at odds of 0.21,"
+text = "0.21"
+expr = "[c['p'] for c in J('hnsw_x86_eq_outcome')['claims'] if c['id'] == 'row'][0]"
+fmt = ".2f"
+
+[[n]]
+near = "P-C`: 6 of 8"
+text = "6"
+expr = "J('hnsw_x86_eq_outcome')['held']"
+fmt = "d"
+
+[[n]]
+near = "`: 6 of 8 claims held"
+text = "8"
+expr = "J('hnsw_x86_eq_outcome')['called']"
+fmt = "d"
+
+[[n]]
+near = "in every job (1.008x to"
+text = "1.008"
+# huge pages' gain over the same code without them: a gain of ours, rounded down
+expr = "min([c for c in J('hnsw_x86_eq_outcome')['claims'] if c['id'] == 'hp_gain'][0]['value'].values())"
+fmt = ".3f"
+round = "down"
+
+[[n]]
+near = "(1.008x to 1.060x)"
+text = "1.060"
+# huge pages' gain, high end: a gain of ours, rounded down
+expr = "max([c for c in J('hnsw_x86_eq_outcome')['claims'] if c['id'] == 'hp_gain'][0]['value'].values())"
+fmt = ".3f"
+round = "down"

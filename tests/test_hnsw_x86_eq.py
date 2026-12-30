@@ -245,3 +245,29 @@ def test_the_outcome_command_scores_the_files_and_keeps_prose(tmp_path):
     assert out["reading"] == "kept" and out["cleared_head"] == HEAD
     assert held(out, f"band:{XEON}") is False  # 1.25 is past the Xeon band
     assert held(out, f"band:{EPYC}") is True
+
+
+SCORED_JOBS = {
+    # sha256 of the four scored jobs' files as downloaded from offload runs
+    # 52657905849, 52657950094, 52657992981 and 52658036141 (2026-12-30)
+    1: "417ae602b116a193",
+    2: "db5cf9f1758e3d48",
+    3: "db308ecca4d51407",
+    4: "bcdf05f36f93b797",
+}
+CLEARED = "fccaa2c417cbcfa6c492e4f3cc9dafbbc7aa72eb"
+
+
+def test_the_committed_outcome_is_the_scored_jobs_rescored(tmp_path):
+    import hashlib
+    import shutil
+
+    results = Path(e.__file__).resolve().parents[3] / "results"
+    for n, prefix in SCORED_JOBS.items():
+        f = results / f"hnsw_x86_eq_{n}.json"
+        assert hashlib.sha256(f.read_bytes()).hexdigest().startswith(prefix)
+        shutil.copy(f, tmp_path / f.name)
+    out = e.outcome(tmp_path, results / "hnsw_x86_eq_prediction.json", CLEARED)
+    committed = json.loads((results / "hnsw_x86_eq_outcome.json").read_text())
+    assert out == committed
+    assert (out["held"], out["called"], out["row_decision"]["met"]) == (6, 8, False)
