@@ -10508,7 +10508,7 @@ expr = "J('answer_v2_1000_outcome')['headline']['llama']['final_sentences']"
 fmt = "d"
 
 [[n]]
-near = "keep lengths under 40 exact where Lucene keeps only those under 24"
+near = "kept lengths under 40 exact where Lucene keeps only those under 24"
 kind = "definition"
 reason = "the old and the correct SmallFloat free-value counts, pinned in crates/searchcore/src/inverted_index.rs (lucene_length_quantisation_matches_smallfloat)"
 
@@ -10521,3 +10521,13 @@ reason = "Lucene's byte4ToInt(intToByte4(167)) and the old encoding's value, pin
 near = "in Anserini 2.4.0's Lucene 10.5.0"
 kind = "definition"
 reason = "versions of the Lucene the decoded-length table was printed by"
+
+[[n]]
+near = "**Correction (2026-12-30): Lucene's length encoding.** Until PR 148,"
+kind = "definition"
+reason = "the date of the correction and the PR that made it"
+
+[[n]]
+near = "before it the headline read \"within 0.3 points\" with a mean gap of -0.04"
+kind = "definition"
+reason = "the superseded headline wording, quoted from main before PR 148 (git history), not a current result"
