@@ -1,5 +1,5 @@
 {
- "written_at": "2026-12-31T08:50Z",
+ "written_at": "2026-12-31T08:35Z",
  "applies_to": "results/lucene_lanes_prediction.json as pushed at d3831ed3f20d83a652a19a28934ac55f29ad160c (byte for byte unchanged)",
  "written_before": "any scored run: no pin tag exists and only unscored smokes and verifier dry runs have used the harness",
  "changes_no_claim": true,
@@ -11,7 +11,7 @@
   },
   {
    "where": "plan.jobs",
-   "text": "As pushed, `lucene_lanes args JOB` printed `--build-order \"A1 O1 ...\"`, and an unquoted $(...) keeps the quote characters and splits the order into words, so the planned command failed in the harness's parser on both jobs (found by Verifier 2's dry run, before any scored run). The harness now takes the order with commas or spaces (lucene_ab.build_order, recorded with spaces, so the config the scorer checks is unchanged) and `args` prints it with commas. The planned command runs as written; tests/test_lucene_lanes.py passes its words through bash."
+   "text": "As pushed, `lucene_lanes args JOB` printed `--build-order \"A1 O1 ...\"`, and an unquoted $(...) keeps the quote characters and splits the order into words, so the planned command failed in the harness's parser on both jobs (found by Verifier 2 running the planned command substitution through the harness's parser, before any scored run). The harness now takes the order with commas or spaces (lucene_ab.build_order, recorded with spaces, so the config the scorer checks is unchanged) and `args` prints it with commas. The planned command runs as written; tests/test_lucene_lanes.py passes its words through bash."
   },
   {
    "where": "plan.reruns",
