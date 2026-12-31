@@ -227,11 +227,14 @@ def test_tolerances_hold_at_equality(monkeypatch):
     assert la.compare_hits([("a", 1.0)], [("a", 0.75 - 2**-20)], 1)["score_ok"] is False
 
 
-def test_lucene_stats_reads_the_avgdl_bits_as_hex(monkeypatch, tmp_path):
+@pytest.mark.parametrize("avgdl", [161.70711, 161.0])
+def test_lucene_stats_reads_the_avgdl_bits_as_hex(monkeypatch, tmp_path, avgdl):
+    """161.0 is 0x43210000, whose hex has no letter, so a decimal read of it
+    would still parse and give another number."""
     import struct
     import subprocess as sp
 
-    bits = struct.unpack("<I", struct.pack("<f", 161.70711))[0]
+    bits = struct.unpack("<I", struct.pack("<f", avgdl))[0]
 
     def fake(cmd, **kw):
         assert cmd[-2:] == ["stats", str(tmp_path)]
@@ -246,7 +249,7 @@ def test_lucene_stats_reads_the_avgdl_bits_as_hex(monkeypatch, tmp_path):
         "avgdl_bits": bits,
         "avgdl": struct.unpack("<f", struct.pack("<I", bits))[0],
     }
-    assert f"{bits:x}" != str(bits)  # a decimal read would differ
+    assert s["avgdl"] == pytest.approx(avgdl, rel=1e-7)
 
 
 def test_a_comma_build_order_is_recorded_with_spaces():
