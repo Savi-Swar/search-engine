@@ -165,6 +165,130 @@ def test_the_command_line_needs_a_cleared_head(monkeypatch):
         mo.main(["norms"])
 
 
-def test_marco_v2_scale_records_its_commit():
-    src = (RESULTS.parent / "src/search_engine/bench/marco_v2_scale.py").read_text()
-    assert "**run_commit()," in src
+class _Stop(Exception):
+    pass
+
+
+def test_marco_v2_scale_records_its_commit(monkeypatch, tmp_path):
+    """The first payload run() keeps carries run_commit()'s keys (called, not
+    grepped: a commented-out line must fail)."""
+    import argparse
+
+    from search_engine.bench import marco_v2_scale as ms
+
+    kept = []
+    commit = {"commit": "c" * 40, "commit_source": "git rev-parse HEAD", "commit_dirty": False}
+    monkeypatch.setattr(ms, "run_commit", lambda: dict(commit))
+    monkeypatch.setattr(ms, "machine", lambda: {"cpu": "test"})
+    monkeypatch.setattr(ms, "disk", lambda watched: {})
+    monkeypatch.setattr(ms, "memory", lambda: {})
+
+    def keep(out, payload):
+        kept.append(copy.deepcopy(payload))
+        raise _Stop
+
+    monkeypatch.setattr(ms, "keep", keep)
+    args = argparse.Namespace(
+        data_root=tmp_path / "data",
+        index_dir=tmp_path / "idx",
+        tar=None,
+        limit=10,
+        part_docs=5,
+        k1=0.9,
+        b=0.4,
+        out="x",
+    )
+    with pytest.raises(_Stop):
+        ms.run(args)
+    assert {k: kept[0][k] for k in commit} == commit
+
+
+def test_an_uppercase_cleared_head_is_refused(prediction, ties):
+    run = hitting(prediction, ties)
+    with pytest.raises(ValueError):
+        norms_validity(prediction, {**run, "commit": "A" * 40}, "A" * 40)
+
+
+def test_reported_values_have_their_signs_counts_and_units(prediction, ties):
+    out = norms_outcome(prediction, hitting(prediction, ties), ties, HEAD)
+    v = out["values"]["lucene_anserini"]
+    for s in ("dev", "dev2"):
+        assert v[s]["mrr100_minus_reference"] == pytest.approx(0.00001, abs=1e-12)
+        assert v[s]["r1000_minus_reference"] == pytest.approx(-0.00001, abs=1e-12)
+    assert out["peak_gib"] == 15.0
+    assert out["build_s"] == 3800.0
+    assert out["cpu"] == "test"
+    old = norms_outcome(prediction, make_run(prediction, ties), ties, HEAD)
+    assert old["held"] == 8 and old["of"] == 12 and len(old["missed"]) == 4
+
+
+# Bounds at equality, with dyadic numbers so no rounding decides the case.
+@pytest.mark.parametrize(
+    ("value", "held"),
+    [(0.625, True), (0.375, True), (0.625 + 2**-20, False), (0.375 - 2**-20, False)],
+)
+def test_near_holds_at_its_tolerance(value, held):
+    c = {
+        "id": "x",
+        "arm": "a",
+        "set": "dev",
+        "metric": "rr100",
+        "test": "near",
+        "reference": 0.5,
+        "tolerance": 0.125,
+    }
+    assert mo.norm_claim_held(c, {"a": {"dev": {"rr100": value}}})[1] is held
+
+
+@pytest.mark.parametrize(
+    ("value", "held"),
+    [(0.625, True), (0.375, True), (0.625 + 2**-20, False), (0.375 - 2**-20, False)],
+)
+def test_near_arm_holds_at_its_tolerance(value, held):
+    c = {
+        "id": "x",
+        "arm": "a",
+        "set": "dev",
+        "metric": "rr100",
+        "test": "near_arm",
+        "near_arm": "b",
+        "tolerance": 0.125,
+    }
+    arms = {"a": {"dev": {"rr100": value}}, "b": {"dev": {"rr100": 0.5}}}
+    assert mo.norm_claim_held(c, arms)[1] is held
+
+
+@pytest.mark.parametrize(
+    ("value", "held"),
+    [(0.625, False), (0.375, False), (0.625 - 2**-20, True), (0.375 + 2**-20, True)],
+)
+def test_rounds_fails_at_its_bound(monkeypatch, value, held):
+    monkeypatch.setattr(mo, "ROUNDS", 0.125)
+    c = {"id": "x", "arm": "a", "set": "dev", "metric": "rr100", "test": "rounds", "reference": 0.5}
+    assert mo.norm_claim_held(c, {"a": {"dev": {"rr100": value}}})[1] is held
+
+
+def test_norms_main_reads_the_tie_run_and_keeps_the_notes(monkeypatch, tmp_path, prediction, ties):
+    run = hitting(prediction, ties)
+    full = copy.deepcopy(ties)
+    for arm in mo.NORM_ARMS:
+        for s in ("dev", "dev2"):
+            full["arms"][arm][s]["rr100"] += 0.25  # a wrong baseline would show
+    files = {
+        "marco_v2_norms_prediction": prediction,
+        "marco_v2_norms": run,
+        "marco_v2_ties": ties,
+        "marco_v2_full": full,
+        "marco_v2_norms_outcome": {"notes": ["hand-written"], "reading": "kept"},
+    }
+    for name, data in files.items():
+        (tmp_path / f"{name}.json").write_text(json.dumps(data))
+    monkeypatch.setattr(mo, "RESULTS", tmp_path)
+    mo.main(["norms", "--cleared-head", HEAD])
+    out = json.loads((tmp_path / "marco_v2_norms_outcome.json").read_text())
+    assert out["notes"] == ["hand-written"] and out["reading"] == "kept"
+    assert out["counts"] is True and out["held"] == 12
+    for arm in mo.NORM_ARMS:
+        for s in ("dev", "dev2"):
+            want = run["arms"][arm][s]["rr100"] - ties["arms"][arm][s]["rr100"]
+            assert out["norm_arms_moved"][arm][s] == want
