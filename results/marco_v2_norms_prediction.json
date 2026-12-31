@@ -1,7 +1,7 @@
 {
- "written_at": "2026-12-30T16:50:00Z",
- "written_before": "the rerun of the whole MS MARCO v2 collection with the arms at a commit carrying PR 148's norm fix (Lucene's SmallFloat keeps lengths under 24 exact, not under 40); no run has searched MS MARCO v2 with the corrected encoding",
- "question": "With Lucene's length encoding as Lucene stores it (PR 148) and Anserini's tie order, does our BM25 over all 138,364,198 MS MARCO v2 passages reproduce Anserini's published MRR@100 and R@1000? The tie run (marco_v2_ties, offload 49647652237) left 0.0001 (dev) and 0.0002 (dev2) of MRR@100 unexplained with the old encoding, which differed from Lucene's for lengths 24 to 39 and above.",
+ "written_at": "2026-12-31T07:12:00Z",
+ "written_before": "the rerun of the whole MS MARCO v2 collection with the arms at a commit carrying PR 148's norm fix (Lucene's SmallFloat keeps lengths up to 40 exact; the old code kept up to 56); no run has searched MS MARCO v2 with the corrected encoding",
+ "question": "With Lucene's length encoding as Lucene stores it (PR 148) and Anserini's tie order, does our BM25 over all 138,364,198 MS MARCO v2 passages reproduce Anserini's published MRR@100 and R@1000? The tie run (marco_v2_ties, offload 49647652237) left 0.0001 (dev) and 0.0002 (dev2) of MRR@100 unexplained with the old encoding, which gave most lengths over 40 a different one-byte length than Lucene's.",
  "reference": {
   "what": "Anserini's BM25 (default, k1 = 0.9, b = 0.4) on the whole 138,364,198-passage collection",
   "dev": {
@@ -173,8 +173,9 @@
  "how_i_got_the_expectations": [
   "The exact arms read no norm, so the fix cannot move them; the tie run's exact_trec repeated the full run to the bit, so repeating it again is the control.",
   "On BEIR the corrected encoding matches Lucene's nDCG@10 to the fourth decimal on six of 13 datasets and moved the mean norm gap from -0.031 to +0.023 points (PR 148). On SciFact our top 10 equals Anserini's as a set on 300 of 300 queries, scores within 1.8e-5. What is left is the analyzer: 27 of SciFact's 5,183 documents give a different token stream (symbol tokens), so an exact match on 138M passages is not expected.",
-  "MS MARCO v2 passages are short: most lengths fall in or near the band 24 to 40 that the old encoding kept exact, so the fix changes more scores here than on most BEIR corpora, in either direction.",
-  "Old encoding: lucene_anserini 0.071811 (dev) and 0.079973 (dev2) against 0.0719 and 0.0802; R@1000 0.57328 and 0.58413 against 0.5733 and 0.5839. dev2's R@1000 is 0.0002 over Anserini's in every arm, exact ones included, so it needs the norms to drop recall, hence 0.3."
+  "MS MARCO v2 passages are short: many lengths fall between 41 and 56, which the old encoding kept exact and Lucene does not, so the fix changes more scores here than on most BEIR corpora, in either direction.",
+  "Old encoding: lucene_anserini 0.071811 (dev) and 0.079973 (dev2) against 0.0719 and 0.0802; R@1000 0.57328 and 0.58413 against 0.5733 and 0.5839. dev2's R@1000 is 0.0002 over Anserini's in every arm, exact ones included, so it needs the norms to drop recall, hence 0.3.",
+  "Since this was first drafted (2026-12-30), the Lucene comparison measured the analyzer directly: 30,745 of the first 3M v2 passages (1.0%) and 130,487 of MS MARCO v1's 8.8M give a different token stream, almost all one or two tokens more in Lucene (symbols such as the registered and copyright signs). That moves avgdl by about 6e-4 relative and every score with it (offload 52874222922 on v1: with Lucene's avgdl our file's disagreements were all token-stream ones). So the norm arms here still carry the analyzer's share, which no claim separates; the 'rounds' claims stay at the odds above."
  ],
  "decision_rules": [
   "exact_trec or exact_anserini failing to repeat the tie run is reported first: then the norm arms are compared with this run's exact arms, not the tie run's.",
@@ -190,6 +191,6 @@
  "limits": [
   "One run on one runner; the metrics are deterministic for a given commit, so the runner's CPU matters only to the build time.",
   "Anserini's figures are published at four decimals; 'rounds' cannot tell a difference under 0.00005.",
-  "The analyzer is a clone of Lucene's EnglishAnalyzer; token streams can differ on symbols, which no claim here separates from the norms."
+  "The analyzer follows Lucene's EnglishAnalyzer but differs on about 1% of v2 passages (pictographic symbols, Thai runs, dotted-I lowercasing) and so on avgdl; no claim here separates that from the norms."
  ]
 }
