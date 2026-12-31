@@ -1,0 +1,142 @@
+{
+  "written_at": "2026-12-30T00:05Z",
+  "written_before": "any scored job. Explorations 5a, 5b and 5c (offload 52641188436, 52641236719, 52641285573 at 41e8336, arms best, best-hp, best-pf8-hp) were running and unread when this was written; whatever they show, they change nothing here.",
+  "row": "HNSW against hnswlib on x86 (README: 'hnswlib is faster: ours reaches 0.77x its queries/s'). The new claim: on one thread, per query, at equal recall, ours is at or above hnswlib on every runner CPU model the scored jobs draw.",
+  "design": {
+    "data": "arxiv_cs 100,000 x 384 (all-MiniLM-L6-v2 vectors re-embedded on each runner's CPU; the id list is checked against the local one), 1,000 queries, k 10, cosine, M 16, ef_construction 200, both libraries built on the runner (hnswlib 0.8.0 from source with -march=native, ours with its run-time kernel pick).",
+    "interleaving": "One process per arm holds both saved indexes for its whole life. At every ef, every query is timed on one thread as ours, hnswlib, hnswlib, ours (single-query calls), in two passes, forward then back. The arms read different big arrays, so they share the process and alternate inside each query.",
+    "equal_recall": "hnsw_x86_ab.recall_matched: for each of our ef points, hnswlib's mean per-query time is interpolated at our recall@10 between its two neighbouring ef points, log time against -log(1 - recall); the ratio is that time over ours (above 1: ours faster). The ef grid is 10, 14, 20, 28, 40, 56, 80, 113, 160, 226 for both; only our points at ef 14 to 113 are claimed (recall about 0.91 to 0.998 in the explorations), and 10 and 226 are there so hnswlib's curve brackets them.",
+    "job_score": "For an arm, the geometric mean of its seven recall-matched ratios at ef 14, 20, 28, 40, 56, 80, 113. A job missing any of the seven for either arm does not count.",
+    "model_score": "A CPU model is the exact string the job records (machine.cpu). Its score is the median of its counting jobs' scores.",
+    "at_or_above": "A model is at or above when its score for the scored arm is at least 1.00. No margin: the point estimate decides. The row holds when every model drawn is at or above.",
+    "arms": {
+      "scored": "best-pf8-hp: the run-time kernel pick, SE_HNSW_PREFETCH=8 (eight lines of each neighbour row ahead), and Hnsw.relocate(huge=True) after load (vectors copied onto an anonymous map advised MADV_HUGEPAGE, layer-0 links collapsed onto 2 MiB pages).",
+      "base": "best: what Hnsw.load serves today (run-time kernel, 2-line prefetch, mapped vectors). Measured beside the scored arm in every job for the hp_gain claim; no row claim reads it."
+    }
+  },
+  "rules": {
+    "claims": {
+      "row": 0.21,
+      "band:AMD EPYC 9V74 80-Core Processor": 0.75,
+      "band:Intel(R) Xeon(R) 6975P-C": 0.7,
+      "hp_gain": 0.75,
+      "recall": 0.95
+    },
+    "p_at_or_above": {
+      "AMD EPYC 9V74 80-Core Processor": 0.95,
+      "AMD EPYC 9V45 96-Core Processor": 0.8,
+      "AMD EPYC 7763 64-Core Processor": 0.65,
+      "Intel(R) Xeon(R) 6975P-C": 0.25,
+      "Intel(R) Xeon(R) 6973P-C": 0.25,
+      "INTEL(R) XEON(R) PLATINUM 8573C": 0.35,
+      "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz": 0.4
+    },
+    "p_other_model": 0.5,
+    "bands": {
+      "AMD EPYC 9V74 80-Core Processor": [
+        1.12,
+        1.5
+      ],
+      "Intel(R) Xeon(R) 6975P-C": [
+        0.85,
+        1.05
+      ]
+    },
+    "scored_arm": "best-pf8-hp",
+    "base_arm": "best",
+    "claim_efs": [
+      14,
+      20,
+      28,
+      40,
+      56,
+      80,
+      113
+    ],
+    "at_or_above": 1.0,
+    "recall_slack": 0.003,
+    "min_counting_jobs": 3,
+    "setup": {
+      "n": 100000,
+      "dim": 384,
+      "queries": 1000,
+      "m": 16,
+      "ef_construction": 200,
+      "efs": [
+        10,
+        14,
+        20,
+        28,
+        40,
+        56,
+        80,
+        113,
+        160,
+        226
+      ],
+      "blocks": 5,
+      "pq_rounds": 2,
+      "kernels": [
+        "best",
+        "best-pf8-hp"
+      ]
+    }
+  },
+  "claims": [
+    {
+      "id": "at_or_above:<model>",
+      "claim": "for every CPU model drawn, its score for best-pf8-hp is at least 1.00",
+      "p": "by model, rules.p_at_or_above; any model not listed there 0.5"
+    },
+    {
+      "id": "row",
+      "claim": "every CPU model drawn is at or above (the row is met)",
+      "p": 0.21
+    },
+    {
+      "id": "band:AMD EPYC 9V74 80-Core Processor",
+      "claim": "if drawn, its best-pf8-hp score is between 1.12 and 1.50",
+      "p": 0.75
+    },
+    {
+      "id": "band:Intel(R) Xeon(R) 6975P-C",
+      "claim": "if drawn, its best-pf8-hp score is between 0.85 and 1.05",
+      "p": 0.7
+    },
+    {
+      "id": "hp_gain",
+      "claim": "in every counting job, best-pf8-hp's score is at least best's",
+      "p": 0.75
+    },
+    {
+      "id": "recall",
+      "claim": "in every counting job, our recall@10 is at least hnswlib's minus 0.003 at every ef of the grid (same graph parameters, so recall should match)",
+      "p": 0.95
+    }
+  ],
+  "odds": {
+    "row": "0.21 is row_chance(): four draws from the runner pool by how often each model appears in committed results (rules.p_at_or_above's keys, counts in hnsw_x86_eq.POOL_COUNTS), each model at or above with its own chance, models independent. It is low because about a third of draws are Intel, and on the one Intel model measured (Xeon 6975P-C) we trailed at equal recall.",
+    "by_model": "EPYC 9V74 0.95: two explorations put even the base arm above 1 (1.08 to 1.12 and 1.27). EPYC 9V45 0.80 and 7763 0.65: AMD, not measured per query; the 9V45's all-core batch was level (0.955 to 0.996). Xeon 6975P-C 0.25: the base arm read 0.86 to 0.91; on the EPYC, prefetch 8 plus huge pages added about 7.5%, which would bring it to about 0.95. 6973P-C (same family) 0.25; Platinum 8573C 0.35 and 8370C 0.40: Intel, not measured."
+  },
+  "basis": {
+    "explore2": "offload 52595483596 at c0e5729, Intel Xeon 6975P-C: one thread per query at equal recall, prefetch 2 lines 0.86 to 0.91, none 0.80 to 0.88.",
+    "explore3": "offload 52606890058 at de0b533, AMD EPYC 9V74: equal recall, prefetch 2 lines 1.08 / 1.10 / 1.12 at recall 0.947 / 0.985 / 0.997, 8 lines 1.10 / 1.15 / 1.20.",
+    "explore4": "offload 52623606254 at 41e8336, AMD EPYC 9V74, THP madvise: job scores (this module's measure, ef 14 to 113) best 1.266, best-heap 1.138, best-hp 1.320, best-pf8-hp 1.361; 4-thread batches level (0.94 to 1.04) in every arm.",
+    "runner_spread": "explore3 and explore4 drew the same CPU model, yet the base arm's recall-matched ratios differ by about 0.15. One job per model is a thin sample; the median over a model's jobs is the measure anyway, stated in advance.",
+    "isa_per_runner": "One CPU string can come with or without AVX-512 exposed: exploration 4's EPYC 9V74 listed only avx2 in /proc/cpuinfo, while the Linux dry run of this harness (offload, random vectors, 2026-12-30) drew an EPYC 9V74 that picked the avx512 kernel. hnswlib's -march=native build follows the same flags. A model is still its CPU string; each job's kernel is in its worker records and is reported, not scored."
+  },
+  "plan": {
+    "jobs": "Four offload jobs at once, on the pinned commit: ~/Projects/bin/offload -t 240 Savi-Swar/search-engine <PIN> \"bash scripts/hnsw-x86-eq-job.sh N\" for N = 1, 2, 3, 4 (default runner label ubuntu-24.04, as every exploration). Each writes results/hnsw_x86_eq_N.json and its raw file after every arm, copied to the job's output every 30 s.",
+    "time": "About 115 min a job: re-embedding the 100,000 abstracts on the runner's CPU took 97 of exploration 4's 109 min; builds and two arms about 10 min. The cap of 240 min is over twice that.",
+    "job_length_exception": "This breaks the 10-minute job rule, as exploration 4 did: the vectors must be embedded on the runner (the README's x86 runs did the same), and splitting the embedding from the timing would need the vectors carried between runners. A job killed part way keeps every finished arm, but a job without both arms does not count.",
+    "reruns": "A job that ends without both arms (runner lost, download failed, cap) may be rerun with the same N and command, at most two reruns in all; its new file replaces the old. No job is rerun for any other reason, so no CPU model is fished for or away. If fewer than three jobs count, no claim is called.",
+    "validity": "A job counts only if its setup equals rules.setup, its recorded commit equals the cleared head with commit_dirty false, its arms are exactly best then best-pf8-hp, every claim ef is matched for both, and it records a CPU model (hnsw_x86_eq.job_problems).",
+    "scoring": "python -m search_engine.bench.hnsw_x86_eq outcome --cleared-head <PIN> writes results/hnsw_x86_eq_outcome.json; it refuses this file if its rules differ from the module's."
+  },
+  "not_claimed": [
+    "all-core batches (4 threads): reported. Their batches are about 20 ms, so they mostly time thread start-up.",
+    "one-thread batches and equal-ef per-query ratios: reported.",
+    "making best-pf8-hp the default: a separate change after the outcome.",
+    "any CPU model not drawn, ARM runners and the Mac."
+  ]
+}

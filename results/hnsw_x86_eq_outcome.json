@@ -1,0 +1,146 @@
+{
+  "jobs": {
+    "1": {
+      "problems": [],
+      "counts": true,
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "score": {
+        "best": 0.8849662169857111,
+        "best-pf8-hp": 0.9310327372331199
+      },
+      "recall_gap_min": 0.0003
+    },
+    "2": {
+      "problems": [],
+      "counts": true,
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "score": {
+        "best": 0.9853974369307238,
+        "best-pf8-hp": 1.0097963331418056
+      },
+      "recall_gap_min": 0.0002
+    },
+    "3": {
+      "problems": [],
+      "counts": true,
+      "cpu": "AMD EPYC 9V74 80-Core Processor",
+      "score": {
+        "best": 1.0655767496595872,
+        "best-pf8-hp": 1.1300187207021115
+      },
+      "recall_gap_min": -0.0005
+    },
+    "4": {
+      "problems": [],
+      "counts": true,
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "score": {
+        "best": 0.9230525217503905,
+        "best-pf8-hp": 0.9311844992887637
+      },
+      "recall_gap_min": 0.0001
+    }
+  },
+  "counting_jobs": [
+    1,
+    2,
+    3,
+    4
+  ],
+  "by_model": {
+    "Intel(R) Xeon(R) 6975P-C": {
+      "jobs": [
+        1,
+        4
+      ],
+      "best": 0.9040093693680509,
+      "best-pf8-hp": 0.9311086182609418
+    },
+    "INTEL(R) XEON(R) PLATINUM 8573C": {
+      "jobs": [
+        2
+      ],
+      "best": 0.9853974369307238,
+      "best-pf8-hp": 1.0097963331418056
+    },
+    "AMD EPYC 9V74 80-Core Processor": {
+      "jobs": [
+        3
+      ],
+      "best": 1.0655767496595872,
+      "best-pf8-hp": 1.1300187207021115
+    }
+  },
+  "claims": [
+    {
+      "id": "at_or_above:AMD EPYC 9V74 80-Core Processor",
+      "p": 0.95,
+      "value": 1.1300187207021115,
+      "held": true
+    },
+    {
+      "id": "at_or_above:INTEL(R) XEON(R) PLATINUM 8573C",
+      "p": 0.35,
+      "value": 1.0097963331418056,
+      "held": true
+    },
+    {
+      "id": "at_or_above:Intel(R) Xeon(R) 6975P-C",
+      "p": 0.25,
+      "value": 0.9311086182609418,
+      "held": false
+    },
+    {
+      "id": "row",
+      "p": 0.21,
+      "value": {
+        "Intel(R) Xeon(R) 6975P-C": 0.9311086182609418,
+        "INTEL(R) XEON(R) PLATINUM 8573C": 1.0097963331418056,
+        "AMD EPYC 9V74 80-Core Processor": 1.1300187207021115
+      },
+      "held": false
+    },
+    {
+      "id": "band:AMD EPYC 9V74 80-Core Processor",
+      "p": 0.75,
+      "value": 1.1300187207021115,
+      "held": true
+    },
+    {
+      "id": "band:Intel(R) Xeon(R) 6975P-C",
+      "p": 0.7,
+      "value": 0.9311086182609418,
+      "held": true
+    },
+    {
+      "id": "hp_gain",
+      "p": 0.75,
+      "value": {
+        "1": 1.0520545523243996,
+        "2": 1.0247604624252713,
+        "3": 1.0604761422047837,
+        "4": 1.0088098752202663
+      },
+      "held": true
+    },
+    {
+      "id": "recall",
+      "p": 0.95,
+      "value": {
+        "1": 0.0003,
+        "2": 0.0002,
+        "3": -0.0005,
+        "4": 0.0001
+      },
+      "held": true
+    }
+  ],
+  "held": 6,
+  "called": 8,
+  "not_called": [],
+  "row_decision": {
+    "met": false,
+    "enough_jobs": true
+  },
+  "cleared_head": "fccaa2c417cbcfa6c492e4f3cc9dafbbc7aa72eb"
+}
