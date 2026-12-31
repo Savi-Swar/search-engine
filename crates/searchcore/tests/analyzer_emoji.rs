@@ -22,6 +22,12 @@ fn emoji_edges_lucene_keeps() {
     // U+1F3FF is the last skin tone, U+1F1FF (Z) the last flag letter.
     assert_eq!(a.analyze("qz 👍🏿 qz"), vec!["qz", "👍🏿", "qz"]);
     assert_eq!(a.analyze("qz 🇿🇦 qz"), vec!["qz", "🇿🇦", "qz"]);
+    // A Southeast Asian character is never an emoji base: two Thai tone
+    // marks are one Southeast Asian run.
+    assert_eq!(
+        a.analyze("qz \u{e48}\u{e48} qz"),
+        vec!["qz", "\u{e48}\u{e48}", "qz"]
+    );
 }
 
 #[test]
