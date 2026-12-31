@@ -1,0 +1,196 @@
+{
+ "written_at": "2026-12-31T07:12:00Z",
+ "written_before": "the rerun of the whole MS MARCO v2 collection with the arms at a commit carrying PR 148's norm fix (Lucene's SmallFloat keeps lengths up to 40 exact; the old code kept up to 56); no run has searched MS MARCO v2 with the corrected encoding",
+ "question": "With Lucene's length encoding as Lucene stores it (PR 148) and Anserini's tie order, does our BM25 over all 138,364,198 MS MARCO v2 passages reproduce Anserini's published MRR@100 and R@1000? The tie run (marco_v2_ties, offload 49647652237) left 0.0001 (dev) and 0.0002 (dev2) of MRR@100 unexplained with the old encoding, which gave most lengths over 40 a different one-byte length than Lucene's.",
+ "reference": {
+  "what": "Anserini's BM25 (default, k1 = 0.9, b = 0.4) on the whole 138,364,198-passage collection",
+  "dev": {
+   "mrr100": 0.0719,
+   "r100": 0.3397,
+   "r1000": 0.5733
+  },
+  "dev2": {
+   "mrr100": 0.0802,
+   "r100": 0.3459,
+   "r1000": 0.5839
+  },
+  "source": "https://github.com/castorini/anserini/blob/master/docs/reproduce/from-document-collection/msmarco-v2-passage.md, the tables MRR@100, R@100 and R@1000, column 'BM25 (default)'. Read from the raw file on 2026-12-14.",
+  "comparable": "Same passages, same queries and judgments, same BM25 (k1 = 0.9, b = 0.4, Lucene's English analyzer, which ours clones), same metrics (trec_eval's recip_rank cut at 100, recall at 100 and 1000, ties ranked by passage id). The differences left: Lucene stores each length in one byte and we keep exact lengths; Lucene's top-1000 and ours may pick differently among passages tied at the 1000th score. On MS MARCO v1 those left our MRR@10 0.0002 above Pyserini's and recall@1000 equal (README, the v1 table)."
+ },
+ "supersedes": "the lucene_trec and lucene_anserini arms of results/marco_v2_ties.json, which ran with the old encoding; the exact arms there stand and are repeated here as the control",
+ "arms": "as marco_v2_ties: exact lengths or lucene_norms, trec_eval's tie order or Anserini's (bench/tie_orders.anserini_order)",
+ "command": "SE_WHERE=\"GitHub Actions ubuntu-latest\" SE_KEEP_DIR=\"$OUT\" uv run --no-sync python -m search_engine.bench.marco_v2_scale --out marco_v2_norms --limit 138364198 --prefetch 70 --drop-index --drop-corpus --arms --time-queries 0",
+ "job": {
+  "runner": "offload -L -t 200 (ubuntu-latest, 4 vCPUs, 16 GB)",
+  "estimate": "the tie run took 4,893 s of phases (82 minutes) on an AMD EPYC 9V74; 200 minutes is over twice that, and under offload's 340-minute limit",
+  "in_flight": "at most 2 offload jobs of this session at once, counted at dispatch",
+  "raw_json": "marco_v2_scale saves the run file after every phase (keep), and SE_KEEP_DIR copies it into the job's artifact"
+ },
+ "definitions": {
+  "equal": "the value is the stated float exactly",
+  "near": "|value - reference| <= tolerance",
+  "near_arm": "|value - the same set's value in near_arm of this run| <= tolerance",
+  "rounds": "|value - reference| < 0.00005: the value rounds to the published four-decimal figure",
+  "validity": "the run counts only if its phase is 'done', its argv is the command's, its recorded commit is the head the verifier cleared (40 lowercase hex) and commit_dirty is false; a run that does not count scores nothing"
+ },
+ "claims": [
+  {
+   "id": "exact_trec_dev_repeat",
+   "arm": "exact_trec",
+   "set": "dev",
+   "metric": "rr100",
+   "test": "equal",
+   "is": 0.0698618376580107,
+   "p": 0.95,
+   "claim": "exact_trec MRR@100 on dev is the tie run's 0.0698618376580107, to the last bit: the norm fix does not touch exact lengths"
+  },
+  {
+   "id": "exact_trec_dev2_repeat",
+   "arm": "exact_trec",
+   "set": "dev2",
+   "metric": "rr100",
+   "test": "equal",
+   "is": 0.07773268353167283,
+   "p": 0.95,
+   "claim": "exact_trec MRR@100 on dev2 is the tie run's 0.07773268353167283, to the last bit: the norm fix does not touch exact lengths"
+  },
+  {
+   "id": "exact_anserini_dev_repeat",
+   "arm": "exact_anserini",
+   "set": "dev",
+   "metric": "rr100",
+   "test": "equal",
+   "is": 0.07181603983949383,
+   "p": 0.95,
+   "claim": "exact_anserini MRR@100 on dev is the tie run's 0.07181603983949383, to the last bit: the norm fix does not touch exact lengths"
+  },
+  {
+   "id": "exact_anserini_dev2_repeat",
+   "arm": "exact_anserini",
+   "set": "dev2",
+   "metric": "rr100",
+   "test": "equal",
+   "is": 0.07985926147606613,
+   "p": 0.95,
+   "claim": "exact_anserini MRR@100 on dev2 is the tie run's 0.07985926147606613, to the last bit: the norm fix does not touch exact lengths"
+  },
+  {
+   "id": "lucene_trec_dev_shift",
+   "arm": "lucene_trec",
+   "set": "dev",
+   "metric": "rr100",
+   "test": "near_arm",
+   "near_arm": "exact_trec",
+   "tolerance": 0.0005,
+   "p": 0.85,
+   "claim": "lucene_trec MRR@100 on dev is within 0.0005 of exact_trec's: the corrected norms alone still do not close the gap"
+  },
+  {
+   "id": "lucene_trec_dev2_shift",
+   "arm": "lucene_trec",
+   "set": "dev2",
+   "metric": "rr100",
+   "test": "near_arm",
+   "near_arm": "exact_trec",
+   "tolerance": 0.0005,
+   "p": 0.85,
+   "claim": "lucene_trec MRR@100 on dev2 is within 0.0005 of exact_trec's: the corrected norms alone still do not close the gap"
+  },
+  {
+   "id": "lucene_anserini_dev_near",
+   "arm": "lucene_anserini",
+   "set": "dev",
+   "metric": "rr100",
+   "test": "near",
+   "reference": 0.0719,
+   "tolerance": 0.0001,
+   "p": 0.6,
+   "claim": "lucene_anserini MRR@100 on dev is within 0.0001 of Anserini's 0.0719"
+  },
+  {
+   "id": "lucene_anserini_dev2_near",
+   "arm": "lucene_anserini",
+   "set": "dev2",
+   "metric": "rr100",
+   "test": "near",
+   "reference": 0.0802,
+   "tolerance": 0.0001,
+   "p": 0.5,
+   "claim": "lucene_anserini MRR@100 on dev2 is within 0.0001 of Anserini's 0.0802"
+  },
+  {
+   "id": "lucene_anserini_dev_rounds",
+   "arm": "lucene_anserini",
+   "set": "dev",
+   "metric": "rr100",
+   "test": "rounds",
+   "reference": 0.0719,
+   "p": 0.45,
+   "claim": "lucene_anserini MRR@100 on dev rounds to Anserini's 0.0719 at four decimals (strictly within 0.00005)"
+  },
+  {
+   "id": "lucene_anserini_dev2_rounds",
+   "arm": "lucene_anserini",
+   "set": "dev2",
+   "metric": "rr100",
+   "test": "rounds",
+   "reference": 0.0802,
+   "p": 0.35,
+   "claim": "lucene_anserini MRR@100 on dev2 rounds to Anserini's 0.0802 at four decimals (strictly within 0.00005)"
+  },
+  {
+   "id": "lucene_anserini_dev_r1000_rounds",
+   "arm": "lucene_anserini",
+   "set": "dev",
+   "metric": "r1000",
+   "test": "rounds",
+   "reference": 0.5733,
+   "p": 0.6,
+   "claim": "lucene_anserini R@1000 on dev rounds to Anserini's 0.5733 at four decimals (strictly within 0.00005)"
+  },
+  {
+   "id": "lucene_anserini_dev2_r1000_rounds",
+   "arm": "lucene_anserini",
+   "set": "dev2",
+   "metric": "r1000",
+   "test": "rounds",
+   "reference": 0.5839,
+   "p": 0.3,
+   "claim": "lucene_anserini R@1000 on dev2 rounds to Anserini's 0.5839 at four decimals (strictly within 0.00005)"
+  }
+ ],
+ "row": {
+  "name": "the v2 MRR@100 miss explained",
+  "met_if": [
+   "lucene_anserini_dev_rounds",
+   "lucene_anserini_dev2_rounds",
+   "lucene_anserini_dev_r1000_rounds",
+   "lucene_anserini_dev2_r1000_rounds"
+  ],
+  "rule": "met when all four hold: our engine with Lucene's encoding and Anserini's tie order gives Anserini's published MRR@100 and R@1000 on both sets to their four decimals",
+  "p": 0.15
+ },
+ "how_i_got_the_expectations": [
+  "The exact arms read no norm, so the fix cannot move them; the tie run's exact_trec repeated the full run to the bit, so repeating it again is the control.",
+  "On BEIR the corrected encoding matches Lucene's nDCG@10 to the fourth decimal on six of 13 datasets and moved the mean norm gap from -0.031 to +0.023 points (PR 148). On SciFact our top 10 equals Anserini's as a set on 300 of 300 queries, scores within 1.8e-5. What is left is the analyzer: 27 of SciFact's 5,183 documents give a different token stream (symbol tokens), so an exact match on 138M passages is not expected.",
+  "MS MARCO v2 passages are short: many lengths fall between 41 and 56, which the old encoding kept exact and Lucene does not, so the fix changes more scores here than on most BEIR corpora, in either direction.",
+  "Old encoding: lucene_anserini 0.071811 (dev) and 0.079973 (dev2) against 0.0719 and 0.0802; R@1000 0.57328 and 0.58413 against 0.5733 and 0.5839. dev2's R@1000 is 0.0002 over Anserini's in every arm, exact ones included, so it needs the norms to drop recall, hence 0.3.",
+  "Since this was first drafted (2026-12-30), the Lucene comparison measured the analyzer directly: 30,745 of the first 3M v2 passages (1.0%) and 130,487 of MS MARCO v1's 8.8M give a different token stream, almost all one or two tokens more in Lucene (symbols such as the registered and copyright signs). That moves avgdl by about 6e-4 relative and every score with it (offload 52874222922 on v1: with Lucene's avgdl our file's disagreements were all token-stream ones). So the norm arms here still carry the analyzer's share, which no claim separates; the 'rounds' claims stay at the odds above."
+ ],
+ "decision_rules": [
+  "exact_trec or exact_anserini failing to repeat the tie run is reported first: then the norm arms are compared with this run's exact arms, not the tie run's.",
+  "Row met: the README's 138M paragraph says the MRR@100 miss is explained by the tie order and the norm encoding, with each arm's share; otherwise it states what is left per set, under PR 148's correction.",
+  "Whatever the outcome, the norm arms of results/marco_v2_ties.json are marked superseded in a dated addendum to results/marco_v2_ties_outcome.json, and README's correction paragraph drops them from its list of rows on the old encoding.",
+  "A miss is published like a hit."
+ ],
+ "reported_not_scored": [
+  "every arm's MRR@100, R@100 and R@1000 on both sets",
+  "queries whose reciprocal rank moved between the tie run's norm arms and this run's",
+  "build time and peak memory"
+ ],
+ "limits": [
+  "One run on one runner; the metrics are deterministic for a given commit, so the runner's CPU matters only to the build time.",
+  "Anserini's figures are published at four decimals; 'rounds' cannot tell a difference under 0.00005.",
+  "The analyzer follows Lucene's EnglishAnalyzer but differs on about 1% of v2 passages (pictographic symbols, Thai runs, dotted-I lowercasing) and so on avgdl; no claim here separates that from the norms."
+ ]
+}
