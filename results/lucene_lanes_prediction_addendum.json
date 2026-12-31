@@ -1,0 +1,21 @@
+{
+ "written_at": "2026-12-31T08:35Z",
+ "applies_to": "results/lucene_lanes_prediction.json as pushed at d3831ed3f20d83a652a19a28934ac55f29ad160c (byte for byte unchanged)",
+ "written_before": "any scored run: no pin tag exists and only unscored smokes and verifier dry runs have used the harness",
+ "changes_no_claim": true,
+ "unchanged": "claims, p values, bands, targets, rules, jobs, caps and the scorer's reading of each job file",
+ "corrections": [
+  {
+   "where": "basis.smokes.msmarco and reading",
+   "text": "The prediction quotes the MS MARCO v1 smoke's builds as A1 217.0, O1 257.8, A4 105.8, O4 112.8 s (4-thread 0.94, 1-thread 0.84). Those are the second build of each arm. The medians the scorer reads (build_summary, offload 52808632318) are A1 219.5, O1 257.9, A4 102.9, O4 111.8 s: 4-thread 0.92, 1-thread 0.85. So 'reading' should say builds were level at 4 threads (0.92 to 1.22) and Anserini led at 1 thread (0.85). Every build band contains both figures, so no band moves."
+  },
+  {
+   "where": "plan.jobs",
+   "text": "As pushed, `lucene_lanes args JOB` printed `--build-order \"A1 O1 ...\"`, and an unquoted $(...) keeps the quote characters and splits the order into words, so the planned command failed in the harness's parser on both jobs (found by Verifier 2 running the planned command substitution through the harness's parser, before any scored run). The harness now takes the order with commas or spaces (lucene_ab.build_order, recorded with spaces, so the config the scorer checks is unchanged) and `args` prints it with commas. The planned command runs as written; tests/test_lucene_lanes.py passes its words through bash."
+  },
+  {
+   "where": "plan.reruns",
+   "text": "The scorer reads one file per job. The outcome's notes list every run id of a job, the counting one and any that did not count, with the reason."
+  }
+ ]
+}
