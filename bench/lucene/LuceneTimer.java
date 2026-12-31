@@ -90,7 +90,23 @@ public final class LuceneTimer {
     out.flush();
   }
 
+  // The collection statistics BM25Similarity scores with, and its avgdl as
+  // avgFieldLength computes it (float bits in hex).
+  static void stats(String index) throws Exception {
+    try (DirectoryReader r = DirectoryReader.open(FSDirectory.open(Paths.get(index)))) {
+      org.apache.lucene.search.CollectionStatistics cs =
+          new IndexSearcher(r).collectionStatistics(Constants.CONTENTS);
+      float avg = (float) (cs.sumTotalTermFreq() / (double) cs.docCount());
+      System.out.println("stats " + cs.maxDoc() + " " + cs.docCount() + " " + cs.sumTotalTermFreq()
+          + " " + Integer.toHexString(Float.floatToIntBits(avg)));
+    }
+  }
+
   public static void main(String[] args) throws Exception {
+    if (args[0].equals("stats")) {
+      stats(args[1]);
+      return;
+    }
     if (args[0].equals("analyze")) {
       analyze();
       return;

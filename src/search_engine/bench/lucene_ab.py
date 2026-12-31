@@ -196,6 +196,64 @@ def attribute(
     return {"docs": docs, "terms": terms, "attributed": bool(docs or terms)}
 
 
+def flagged(v: dict[str, Any]) -> bool:
+    """A verdict the ranking rules do not accept: a mismatch, or a score
+    outside SCORE_REL (tie-only lists are accepted)."""
+    return v["verdict"] == "mismatch" or not v["score_ok"]
+
+
+def lucene_stats(jar: Path, classes: Path, index: Path) -> dict[str, Any]:
+    out = subprocess.run(
+        [
+            java_bin("java"),
+            "-cp",
+            f"{jar}{os.pathsep}{classes}",
+            "LuceneTimer",
+            "stats",
+            str(index),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.split()
+    if not out or out[0] != "stats":
+        raise SystemExit(f"LuceneTimer stats: {out}")
+    bits = int(out[4], 16)
+    return {
+        "max_doc": int(out[1]),
+        "doc_count": int(out[2]),
+        "sum_total_term_freq": int(out[3]),
+        "avgdl_bits": bits,
+        "avgdl": struct.unpack("<f", struct.pack("<I", bits))[0],
+    }
+
+
+def set_header_avgdl(path: Path, bits: int) -> int:
+    """Write ``bits`` as the f32 avgdl of a version-2/3 index file (bytes
+    8..12) and return the bits it replaces."""
+    with open(path, "r+b") as f:
+        f.seek(8)
+        old = struct.unpack("<I", f.read(4))[0]
+        f.seek(8)
+        f.write(struct.pack("<I", bits))
+    return old
+
+
+def avgdl_summary(built: list[dict[str, Any]], patched: list[dict[str, Any]]) -> dict[str, Any]:
+    """Every query the rules flag as built is cleared by Lucene's avgdl,
+    attributed to a token stream, or unexplained. ``patched`` verdicts carry
+    the same ``why`` as their built ones (attribution is per query)."""
+    out = {"flagged_built": 0, "cleared_by_avgdl": 0, "token_attributed": 0, "unexplained": 0}
+    for b, p in zip(built, patched, strict=True):
+        if flagged(p):
+            out["token_attributed" if p["why"]["attributed"] else "unexplained"] += 1
+        if flagged(b):
+            out["flagged_built"] += 1
+            out["cleared_by_avgdl"] += not flagged(p)
+    out["flagged_patched"] = out["token_attributed"] + out["unexplained"]
+    return out
+
+
 def attribution_summary(verdicts: list[dict[str, Any]]) -> dict[str, Any]:
     flagged = [v for v in verdicts if v["verdict"] != "identical" or not v["score_ok"]]
     unexplained = [v for v in flagged if v["verdict"] == "mismatch" or not v["score_ok"]]
@@ -661,7 +719,11 @@ def run(args: argparse.Namespace) -> None:
         inputs = work / "input"
         shutil.rmtree(inputs, ignore_errors=True)
         r.payload["input"] = split_v2(args.v2_limit, args.files, inputs, work / "v2", judged)
-        queries = {q: t for q, t in queries.items() if v2_qrels.get(q, set()) & judged}
+        # every dev and dev2 query is timed, as the design names the set; the
+        # count with a judged passage in the prefix is reported
+        r.payload["v2_queries_judged_in_prefix"] = sum(
+            bool(v2_qrels.get(q, set()) & judged) for q in queries
+        )
         qrels = {}
     else:
         d = download(args.dataset)
@@ -840,13 +902,41 @@ def run(args: argparse.Namespace) -> None:
         r.raw.setdefault("blocks", []).append({"lucene": lr[-1], "ours": orr[-1]})
         r.payload["blocks"] = {"rounds": rnd + 1, **timing_summary(per_query(lr), per_query(orr))}
         r.save("blocks")
+
+    # avgdl, after every timed round: the file our engine was timed on, with
+    # Lucene's avgdl in its header, ranked again. The token-stream differences
+    # move avgdl, and that alone moves every score a little.
+    del ours
+    st = lucene_stats(jar, classes, lucene_index)
+    old = set_header_avgdl(ours_file, st["avgdl_bits"])
+    ours = Ours(ours_file)
+    patched = []
+    for q, built in zip(texts, verdicts, strict=True):
+        _, lh = lu.search(q, args.k)
+        oh = [(dd, s / (K1 + 1)) for dd, s in ours.hits(q, args.k)]
+        v = compare_hits(lh, oh, args.k)
+        v["why"] = built.get("why") or attribute(lh, oh, analyze(q), diff_docs, diff_terms)
+        if flagged(v):
+            v["lucene"], v["ours"] = lh, oh
+        patched.append(v)
+    r.payload["avgdl"] = {
+        "lucene": st,
+        "ours_bits": old,
+        "ours": struct.unpack("<f", struct.pack("<I", old))[0],
+        "ours_docs": ours.ix.num_docs,
+        "ours_total_len": ours.ix.total_len,
+        "ranking": ranking_summary(patched),
+        **avgdl_summary(verdicts, patched),
+    }
+    r.raw["verdicts_avgdl"] = patched
+    del ours
     lu.close()
     r.save("done")
     print(
         json.dumps(
             {
                 k: r.payload.get(k)
-                for k in ("build_summary", "ranking", "paired", "blocks", "quality")
+                for k in ("build_summary", "ranking", "avgdl", "paired", "blocks", "quality")
             },
             indent=1,
         )

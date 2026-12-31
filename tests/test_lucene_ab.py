@@ -154,3 +154,57 @@ def la_analyze():
     from search_engine import analyze
 
     return analyze
+
+
+def test_flagged_accepts_tie_only_and_rejects_score_or_mismatch():
+    from search_engine.bench.lucene_ab import flagged
+
+    assert not flagged({"verdict": "identical", "score_ok": True})
+    assert not flagged({"verdict": "tie_only", "score_ok": True})
+    assert flagged({"verdict": "identical", "score_ok": False})
+    assert flagged({"verdict": "mismatch", "score_ok": True})
+
+
+def test_avgdl_summary_sorts_every_flagged_query():
+    from search_engine.bench.lucene_ab import avgdl_summary
+
+    def v(verdict, ok, attributed):
+        return {"verdict": verdict, "score_ok": ok, "why": {"attributed": attributed}}
+
+    built = [
+        v("identical", False, False),  # cleared by avgdl
+        v("mismatch", True, True),  # stays: token-attributed
+        v("mismatch", True, False),  # stays: unexplained
+        v("identical", True, False),  # fine both ways
+        v("identical", True, True),  # newly flagged after the patch, attributed
+    ]
+    patched = [
+        v("identical", True, False),
+        v("mismatch", True, True),
+        v("tie_only", False, False),
+        v("tie_only", True, False),
+        v("mismatch", True, True),
+    ]
+    assert avgdl_summary(built, patched) == {
+        "flagged_built": 3,
+        "cleared_by_avgdl": 1,
+        "token_attributed": 2,
+        "unexplained": 1,
+        "flagged_patched": 3,
+    }
+
+
+def test_set_header_avgdl_writes_only_bytes_8_to_12(tmp_path):
+    import struct
+
+    from search_engine.bench.lucene_ab import set_header_avgdl
+
+    f = tmp_path / "ix"
+    body = b"SEIX" + struct.pack("<I", 2) + struct.pack("<f", 39.8) + b"\x01" * 20
+    f.write_bytes(body)
+    new = struct.unpack("<I", struct.pack("<f", 39.85))[0]
+    old = set_header_avgdl(f, new)
+    assert old == struct.unpack("<I", struct.pack("<f", 39.8))[0]
+    out = f.read_bytes()
+    assert out[:8] == body[:8] and out[12:] == body[12:]
+    assert struct.unpack("<f", out[8:12])[0] == struct.unpack("<f", struct.pack("<f", 39.85))[0]
