@@ -36,24 +36,18 @@ def test_token_streams_match_lucene_on_scifact():
         assert analyze(r["text"]) == r["lucene"], r["_id"]
 
 
-def emoji_or_hebrew_edge(text: str) -> bool:
-    """The known differences: emoji sequences with a skin tone, a keycap
-    mark or a flag letter, and Hebrew letters next to an apostrophe."""
-    return any(
-        0x1F3FB <= ord(c) <= 0x1F3FF
-        or 0x1F1E6 <= ord(c) <= 0x1F1FF
-        or c == "\u20e3"
-        or 0x05D0 <= ord(c) <= 0x05F4
-        for c in text
-    )
+def has_skin_tone(text: str) -> bool:
+    """The fixture's known differences are all emoji sequences with a skin
+    tone (U+1F3FB to U+1F3FF); every other row must match Lucene exactly."""
+    return any(0x1F3FB <= ord(c) <= 0x1F3FF for c in text)
 
 
 def test_token_streams_match_lucene_on_random_strings():
     rows = [json.loads(line) for line in FUZZ.open(encoding="utf-8")]
     assert len(rows) == 3000
     differ = [r for r in rows if analyze(r["text"]) != r["lucene"]]
-    plain = [r for r in rows if not emoji_or_hebrew_edge(r["text"])]
-    assert len(plain) > 1500
+    plain = [r for r in rows if not has_skin_tone(r["text"])]
+    assert len(plain) == 2824
     for r in plain:
         assert analyze(r["text"]) == r["lucene"], r["text"]
     # Pinned: a change to the analyzer moves this count, up or down.

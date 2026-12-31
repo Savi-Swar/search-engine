@@ -41,3 +41,13 @@ fn a_mark_after_a_skin_tone_led_sequence_is_a_known_difference() {
         vec!["qz", "🏻\u{200d}😀", "qz"]
     );
 }
+
+#[test]
+fn tokens_are_cut_at_255_utf16_units_not_characters() {
+    // 200 characters of U+1D41A (two UTF-16 units each): Lucene's tokens
+    // are 127 and 73 characters long.
+    let a = Analyzer::new();
+    let text = format!("qz {} qz", "\u{1d41a}".repeat(200));
+    let lens: Vec<usize> = a.analyze(&text).iter().map(|t| t.chars().count()).collect();
+    assert_eq!(lens, vec![2, 127, 73, 2]);
+}
