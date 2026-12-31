@@ -643,19 +643,53 @@ def interleaving_sim() -> str:
     return "\n".join(rows)
 
 
-def analyzer_agreement() -> str:
-    a = J("analyzer_agreement")
-    only = ", ".join(f"`{t}` x{n}" for t, n in a["most_common_only_in_lucene"])
-    return "\n".join(
-        [
-            "| Documents | Identical token streams | Lucene tokens | Only in Lucene "
-            "| Only in ours |",
-            "|---:|---:|---:|---|---:|",
-            f"| {a['documents']:,} | {a['identical_documents']:,} ({a['agreement']:.1%}) "
-            f"| {a['lucene_tokens']:,} | {a['tokens_only_in_lucene']} ({only}) "
-            f"| {a['tokens_only_in_ours']} |",
-        ]
-    )
+ANALYZER_CORPORA = [
+    ("scifact", "SciFact"),
+    ("nfcorpus", "NFCorpus"),
+    ("arguana", "ArguAna"),
+    ("scidocs", "SciDocs"),
+    ("fiqa", "FiQA"),
+    ("trec-covid", "TREC-COVID"),
+    ("webis-touche2020", "Touché-2020"),
+    ("quora", "Quora"),
+    ("nq", "NQ"),
+    ("dbpedia-entity", "DBpedia"),
+    ("hotpotqa", "HotpotQA"),
+    ("fever", "FEVER"),
+    ("climate-fever", "Climate-FEVER"),
+    ("msmarco", "MS MARCO passage"),
+]
+
+
+def analyzer_corpora() -> str:
+    """Documents whose token stream differs from Lucene's, before and after
+    the analyzer took Lucene's tokenizer tables."""
+    a = J("analyzer_corpora")["arms"]
+    before, after = a["before"], a["after"]
+
+    def tok(t: str) -> str:
+        # an over-long token is shown by its start and its length
+        return f"`{t[:10]}…` ({len(t)} chars)" if len(t) > 24 else f"`{t}`"
+
+    def top(row: dict, key: str) -> str:
+        return ", ".join(f"{tok(t)} x{n:,}" for t, n in row[key][:3]) or "none"
+
+    rows = [
+        "| Corpus | Documents | Differ, before | Differ, after | Only in Lucene, after "
+        "| Only in ours, after |",
+        "|---|---:|---:|---:|---|---|",
+    ]
+    for key, name in ANALYZER_CORPORA:
+        b, n = before[key], after[key]
+        rows.append(
+            f"| {name} | {n['documents']:,} | {b['differ']:,} | {n['differ']:,} "
+            f"| {top(n, 'only_lucene_top')} | {top(n, 'only_ours_top')} |"
+        )
+    docs = sum(after[k]["documents"] for k, _ in ANALYZER_CORPORA)
+    b_all = sum(before[k]["differ"] for k, _ in ANALYZER_CORPORA)
+    n_all = sum(after[k]["differ"] for k, _ in ANALYZER_CORPORA)
+    rows.append(f"| All | {docs:,} | {b_all:,} | {n_all:,} | | |")
+    return "\n".join(rows)
 
 
 def bm25_speed() -> str:
@@ -2118,7 +2152,7 @@ def hnsw_storage_speed() -> str:
 
 RENDERERS: dict[str, Callable[[], str]] = {
     "beir_bm25": beir_bm25,
-    "analyzer_agreement": analyzer_agreement,
+    "analyzer_corpora": analyzer_corpora,
     "beir_hybrid": beir_hybrid,
     "hybrid_phase_a": hybrid_phase_a,
     "splade13": splade13,

@@ -59,7 +59,7 @@ def test_six_datasets_match_lucene_to_the_fourth_decimal():
         for r in rows
         if f"{r['ndcg@10_lucene_norms']:.4f}" == f"{ref[r['dataset']]['ndcg@10']:.4f}"
     }
-    assert same == {"scifact", "fiqa", "scidocs", "nq", "fever", "climate-fever"}
+    assert same == {"scifact", "fiqa", "scidocs", "nq", "hotpotqa", "fever", "climate-fever"}
     # the README sentence names exactly these datasets
     readme = (root.parent / "README.md").read_text()
     names = {
@@ -67,6 +67,7 @@ def test_six_datasets_match_lucene_to_the_fourth_decimal():
         "fiqa": "FiQA",
         "scidocs": "SciDocs",
         "nq": "NQ",
+        "hotpotqa": "HotpotQA",
         "fever": "FEVER",
         "climate-fever": "Climate-FEVER",
     }

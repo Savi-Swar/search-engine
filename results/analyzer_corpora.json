@@ -1,0 +1,1471 @@
+{
+ "arms": {
+  "after": {
+   "arguana": {
+    "differ": 0,
+    "documents": 8674,
+    "only_lucene_top": [],
+    "only_ours_top": [],
+    "run": {
+     "analyzer_rs_sha256": "d5137512ff8dcab8ea3c9a7c05828c95b210e222b84083c164b2ca6b002f2de7",
+     "commit": "e7e848e2a79623603a74281a998c24cb17932b22",
+     "commit_dirty": false,
+     "commit_source": "git rev-parse HEAD",
+     "cpu": "Apple M4",
+     "extension_build": "release"
+    }
+   },
+   "climate-fever": {
+    "differ": 1,
+    "documents": 5416593,
+    "only_lucene_top": [
+     [
+      "˹la˺",
+      1
+     ]
+    ],
+    "only_ours_top": [
+     [
+      "˹la",
+      1
+     ],
+     [
+      "˺",
+      1
+     ]
+    ],
+    "run": {
+     "analyzer_rs_sha256": "d5137512ff8dcab8ea3c9a7c05828c95b210e222b84083c164b2ca6b002f2de7",
+     "commit": "e7e848e2a79623603a74281a998c24cb17932b22",
+     "commit_dirty": false,
+     "commit_source": "git rev-parse HEAD",
+     "cpu": "Apple M4",
+     "extension_build": "release"
+    }
+   },
+   "dbpedia-entity": {
+    "differ": 2,
+    "documents": 4635922,
+    "only_lucene_top": [
+     [
+      "˹la˺",
+      1
+     ],
+     [
+      "hebrew:ר",
+      1
+     ]
+    ],
+    "only_ours_top": [
+     [
+      "˹la",
+      1
+     ],
+     [
+      "˺",
+      1
+     ],
+     [
+      "hebrew:ר'",
+      1
+     ]
+    ],
+    "run": {
+     "analyzer_rs_sha256": "d5137512ff8dcab8ea3c9a7c05828c95b210e222b84083c164b2ca6b002f2de7",
+     "commit": "e7e848e2a79623603a74281a998c24cb17932b22",
+     "commit_dirty": false,
+     "commit_source": "git rev-parse HEAD",
+     "cpu": "Apple M4",
+     "extension_build": "release"
+    }
+   },
+   "fever": {
+    "differ": 1,
+    "documents": 5416568,
+    "only_lucene_top": [
+     [
+      "˹la˺",
+      1
+     ]
+    ],
+    "only_ours_top": [
+     [
+      "˹la",
+      1
+     ],
+     [
+      "˺",
+      1
+     ]
+    ],
+    "run": {
+     "analyzer_rs_sha256": "d5137512ff8dcab8ea3c9a7c05828c95b210e222b84083c164b2ca6b002f2de7",
+     "commit": "e7e848e2a79623603a74281a998c24cb17932b22",
+     "commit_dirty": false,
+     "commit_source": "git rev-parse HEAD",
+     "cpu": "Apple M4",
+     "extension_build": "release"
+    }
+   },
+   "fiqa": {
+    "differ": 0,
+    "documents": 57638,
+    "only_lucene_top": [],
+    "only_ours_top": [],
+    "run": {
+     "analyzer_rs_sha256": "d5137512ff8dcab8ea3c9a7c05828c95b210e222b84083c164b2ca6b002f2de7",
+     "commit": "e7e848e2a79623603a74281a998c24cb17932b22",
+     "commit_dirty": false,
+     "commit_source": "git rev-parse HEAD",
+     "cpu": "Apple M4",
+     "extension_build": "release"
+    }
+   },
+   "hotpotqa": {
+    "differ": 2,
+    "documents": 5233329,
+    "only_lucene_top": [
+     [
+      "הרש\"פ",
+      1
+     ],
+     [
+      "hebrew:ר",
+      1
+     ]
+    ],
+    "only_ours_top": [
+     [
+      "הרש\"פ'‎",
+      1
+     ],
+     [
+      "hebrew:ר'",
+      1
+     ]
+    ],
+    "run": {
+     "analyzer_rs_sha256": "d5137512ff8dcab8ea3c9a7c05828c95b210e222b84083c164b2ca6b002f2de7",
+     "commit": "e7e848e2a79623603a74281a998c24cb17932b22",
+     "commit_dirty": false,
+     "commit_source": "git rev-parse HEAD",
+     "cpu": "Apple M4",
+     "extension_build": "release"
+    }
+   },
+   "msmarco": {
+    "differ": 0,
+    "documents": 8841823,
+    "only_lucene_top": [],
+    "only_ours_top": [],
+    "run": {
+     "analyzer_rs_sha256": "d5137512ff8dcab8ea3c9a7c05828c95b210e222b84083c164b2ca6b002f2de7",
+     "commit": "e7e848e2a79623603a74281a998c24cb17932b22",
+     "commit_dirty": false,
+     "commit_source": "git rev-parse HEAD",
+     "cpu": "Apple M4",
+     "extension_build": "release"
+    }
+   },
+   "nfcorpus": {
+    "differ": 0,
+    "documents": 3633,
+    "only_lucene_top": [],
+    "only_ours_top": [],
+    "run": {
+     "analyzer_rs_sha256": "d5137512ff8dcab8ea3c9a7c05828c95b210e222b84083c164b2ca6b002f2de7",
+     "commit": "e7e848e2a79623603a74281a998c24cb17932b22",
+     "commit_dirty": false,
+     "commit_source": "git rev-parse HEAD",
+     "cpu": "Apple M4",
+     "extension_build": "release"
+    }
+   },
+   "nq": {
+    "differ": 4,
+    "documents": 2681468,
+    "only_lucene_top": [
+     [
+      "1;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16;17;18;19;20;21;22;23;24;25;26;27;28;29;30;31;32;33;34;35;36;37;38;39;40;41;42;43;44;45;46;47;48;49;50;51;52;53;54;55;56;57;58;59;60;61;62;63;64;65;66;67;68;69;70;71;72;73;74;75;76;77;78;79;80;81;82;83;84;85;86;87;88",
+      1
+     ],
+     [
+      "♎",
+      1
+     ],
+     [
+      "˹due˺",
+      1
+     ],
+     [
+      "˹bondwomen˺",
+      1
+     ],
+     [
+      "˹female˺",
+      1
+     ]
+    ],
+    "only_ours_top": [
+     [
+      "˺",
+      3
+     ],
+     [
+      "1;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16;17;18;19;20;21;22;23;24;25;26;27;28;29;30;31;32;33;34;35;36;37;38;39;40;41;42;43;44;45;46;47;48;49;50;51;52;53;54;55;56;57;58;59;60;61;62;63;64;65;66;67;68;69;70;71;72;73;74;75;76;77;78;79;80;81;82;83;84;85;86;87;88;",
+      1
+     ],
+     [
+      "♎︎",
+      1
+     ],
+     [
+      "˹due",
+      1
+     ],
+     [
+      "˹bondwomen",
+      1
+     ],
+     [
+      "˹femal",
+      1
+     ]
+    ],
+    "run": {
+     "analyzer_rs_sha256": "d5137512ff8dcab8ea3c9a7c05828c95b210e222b84083c164b2ca6b002f2de7",
+     "commit": "e7e848e2a79623603a74281a998c24cb17932b22",
+     "commit_dirty": false,
+     "commit_source": "git rev-parse HEAD",
+     "cpu": "Apple M4",
+     "extension_build": "release"
+    }
+   },
+   "quora": {
+    "differ": 0,
+    "documents": 522931,
+    "only_lucene_top": [],
+    "only_ours_top": [],
+    "run": {
+     "analyzer_rs_sha256": "d5137512ff8dcab8ea3c9a7c05828c95b210e222b84083c164b2ca6b002f2de7",
+     "commit": "e7e848e2a79623603a74281a998c24cb17932b22",
+     "commit_dirty": false,
+     "commit_source": "git rev-parse HEAD",
+     "cpu": "Apple M4",
+     "extension_build": "release"
+    }
+   },
+   "scidocs": {
+    "differ": 0,
+    "documents": 25657,
+    "only_lucene_top": [],
+    "only_ours_top": [],
+    "run": {
+     "analyzer_rs_sha256": "d5137512ff8dcab8ea3c9a7c05828c95b210e222b84083c164b2ca6b002f2de7",
+     "commit": "e7e848e2a79623603a74281a998c24cb17932b22",
+     "commit_dirty": false,
+     "commit_source": "git rev-parse HEAD",
+     "cpu": "Apple M4",
+     "extension_build": "release"
+    }
+   },
+   "scifact": {
+    "differ": 0,
+    "documents": 5183,
+    "only_lucene_top": [],
+    "only_ours_top": [],
+    "run": {
+     "analyzer_rs_sha256": "d5137512ff8dcab8ea3c9a7c05828c95b210e222b84083c164b2ca6b002f2de7",
+     "commit": "e7e848e2a79623603a74281a998c24cb17932b22",
+     "commit_dirty": false,
+     "commit_source": "git rev-parse HEAD",
+     "cpu": "Apple M4",
+     "extension_build": "release"
+    }
+   },
+   "trec-covid": {
+    "differ": 0,
+    "documents": 171332,
+    "only_lucene_top": [],
+    "only_ours_top": [],
+    "run": {
+     "analyzer_rs_sha256": "d5137512ff8dcab8ea3c9a7c05828c95b210e222b84083c164b2ca6b002f2de7",
+     "commit": "e7e848e2a79623603a74281a998c24cb17932b22",
+     "commit_dirty": false,
+     "commit_source": "git rev-parse HEAD",
+     "cpu": "Apple M4",
+     "extension_build": "release"
+    }
+   },
+   "webis-touche2020": {
+    "differ": 1,
+    "documents": 382545,
+    "only_lucene_top": [
+     [
+      "׳ה׳ה",
+      1
+     ]
+    ],
+    "only_ours_top": [
+     [
+      "׳ה",
+      2
+     ]
+    ],
+    "run": {
+     "analyzer_rs_sha256": "d5137512ff8dcab8ea3c9a7c05828c95b210e222b84083c164b2ca6b002f2de7",
+     "commit": "e7e848e2a79623603a74281a998c24cb17932b22",
+     "commit_dirty": false,
+     "commit_source": "git rev-parse HEAD",
+     "cpu": "Apple M4",
+     "extension_build": "release"
+    }
+   }
+  },
+  "before": {
+   "arguana": {
+    "differ": 1,
+    "documents": 8674,
+    "only_lucene_top": [
+     [
+      "celil",
+      1
+     ]
+    ],
+    "only_ours_top": [
+     [
+      "celi̇l",
+      1
+     ]
+    ],
+    "run": {
+     "analyzer_rs_sha256": "0023699ab25b72b98a63cbc7af498011f40402321fcb3de35a963c8989b53fe1",
+     "commit": "d3831ed3f20d83a652a19a28934ac55f29ad160c",
+     "commit_dirty": false,
+     "commit_source": "git rev-parse HEAD",
+     "cpu": "Apple M4",
+     "extension_build": "release"
+    }
+   },
+   "climate-fever": {
+    "differ": 12664,
+    "documents": 5416593,
+    "only_lucene_top": [
+     [
+      "izmir",
+      1417
+     ],
+     [
+      "istanbul",
+      1257
+     ],
+     [
+      "®",
+      1056
+     ],
+     [
+      "™",
+      565
+     ],
+     [
+      "ibrahim",
+      302
+     ],
+     [
+      "idmanyurdu",
+      230
+     ],
+     [
+      "♭",
+      210
+     ],
+     [
+      "ismail",
+      209
+     ],
+     [
+      "©",
+      183
+     ],
+     [
+      "inönü",
+      172
+     ]
+    ],
+    "only_ours_top": [
+     [
+      "า",
+      3971
+     ],
+     [
+      "ร",
+      3169
+     ],
+     [
+      "น",
+      2414
+     ],
+     [
+      "ง",
+      2151
+     ],
+     [
+      "เ",
+      2069
+     ],
+     [
+      "อ",
+      1648
+     ],
+     [
+      "ม",
+      1632
+     ],
+     [
+      "ย",
+      1539
+     ],
+     [
+      "ก",
+      1538
+     ],
+     [
+      "i̇zmir",
+      1417
+     ]
+    ],
+    "run": {
+     "analyzer_rs_sha256": "0023699ab25b72b98a63cbc7af498011f40402321fcb3de35a963c8989b53fe1",
+     "commit": "d3831ed3f20d83a652a19a28934ac55f29ad160c",
+     "commit_dirty": false,
+     "commit_source": "git rev-parse HEAD",
+     "cpu": "Apple M4",
+     "extension_build": "release"
+    }
+   },
+   "dbpedia-entity": {
+    "differ": 14792,
+    "documents": 4635922,
+    "only_lucene_top": [
+     [
+      "izmir",
+      910
+     ],
+     [
+      "istanbul",
+      815
+     ],
+     [
+      "♭",
+      393
+     ],
+     [
+      "®",
+      358
+     ],
+     [
+      "♠",
+      304
+     ],
+     [
+      "♯",
+      247
+     ],
+     [
+      "™",
+      228
+     ],
+     [
+      "idmanyurdu",
+      220
+     ],
+     [
+      "ibrahim",
+      214
+     ],
+     [
+      "ismail",
+      133
+     ]
+    ],
+    "only_ours_top": [
+     [
+      "า",
+      6362
+     ],
+     [
+      "ร",
+      4131
+     ],
+     [
+      "น",
+      3638
+     ],
+     [
+      "ง",
+      3262
+     ],
+     [
+      "เ",
+      2822
+     ],
+     [
+      "อ",
+      2399
+     ],
+     [
+      "ม",
+      2379
+     ],
+     [
+      "ย",
+      2322
+     ],
+     [
+      "ก",
+      2041
+     ],
+     [
+      "ส",
+      1989
+     ]
+    ],
+    "run": {
+     "analyzer_rs_sha256": "0023699ab25b72b98a63cbc7af498011f40402321fcb3de35a963c8989b53fe1",
+     "commit": "d3831ed3f20d83a652a19a28934ac55f29ad160c",
+     "commit_dirty": false,
+     "commit_source": "git rev-parse HEAD",
+     "cpu": "Apple M4",
+     "extension_build": "release"
+    }
+   },
+   "fever": {
+    "differ": 12664,
+    "documents": 5416568,
+    "only_lucene_top": [
+     [
+      "izmir",
+      1417
+     ],
+     [
+      "istanbul",
+      1257
+     ],
+     [
+      "®",
+      1056
+     ],
+     [
+      "™",
+      565
+     ],
+     [
+      "ibrahim",
+      302
+     ],
+     [
+      "idmanyurdu",
+      230
+     ],
+     [
+      "♭",
+      210
+     ],
+     [
+      "ismail",
+      209
+     ],
+     [
+      "©",
+      183
+     ],
+     [
+      "inönü",
+      172
+     ]
+    ],
+    "only_ours_top": [
+     [
+      "า",
+      3971
+     ],
+     [
+      "ร",
+      3169
+     ],
+     [
+      "น",
+      2414
+     ],
+     [
+      "ง",
+      2151
+     ],
+     [
+      "เ",
+      2069
+     ],
+     [
+      "อ",
+      1648
+     ],
+     [
+      "ม",
+      1632
+     ],
+     [
+      "ย",
+      1539
+     ],
+     [
+      "ก",
+      1538
+     ],
+     [
+      "i̇zmir",
+      1417
+     ]
+    ],
+    "run": {
+     "analyzer_rs_sha256": "0023699ab25b72b98a63cbc7af498011f40402321fcb3de35a963c8989b53fe1",
+     "commit": "d3831ed3f20d83a652a19a28934ac55f29ad160c",
+     "commit_dirty": false,
+     "commit_source": "git rev-parse HEAD",
+     "cpu": "Apple M4",
+     "extension_build": "release"
+    }
+   },
+   "fiqa": {
+    "differ": 65,
+    "documents": 57638,
+    "only_lucene_top": [
+     [
+      "®",
+      40
+     ],
+     [
+      "™",
+      8
+     ],
+     [
+      "🤔",
+      7
+     ],
+     [
+      "izmir",
+      7
+     ],
+     [
+      "✔",
+      5
+     ],
+     [
+      "istanbul",
+      4
+     ],
+     [
+      "©",
+      4
+     ],
+     [
+      "หนังโป๊",
+      3
+     ],
+     [
+      "♦",
+      3
+     ],
+     [
+      "inşaat",
+      2
+     ]
+    ],
+    "only_ours_top": [
+     [
+      "า",
+      152
+     ],
+     [
+      "เ",
+      104
+     ],
+     [
+      "ง",
+      102
+     ],
+     [
+      "น",
+      91
+     ],
+     [
+      "ร",
+      82
+     ],
+     [
+      "อ",
+      80
+     ],
+     [
+      "ก",
+      73
+     ],
+     [
+      "ะ",
+      60
+     ],
+     [
+      "ม",
+      59
+     ],
+     [
+      "ไ",
+      45
+     ]
+    ],
+    "run": {
+     "analyzer_rs_sha256": "0023699ab25b72b98a63cbc7af498011f40402321fcb3de35a963c8989b53fe1",
+     "commit": "d3831ed3f20d83a652a19a28934ac55f29ad160c",
+     "commit_dirty": false,
+     "commit_source": "git rev-parse HEAD",
+     "cpu": "Apple M4",
+     "extension_build": "release"
+    }
+   },
+   "hotpotqa": {
+    "differ": 16404,
+    "documents": 5233329,
+    "only_lucene_top": [
+     [
+      "izmir",
+      972
+     ],
+     [
+      "istanbul",
+      885
+     ],
+     [
+      "♭",
+      487
+     ],
+     [
+      "®",
+      402
+     ],
+     [
+      "♯",
+      255
+     ],
+     [
+      "ibrahim",
+      222
+     ],
+     [
+      "™",
+      219
+     ],
+     [
+      "idmanyurdu",
+      203
+     ],
+     [
+      "ismail",
+      140
+     ],
+     [
+      "★",
+      126
+     ]
+    ],
+    "only_ours_top": [
+     [
+      "า",
+      8015
+     ],
+     [
+      "ร",
+      5381
+     ],
+     [
+      "น",
+      4666
+     ],
+     [
+      "ง",
+      4183
+     ],
+     [
+      "เ",
+      3718
+     ],
+     [
+      "อ",
+      3160
+     ],
+     [
+      "ม",
+      3099
+     ],
+     [
+      "ย",
+      2843
+     ],
+     [
+      "ก",
+      2760
+     ],
+     [
+      "ส",
+      2452
+     ]
+    ],
+    "run": {
+     "analyzer_rs_sha256": "0023699ab25b72b98a63cbc7af498011f40402321fcb3de35a963c8989b53fe1",
+     "commit": "d3831ed3f20d83a652a19a28934ac55f29ad160c",
+     "commit_dirty": false,
+     "commit_source": "git rev-parse HEAD",
+     "cpu": "Apple M4",
+     "extension_build": "release"
+    }
+   },
+   "msmarco": {
+    "differ": 130487,
+    "documents": 8841823,
+    "only_lucene_top": [
+     [
+      "®",
+      98334
+     ],
+     [
+      "©",
+      95456
+     ],
+     [
+      "à",
+      4416
+     ],
+     [
+      "î",
+      3803
+     ],
+     [
+      "ð",
+      3534
+     ],
+     [
+      "ö",
+      1331
+     ],
+     [
+      "ä",
+      1173
+     ],
+     [
+      "ã",
+      910
+     ],
+     [
+      "ñ",
+      852
+     ],
+     [
+      "ï",
+      743
+     ]
+    ],
+    "only_ours_top": [
+     [
+      "à¸",
+      3011
+     ],
+     [
+      "î¸",
+      1080
+     ],
+     [
+      "ö¸",
+      913
+     ],
+     [
+      "ð¸ð",
+      849
+     ],
+     [
+      "ð¸ñ",
+      791
+     ],
+     [
+      "¸à",
+      745
+     ],
+     [
+      "ä¸",
+      712
+     ],
+     [
+      "á¸",
+      616
+     ],
+     [
+      "î¸î",
+      579
+     ],
+     [
+      "ï¸",
+      419
+     ]
+    ],
+    "run": {
+     "analyzer_rs_sha256": "0023699ab25b72b98a63cbc7af498011f40402321fcb3de35a963c8989b53fe1",
+     "commit": "d3831ed3f20d83a652a19a28934ac55f29ad160c",
+     "commit_dirty": false,
+     "commit_source": "git rev-parse HEAD",
+     "cpu": "Apple M4",
+     "extension_build": "release"
+    }
+   },
+   "nfcorpus": {
+    "differ": 473,
+    "documents": 3633,
+    "only_lucene_top": [
+     [
+      "©",
+      485
+     ],
+     [
+      "®",
+      32
+     ],
+     [
+      "™",
+      2
+     ]
+    ],
+    "only_ours_top": [],
+    "run": {
+     "analyzer_rs_sha256": "0023699ab25b72b98a63cbc7af498011f40402321fcb3de35a963c8989b53fe1",
+     "commit": "d3831ed3f20d83a652a19a28934ac55f29ad160c",
+     "commit_dirty": false,
+     "commit_source": "git rev-parse HEAD",
+     "cpu": "Apple M4",
+     "extension_build": "release"
+    }
+   },
+   "nq": {
+    "differ": 39118,
+    "documents": 2681468,
+    "only_lucene_top": [
+     [
+      "™",
+      23399
+     ],
+     [
+      "©",
+      10455
+     ],
+     [
+      "♠",
+      2311
+     ],
+     [
+      "♭",
+      1599
+     ],
+     [
+      "ยง",
+      1153
+     ],
+     [
+      "♯",
+      861
+     ],
+     [
+      "☉",
+      350
+     ],
+     [
+      "®",
+      256
+     ],
+     [
+      "™­",
+      206
+     ],
+     [
+      "♥",
+      204
+     ]
+    ],
+    "only_ours_top": [
+     [
+      "ย",
+      1315
+     ],
+     [
+      "ง",
+      1306
+     ],
+     [
+      "า",
+      353
+     ],
+     [
+      "ร",
+      323
+     ],
+     [
+      "น",
+      197
+     ],
+     [
+      "ก",
+      191
+     ],
+     [
+      "î¸",
+      174
+     ],
+     [
+      "เ",
+      169
+     ],
+     [
+      "ท",
+      163
+     ],
+     [
+      "อ",
+      162
+     ]
+    ],
+    "run": {
+     "analyzer_rs_sha256": "0023699ab25b72b98a63cbc7af498011f40402321fcb3de35a963c8989b53fe1",
+     "commit": "d3831ed3f20d83a652a19a28934ac55f29ad160c",
+     "commit_dirty": false,
+     "commit_source": "git rev-parse HEAD",
+     "cpu": "Apple M4",
+     "extension_build": "release"
+    }
+   },
+   "quora": {
+    "differ": 63,
+    "documents": 522931,
+    "only_lucene_top": [
+     [
+      "⚪",
+      18
+     ],
+     [
+      "®",
+      11
+     ],
+     [
+      "⚡",
+      11
+     ],
+     [
+      "™",
+      10
+     ],
+     [
+      "☉",
+      6
+     ],
+     [
+      "©",
+      3
+     ],
+     [
+      "☺",
+      2
+     ],
+     [
+      "ιχσ",
+      1
+     ],
+     [
+      "ไฟน้ำค้าง",
+      1
+     ],
+     [
+      "➡",
+      1
+     ]
+    ],
+    "only_ours_top": [
+     [
+      "า",
+      14
+     ],
+     [
+      "ง",
+      9
+     ],
+     [
+      "ไ",
+      6
+     ],
+     [
+      "ร",
+      6
+     ],
+     [
+      "น",
+      6
+     ],
+     [
+      "ว",
+      6
+     ],
+     [
+      "ฟ",
+      5
+     ],
+     [
+      "เ",
+      5
+     ],
+     [
+      "ก",
+      4
+     ],
+     [
+      "อ",
+      4
+     ]
+    ],
+    "run": {
+     "analyzer_rs_sha256": "0023699ab25b72b98a63cbc7af498011f40402321fcb3de35a963c8989b53fe1",
+     "commit": "d3831ed3f20d83a652a19a28934ac55f29ad160c",
+     "commit_dirty": false,
+     "commit_source": "git rev-parse HEAD",
+     "cpu": "Apple M4",
+     "extension_build": "release"
+    }
+   },
+   "scidocs": {
+    "differ": 385,
+    "documents": 25657,
+    "only_lucene_top": [
+     [
+      "©",
+      563
+     ],
+     [
+      "®",
+      182
+     ],
+     [
+      "™",
+      22
+     ],
+     [
+      "δσ",
+      12
+     ],
+     [
+      "▪",
+      6
+     ],
+     [
+      "♦",
+      5
+     ],
+     [
+      "♠",
+      3
+     ],
+     [
+      "♥",
+      2
+     ],
+     [
+      "↔",
+      2
+     ],
+     [
+      "ระบบ",
+      1
+     ]
+    ],
+    "only_ours_top": [
+     [
+      "า",
+      34
+     ],
+     [
+      "น",
+      26
+     ],
+     [
+      "ง",
+      21
+     ],
+     [
+      "ร",
+      15
+     ],
+     [
+      "อ",
+      14
+     ],
+     [
+      "δς",
+      12
+     ],
+     [
+      "ว",
+      12
+     ],
+     [
+      "ด",
+      10
+     ],
+     [
+      "ก",
+      10
+     ],
+     [
+      "ใ",
+      10
+     ]
+    ],
+    "run": {
+     "analyzer_rs_sha256": "0023699ab25b72b98a63cbc7af498011f40402321fcb3de35a963c8989b53fe1",
+     "commit": "d3831ed3f20d83a652a19a28934ac55f29ad160c",
+     "commit_dirty": false,
+     "commit_source": "git rev-parse HEAD",
+     "cpu": "Apple M4",
+     "extension_build": "release"
+    }
+   },
+   "scifact": {
+    "differ": 27,
+    "documents": 5183,
+    "only_lucene_top": [
+     [
+      "®",
+      27
+     ],
+     [
+      "©",
+      11
+     ],
+     [
+      "™",
+      4
+     ],
+     [
+      "↔",
+      2
+     ]
+    ],
+    "only_ours_top": [],
+    "run": {
+     "analyzer_rs_sha256": "0023699ab25b72b98a63cbc7af498011f40402321fcb3de35a963c8989b53fe1",
+     "commit": "d3831ed3f20d83a652a19a28934ac55f29ad160c",
+     "commit_dirty": false,
+     "commit_source": "git rev-parse HEAD",
+     "cpu": "Apple M4",
+     "extension_build": "release"
+    }
+   },
+   "trec-covid": {
+    "differ": 2388,
+    "documents": 171332,
+    "only_lucene_top": [
+     [
+      "®",
+      2648
+     ],
+     [
+      "™",
+      1769
+     ],
+     [
+      "©",
+      704
+     ],
+     [
+      "ð",
+      686
+     ],
+     [
+      "ñ",
+      211
+     ],
+     [
+      "▪",
+      31
+     ],
+     [
+      "ðºð",
+      29
+     ],
+     [
+      "ð·ð",
+      20
+     ],
+     [
+      "ä",
+      17
+     ],
+     [
+      "ðµ",
+      16
+     ]
+    ],
+    "only_ours_top": [
+     [
+      "ð¸ñ",
+      191
+     ],
+     [
+      "ð¸ð",
+      152
+     ],
+     [
+      "ð¸",
+      74
+     ],
+     [
+      "ð¸ð¸",
+      25
+     ],
+     [
+      "ð¸ð·ð",
+      14
+     ],
+     [
+      "ð¸ðµ",
+      13
+     ],
+     [
+      "ä¸",
+      12
+     ],
+     [
+      "ðºð¸ñ",
+      10
+     ],
+     [
+      "ð¸ðµð",
+      7
+     ],
+     [
+      "ð¸ðºð",
+      6
+     ]
+    ],
+    "run": {
+     "analyzer_rs_sha256": "0023699ab25b72b98a63cbc7af498011f40402321fcb3de35a963c8989b53fe1",
+     "commit": "d3831ed3f20d83a652a19a28934ac55f29ad160c",
+     "commit_dirty": false,
+     "commit_source": "git rev-parse HEAD",
+     "cpu": "Apple M4",
+     "extension_build": "release"
+    }
+   },
+   "webis-touche2020": {
+    "differ": 402,
+    "documents": 382545,
+    "only_lucene_top": [
+     [
+      "™",
+      400
+     ],
+     [
+      "ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo",
+      97
+     ],
+     [
+      "lololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololol",
+      75
+     ],
+     [
+      "olololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololololo",
+      75
+     ],
+     [
+      "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+      57
+     ],
+     [
+      "®",
+      55
+     ],
+     [
+      "©",
+      51
+     ],
+     [
+      "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu",
+      40
+     ],
+     [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      35
+     ],
+     [
+      "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+      33
+     ]
+    ],
+    "only_ours_top": [
+     [
+      "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwawwwwwwww",
+      31
+     ],
+     [
+      "τοις",
+      4
+     ],
+     [
+      "ως",
+      4
+     ],
+     [
+      "i̇slam",
+      4
+     ],
+     [
+      "ημας",
+      3
+     ],
+     [
+      "της",
+      2
+     ],
+     [
+      "επιουσιονδος",
+      2
+     ],
+     [
+      "αφες",
+      2
+     ],
+     [
+      "ημεις",
+      2
+     ],
+     [
+      "οφειλεταις",
+      2
+     ]
+    ],
+    "run": {
+     "analyzer_rs_sha256": "0023699ab25b72b98a63cbc7af498011f40402321fcb3de35a963c8989b53fe1",
+     "commit": "d3831ed3f20d83a652a19a28934ac55f29ad160c",
+     "commit_dirty": false,
+     "commit_source": "git rev-parse HEAD",
+     "cpu": "Apple M4",
+     "extension_build": "release"
+    }
+   }
+  }
+ },
+ "lucene": {
+  "jar": "anserini-2.4.0-fatjar.jar",
+  "sha256": "f08cb2f36401899e59288620328a5f258b990bf9488ed11134ab4434633d7d90"
+ },
+ "normalization": "title + \" \" + text, every whitespace run joined to one space"
+}

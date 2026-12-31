@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-30T15:10:21+00:00",
+  "generated_at": "2026-12-31T08:25:56+00:00",
   "bm25": {
     "k1": 0.9,
     "b": 0.4
@@ -93,7 +93,7 @@
         "memory_gb": 16.0
       },
       "num_docs": 5183,
-      "num_terms": 28861,
+      "num_terms": 28865,
       "num_queries": 300,
       "ndcg@10": 0.6776773829324201,
       "recall@100": 0.9253333333333335,
@@ -170,6 +170,51 @@
         "commit": "0c0373f0d703be641bd4aa003a214cf1a96e07b5",
         "commit_source": "git rev-parse HEAD",
         "commit_dirty": false
+      },
+      "quality_run": {
+        "machine": {
+          "platform": "macOS-27.2.1-arm64-arm-64bit",
+          "python": "3.12.16",
+          "machine": "arm64",
+          "cpu_busy_at_start": 2.7,
+          "loadavg_at_start": [
+            3.01953125,
+            4.26904296875,
+            4.90869140625
+          ],
+          "rayon_threads": "1",
+          "extension_build": "release",
+          "cpu": "Apple M4",
+          "cores": 10,
+          "memory_gb": 16.0,
+          "swap_used_gb": 4.688291015625,
+          "memory_free_pct": 60,
+          "heavy_processes": [
+            {
+              "command": "python",
+              "cpu_pct": 99.9,
+              "rss_gb": 0.42
+            },
+            {
+              "command": "python",
+              "cpu_pct": 98.2,
+              "rss_gb": 0.42
+            }
+          ],
+          "power_source": "Battery Power",
+          "battery_pct": 59,
+          "battery_state": "discharging"
+        },
+        "commit": "e7e848e2a79623603a74281a998c24cb17932b22",
+        "commit_source": "git rev-parse HEAD",
+        "commit_dirty": false
+      },
+      "before_quality_run": {
+        "ndcg@10": 0.6776773829324201,
+        "recall@100": 0.9253333333333335,
+        "ndcg@10_lucene_norms": 0.6789094274508305,
+        "recall@100_lucene_norms": 0.9253333333333335,
+        "num_terms": 28861
       }
     },
     {
@@ -190,11 +235,11 @@
         "memory_gb": 16.0
       },
       "num_docs": 3633,
-      "num_terms": 22108,
+      "num_terms": 22111,
       "num_queries": 323,
-      "ndcg@10": 0.32064930019307614,
-      "recall@100": 0.245611063354864,
-      "ndcg@10_lucene_norms": 0.32164481825817104,
+      "ndcg@10": 0.32054433308575636,
+      "recall@100": 0.2456237517779468,
+      "ndcg@10_lucene_norms": 0.32167393445378123,
       "recall@100_lucene_norms": 0.24567317497356003,
       "build_seconds": {
         "median": 0.17932795900014753,
@@ -267,6 +312,46 @@
         "commit": "0c0373f0d703be641bd4aa003a214cf1a96e07b5",
         "commit_source": "git rev-parse HEAD",
         "commit_dirty": false
+      },
+      "quality_run": {
+        "machine": {
+          "platform": "macOS-27.2.1-arm64-arm-64bit",
+          "python": "3.12.16",
+          "machine": "arm64",
+          "cpu_busy_at_start": 1.8,
+          "loadavg_at_start": [
+            3.01953125,
+            4.26904296875,
+            4.90869140625
+          ],
+          "rayon_threads": "1",
+          "extension_build": "release",
+          "cpu": "Apple M4",
+          "cores": 10,
+          "memory_gb": 16.0,
+          "swap_used_gb": 4.688291015625,
+          "memory_free_pct": 60,
+          "heavy_processes": [
+            {
+              "command": "python",
+              "cpu_pct": 97.8,
+              "rss_gb": 0.19
+            }
+          ],
+          "power_source": "Battery Power",
+          "battery_pct": 59,
+          "battery_state": "discharging"
+        },
+        "commit": "e7e848e2a79623603a74281a998c24cb17932b22",
+        "commit_source": "git rev-parse HEAD",
+        "commit_dirty": false
+      },
+      "before_quality_run": {
+        "ndcg@10": 0.32064930019307614,
+        "recall@100": 0.245611063354864,
+        "ndcg@10_lucene_norms": 0.32164481825817104,
+        "recall@100_lucene_norms": 0.24567317497356003,
+        "num_terms": 22108
       }
     },
     {
@@ -287,7 +372,7 @@
         "memory_gb": 16.0
       },
       "num_docs": 57638,
-      "num_terms": 67013,
+      "num_terms": 66977,
       "num_queries": 648,
       "ndcg@10": 0.2353297867473428,
       "recall@100": 0.5400261732437656,
@@ -369,6 +454,51 @@
         "commit": "0c0373f0d703be641bd4aa003a214cf1a96e07b5",
         "commit_source": "git rev-parse HEAD",
         "commit_dirty": false
+      },
+      "quality_run": {
+        "machine": {
+          "platform": "macOS-27.2.1-arm64-arm-64bit",
+          "python": "3.12.16",
+          "machine": "arm64",
+          "cpu_busy_at_start": 3.6,
+          "loadavg_at_start": [
+            3.09765625,
+            4.26416015625,
+            4.9033203125
+          ],
+          "rayon_threads": "1",
+          "extension_build": "release",
+          "cpu": "Apple M4",
+          "cores": 10,
+          "memory_gb": 16.0,
+          "swap_used_gb": 4.688291015625,
+          "memory_free_pct": 60,
+          "heavy_processes": [
+            {
+              "command": "python",
+              "cpu_pct": 99.1,
+              "rss_gb": 0.22
+            },
+            {
+              "command": "python",
+              "cpu_pct": 98.7,
+              "rss_gb": 0.22
+            }
+          ],
+          "power_source": "Battery Power",
+          "battery_pct": 59,
+          "battery_state": "discharging"
+        },
+        "commit": "e7e848e2a79623603a74281a998c24cb17932b22",
+        "commit_source": "git rev-parse HEAD",
+        "commit_dirty": false
+      },
+      "before_quality_run": {
+        "ndcg@10": 0.2353297867473428,
+        "recall@100": 0.5400261732437656,
+        "ndcg@10_lucene_norms": 0.23606680758494014,
+        "recall@100_lucene_norms": 0.5394860497869755,
+        "num_terms": 67013
       }
     },
     {
@@ -471,6 +601,46 @@
         "commit": "0c0373f0d703be641bd4aa003a214cf1a96e07b5",
         "commit_source": "git rev-parse HEAD",
         "commit_dirty": false
+      },
+      "quality_run": {
+        "machine": {
+          "platform": "macOS-27.2.1-arm64-arm-64bit",
+          "python": "3.12.16",
+          "machine": "arm64",
+          "cpu_busy_at_start": 1.7,
+          "loadavg_at_start": [
+            3.09765625,
+            4.26416015625,
+            4.9033203125
+          ],
+          "rayon_threads": "1",
+          "extension_build": "release",
+          "cpu": "Apple M4",
+          "cores": 10,
+          "memory_gb": 16.0,
+          "swap_used_gb": 4.688291015625,
+          "memory_free_pct": 60,
+          "heavy_processes": [
+            {
+              "command": "python",
+              "cpu_pct": 99.0,
+              "rss_gb": 0.24
+            }
+          ],
+          "power_source": "Battery Power",
+          "battery_pct": 59,
+          "battery_state": "discharging"
+        },
+        "commit": "e7e848e2a79623603a74281a998c24cb17932b22",
+        "commit_source": "git rev-parse HEAD",
+        "commit_dirty": false
+      },
+      "before_quality_run": {
+        "ndcg@10": 0.4032136411612813,
+        "recall@100": 0.9324324324324325,
+        "ndcg@10_lucene_norms": 0.4005275154557905,
+        "recall@100_lucene_norms": 0.9324324324324325,
+        "num_terms": 23895
       }
     },
     {
@@ -491,7 +661,7 @@
         "memory_gb": 16.0
       },
       "num_docs": 25657,
-      "num_terms": 63653,
+      "num_terms": 63604,
       "num_queries": 1000,
       "ndcg@10": 0.1498242879768623,
       "recall@100": 0.34733333333333233,
@@ -573,6 +743,51 @@
         "commit": "0c0373f0d703be641bd4aa003a214cf1a96e07b5",
         "commit_source": "git rev-parse HEAD",
         "commit_dirty": false
+      },
+      "quality_run": {
+        "machine": {
+          "platform": "macOS-27.2.1-arm64-arm-64bit",
+          "python": "3.12.16",
+          "machine": "arm64",
+          "cpu_busy_at_start": 2.7,
+          "loadavg_at_start": [
+            3.5302734375,
+            4.3203125,
+            4.91552734375
+          ],
+          "rayon_threads": "1",
+          "extension_build": "release",
+          "cpu": "Apple M4",
+          "cores": 10,
+          "memory_gb": 16.0,
+          "swap_used_gb": 4.688291015625,
+          "memory_free_pct": 60,
+          "heavy_processes": [
+            {
+              "command": "python",
+              "cpu_pct": 101.1,
+              "rss_gb": 0.04
+            },
+            {
+              "command": "python",
+              "cpu_pct": 100.0,
+              "rss_gb": 0.35
+            }
+          ],
+          "power_source": "Battery Power",
+          "battery_pct": 59,
+          "battery_state": "discharging"
+        },
+        "commit": "e7e848e2a79623603a74281a998c24cb17932b22",
+        "commit_source": "git rev-parse HEAD",
+        "commit_dirty": false
+      },
+      "before_quality_run": {
+        "ndcg@10": 0.1498242879768623,
+        "recall@100": 0.34733333333333233,
+        "ndcg@10_lucene_norms": 0.1490480986997867,
+        "recall@100_lucene_norms": 0.3477333333333324,
+        "num_terms": 63653
       }
     },
     {
@@ -593,7 +808,7 @@
         "memory_gb": 16.0
       },
       "num_docs": 171332,
-      "num_terms": 202675,
+      "num_terms": 202648,
       "num_queries": 50,
       "ndcg@10": 0.5945845166676363,
       "recall@100": 0.10903587505330524,
@@ -675,6 +890,51 @@
         "commit": "0c0373f0d703be641bd4aa003a214cf1a96e07b5",
         "commit_source": "git rev-parse HEAD",
         "commit_dirty": false
+      },
+      "quality_run": {
+        "machine": {
+          "platform": "macOS-27.2.1-arm64-arm-64bit",
+          "python": "3.12.16",
+          "machine": "arm64",
+          "cpu_busy_at_start": 2.7,
+          "loadavg_at_start": [
+            3.5302734375,
+            4.3203125,
+            4.91552734375
+          ],
+          "rayon_threads": "1",
+          "extension_build": "release",
+          "cpu": "Apple M4",
+          "cores": 10,
+          "memory_gb": 16.0,
+          "swap_used_gb": 4.688291015625,
+          "memory_free_pct": 60,
+          "heavy_processes": [
+            {
+              "command": "python",
+              "cpu_pct": 101.2,
+              "rss_gb": 0.04
+            },
+            {
+              "command": "python",
+              "cpu_pct": 98.7,
+              "rss_gb": 0.21
+            }
+          ],
+          "power_source": "Battery Power",
+          "battery_pct": 59,
+          "battery_state": "discharging"
+        },
+        "commit": "e7e848e2a79623603a74281a998c24cb17932b22",
+        "commit_source": "git rev-parse HEAD",
+        "commit_dirty": false
+      },
+      "before_quality_run": {
+        "ndcg@10": 0.5945845166676363,
+        "recall@100": 0.10903587505330524,
+        "ndcg@10_lucene_norms": 0.5937037005442164,
+        "recall@100_lucene_norms": 0.1090979738798375,
+        "num_terms": 202675
       }
     },
     {
@@ -695,11 +955,11 @@
         "memory_gb": 16.0
       },
       "num_docs": 522931,
-      "num_terms": 69614,
+      "num_terms": 69597,
       "num_queries": 10000,
-      "ndcg@10": 0.788849180335446,
+      "ndcg@10": 0.7888860873600888,
       "recall@100": 0.9733286201484963,
-      "ndcg@10_lucene_norms": 0.7888226518371323,
+      "ndcg@10_lucene_norms": 0.7888595588617751,
       "recall@100_lucene_norms": 0.9733286201484963,
       "build_seconds": {
         "median": 1.4947936250000566,
@@ -777,6 +1037,51 @@
         "commit": "0c0373f0d703be641bd4aa003a214cf1a96e07b5",
         "commit_source": "git rev-parse HEAD",
         "commit_dirty": false
+      },
+      "quality_run": {
+        "machine": {
+          "platform": "macOS-27.2.1-arm64-arm-64bit",
+          "python": "3.12.16",
+          "machine": "arm64",
+          "cpu_busy_at_start": 2.6,
+          "loadavg_at_start": [
+            3.68212890625,
+            4.326171875,
+            4.91064453125
+          ],
+          "rayon_threads": "1",
+          "extension_build": "release",
+          "cpu": "Apple M4",
+          "cores": 10,
+          "memory_gb": 16.0,
+          "swap_used_gb": 4.688291015625,
+          "memory_free_pct": 60,
+          "heavy_processes": [
+            {
+              "command": "python",
+              "cpu_pct": 100.1,
+              "rss_gb": 0.04
+            },
+            {
+              "command": "python",
+              "cpu_pct": 100.0,
+              "rss_gb": 0.35
+            }
+          ],
+          "power_source": "Battery Power",
+          "battery_pct": 59,
+          "battery_state": "discharging"
+        },
+        "commit": "e7e848e2a79623603a74281a998c24cb17932b22",
+        "commit_source": "git rev-parse HEAD",
+        "commit_dirty": false
+      },
+      "before_quality_run": {
+        "ndcg@10": 0.788849180335446,
+        "recall@100": 0.9733286201484963,
+        "ndcg@10_lucene_norms": 0.7888226518371323,
+        "recall@100_lucene_norms": 0.9733286201484963,
+        "num_terms": 69614
       }
     },
     {
@@ -797,7 +1102,7 @@
         "memory_gb": 16.0
       },
       "num_docs": 382545,
-      "num_terms": 525324,
+      "num_terms": 525540,
       "num_queries": 49,
       "ndcg@10": 0.4364366099543843,
       "recall@100": 0.591452170718383,
@@ -884,6 +1189,61 @@
         "commit": "0c0373f0d703be641bd4aa003a214cf1a96e07b5",
         "commit_source": "git rev-parse HEAD",
         "commit_dirty": false
+      },
+      "quality_run": {
+        "machine": {
+          "platform": "macOS-27.2.1-arm64-arm-64bit",
+          "python": "3.12.16",
+          "machine": "arm64",
+          "cpu_busy_at_start": 3.6,
+          "loadavg_at_start": [
+            3.91162109375,
+            4.34228515625,
+            4.90625
+          ],
+          "rayon_threads": "1",
+          "extension_build": "release",
+          "cpu": "Apple M4",
+          "cores": 10,
+          "memory_gb": 16.0,
+          "swap_used_gb": 4.688291015625,
+          "memory_free_pct": 60,
+          "heavy_processes": [
+            {
+              "command": "python",
+              "cpu_pct": 100.1,
+              "rss_gb": 0.04
+            },
+            {
+              "command": "python",
+              "cpu_pct": 100.0,
+              "rss_gb": 0.39
+            },
+            {
+              "command": "python",
+              "cpu_pct": 99.8,
+              "rss_gb": 0.39
+            },
+            {
+              "command": "java",
+              "cpu_pct": 51.1,
+              "rss_gb": 0.21
+            }
+          ],
+          "power_source": "Battery Power",
+          "battery_pct": 59,
+          "battery_state": "discharging"
+        },
+        "commit": "e7e848e2a79623603a74281a998c24cb17932b22",
+        "commit_source": "git rev-parse HEAD",
+        "commit_dirty": false
+      },
+      "before_quality_run": {
+        "ndcg@10": 0.4364366099543843,
+        "recall@100": 0.591452170718383,
+        "ndcg@10_lucene_norms": 0.44227214553952404,
+        "recall@100_lucene_norms": 0.5821586039168993,
+        "num_terms": 525324
       }
     },
     {
@@ -915,12 +1275,12 @@
         "protocol": "started under v1; the lock switched to v2 SOFT mid-run, so other sessions could build on the efficiency cores. Effectiveness (nDCG, recall) is unaffected; timings are not headline numbers."
       },
       "num_docs": 2681468,
-      "num_terms": 996885,
+      "num_terms": 997029,
       "num_queries": 3452,
-      "ndcg@10": 0.30640593003332994,
+      "ndcg@10": 0.3064365750082757,
       "recall@100": 0.7530417149478564,
-      "ndcg@10_lucene_norms": 0.30545231716364746,
-      "recall@100_lucene_norms": 0.7514484356894555,
+      "ndcg@10_lucene_norms": 0.30552622712380784,
+      "recall@100_lucene_norms": 0.7515449980687526,
       "build_seconds": {
         "median": 43.95825566699932,
         "min": 43.81413508300102,
@@ -997,6 +1357,46 @@
         "commit": "0c0373f0d703be641bd4aa003a214cf1a96e07b5",
         "commit_source": "git rev-parse HEAD",
         "commit_dirty": false
+      },
+      "quality_run": {
+        "machine": {
+          "platform": "macOS-27.2.1-arm64-arm-64bit",
+          "python": "3.12.16",
+          "machine": "arm64",
+          "cpu_busy_at_start": 1.7,
+          "loadavg_at_start": [
+            3.7099609375,
+            4.2646484375,
+            4.86181640625
+          ],
+          "rayon_threads": "1",
+          "extension_build": "release",
+          "cpu": "Apple M4",
+          "cores": 10,
+          "memory_gb": 16.0,
+          "swap_used_gb": 4.688291015625,
+          "memory_free_pct": 62,
+          "heavy_processes": [
+            {
+              "command": "python",
+              "cpu_pct": 99.5,
+              "rss_gb": 0.04
+            }
+          ],
+          "power_source": "Battery Power",
+          "battery_pct": 58,
+          "battery_state": "discharging"
+        },
+        "commit": "e7e848e2a79623603a74281a998c24cb17932b22",
+        "commit_source": "git rev-parse HEAD",
+        "commit_dirty": false
+      },
+      "before_quality_run": {
+        "ndcg@10": 0.30640593003332994,
+        "recall@100": 0.7530417149478564,
+        "ndcg@10_lucene_norms": 0.30545231716364746,
+        "recall@100_lucene_norms": 0.7514484356894555,
+        "num_terms": 996885
       }
     },
     {
@@ -1028,12 +1428,12 @@
         "protocol": "started under v1; the lock switched to v2 SOFT mid-run, so other sessions could build on the efficiency cores. Effectiveness (nDCG, recall) is unaffected; timings are not headline numbers."
       },
       "num_docs": 4635922,
-      "num_terms": 3341975,
+      "num_terms": 3351460,
       "num_queries": 400,
-      "ndcg@10": 0.3179862572612478,
-      "recall@100": 0.4683130209997786,
-      "ndcg@10_lucene_norms": 0.318322792465926,
-      "recall@100_lucene_norms": 0.4687757344942377,
+      "ndcg@10": 0.3180103703780676,
+      "recall@100": 0.4682857447367802,
+      "ndcg@10_lucene_norms": 0.31821395566191346,
+      "recall@100_lucene_norms": 0.46855996616774725,
       "build_seconds": {
         "median": 54.25084729200171,
         "min": 54.20354845900147,
@@ -1105,6 +1505,61 @@
         "commit": "0c0373f0d703be641bd4aa003a214cf1a96e07b5",
         "commit_source": "git rev-parse HEAD",
         "commit_dirty": false
+      },
+      "quality_run": {
+        "machine": {
+          "platform": "macOS-27.2.1-arm64-arm-64bit",
+          "python": "3.12.16",
+          "machine": "arm64",
+          "cpu_busy_at_start": 3.7,
+          "loadavg_at_start": [
+            4.17529296875,
+            4.28271484375,
+            4.818359375
+          ],
+          "rayon_threads": "1",
+          "extension_build": "release",
+          "cpu": "Apple M4",
+          "cores": 10,
+          "memory_gb": 16.0,
+          "swap_used_gb": 4.688291015625,
+          "memory_free_pct": 52,
+          "heavy_processes": [
+            {
+              "command": "python",
+              "cpu_pct": 100.0,
+              "rss_gb": 0.31
+            },
+            {
+              "command": "python",
+              "cpu_pct": 99.9,
+              "rss_gb": 0.02
+            },
+            {
+              "command": "python",
+              "cpu_pct": 98.2,
+              "rss_gb": 0.31
+            },
+            {
+              "command": "java",
+              "cpu_pct": 52.9,
+              "rss_gb": 0.2
+            }
+          ],
+          "power_source": "Battery Power",
+          "battery_pct": 58,
+          "battery_state": "discharging"
+        },
+        "commit": "e7e848e2a79623603a74281a998c24cb17932b22",
+        "commit_source": "git rev-parse HEAD",
+        "commit_dirty": false
+      },
+      "before_quality_run": {
+        "ndcg@10": 0.3179862572612478,
+        "recall@100": 0.4683130209997786,
+        "ndcg@10_lucene_norms": 0.318322792465926,
+        "recall@100_lucene_norms": 0.4687757344942377,
+        "num_terms": 3341975
       }
     },
     {
@@ -1136,12 +1591,12 @@
         "protocol": "started under v1; the lock switched to v2 SOFT mid-run, so other sessions could build on the efficiency cores. Effectiveness (nDCG, recall) is unaffected; timings are not headline numbers."
       },
       "num_docs": 5233329,
-      "num_terms": 2633054,
+      "num_terms": 2644892,
       "num_queries": 7405,
-      "ndcg@10": 0.6332781901104352,
+      "ndcg@10": 0.6332170084509638,
       "recall@100": 0.7960837272113437,
-      "ndcg@10_lucene_norms": 0.6330750158257682,
-      "recall@100_lucene_norms": 0.7957461174881837,
+      "ndcg@10_lucene_norms": 0.6330078895652633,
+      "recall@100_lucene_norms": 0.7956785955435517,
       "build_seconds": {
         "median": 56.41091266699732,
         "min": 56.27637758400306,
@@ -1233,6 +1688,46 @@
         "commit": "0c0373f0d703be641bd4aa003a214cf1a96e07b5",
         "commit_source": "git rev-parse HEAD",
         "commit_dirty": false
+      },
+      "quality_run": {
+        "machine": {
+          "platform": "macOS-27.2.1-arm64-arm-64bit",
+          "python": "3.12.16",
+          "machine": "arm64",
+          "cpu_busy_at_start": 2.0,
+          "loadavg_at_start": [
+            3.80419921875,
+            4.1689453125,
+            4.7333984375
+          ],
+          "rayon_threads": "1",
+          "extension_build": "release",
+          "cpu": "Apple M4",
+          "cores": 10,
+          "memory_gb": 16.0,
+          "swap_used_gb": 4.688291015625,
+          "memory_free_pct": 55,
+          "heavy_processes": [
+            {
+              "command": "python",
+              "cpu_pct": 99.5,
+              "rss_gb": 0.02
+            }
+          ],
+          "power_source": "Battery Power",
+          "battery_pct": 57,
+          "battery_state": "discharging"
+        },
+        "commit": "e7e848e2a79623603a74281a998c24cb17932b22",
+        "commit_source": "git rev-parse HEAD",
+        "commit_dirty": false
+      },
+      "before_quality_run": {
+        "ndcg@10": 0.6332781901104352,
+        "recall@100": 0.7960837272113437,
+        "ndcg@10_lucene_norms": 0.6330750158257682,
+        "recall@100_lucene_norms": 0.7957461174881837,
+        "num_terms": 2633054
       }
     },
     {
@@ -1270,11 +1765,11 @@
         "protocol": "started under v1; the lock switched to v2 SOFT mid-run, so other sessions could build on the efficiency cores. Effectiveness (nDCG, recall) is unaffected; timings are not headline numbers."
       },
       "num_docs": 5416568,
-      "num_terms": 3288122,
+      "num_terms": 3293640,
       "num_queries": 6666,
-      "ndcg@10": 0.648343000166324,
+      "ndcg@10": 0.6482319442111996,
       "recall@100": 0.9177107591711557,
-      "ndcg@10_lucene_norms": 0.6512898203741293,
+      "ndcg@10_lucene_norms": 0.6512849743888804,
       "recall@100_lucene_norms": 0.9185158396792066,
       "build_seconds": {
         "median": 97.47192295899731,
@@ -1362,6 +1857,46 @@
         "commit": "0c0373f0d703be641bd4aa003a214cf1a96e07b5",
         "commit_source": "git rev-parse HEAD",
         "commit_dirty": false
+      },
+      "quality_run": {
+        "machine": {
+          "platform": "macOS-27.2.1-arm64-arm-64bit",
+          "python": "3.12.16",
+          "machine": "arm64",
+          "cpu_busy_at_start": 1.7,
+          "loadavg_at_start": [
+            3.69921875,
+            3.93115234375,
+            4.50732421875
+          ],
+          "rayon_threads": "1",
+          "extension_build": "release",
+          "cpu": "Apple M4",
+          "cores": 10,
+          "memory_gb": 16.0,
+          "swap_used_gb": 4.688291015625,
+          "memory_free_pct": 58,
+          "heavy_processes": [
+            {
+              "command": "python",
+              "cpu_pct": 100.0,
+              "rss_gb": 0.03
+            }
+          ],
+          "power_source": "Battery Power",
+          "battery_pct": 56,
+          "battery_state": "discharging"
+        },
+        "commit": "e7e848e2a79623603a74281a998c24cb17932b22",
+        "commit_source": "git rev-parse HEAD",
+        "commit_dirty": false
+      },
+      "before_quality_run": {
+        "ndcg@10": 0.648343000166324,
+        "recall@100": 0.9177107591711557,
+        "ndcg@10_lucene_norms": 0.6512898203741293,
+        "recall@100_lucene_norms": 0.9185158396792066,
+        "num_terms": 3288122
       }
     },
     {
@@ -1393,9 +1928,9 @@
         "protocol": "started under v1; the lock switched to v2 SOFT mid-run, so other sessions could build on the efficiency cores. Effectiveness (nDCG, recall) is unaffected; timings are not headline numbers."
       },
       "num_docs": 5416593,
-      "num_terms": 3288104,
+      "num_terms": 3293622,
       "num_queries": 1535,
-      "ndcg@10": 0.16128335535283161,
+      "ndcg@10": 0.16136386307550754,
       "recall@100": 0.4214875135722038,
       "ndcg@10_lucene_norms": 0.16508719508662417,
       "recall@100_lucene_norms": 0.4249185667752441,
@@ -1480,9 +2015,54 @@
         "commit": "0c0373f0d703be641bd4aa003a214cf1a96e07b5",
         "commit_source": "git rev-parse HEAD",
         "commit_dirty": false
+      },
+      "quality_run": {
+        "machine": {
+          "platform": "macOS-27.2.1-arm64-arm-64bit",
+          "python": "3.12.16",
+          "machine": "arm64",
+          "cpu_busy_at_start": 3.2,
+          "loadavg_at_start": [
+            3.93359375,
+            3.85107421875,
+            4.36083984375
+          ],
+          "rayon_threads": "1",
+          "extension_build": "release",
+          "cpu": "Apple M4",
+          "cores": 10,
+          "memory_gb": 16.0,
+          "swap_used_gb": 4.688291015625,
+          "memory_free_pct": 47,
+          "heavy_processes": [
+            {
+              "command": "python",
+              "cpu_pct": 101.9,
+              "rss_gb": 0.02
+            },
+            {
+              "command": "Python",
+              "cpu_pct": 95.9,
+              "rss_gb": 0.06
+            }
+          ],
+          "power_source": "Battery Power",
+          "battery_pct": 54,
+          "battery_state": "discharging"
+        },
+        "commit": "e7e848e2a79623603a74281a998c24cb17932b22",
+        "commit_source": "git rev-parse HEAD",
+        "commit_dirty": false
+      },
+      "before_quality_run": {
+        "ndcg@10": 0.16128335535283161,
+        "recall@100": 0.4214875135722038,
+        "ndcg@10_lucene_norms": 0.16508719508662417,
+        "recall@100_lucene_norms": 0.4249185667752441,
+        "num_terms": 3288104
       }
     }
   ],
-  "mean_delta_ndcg10_points": -0.05645047005678515,
-  "mean_delta_ndcg10_points_lucene_norms": 0.02324850989605259
+  "mean_delta_ndcg10_points": -0.05725840761702538,
+  "mean_delta_ndcg10_points_lucene_norms": 0.02293408013179937
 }
