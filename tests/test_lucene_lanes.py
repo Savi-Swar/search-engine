@@ -211,3 +211,192 @@ def test_the_outcome_command_runs_and_keeps_prose(tmp_path):
     assert "13 of 16 called claims held" in p.stdout
     out = json.loads((tmp_path / "lucene_lanes_outcome.json").read_text())
     assert out["reading"] == "kept" and out["cleared_head"] == HEAD
+
+
+@pytest.mark.parametrize("job", list(L.JOBS))
+def test_the_planned_command_substitution_parses_through_bash(job):
+    """The plan runs ``run $(python -m search_engine.bench.lucene_lanes args
+    JOB)`` unquoted: bash splits words and keeps any quote characters, so the
+    words bash hands over must parse to the planned config."""
+    words = (
+        subprocess.run(
+            [
+                "bash",
+                "-c",
+                'printf "%s\\0" $("$PY" -m search_engine.bench.lucene_lanes args "$JOB")',
+            ],
+            env={"PY": sys.executable, "JOB": job, "PATH": "/usr/bin:/bin"},
+            capture_output=True,
+            check=True,
+            cwd=ROOT,
+        )
+        .stdout.decode()
+        .split("\0")[:-1]
+    )
+    assert not any(q in w for w in words for q in "\"'")
+    got = vars(lucene_ab.parser().parse_args(["run", *words]))
+    for key, want in L.config(job).items():
+        assert got[key] == want, key
+    assert got["out"] == f"lucene_lanes_{job}"
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "jobs",
+        "queries",
+        "docs",
+        "target_latency",
+        "target_build",
+        "bands",
+        "design_gap",
+        "avgdl_clears",
+        "quality",
+        "claims",
+    ],
+)
+@pytest.mark.parametrize("how", ["dropped", "changed"])
+def test_every_rule_key_is_checked(key, how):
+    pred = json.loads((ROOT / "results/lucene_lanes_prediction.json").read_text())
+    bad = copy.deepcopy(pred)
+    if how == "dropped":
+        del bad["rules"][key]
+    else:
+        bad["rules"][key] = "changed"
+    with pytest.raises(SystemExit):
+        L.check_prediction(bad)
+
+
+@pytest.mark.parametrize(
+    "over",
+    [
+        {"input.docs": L.DOCS["msmarco"] - 1},
+        {"avgdl.lucene": {"max_doc": L.DOCS["msmarco"] - 1, "doc_count": L.DOCS["msmarco"]}},
+        {"avgdl.lucene": {"max_doc": L.DOCS["msmarco"], "doc_count": L.DOCS["msmarco"] - 1}},
+        {"avgdl.ours_docs": L.DOCS["msmarco"] + 1},
+    ],
+)
+def test_each_document_count_alone_fails_the_docs_claim(over):
+    out = L.score({"msmarco": run("msmarco", **over), "v2_50m": run("v2_50m")}, HEAD)
+    assert held(out)["docs"] is False
+
+
+@pytest.mark.parametrize("dirty", [None, True, "false", 0])
+def test_only_a_recorded_clean_tree_counts(dirty):
+    assert any(
+        p.startswith("commit_dirty")
+        for p in L.problems("msmarco", run("msmarco", commit_dirty=dirty), HEAD)
+    )
+
+
+def test_nothing_flagged_clears_the_avgdl_claim():
+    r = run("msmarco", **{"avgdl.flagged_built": 0, "avgdl.cleared_by_avgdl": 0})
+    c = {x["id"]: x for x in L.score({"msmarco": r, "v2_50m": run("v2_50m")}, HEAD)["claims"]}
+    assert c["avgdl_clears:msmarco"]["value"] == 1.0
+    assert c["avgdl_clears:msmarco"]["held"] is True
+
+
+# Bounds at equality, with dyadic numbers so no rounding decides the case.
+DYADIC = {
+    "BANDS": {
+        **L.BANDS,
+        "mean:msmarco": (0.75, 1.25),
+        "p99:msmarco": (0.75, 1.25),
+        "build4:msmarco": (0.75, 1.25),
+        "build1:msmarco": (0.5, 1.0),
+    },
+    "DESIGN_GAP": 0.0625,
+    "AVGDL_CLEARS": 0.75,
+    "QUALITY": {"lucene_norms": (0.5, 0.125), "exact": (0.25, 0.0625)},
+}
+
+
+@pytest.fixture
+def dyadic(monkeypatch):
+    for name, value in DYADIC.items():
+        monkeypatch.setattr(L, name, value)
+
+
+def at_bounds(**over) -> dict:
+    base = {
+        "paired.mean_ratio": 0.75,
+        "blocks.mean_ratio": 0.8125,
+        "paired.p99_ratio": 1.25,
+        "blocks.p99_ratio": 0.75,
+        "build_summary": {
+            "A1": {"median_s": 1.0},
+            "O1": {"median_s": 1.0},
+            "A4": {"median_s": 1.25},
+            "O4": {"median_s": 1.0},
+        },
+        "avgdl.flagged_built": 4,
+        "avgdl.cleared_by_avgdl": 3,
+        "quality": {"lucene_norms": {"mrr@10": 0.625}, "exact": {"mrr@10": 0.1875}},
+    }
+    return held(
+        L.score({"msmarco": run("msmarco", **{**base, **over}), "v2_50m": run("v2_50m")}, HEAD)
+    )
+
+
+def test_every_bound_holds_at_equality(dyadic):
+    got = at_bounds()
+    for cid in [
+        "band:mean:msmarco",
+        "band:p99:msmarco",
+        "band:build4:msmarco",
+        "band:build1:msmarco",
+        "designs_agree",
+        "avgdl_clears:msmarco",
+        "quality:msmarco",
+    ]:
+        assert got[cid] is True, cid
+
+
+@pytest.mark.parametrize(
+    ("over", "cid"),
+    [
+        ({"paired.mean_ratio": 0.75 - 2**-20}, "band:mean:msmarco"),
+        ({"paired.p99_ratio": 1.25 + 2**-20}, "band:p99:msmarco"),
+        ({"blocks.mean_ratio": 0.8125 + 2**-20}, "designs_agree"),
+        ({"avgdl.flagged_built": 4, "avgdl.cleared_by_avgdl": 2}, "avgdl_clears:msmarco"),
+        (
+            {"quality": {"lucene_norms": {"mrr@10": 0.625 + 2**-20}, "exact": {"mrr@10": 0.1875}}},
+            "quality:msmarco",
+        ),
+        (
+            {"quality": {"lucene_norms": {"mrr@10": 0.625}, "exact": {"mrr@10": 0.1875 - 2**-20}}},
+            "quality:msmarco",
+        ),
+    ],
+)
+def test_just_past_each_bound_fails(dyadic, over, cid):
+    assert at_bounds(**over)[cid] is False
+
+
+def test_a_build_ratio_just_past_its_bound_fails(dyadic):
+    build = {
+        "A1": {"median_s": 1.0 + 2**-20},
+        "O1": {"median_s": 1.0},
+        "A4": {"median_s": 1.25 + 2**-20},
+        "O4": {"median_s": 1.0},
+    }
+    got = at_bounds(build_summary=build)
+    assert got["band:build4:msmarco"] is False and got["band:build1:msmarco"] is False
+
+
+def test_the_addendum_changes_no_claim_and_quotes_the_scorer_medians():
+    a = json.loads((ROOT / "results/lucene_lanes_prediction_addendum.json").read_text())
+    assert a["changes_no_claim"] is True
+    pushed = "d3831ed3f20d83a652a19a28934ac55f29ad160c"
+    assert pushed in a["applies_to"]
+    text = a["corrections"][0]["text"]
+    # medians of the smoke's two builds per arm (build_summary, offload 52808632318)
+    medians = {"A1": 219.4731, "O1": 257.9249, "A4": 102.9466, "O4": 111.8139}
+    for arm, s in medians.items():
+        assert f"{arm} {s:.1f}" in text
+    assert f"4-thread {medians['A4'] / medians['O4']:.2f}" in text
+    assert f"1-thread {medians['A1'] / medians['O1']:.2f}" in text
+    lo, hi = L.BANDS["build4:msmarco"]
+    assert lo <= medians["A4"] / medians["O4"] <= hi and lo <= 0.94 <= hi
+    lo, hi = L.BANDS["build1:msmarco"]
+    assert lo <= medians["A1"] / medians["O1"] <= hi and lo <= 0.84 <= hi

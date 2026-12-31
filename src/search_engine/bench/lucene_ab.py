@@ -115,6 +115,13 @@ SCORE_REL = 1e-4  # the same document's two scores must agree this closely
 DEFAULT_ORDER = "A1 O1 O4 A4 A4 O4 O1 A1"
 
 
+def build_order(text: str) -> str:
+    """``--build-order`` with commas or spaces between arms, as one string
+    with single spaces: a comma list survives an unquoted ``$(...)`` in a
+    shell command, and the recorded config is the same either way."""
+    return " ".join(text.replace(",", " ").split())
+
+
 # ---------------------------------------------------------------- comparison
 
 
@@ -961,7 +968,12 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--jar-cache", default=str(Path.home() / ".cache" / "anserini"))
     p.add_argument("--files", type=int, default=16)
     p.add_argument("--part-docs", type=int, default=500_000)
-    p.add_argument("--build-order", default=DEFAULT_ORDER)
+    p.add_argument(
+        "--build-order",
+        type=build_order,
+        default=DEFAULT_ORDER,
+        help="arms in order, separated by spaces or commas (recorded with spaces)",
+    )
     p.add_argument("--k", type=int, default=10)
     p.add_argument("--warm", type=int, default=2)
     p.add_argument("--warm-min", type=int, default=20_000)

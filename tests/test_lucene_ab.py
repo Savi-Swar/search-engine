@@ -208,3 +208,50 @@ def test_set_header_avgdl_writes_only_bytes_8_to_12(tmp_path):
     out = f.read_bytes()
     assert out[:8] == body[:8] and out[12:] == body[12:]
     assert struct.unpack("<f", out[8:12])[0] == struct.unpack("<f", struct.pack("<f", 39.85))[0]
+
+
+def test_attribution_needs_only_one_of_documents_or_terms():
+    hits = [("d1", 2.0), ("d2", 1.0)]
+    assert la.attribute(hits, hits, ["t"], {"d2"}, set())["attributed"] is True
+    assert la.attribute(hits, hits, ["t"], set(), {"t"})["attributed"] is True
+    assert la.attribute(hits, hits, ["t"], {"x"}, {"u"})["attributed"] is False
+
+
+def test_tolerances_hold_at_equality(monkeypatch):
+    # dyadic numbers: rel(1.0, 0.75) is exactly 0.25
+    monkeypatch.setattr(la, "TIE_REL", 0.25)
+    monkeypatch.setattr(la, "SCORE_REL", 0.25)
+    assert la.tie_groups([1.0, 0.75]) == [(0, 2)]
+    assert la.tie_groups([1.0, 0.75 - 2**-20]) == [(0, 1), (1, 2)]
+    assert la.compare_hits([("a", 1.0)], [("a", 0.75)], 1)["score_ok"] is True
+    assert la.compare_hits([("a", 1.0)], [("a", 0.75 - 2**-20)], 1)["score_ok"] is False
+
+
+def test_lucene_stats_reads_the_avgdl_bits_as_hex(monkeypatch, tmp_path):
+    import struct
+    import subprocess as sp
+
+    bits = struct.unpack("<I", struct.pack("<f", 161.70711))[0]
+
+    def fake(cmd, **kw):
+        assert cmd[-2:] == ["stats", str(tmp_path)]
+        return sp.CompletedProcess(cmd, 0, stdout=f"stats 5183 5182 838123 {bits:x}\n")
+
+    monkeypatch.setattr(la.subprocess, "run", fake)
+    s = la.lucene_stats(Path("jar"), Path("cls"), tmp_path)
+    assert s == {
+        "max_doc": 5183,
+        "doc_count": 5182,
+        "sum_total_term_freq": 838123,
+        "avgdl_bits": bits,
+        "avgdl": struct.unpack("<f", struct.pack("<I", bits))[0],
+    }
+    assert f"{bits:x}" != str(bits)  # a decimal read would differ
+
+
+def test_a_comma_build_order_is_recorded_with_spaces():
+    a = la.parser().parse_args(
+        ["run", "--dataset", "scifact", "--out", "x", "--build-order", "A4,O4,O4,A4"]
+    )
+    assert a.build_order == "A4 O4 O4 A4"
+    assert la.build_order(" A1  O1 ") == "A1 O1"

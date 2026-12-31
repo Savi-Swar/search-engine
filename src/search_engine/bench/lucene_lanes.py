@@ -116,7 +116,9 @@ def args_line(job: str) -> str:
         out.append(f"--v2-limit {c['v2_limit']}")
     out += [
         f"--ours-format {c['ours_format']}",
-        f'--build-order "{c["build_order"]}"',
+        # commas, not quoted spaces: the plan runs this line through an
+        # unquoted $(...), which splits words and keeps quote characters
+        f"--build-order {c['build_order'].replace(' ', ',')}",
         f"--rounds {c['rounds']} --k {c['k']} --warm {c['warm']} --warm-min {c['warm_min']}",
         f"--files {c['files']} --part-docs {c['part_docs']}",
         f"--cpu {c['cpu']} --jvm-cpu {c['jvm_cpu']}",
