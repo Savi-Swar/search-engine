@@ -89,47 +89,6 @@ fmt = ",.0f"
 round = "up"
 
 [[n]]
-near = "| HNSW against hnswlib on x86 (100,000 vectors"
-text = "100,000"
-expr = "J('hnsw_x86_100000_native')['n']"
-fmt = ",.0f"
-
-[[n]]
-near = "ours reaches 0.76x its queries/s (16,904 against 21,960) at recall@10 0.9849 against 0.9811"
-text = "0.76"
-expr = "[p['qps']['median'] for p in J('hnsw_x86_100000_native')['ours']['points'] if p['ef'] == 40][0] / [p['qps']['median'] for p in J('hnsw_x86_100000_native')['hnswlib']['points'] if p['ef'] == 40][0]"
-fmt = ".2f"
-round = "down"
-
-[[n]]
-near = "ours reaches 0.76x its queries/s (16,904 against 21,960) at recall@10 0.9849 against 0.9811"
-text = "16,904"
-expr = "[p['qps']['median'] for p in J('hnsw_x86_100000_native')['ours']['points'] if p['ef'] == 40][0]"
-fmt = ",.0f"
-round = "down"
-
-[[n]]
-near = "ours reaches 0.76x its queries/s (16,904 against 21,960) at recall@10 0.9849 against 0.9811"
-text = "21,960"
-expr = "[p['qps']['median'] for p in J('hnsw_x86_100000_native')['hnswlib']['points'] if p['ef'] == 40][0]"
-fmt = ",.0f"
-round = "up"
-
-[[n]]
-near = "ours reaches 0.76x its queries/s (16,904 against 21,960) at recall@10 0.9849 against 0.9811"
-text = "0.9849"
-expr = "[p['recall@10'] for p in J('hnsw_x86_100000_native')['ours']['points'] if p['ef'] == 40][0]"
-fmt = ".4f"
-round = "down"
-
-[[n]]
-near = "ours reaches 0.76x its queries/s (16,904 against 21,960) at recall@10 0.9849 against 0.9811"
-text = "0.9811"
-expr = "[p['recall@10'] for p in J('hnsw_x86_100000_native')['hnswlib']['points'] if p['ef'] == 40][0]"
-fmt = ".4f"
-round = "up"
-
-[[n]]
 near = ", 4 vCPUs, AVX-512), on the same 100,000 papers"
 text = "4"
 expr = "J('hnsw_x86_100000_native')['machine']['cores']"
@@ -355,9 +314,9 @@ text = "13"
 expr = "len([k for k, v in J('pyserini_bm25').items() if isinstance(v, dict)])"
 
 [[n]]
-near = "exact below 24 tokens, 4 significant bits above"
+near = "exact up to 40 tokens; above that 24 plus the top four bits"
 kind = "definition"
-reason = "Lucene SmallFloat.intToByte4 behaviour, from the Lucene source"
+reason = "Lucene SmallFloat.intToByte4 behaviour: the exact range is derived from the pinned table by tests/test_beir_norms_only.py (test_the_exact_ranges_in_the_readme_follow_the_table)"
 
 [[n]]
 near = "produces for the first 2,000 SciFact documents"
@@ -6951,7 +6910,7 @@ expr = "J('marco_v2_scale')['query_time']['k10']['queries']"
 fmt = ","
 
 [[n]]
-near = "over all 138,364,198 MS MARCO v2 passages, built"
+near = "| One BM25 index over all 138,364,198 MS MARCO v2 passages, built"
 text = "138,364,198"
 expr = "J('marco_v2_full')['index']['docs']"
 fmt = ","
@@ -6990,7 +6949,7 @@ fmt = ".4f"
 round = "down"
 
 [[n]]
-near = "on the 3,903 dev queries | Anserini"
+near = "on the 3,903 dev queries | Lucene"
 text = "3,903"
 expr = "J('marco_v2_full')['retrieval']['dev']['kept']"
 fmt = ","
@@ -9540,14 +9499,14 @@ round = "down"
 # -- Four shard runners at 50M (shard_hosts) ---------------------------------------
 
 [[n]]
-near = "#### Four shard runners at 50M: one client's p99 at 36.8 ms net, under 50 ms with one client\n"
+near = "#### Four shard runners at 50M, one client, one run: p99 36.8 ms net, under the 50 ms target\n"
 text = "36.8"
 expr = "J('shard_hosts')['summary']['s1r_net_p99_ms']"
 fmt = ".1f"
 round = "up"
 
 [[n]]
-near = "#### Four shard runners at 50M:"
+near = "#### Four shard runners at 50M,"
 kind = "target"
 reason = "the Distributed index row's collection size (50M passages)"
 
@@ -10149,7 +10108,7 @@ kind = "target"
 reason = "the roadmap's interleaving win-rate bar"
 
 [[n]]
-near = "36.8 ms net, under 50 ms with one client"
+near = "36.8 ms net, under the 50 ms target"
 kind = "target"
 reason = "the Distributed index row's p99 bound, from the roadmap"
 
@@ -10508,9 +10467,9 @@ expr = "J('answer_v2_1000_outcome')['headline']['llama']['final_sentences']"
 fmt = "d"
 
 [[n]]
-near = "kept lengths under 40 exact where Lucene keeps only those under 24"
+near = "kept lengths up to 56 exact where Lucene keeps those up to 40 (it used 40 for the constant Lucene sets to 24)"
 kind = "definition"
-reason = "the old and the correct SmallFloat free-value counts, pinned in crates/searchcore/src/inverted_index.rs (lucene_length_quantisation_matches_smallfloat)"
+reason = "the old and the correct exact ranges and free-value constants: derived from the table in crates/searchcore/src/inverted_index.rs by tests/test_beir_norms_only.py (test_the_exact_ranges_in_the_readme_follow_the_table)"
 
 [[n]]
 near = "Lucene scores a 167-token document as 152 tokens; we used 160"
@@ -10531,3 +10490,153 @@ reason = "the date of the correction and the PR that made it"
 near = "before it the headline read \"within 0.3 points\" with a mean gap of -0.04"
 kind = "definition"
 reason = "the superseded headline wording, quoted from main before PR 148 (git history), not a current result"
+
+[[n]]
+near = "at equal recall (100,000 vectors, four"
+text = "100,000"
+expr = "J('hnsw_x86_eq_1')['setup']['n']"
+fmt = ","
+
+[[n]]
+near = "`AMD EPYC 9V74` (1.130x its"
+text = "1.130"
+# ours over hnswlib's queries/s at matched recall, the model's median: a speed-up of ours, rounded down
+expr = "J('hnsw_x86_eq_outcome')['by_model']['AMD EPYC 9V74 80-Core Processor']['best-pf8-hp']"
+fmt = ".3f"
+round = "down"
+
+[[n]]
+near = "`Xeon Platinum 8573C` (1.009x)"
+text = "1.009"
+# ours over hnswlib's queries/s at matched recall, the model's median: a speed-up of ours, rounded down
+expr = "J('hnsw_x86_eq_outcome')['by_model']['INTEL(R) XEON(R) PLATINUM 8573C']['best-pf8-hp']"
+fmt = ".3f"
+round = "down"
+
+[[n]]
+near = "`Xeon 6975P-C` (0.931x):"
+text = "0.931"
+# ours over hnswlib's queries/s at matched recall, the model's median: a speed-up of ours, rounded down
+expr = "J('hnsw_x86_eq_outcome')['by_model']['Intel(R) Xeon(R) 6975P-C']['best-pf8-hp']"
+fmt = ".3f"
+round = "down"
+
+[[n]]
+near = "re-embedded the same 100,000 papers"
+text = "100,000"
+expr = "J('hnsw_x86_eq_1')['setup']['n']"
+fmt = ","
+
+[[n]]
+near = "`ef` 14 to 113"
+kind = "definition"
+reason = "the prediction's claim efs (hnsw_x86_eq.CLAIM_EFS)"
+
+[[n]]
+near = "Ours ran at 1.130x hnswlib's"
+text = "1.130"
+# ours over hnswlib's queries/s at matched recall, the model's median: a speed-up of ours, rounded down
+expr = "J('hnsw_x86_eq_outcome')['by_model']['AMD EPYC 9V74 80-Core Processor']['best-pf8-hp']"
+fmt = ".3f"
+round = "down"
+
+[[n]]
+near = "9V74`, 1.009x on"
+text = "1.009"
+# ours over hnswlib's queries/s at matched recall, the model's median: a speed-up of ours, rounded down
+expr = "J('hnsw_x86_eq_outcome')['by_model']['INTEL(R) XEON(R) PLATINUM 8573C']['best-pf8-hp']"
+fmt = ".3f"
+round = "down"
+
+[[n]]
+near = "and 0.931x on `Xeon 6975P-C` (two jobs)"
+text = "0.931"
+# ours over hnswlib's queries/s at matched recall, the model's median: a speed-up of ours, rounded down
+expr = "J('hnsw_x86_eq_outcome')['by_model']['Intel(R) Xeon(R) 6975P-C']['best-pf8-hp']"
+fmt = ".3f"
+round = "down"
+
+[[n]]
+near = "at odds of 0.21,"
+text = "0.21"
+expr = "[c['p'] for c in J('hnsw_x86_eq_outcome')['claims'] if c['id'] == 'row'][0]"
+fmt = ".2f"
+
+[[n]]
+near = "P-C`: 6 of 8"
+text = "6"
+expr = "J('hnsw_x86_eq_outcome')['held']"
+fmt = "d"
+
+[[n]]
+near = "`: 6 of 8 claims held"
+text = "8"
+expr = "J('hnsw_x86_eq_outcome')['called']"
+fmt = "d"
+
+[[n]]
+near = "1.008x in the job where they gained least"
+text = "1.008"
+# huge pages' gain over the same code without them: a gain of ours, rounded down
+expr = "min([c for c in J('hnsw_x86_eq_outcome')['claims'] if c['id'] == 'hp_gain'][0]['value'].values())"
+fmt = ".3f"
+round = "down"
+
+[[n]]
+near = "and 1.060x in the job where they gained most"
+text = "1.060"
+# huge pages' gain, high end: a gain of ours, rounded down
+expr = "max([c for c in J('hnsw_x86_eq_outcome')['claims'] if c['id'] == 'hp_gain'][0]['value'].values())"
+fmt = ".3f"
+round = "down"
+
+[[n]]
+near = "The jobs ran before the kernels' hardening in PR 147"
+kind = "definition"
+reason = "the pull request number of the kernel hardening"
+
+[[n]]
+near = "**One BM25 index over all 138,364,198 MS MARCO v2"
+text = "138,364,198"
+expr = "J('marco_v2_full')['index']['docs']"
+fmt = ","
+
+[[n]]
+near = "passages, built in 64 minutes on one free"
+text = "64"
+# the whole-collection build (add, build, save) in minutes, rounded up
+expr = "J('marco_v2_full')['build_summary']['add_build_save_s'] / 60"
+fmt = ".0f"
+round = "up"
+
+[[n]]
+near = "minutes on one free 16 GB GitHub runner, at the recall"
+kind = "definition"
+reason = "the size of a GitHub-hosted standard runner; the run's JSON records 4 CPUs and 15.6 GiB"
+
+[[n]]
+near = "Lucene's BM25 (0.5735 against"
+text = "0.5735"
+expr = "J('marco_v2_full')['retrieval']['dev']['r1000']"
+fmt = ".4f"
+round = "down"
+
+[[n]]
+near = "against Anserini's published 0.5733).**"
+text = "0.5733"
+expr = "J('marco_v2_full_prediction')['reference']['dev']['r1000']"
+fmt = ".4f"
+round = "down"
+
+[[n]]
+near = "the scored claim on it (0.1838)"
+text = "0.1838"
+# as the scored claims table prints it: trec_eval tie order, the old encoding
+expr = "J('index_scale_msmarco')['quality']['lucene_norms']['mrr@10_trec_ties']"
+fmt = ".4f"
+round = "down"
+
+[[n]]
+near = "the top four bits of the length minus 24, rounded down"
+kind = "definition"
+reason = "Lucene SmallFloat's free-value constant (NUM_FREE_VALUES), pinned as FREE in crates/searchcore/src/inverted_index.rs"

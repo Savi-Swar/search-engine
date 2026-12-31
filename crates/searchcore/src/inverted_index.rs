@@ -53,7 +53,8 @@ pub struct Bm25Params {
     pub k1: f32,
     pub b: f32,
     /// Quantise document lengths the way Lucene stores norms (one byte,
-    /// `SmallFloat.intToByte4`: exact below 24, 4 significant bits above).
+    /// `SmallFloat.intToByte4`: exact up to 40, then 24 plus the top four bits of
+    /// the length minus 24, rounded down).
     /// Off by default; on, it reproduces Lucene's lossy length normalisation.
     pub lucene_norms: bool,
     /// Block-max WAND instead of exhaustive document-at-a-time scoring. Same

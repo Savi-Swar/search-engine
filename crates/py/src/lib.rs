@@ -964,6 +964,23 @@ fn analyze(text: &str) -> Vec<String> {
     searchcore::analyzer::Analyzer::new().analyze(text)
 }
 
+/// The float32 distance kernel HNSW uses in this process ("portable", "avx2"
+/// or "avx512"), every kernel this CPU could run, and how many cache lines
+/// of each neighbour row the layer search prefetches (0: none; a very large
+/// number: the whole row). `SE_HNSW_KERNEL` picks the kernel and
+/// `SE_HNSW_PREFETCH` (`0`, a number of lines, or `all`) the prefetch, each
+/// read once.
+#[pyfunction]
+fn hnsw_kernel() -> (String, Vec<String>, u32) {
+    use searchcore::hnsw::Kernel;
+    let avail = Kernel::available()
+        .iter()
+        .map(|k| k.name().to_string())
+        .collect();
+    let pf = searchcore::hnsw::prefetch_lines();
+    (Kernel::current().name().to_string(), avail, pf)
+}
+
 fn parse_storage(s: &str) -> PyResult<Storage> {
     match s {
         "f32" => Ok(Storage::F32),
@@ -1063,6 +1080,28 @@ impl PyHnsw {
     fn will_need(&self, py: Python<'_>) -> PyResult<()> {
         py.detach(|| self.inner.will_need())
             .map_err(|e| PyValueError::new_err(e.to_string()))
+    }
+
+    /// Move the vectors into this process's own memory (off a mapped
+    /// file), with `huge` onto 2 MiB pages (Linux), and collapse the layer-0
+    /// links onto huge pages. Answers are unchanged, and it never fails for
+    /// want of huge pages: the vectors then go to the heap. Returns
+    /// ``{"vector_bytes": int, "vectors_huge": int | None,
+    /// "links_collapse": int | None}``; each huge-page entry is None without
+    /// ``huge``, 0 on success, -1 when there was nothing to try (not Linux,
+    /// nothing whole to advise) or the errno of the call that failed.
+    #[pyo3(signature = (huge = false))]
+    fn relocate<'py>(
+        &mut self,
+        py: Python<'py>,
+        huge: bool,
+    ) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
+        let r = py.detach(|| self.inner.relocate(huge));
+        let d = pyo3::types::PyDict::new(py);
+        d.set_item("vector_bytes", r.vector_bytes)?;
+        d.set_item("vectors_huge", r.vectors_huge)?;
+        d.set_item("links_collapse", r.links_collapse)?;
+        Ok(d)
     }
 
     /// Load an index written by `save`.
@@ -1422,5 +1461,6 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyAutocomplete>()?;
     m.add_function(wrap_pyfunction!(analyze, m)?)?;
     m.add_function(wrap_pyfunction!(surface_words, m)?)?;
+    m.add_function(wrap_pyfunction!(hnsw_kernel, m)?)?;
     Ok(())
 }
