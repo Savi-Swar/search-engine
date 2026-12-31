@@ -667,8 +667,12 @@ def analyzer_corpora() -> str:
     a = J("analyzer_corpora")["arms"]
     before, after = a["before"], a["after"]
 
+    def tok(t: str) -> str:
+        # an over-long token is shown by its start and its length
+        return f"`{t[:10]}…` ({len(t)} chars)" if len(t) > 24 else f"`{t}`"
+
     def top(row: dict, key: str) -> str:
-        return ", ".join(f"`{t}` x{n:,}" for t, n in row[key][:3]) or "none"
+        return ", ".join(f"{tok(t)} x{n:,}" for t, n in row[key][:3]) or "none"
 
     rows = [
         "| Corpus | Documents | Differ, before | Differ, after | Only in Lucene, after "

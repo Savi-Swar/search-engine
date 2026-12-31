@@ -319,21 +319,89 @@ kind = "definition"
 reason = "Lucene SmallFloat.intToByte4 behaviour: the exact range is derived from the pinned table by tests/test_beir_norms_only.py (test_the_exact_ranges_in_the_readme_follow_the_table)"
 
 [[n]]
-near = "produces for the first 2,000 SciFact documents"
-text = "2,000"
-expr = "J('analyzer_agreement')['documents']"
+near = "Run through Lucene's own analyzer, the token streams of 11 of the 33,403,296 documents"
+text = "11"
+expr = "sum(v['differ'] for v in J('analyzer_corpora')['arms']['after'].values())"
+
+[[n]]
+near = "Run through Lucene's own analyzer, the token streams of 11 of the 33,403,296 documents"
+text = "33,403,296"
+expr = "sum(v['documents'] for v in J('analyzer_corpora')['arms']['after'].values())"
 fmt = ","
 
 [[n]]
-near = "ours is identical on 1,992 of them"
+near = "in the 13 BEIR corpora and MS MARCO"
+text = "13"
+expr = "len(J('analyzer_corpora')['arms']['after']) - 1"
+
+[[n]]
+near = "229,933 differed before"
+text = "229,933"
+expr = "sum(v['differ'] for v in J('analyzer_corpora')['arms']['before'].values())"
+fmt = ","
+
+[[n]]
+near = "before 2026-12-31). The 11 come from"
+kind = "definition"
+reason = "the date the analyzer changed, and the 11 documents counted in the entry above"
+
+[[n]]
+near = "taken from Anserini 2.4.0's Lucene 10.5.0 itself"
+kind = "definition"
+reason = "the Lucene version the tables were read from (the jar's sha256 is in crates/searchcore/src/lucene_chars.rs)"
+
+[[n]]
+near = "checks a committed 200-document SciFact sample"
+text = "200"
+expr = "lines('tests/fixtures/lucene_tokens_scifact_200.jsonl')"
+
+[[n]]
+near = "and 3,000 random strings built from the characters that differed"
+text = "3,000"
+expr = "lines('tests/fixtures/lucene_tokens_fuzz.jsonl')"
+fmt = ","
+
+[[n]]
+near = "of which 10 differ, all emoji sequences"
+kind = "definition"
+reason = "pinned by tests/test_analyzer_lucene.py (test_token_streams_match_lucene_on_random_strings: len(differ) == 10)"
+
+[[n]]
+near = "analyzer on 1,992 of the first 2,000 SciFact documents"
 text = "1,992"
 expr = "J('analyzer_agreement')['identical_documents']"
 fmt = ","
 
 [[n]]
-near = "checks a committed 200-document sample"
-text = "200"
-expr = "lines('tests/fixtures/lucene_tokens_scifact_200.jsonl')"
+near = "analyzer on 1,992 of the first 2,000 SciFact documents"
+text = "2,000"
+expr = "J('analyzer_agreement')['documents']"
+fmt = ","
+
+[[n]]
+near = "run through Lucene's own analyzer, 229,933 of the 33,403,296 documents in the table above"
+text = "229,933"
+expr = "sum(v['differ'] for v in J('analyzer_corpora')['arms']['before'].values())"
+fmt = ","
+
+[[n]]
+near = "run through Lucene's own analyzer, 229,933 of the 33,403,296 documents in the table above"
+text = "33,403,296"
+expr = "sum(v['documents'] for v in J('analyzer_corpora')['arms']['after'].values())"
+fmt = ","
+
+[[n]]
+near = "**Correction (2026-12-31): the analyzer.** Item 3 used to say"
+kind = "definition"
+reason = "the date of the correction and the list item it corrects"
+
+[[n]]
+near = "which moved nDCG@10 by at most 0.012 points"
+text = "0.012"
+expr = "max(abs(r[k] - r['before_quality_run'][k]) * 100 for r in J('beir_bm25')['results'] for k in ('ndcg@10', 'ndcg@10_lucene_norms'))"
+fmt = ".3f"
+# an upper bound: 0.0111 rounds up
+round = "up"
 
 # -- Hybrid --------------------------------------------------------------------
 

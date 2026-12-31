@@ -1003,8 +1003,11 @@ def basis_fragments() -> list[str]:
     lo, hi = gaps["nfcorpus"]
     frags.append(f"{lo:.2f} and {hi:.2f} on NFCorpus")
     frags.append(f"{0.5 + per_point * lo:.3f} to {0.5 + per_point * hi:.3f} on NFCorpus")
+    # the values the prediction was frozen from: the analyzer before 2026-12-31
+    # (beir_bm25 --quality-only keeps them under before_quality_run)
     bm25 = {
-        r["dataset"]: r for r in json.loads((RESULTS / "beir_bm25.json").read_text())["results"]
+        r["dataset"]: {**r, **r.get("before_quality_run", {})}
+        for r in json.loads((RESULTS / "beir_bm25.json").read_text())["results"]
     }
     s, n, f = (bm25[d] for d in names)
     frags += [

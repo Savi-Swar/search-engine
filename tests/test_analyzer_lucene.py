@@ -10,7 +10,9 @@ written once with Pyserini (Java 21, see CLAUDE.md):
     {"_id": ..., "text": text[:500], "lucene": an.analyze(text[:500])}
 
 ``results/analyzer_agreement.json`` has the same comparison over 2,000 full
-documents (``bench/analyzer_agreement.py``).
+documents (``bench/analyzer_agreement.py``) for the analyzer before
+2026-12-31; ``results/analyzer_corpora.json`` counts whole corpora against
+Lucene itself (``lucene_chars corpora``).
 
 The second fixture is 3,000 seeded random strings made of the characters
 where the two analyzers have differed, with the token streams Lucene's

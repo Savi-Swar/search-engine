@@ -43,37 +43,53 @@ Reference: Pyserini's Lucene BM25 (`k1 = 0.9`, `b = 0.4`, prebuilt `beir-v1.0.0-
 | Dataset | Docs | Queries | Pyserini (Lucene) BM25 | Ours, exact lengths | Delta | Ours, Lucene 1-byte norms | Delta | Ours R@100 / Pyserini R@100 | Build s (median, min-max of 5) | p50 / p99 ms | Threads / load at start |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | scifact | 5,183 | 300 | 0.6789 | 0.6777 | -0.12 | 0.6789 | +0.00 | 0.9253 / 0.9253 | 0.23 (0.23-0.24) | 0.07 / 0.20 | 1 / 3.1 |
-| nfcorpus | 3,633 | 323 | 0.3218 | 0.3206 | -0.12 | 0.3216 | -0.02 | 0.2456 / 0.2457 | 0.18 (0.18-0.18) | 0.01 / 0.07 | 1 / 2.9 |
+| nfcorpus | 3,633 | 323 | 0.3218 | 0.3205 | -0.13 | 0.3217 | -0.01 | 0.2456 / 0.2457 | 0.18 (0.18-0.18) | 0.01 / 0.07 | 1 / 2.9 |
 | fiqa | 57,638 | 648 | 0.2361 | 0.2353 | -0.08 | 0.2361 | -0.00 | 0.5400 / 0.5395 | 1.35 (1.34-1.41) | 0.51 / 1.55 | 1 / 2.9 |
 | arguana | 8,674 | 1,406 | 0.3970 | 0.4032 | +0.62 | 0.4005 | +0.35 | 0.9324 / 0.9324 | 0.31 (0.30-0.31) | 1.39 / 3.37 | 1 / 2.9 |
 | scidocs | 25,657 | 1,000 | 0.1490 | 0.1498 | +0.08 | 0.1490 | +0.00 | 0.3473 / 0.3477 | 1.29 (1.25-1.37) | 0.20 / 0.61 | 1 / 2.7 |
 | trec-covid | 171,332 | 50 | 0.5947 | 0.5946 | -0.01 | 0.5937 | -0.10 | 0.1090 / 0.1091 | 6.09 (5.99-6.20) | 1.61 / 5.96 | 1 / 2.5 |
-| quora | 522,931 | 10,000 | 0.7886 | 0.7888 | +0.02 | 0.7888 | +0.02 | 0.9733 / 0.9733 | 1.49 (1.48-1.52) | 1.73 / 6.70 | 1 / 2.4 |
+| quora | 522,931 | 10,000 | 0.7886 | 0.7889 | +0.03 | 0.7889 | +0.03 | 0.9733 / 0.9733 | 1.49 (1.48-1.52) | 1.73 / 6.70 | 1 / 2.4 |
 | touche2020 | 382,545 | 49 | 0.4422 | 0.4364 | -0.58 | 0.4423 | +0.01 | 0.5915 / 0.5822 | 21.73 (19.73-23.04) | 1.69 / 5.78 | 1 / 2.5 |
-| nq | 2,681,468 | 3,452 | 0.3055 | 0.3064 | +0.09 | 0.3055 | -0.00 | 0.7530 / 0.7513 | 43.96 (43.81-44.49) | 6.14 / 19.25 | 1 / 5.1 |
-| dbpedia-entity | 4,635,922 | 400 | 0.3180 | 0.3180 | -0.00 | 0.3183 | +0.03 | 0.4683 / 0.4682 | 54.25 (54.20-54.58) | 3.11 / 24.09 | 1 / 1.8 |
-| hotpotqa | 5,233,329 | 7,405 | 0.6330 | 0.6333 | +0.03 | 0.6331 | +0.01 | 0.7961 / 0.7957 | 56.41 (56.28-56.69) | 17.43 / 57.76 | 1 / 1.6 |
-| fever | 5,416,568 | 6,666 | 0.6513 | 0.6483 | -0.30 | 0.6513 | -0.00 | 0.9177 / 0.9185 | 97.47 (97.12-99.62) | 6.81 / 35.88 | 1 / 1.8 |
-| climate-fever | 5,416,593 | 1,535 | 0.1651 | 0.1613 | -0.38 | 0.1651 | -0.00 | 0.4215 / 0.4249 | 105.21 (97.43-106.28) | 21.30 / 102.60 | 1 / 2.2 |
+| nq | 2,681,468 | 3,452 | 0.3055 | 0.3064 | +0.09 | 0.3055 | +0.00 | 0.7530 / 0.7513 | 43.96 (43.81-44.49) | 6.14 / 19.25 | 1 / 5.1 |
+| dbpedia-entity | 4,635,922 | 400 | 0.3180 | 0.3180 | +0.00 | 0.3182 | +0.02 | 0.4683 / 0.4682 | 54.25 (54.20-54.58) | 3.11 / 24.09 | 1 / 1.8 |
+| hotpotqa | 5,233,329 | 7,405 | 0.6330 | 0.6332 | +0.02 | 0.6330 | +0.00 | 0.7961 / 0.7957 | 56.41 (56.28-56.69) | 17.43 / 57.76 | 1 / 1.6 |
+| fever | 5,416,568 | 6,666 | 0.6513 | 0.6482 | -0.31 | 0.6513 | -0.00 | 0.9177 / 0.9185 | 97.47 (97.12-99.62) | 6.81 / 35.88 | 1 / 1.8 |
+| climate-fever | 5,416,593 | 1,535 | 0.1651 | 0.1614 | -0.37 | 0.1651 | -0.00 | 0.4215 / 0.4249 | 105.21 (97.43-106.28) | 21.30 / 102.60 | 1 / 2.2 |
 <!-- END GENERATED: beir_bm25 -->
 
 Mean gap to Lucene over the 13 datasets: -0.06 nDCG@10 points with exact document lengths and +0.02 with Lucene's norm quantisation. The largest gaps are +0.62 on ArguAna and -0.58 on Touché-2020. **The quarter's target, within 1.0 point of Lucene on 5 BEIR datasets, is met on all 13 of the 13 BEIR datasets with Pyserini references** (`tests/test_beir_regression.py` fails if any row leaves that band). The five largest (NQ, DBpedia, HotpotQA, FEVER, Climate-FEVER) ran with other sessions allowed to build on the efficiency cores (`bg_work: true` in their results): nDCG and recall do not depend on it, but their build-time and latency columns are not headline numbers.
 
 **Where the gap comes from.** Three things differ from Lucene:
 
-1. Lucene stores each document's length in one byte (`SmallFloat.intToByte4`: exact up to 40 tokens; above that 24 plus the top four bits of the length minus 24, rounded down); our index keeps exact lengths. With the quantisation switched on (`InvertedIndex(lucene_norms=True)`, same index) SciFact, FiQA, SciDocs, NQ, FEVER and Climate-FEVER match Lucene's nDCG@10 to the fourth decimal (`tests/test_beir_norms_only.py`), so the gap there is Lucene's lossy norms, not the index or the scorer.
+1. Lucene stores each document's length in one byte (`SmallFloat.intToByte4`: exact up to 40 tokens; above that 24 plus the top four bits of the length minus 24, rounded down); our index keeps exact lengths. With the quantisation switched on (`InvertedIndex(lucene_norms=True)`, same index) SciFact, FiQA, SciDocs, NQ, HotpotQA, FEVER and Climate-FEVER match Lucene's nDCG@10 to the fourth decimal (`tests/test_beir_norms_only.py`), so the gap there is Lucene's lossy norms, not the index or the scorer.
 2. ArguAna's queries are themselves corpus documents, so like Pyserini's `--remove-query` the harness drops a hit whose id equals the query id; without that step every query's top hit is itself.
-3. The analyzer. Against the token streams Pyserini's Lucene analyzer produces for the first 2,000 SciFact documents, ours is identical on 1,992 of them; every difference is a symbol token Lucene keeps and we drop, which never matches a query (`tests/test_analyzer_lucene.py` checks a committed 200-document sample; `results/analyzer_agreement.json` has the full run).
+3. The analyzer. Ours reads Lucene's `StandardTokenizer` tables, taken from Anserini 2.4.0's Lucene 10.5.0 itself (`python -m search_engine.bench.lucene_chars tables` writes `crates/searchcore/src/lucene_chars.rs`), on top of Unicode word segments: it keeps the symbols and emoji Lucene keeps, digits of every script, Thai, Lao, Myanmar and Khmer runs as one token, cuts over-long tokens where Lucene does and lowercases as Java does. Run through Lucene's own analyzer, the token streams of 11 of the 33,403,296 documents in the 13 BEIR corpora and MS MARCO differ from ours (table below, `results/analyzer_corpora.json`; FEVER and Climate-FEVER share one corpus, counted in both; 229,933 differed before 2026-12-31). The 11 come from Hebrew letters beside an apostrophe or geresh, the modifier half brackets `˹ ˺`, an emoji with a text-style selector and one over-long token cut beside a semicolon. `tests/test_analyzer_lucene.py` checks a committed 200-document SciFact sample exactly, and 3,000 random strings built from the characters that differed (`tests/fixtures/lucene_tokens_fuzz.jsonl`), of which 10 differ, all emoji sequences with a skin tone, keycap or flag letter, or Hebrew beside an apostrophe.
 
-<!-- BEGIN GENERATED: analyzer_agreement -->
-| Documents | Identical token streams | Lucene tokens | Only in Lucene | Only in ours |
-|---:|---:|---:|---|---:|
-| 2,000 | 1,992 (99.6%) | 321,532 | 9 (`©` x4, `↔` x2, `®` x2, `™` x1) | 0 |
-<!-- END GENERATED: analyzer_agreement -->
+<!-- BEGIN GENERATED: analyzer_corpora -->
+| Corpus | Documents | Differ, before | Differ, after | Only in Lucene, after | Only in ours, after |
+|---|---:|---:|---:|---|---|
+| SciFact | 5,183 | 27 | 0 | none | none |
+| NFCorpus | 3,633 | 473 | 0 | none | none |
+| ArguAna | 8,674 | 1 | 0 | none | none |
+| SciDocs | 25,657 | 385 | 0 | none | none |
+| FiQA | 57,638 | 65 | 0 | none | none |
+| TREC-COVID | 171,332 | 2,388 | 0 | none | none |
+| Touché-2020 | 382,545 | 402 | 1 | `׳ה׳ה` x1 | `׳ה` x2 |
+| Quora | 522,931 | 63 | 0 | none | none |
+| NQ | 2,681,468 | 39,118 | 4 | `1;2;3;4;5;…` (254 chars) x1, `♎` x1, `˹due˺` x1 | `˺` x3, `1;2;3;4;5;…` (255 chars) x1, `♎︎` x1 |
+| DBpedia | 4,635,922 | 14,792 | 2 | `˹la˺` x1, `hebrew:ר` x1 | `˹la` x1, `˺` x1, `hebrew:ר'` x1 |
+| HotpotQA | 5,233,329 | 16,404 | 2 | `הרש"פ` x1, `hebrew:ר` x1 | `הרש"פ'‎` x1, `hebrew:ר'` x1 |
+| FEVER | 5,416,568 | 12,664 | 1 | `˹la˺` x1 | `˹la` x1, `˺` x1 |
+| Climate-FEVER | 5,416,593 | 12,664 | 1 | `˹la˺` x1 | `˹la` x1, `˺` x1 |
+| MS MARCO passage | 8,841,823 | 130,487 | 0 | none | none |
+| All | 33,403,296 | 229,933 | 11 | | |
+<!-- END GENERATED: analyzer_corpora -->
 
-Scripts: `RAYON_NUM_THREADS=1 uv run python -m search_engine.bench.beir_bm25 scifact nfcorpus fiqa --reference results/pyserini_bm25.json` measures the datasets named and merges them into `results/beir_bm25.json`; `bench/analyzer_agreement.py` takes a Lucene token file (generator in the test's docstring).
+Scripts: `RAYON_NUM_THREADS=1 uv run python -m search_engine.bench.beir_bm25 scifact nfcorpus fiqa --reference results/pyserini_bm25.json` measures the datasets named and merges them into `results/beir_bm25.json`; `python -m search_engine.bench.lucene_chars corpora --jar ANSERINI_FATJAR --label after DATASET...` counts the documents whose token streams differ from Lucene's (run with an older checkout's environment, it counts that checkout's analyzer), and `beir_bm25 --quality-only` recomputes the quality columns of committed rows.
 
 **Correction (2026-12-30): Lucene's length encoding.** Until PR 148, `lucene_norms` kept lengths up to 56 exact where Lucene keeps those up to 40 (it used 40 for the constant Lucene sets to 24), so most longer documents got the wrong one-byte length (Lucene scores a 167-token document as 152 tokens; we used 160). The Rust test now pins every decoded length as Lucene itself prints it (`SmallFloat.byte4ToInt` in Anserini 2.4.0's Lucene 10.5.0). The Lucene-norm column above, its mean gap and the headline are recomputed with the fix (before it the headline read "within 0.3 points" with a mean gap of -0.04; the old wording stays in the history) (`beir_bm25 --lucene-norms-only`: each row's `lucene_norms_run` names that run, and every other column is the original run's). Climate-FEVER and Touché-2020, the two largest gaps with the old encoding, are now within a hundredth of a point of Lucene (Climate-FEVER and FEVER match it to the fourth decimal); ArguAna's gap grew and is now the largest. Still from the old encoding: the Lucene-norm timing columns of the exact-pruning table below (its equality checks hold whatever the encoding), the MS MARCO dev row with one-byte norms and the scored claim on it (0.1838), the two parts-build claims that the merged NQ and MS MARCO files repeat the one-build runs with Lucene's norms (both runs used the old encoding, so the equality holds but the norm figures are old), and the norm arms of the MS MARCO v2 tie run; they are rerun when those collections are next built.
+
+**Correction (2026-12-31): the analyzer.** Item 3 used to say that ours matched Pyserini's analyzer on 1,992 of the first 2,000 SciFact documents and that every difference was a symbol token Lucene keeps and we drop, which never matches a query. Over whole corpora that was not all: run through Lucene's own analyzer, 229,933 of the 33,403,296 documents in the table above differed. Besides the symbols (`©`, `®`, `™` and emoji), the older analyzer dropped digits outside ASCII, split Thai and other Southeast Asian runs that Lucene keeps as one token, joined words across characters that Lucene's older Unicode tables treat as breaks (the cedilla in MS MARCO's mis-decoded text) and lowercased `İ` and a final `Σ` unlike Java. The analyzer now reads Lucene's tables. The BEIR table's quality columns are recomputed with it (`beir_bm25 --quality-only`; each row keeps the replaced values under `before_quality_run` and names its run under `quality_run`), which moved nDCG@10 by at most 0.012 points and added HotpotQA to the datasets that match Lucene to the fourth decimal with its norms; the build-time and latency columns are still the original runs', made with the older analyzer. Every other result in this README was measured with the older analyzer and is not rerun. The old wording stays in the history.
 
 ### Exact dynamic pruning: MaxScore is faster at k = 10 on all 13 BEIR datasets, not at k = 100 on all
 
