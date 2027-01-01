@@ -393,5 +393,8 @@
   "One run. Anserini's order is emulated from its code (its main branch, read on 2026-12-15), not run, and the version behind the published numbers is not checked. The comparison is with Anserini's published averages, not with its run query by query.",
   "The emulation divides this engine's 32-bit scores by k1 + 1, while Lucene computes its score in another order of operations, so a score at a rounding boundary can round the other way.",
   "No passage text or index left the run: the results hold counts, times, passage ids without their shared prefix, and 32-bit scores."
+ ],
+ "addenda": [
+  "2027-01-01: the norm arms of results/marco_v2_ties.json (lucene_trec and lucene_anserini) are superseded. They ran with the one-byte length encoding that PR 148 corrected. The rerun with the corrected encoding (results/marco_v2_norms_outcome.json, offload 52939289643) gives MRR@100 0.06986 on dev and 0.07787 on dev2 for lucene_trec, and 0.07185 and 0.07998 for lucene_anserini. The arms with exact lengths stand: the rerun repeated them to the last bit. The claims stay as scored."
  ]
 }

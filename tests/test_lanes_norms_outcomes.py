@@ -79,8 +79,8 @@ def lanes_prose() -> dict[str, list[str]]:
             "far less than the distance to 1.",
             "Both MS MARCO v1 latency bands missed low. They were set around the one-round "
             "smoke on an AMD EPYC 7763, where ours led on the mean (1.13 and 1.10); this run "
-            f"had an {m['machine']['cpu']}. The runs differ in CPU and in rounds, so the "
-            "cause of the difference is not separated here. designs_agree missed with them: "
+            f"had an {m['machine']['cpu']}. The runs differ in CPU, in rounds and in commit, so "
+            "the cause of the difference is not separated here. designs_agree missed with them: "
             "on MS MARCO v1 the two designs' mean ratios are "
             f"{up(m['paired']['mean_ratio'] - m['blocks']['mean_ratio'], '.3f')} apart.",
             f"Build time at 4 threads: {build['msmarco']}; {build['v2_50m']}, just under "
@@ -108,6 +108,12 @@ def lanes_prose() -> dict[str, list[str]]:
             'python -m search_engine.bench.lucene_lanes args JOB) --out-dir "$OUT" --work '
             '/mnt/lab/w --jar-cache "$RUNNER_TEMP/anserini"; rc=$?; df -h / /mnt | tail -2; '
             "exit $rc",
+            f"Pinning as recorded: our process on vCPU {m['affinity']['ours_queries'][0]}, the "
+            f"whole JVM on vCPUs {m['affinity']['jvm_queries']}, the two hyperthreads of one core. "
+            "The prediction's words were both processes on vCPU 2 with the JVM's own threads on "
+            "vCPU 3; the JVM's query thread was free to use either, which favours Lucene, "
+            "if anything.",
+            "The -L and -t options are as submitted; the run records do not show them.",
             "Both runs used the analyzer as it was before PR 153, which reads Lucene's tokenizer "
             "tables; the prediction scores the code at the pin.",
         ],
@@ -147,9 +153,31 @@ def norms_prose() -> dict[str, list[str]]:
             "only scored run.",
             "The job ran the prediction's command after `uv sync --frozen -q || exit 9;`, with "
             "lscpu, free, swapon and df printed before it and free, swapon, df, dmesg and ls "
-            "after it, and returned the command's own code.",
+            "after it, and returned the command's own code. The -L and -t options are as "
+            "submitted; the run records do not show them.",
         ],
     }
+
+
+def ties_addendum() -> str:
+    """The norms prediction's third decision rule: the old norm arms are superseded."""
+    v = load("marco_v2_norms_outcome")["values"]
+    trec, ans = v["lucene_trec"], v["lucene_anserini"]
+    return (
+        "2027-01-01: the norm arms of results/marco_v2_ties.json (lucene_trec and "
+        "lucene_anserini) are superseded. They ran with the one-byte length encoding that PR 148 "
+        "corrected. The rerun with the corrected encoding (results/marco_v2_norms_outcome.json, "
+        f"offload 52939289643) gives MRR@100 {trec['dev']['mrr100']:.5f} on dev and "
+        f"{trec['dev2']['mrr100']:.5f} on dev2 for lucene_trec, and {ans['dev']['mrr100']:.5f} "
+        f"and {ans['dev2']['mrr100']:.5f} for lucene_anserini. The arms with exact lengths stand: "
+        "the rerun repeated them to the last bit. The claims stay as scored."
+    )
+
+
+def test_the_ties_outcome_says_its_norm_arms_are_superseded() -> None:
+    assert load("marco_v2_ties_outcome")["addenda"] == [ties_addendum()]
+    rule = load("marco_v2_norms_prediction")["decision_rules"][2]
+    assert "marked superseded in a dated addendum to results/marco_v2_ties_outcome.json" in rule
 
 
 def test_the_lanes_outcome_is_the_committed_runs_rescored(tmp_path) -> None:
@@ -234,3 +262,80 @@ def test_what_the_readme_says_in_words_about_the_lanes() -> None:
     # Anserini's build is faster, and slower once its merge to one segment is counted
     assert b["A4"]["median_s"] < b["O4"]["median_s"]
     assert min(b["A4"]["all_s"]) + v2["optimize"]["ms"] / 1000 > max(b["O4"]["all_s"])
+
+
+def readme_part(start: str, end: str) -> str:
+    text = (RESULTS.parent / "README.md").read_text()
+    assert text.count(start) == 1, start
+    return text[text.index(start) :].split(end, 1)[0]
+
+
+def test_the_readme_keeps_the_direction_of_every_lanes_sentence() -> None:
+    """The facts under these words are checked above and below; this keeps the words."""
+    headline = readme_part("| BM25 query time against Lucene itself", "\n")
+    section = readme_part("### Against Lucene itself", "\n### ")
+    assert "| slower: Lucene's mean time is " in headline
+    assert "the target, 1.2 times Lucene's speed, missed. Builds on 4 threads are level on v1 " in (
+        headline
+    )
+    assert "and slower on v2 (" in headline
+    for phrase in (
+        "### Against Lucene itself: slower per query, builds level at best\n",
+        "ours pinned to one vCPU and Lucene's JVM to both hyperthreads of that core (so its own "
+        "threads need not share the query's vCPU, which favours Lucene, if anything)",
+        "All three targets missed, and of the 16 claims 8 held",
+        "Below 1, Lucene is faster. On the mean and the p99 it is faster on both collections, in "
+        "both designs and in every single round.",
+        "The medians are closer than the means, and the gap is widest at the p99, so ours loses "
+        "most on its slowest queries.",
+        "on an `AMD EPYC 7763`, had ours ahead on the mean, by ",
+        "the bands set around it missed low",
+        "The two runs differ in CPU, in rounds and in commit, so the cause is not separated.",
+        "On 4 threads the builds are level on MS MARCO v1; on one thread, and on 50M passages, "
+        "Anserini is faster.",
+        "Its times leave out merging its segments into one, as the prediction fixed: on v2 that "
+        "took another 116 s, which would put its total above ours, whose build always ends in one "
+        "file. No claim was written on that total.",
+        "every one of them lists a passage or has a term that the two analyzers cut differently",
+        "these runs are from before, and query time with the newer one is not measured",
+        "Ours reads the raw file on MS MARCO v1 and the packed one on v2, where the raw file would "
+        "not fit the runner's memory.",
+        "The `docs` claim missed by one passage: Lucene's count leaves out a passage with no "
+        "indexed token.",
+    ):
+        assert section.count(phrase) == 1, phrase
+    for j in NAMES:
+        r = load(f"lucene_lanes_{j}")
+        assert (r["affinity"]["ours_queries"], r["affinity"]["jvm_queries"]) == ([2], "2,3")
+        # vCPUs 2 and 3 are one core: CPU NODE SOCKET CORE in lscpu -e
+        rows = [x.split() for x in r["topology"]["cpu_topology"][1:]]
+        core = {x[0]: x[3] for x in rows}
+        assert core["2"] == core["3"] and core["0"] != core["2"]
+        held = {c["id"]: c["held"] for c in load("lucene_lanes_outcome")["claims"]}
+    assert not held["band:mean:msmarco"] and not held["band:p99:msmarco"]
+    b = load("lucene_lanes_msmarco")["build_summary"]
+    assert b["A1"]["median_s"] < b["O1"]["median_s"]
+    assert abs(b["A4"]["median_s"] / b["O4"]["median_s"] - 1) < 0.01  # "level"
+
+
+def test_the_readme_keeps_the_direction_of_every_norms_sentence() -> None:
+    part = readme_part(
+        "**The norm arms again, with the corrected encoding (2026-12-31).**", "\nLimits: "
+    )
+    for phrase in (
+        "so its two one-byte rows are superseded: all four arms ran once more",
+        "and it is not met: two of the four are reproduced, MRR@100 on dev (barely: it is 0.00005 "
+        "under, at the edge of what rounds to 0.0719) and R@1000 on dev2.",
+        "MRR@100 on dev2 stays 0.0003 under, and R@1000 on dev is 0.0002 over.",
+        "The old encoding was not the reason for the dev2 gap: correcting it moved that arm by "
+        "less than 0.0001 on either set.",
+        "What is left is still not explained;",
+        "is a candidate that no claim here tests",
+        "The two arms with exact lengths repeated the earlier run to the last bit.",
+    ):
+        assert part.count(phrase) == 1, phrase
+    out = load("marco_v2_norms_outcome")
+    assert out["row_decision"]["met"] is False
+    v = out["values"]["lucene_anserini"]
+    assert v["dev"]["mrr100_minus_reference"] < 0 and v["dev2"]["mrr100_minus_reference"] < 0
+    assert v["dev"]["r1000_minus_reference"] > 0

@@ -256,6 +256,6 @@
  ],
  "run": [
   "Offload 52939289643 (-L -t 200, 2026-12-31, returned 0 after 4,343 s, AMD EPYC 9V74 80-Core Processor) at the pinned commit ddfd14f9ccef8644632316bb1d9ee943d45decdc (tag marco-v2-norms-pin). It is the only scored run.",
-  "The job ran the prediction's command after `uv sync --frozen -q || exit 9;`, with lscpu, free, swapon and df printed before it and free, swapon, df, dmesg and ls after it, and returned the command's own code."
+  "The job ran the prediction's command after `uv sync --frozen -q || exit 9;`, with lscpu, free, swapon and df printed before it and free, swapon, df, dmesg and ls after it, and returned the command's own code. The -L and -t options are as submitted; the run records do not show them."
  ]
 }

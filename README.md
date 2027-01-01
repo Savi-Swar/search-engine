@@ -561,7 +561,7 @@ The first arm repeats the whole-collection run's MRR@100 to the last bit. Anseri
 | lucene_anserini R@1000 on dev2 is within 0.003 of Anserini's 0.5839 | 0.85 | 0.5841 | yes |
 <!-- END GENERATED: marco_v2_ties_claims -->
 
-**The norm arms again, with the corrected encoding (2026-12-31).** The rerun above used the one-byte length encoding that PR 148 corrected, so all four arms ran once more on the whole collection with the fix (`results/marco_v2_norms_outcome.json`; the prediction, `results/marco_v2_norms_prediction.json`, was frozen first).
+**The norm arms again, with the corrected encoding (2026-12-31).** The rerun above used the one-byte length encoding that PR 148 corrected, so its two one-byte rows are superseded: all four arms ran once more on the whole collection with the fix (`results/marco_v2_norms_outcome.json`; the prediction, `results/marco_v2_norms_prediction.json`, was frozen first).
 
 <!-- BEGIN GENERATED: marco_v2_norms -->
 | Tie order | Lengths | MRR@100, dev | MRR@100, dev2 | Moved from the run above, dev / dev2 | R@1000, dev | R@1000, dev2 |
@@ -573,7 +573,7 @@ The first arm repeats the whole-collection run's MRR@100 to the last bit. Anseri
 | Anserini, published | | 0.0719 | 0.0802 | | 0.5733 | 0.5839 |
 <!-- END GENERATED: marco_v2_norms -->
 
-The row asked for Anserini's four published figures to their four decimals, and it is not met: two of the four are reproduced, MRR@100 on dev (barely: it is at the edge of what rounds to 0.0719) and R@1000 on dev2. MRR@100 on dev2 stays 0.0003 under, and R@1000 on dev is 0.0003 over. The old encoding was not the reason for the dev2 gap: correcting it moved that arm by less than 0.0001 on either set. What is left is still not explained; the analyzer of the time, which cut some tokens differently from Lucene, is a candidate that no claim here tests. The two arms with exact lengths repeated the earlier run to the last bit. Of the 12 claims, 9 held.
+The row asked for Anserini's four published figures to their four decimals, and it is not met: two of the four are reproduced, MRR@100 on dev (barely: it is 0.00005 under, at the edge of what rounds to 0.0719) and R@1000 on dev2. MRR@100 on dev2 stays 0.0003 under, and R@1000 on dev is 0.0002 over. The old encoding was not the reason for the dev2 gap: correcting it moved that arm by less than 0.0001 on either set. What is left is still not explained; the analyzer of the time, which cut some tokens differently from Lucene, is a candidate that no claim here tests. The two arms with exact lengths repeated the earlier run to the last bit. Of the 12 claims, 9 held.
 
 <!-- BEGIN GENERATED: marco_v2_norms_claims -->
 | Claim, written before the rerun | Probability given | Measured | Held |
@@ -741,7 +741,7 @@ The account runs 20 jobs at once, of which about 15 runners of 4 vCPUs are budge
 
 ### Against Lucene itself: slower per query, builds level at best
 
-`bench/lucene_ab.py` runs Anserini 2.4.0 (Lucene 10.5.0) and this engine on the same passages and queries on one free GitHub runner (`AMD EPYC 9V74`, 4 vCPUs). Query time is one thread, top 10, both engines pinned to the same vCPU and warmed by untimed passes, Lucene's index merged to one segment and ours with Lucene's one-byte norms. The `paired` design times Lucene, ours, ours, Lucene inside each query; `blocks` times whole passes in that order; each has three rounds. Milliseconds below are the paired design's. The prediction was frozen before the runs (`results/lucene_lanes_prediction.json`) and asked for a mean and p99 at least 1.2 times as fast as Lucene's, and on MS MARCO v1 a build at least 1.5 times as fast. All three targets missed, and of the 16 claims 8 held (`results/lucene_lanes_outcome.json`).
+`bench/lucene_ab.py` runs Anserini 2.4.0 (Lucene 10.5.0) and this engine on the same passages and queries on one free GitHub runner (`AMD EPYC 9V74`, 4 vCPUs). Query time is one thread, top 10, ours pinned to one vCPU and Lucene's JVM to both hyperthreads of that core (so its own threads need not share the query's vCPU, which favours Lucene, if anything), both warmed by untimed passes, Lucene's index merged to one segment and ours with Lucene's one-byte norms. The `paired` design times Lucene, ours, ours, Lucene inside each query; `blocks` times whole passes in that order; each has three rounds. Milliseconds below are the paired design's. The prediction was frozen before the runs (`results/lucene_lanes_prediction.json`) and asked for a mean and p99 at least 1.2 times as fast as Lucene's, and on MS MARCO v1 a build at least 1.5 times as fast. All three targets missed, and of the 16 claims 8 held (`results/lucene_lanes_outcome.json`).
 
 <!-- BEGIN GENERATED: lucene_lanes_latency -->
 | Collection | Queries | Statistic | Lucene ms | Ours ms | Lucene / ours, paired | Lucene / ours, blocks |
@@ -754,7 +754,7 @@ The account runs 20 jobs at once, of which about 15 runners of 4 vCPUs are budge
 | MS MARCO v2, first 50M | 8,184 | p99 | 58.90 | 93.96 | 0.626 | 0.617 |
 <!-- END GENERATED: lucene_lanes_latency -->
 
-Below 1, Lucene is faster. On the mean and the p99 it is faster on both collections, in both designs and in every single round. The medians are closer than the means, and the gap is widest at the p99, so ours loses most on its slowest queries. The gap may not carry over to another run: the one-round smoke of MS MARCO v1 that the prediction was written from, on an `AMD EPYC 7763`, had ours ahead on the mean, by 1.13 and 1.10 in the two designs, and the bands set around it missed low. The two runs differ in CPU and in rounds, so the cause is not separated.
+Below 1, Lucene is faster. On the mean and the p99 it is faster on both collections, in both designs and in every single round. The medians are closer than the means, and the gap is widest at the p99, so ours loses most on its slowest queries. The gap may not carry over to another run: the one-round smoke of MS MARCO v1 that the prediction was written from, on an `AMD EPYC 7763`, had ours ahead on the mean, by 1.13 and 1.10 in the two designs, and the bands set around it missed low. The two runs differ in CPU, in rounds and in commit, so the cause is not separated.
 
 <!-- BEGIN GENERATED: lucene_lanes_builds -->
 | Collection | Threads | Anserini s (both builds) | Ours s (both builds) | Anserini / ours, medians |

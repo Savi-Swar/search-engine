@@ -10798,7 +10798,7 @@ kind = "definition"
 reason = "a date"
 
 [[n]]
-near = "one-byte length encoding that PR 148 corrected, so all four"
+near = "one-byte length encoding that PR 148 corrected, so its two one-byte"
 kind = "definition"
 reason = "a pull request number"
 
@@ -10817,11 +10817,11 @@ fmt = ".4f"
 round = "up"
 
 [[n]]
-near = "and R@1000 on dev is 0.0003 over."
-text = "0.0003"
+near = "and R@1000 on dev is 0.0002 over."
+text = "0.0002"
 expr = "J('marco_v2_norms_outcome')['values']['lucene_anserini']['dev']['r1000_minus_reference']"
 fmt = ".4f"
-round = "up"
+round = "down"
 
 [[n]]
 near = "correcting it moved that arm by less than 0.0001 on"
@@ -10848,7 +10848,7 @@ kind = "definition"
 reason = "software versions"
 
 [[n]]
-near = "(`AMD EPYC 9V74`, 4 vCPUs). Query time is one thread, top 10, both engines"
+near = "(`AMD EPYC 9V74`, 4 vCPUs). Query time is one thread, top 10, ours pinned"
 kind = "definition"
 reason = "the runner's size and the number of results asked for"
 
@@ -10961,3 +10961,10 @@ round = "down"
 near = "| Anserini 2.4.0 on the same runner; not met"
 kind = "definition"
 reason = "a software version"
+
+[[n]]
+near = "(barely: it is 0.00005 under, at"
+text = "0.00005"
+expr = "-J('marco_v2_norms_outcome')['values']['lucene_anserini']['dev']['mrr100_minus_reference']"
+fmt = ".5f"
+round = "up"
