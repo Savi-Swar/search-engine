@@ -625,10 +625,10 @@ mod tests {
 
     #[tokio::test]
     async fn closed_loop_against_nothing_counts_errors() {
-        let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let addr = l.local_addr().unwrap().to_string();
-        drop(l);
-        let out = closed(&addr, &paths(), &[0], 1, 0.0, 0.05).await;
+        // Port 1, not a port freed for the occasion: binding port 0 can hand
+        // a freed one to another test's server in the middle of the run, and
+        // never hands out a port this low.
+        let out = closed("127.0.0.1:1", &paths(), &[0], 1, 0.0, 0.05).await;
         assert!(out.errors > 0);
         assert!(out.external_ms.is_empty());
     }

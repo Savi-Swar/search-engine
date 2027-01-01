@@ -143,11 +143,13 @@ def test_compare_analyzers_against_lucene(tmp_path):
     items = [
         ("1", "Visit Istanbul today"),
         ("2", "plain words only"),
-        ("3", "a trademark\u2122 sign"),
+        # one of the differences README's analyzer paragraph still lists
+        ("3", "a \u02f9word\u02fa here"),
+        ("4", "a trademark\u2122 sign"),
     ]
     summary, docs, terms = la.compare_analyzers(jar, classes, iter(items), la_analyze())
-    assert summary["n"] == 3 and "2" not in docs and "3" in docs
-    assert "\u2122" in terms
+    assert summary["n"] == 4 and docs == {"3"}
+    assert terms == {"\u02f9word\u02fa", "\u02f9word", "\u02fa"}
 
 
 def la_analyze():

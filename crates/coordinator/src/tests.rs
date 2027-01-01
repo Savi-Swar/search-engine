@@ -240,10 +240,11 @@ async fn start(shard: &Arc<Shard>) -> String {
     format!("http://{addr}")
 }
 
-/// An address nothing listens on.
-async fn dead() -> String {
-    let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    format!("http://{}", l.local_addr().unwrap())
+/// An address nothing listens on. Port 1, not a port freed for the occasion:
+/// binding port 0 can hand a freed one to another test's server, and never
+/// hands out a port this low.
+fn dead() -> String {
+    "http://127.0.0.1:1".into()
 }
 
 fn coordinator_within(groups: Vec<Vec<String>>, timeout: Duration) -> Coordinator {
@@ -584,7 +585,7 @@ async fn a_new_generation_on_stats_fetches_every_term_again() {
 #[tokio::test]
 async fn a_dead_replica_falls_back_fails_over_and_cools_down() {
     let a = Shard::new(10, 100, &[("search", 3)], &[("a1", 1.0)]);
-    let (gone, live) = (dead().await, start(&a).await);
+    let (gone, live) = (dead(), start(&a).await);
     let c = coordinator(vec![vec![gone.clone(), live.clone()]], true, 1_000_000);
     let out = c.search("search", 10).await.unwrap();
     assert_eq!(ids(&out), ["a1"]);
@@ -607,7 +608,7 @@ async fn a_dead_replica_falls_back_fails_over_and_cools_down() {
 #[tokio::test]
 async fn a_group_with_no_replica_left_is_a_503_not_a_partial_answer() {
     let a = Shard::new(10, 100, &[("search", 3)], &[("a1", 1.0)]);
-    let gone = dead().await;
+    let gone = dead();
     let c = coordinator(
         vec![vec![start(&a).await], vec![gone.clone()]],
         true,
@@ -1056,7 +1057,7 @@ async fn searches_at_once_across_generation_changes_never_mix_generations() {
 #[tokio::test]
 async fn the_http_layer_answers_as_the_python_app_does() {
     let (a, _b, mut groups) = two_shards().await;
-    let gone = dead().await;
+    let gone = dead();
     groups.push(vec![gone.clone()]);
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
