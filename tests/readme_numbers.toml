@@ -1477,7 +1477,7 @@ text = "100"
 expr = "nums(J('demo_examples')['corpus'])[0] // 1000"
 
 [[n]]
-near = "### Exact dynamic pruning: MaxScore is faster at k = 10 on all 13 BEIR datasets, not at k = 100 on all"
+near = "### Exact dynamic pruning: MaxScore is faster at k = 10 on 13 of 13 BEIR datasets, not at k = 100 on all"
 kind = "definition"
 reason = "cutoffs and dataset count: the 13 rows of the generated wand_equality table (WAND_DATASETS)"
 
@@ -2469,9 +2469,9 @@ text = "15"
 expr = "J('splade13_outcome')['held']"
 
 [[n]]
-near = "free Kaggle T4, all 13 public BEIR datasets"
+near = "free Kaggle T4, 13 BEIR datasets"
 kind = "definition"
-reason = "the roadmap row's 13 public BEIR datasets"
+reason = "the roadmap row's 13 BEIR datasets"
 
 [[n]]
 near = "| +4.11 nDCG@10 over our BM25 on the mean"
@@ -2514,12 +2514,12 @@ round = "down"
 [[n]]
 near = "target met on the 13-dataset mean"
 kind = "definition"
-reason = "the roadmap row's 13 public BEIR datasets"
+reason = "the roadmap row's 13 BEIR datasets"
 
 [[n]]
 near = "mean over all 13 datasets, with an interval"
 kind = "definition"
-reason = "the roadmap row's 13 public BEIR datasets"
+reason = "the roadmap row's 13 BEIR datasets"
 
 [[n]]
 near = "for 22,100 steps at batch"
@@ -2563,7 +2563,7 @@ fmt = "+.2f"
 [[n]]
 near = "Over all 13 the chosen model"
 kind = "definition"
-reason = "the roadmap row's 13 public BEIR datasets"
+reason = "the roadmap row's 13 BEIR datasets"
 
 [[n]]
 near = "beats our BM25 by +4.11 nDCG@10 points (paired"
@@ -6989,21 +6989,21 @@ kind = "definition"
 reason = "the size of a GitHub-hosted standard runner; the run's JSON records 4 CPUs and 15.6 GiB"
 
 [[n]]
-near = "runner | built in 3,813 s at a peak of 14.46 GiB; MRR"
+near = "runner | built in 3,813 s at a peak of 14.46 GiB (two"
 text = "3,813"
 expr = "J('marco_v2_full')['build_summary']['add_build_save_s']"
 fmt = ",.0f"
 round = "up"
 
 [[n]]
-near = "s at a peak of 14.46 GiB; MRR@100 0.0698"
+near = "s at a peak of 14.46 GiB (two later"
 text = "14.46"
 expr = "J('marco_v2_full')['build_summary']['peak_rss_bytes'] / (2**30)"
 fmt = ".2f"
 round = "up"
 
 [[n]]
-near = "GiB; MRR@100 0.0698 and R@1000 0.5735 on"
+near = "3,268 s); MRR@100 0.0698 and"
 text = "0.0698"
 expr = "J('marco_v2_full')['retrieval']['dev']['rr100']"
 fmt = ".4f"
@@ -7083,7 +7083,7 @@ fmt = ".0f"
 round = "up"
 
 [[n]]
-near = "and peaked at 14.46 GiB of resident memory. A second build of the same index, the tie-order rerun below (`results/marco_v2_ties.json`, on an AMD EPYC 9V74), took 3,920 s, 313 s of it the merge, and peaked at 14.50 GiB. Before"
+near = "and peaked at 14.46 GiB of resident memory. A second"
 text = "14.46"
 expr = "J('marco_v2_full')['build_summary']['peak_rss_bytes'] / (2**30)"
 fmt = ".2f"
@@ -10968,3 +10968,59 @@ text = "0.00005"
 expr = "-J('marco_v2_norms_outcome')['values']['lucene_anserini']['dev']['mrr100_minus_reference']"
 fmt = ".5f"
 round = "up"
+
+# -- The third build of the whole v2 collection (results/marco_v2_norms.json) --
+
+[[n]]
+near = "later builds took 3,920 s and 3,268 s); MRR"
+text = "3,920"
+expr = "J('marco_v2_ties')['build_summary']['add_build_save_s']"
+fmt = ",.0f"
+round = "up"
+
+[[n]]
+near = "took 3,920 s and 3,268 s); MRR"
+text = "3,268"
+expr = "J('marco_v2_norms')['build_summary']['add_build_save_s']"
+fmt = ",.0f"
+round = "up"
+
+[[n]]
+near = "as the second), took 3,268 s, 365 s"
+text = "3,268"
+expr = "J('marco_v2_norms')['build_summary']['add_build_save_s']"
+fmt = ",.0f"
+round = "up"
+
+[[n]]
+near = "took 3,268 s, 365 s of it"
+text = "365"
+expr = "J('marco_v2_norms')['build_summary']['merge_s']"
+fmt = ".0f"
+round = "up"
+
+[[n]]
+near = "the merge, and peaked at 14.41 GiB."
+text = "14.41"
+expr = "J('marco_v2_norms')['build_summary']['peak_rss_bytes'] / 2**30"
+fmt = ".2f"
+round = "up"
+
+[[n]]
+near = "on a 4-vCPU runner with 15.6"
+text = "4"
+expr = "J('marco_v2_norms')['machine']['cores']"
+
+[[n]]
+near = "runner with 15.6 GiB of memory, over the same"
+text = "15.6"
+expr = "J('marco_v2_norms')['machine']['memory_gb']"
+fmt = ".1f"
+round = "down"
+
+[[n]]
+near = "the second's CPU model, 14.2% less"
+text = "14.2"
+expr = "100 - J('marco_v2_norms')['build_summary']['add_build_save_s'] / J('marco_v2_full')['build_summary']['add_build_save_s'] * 100"
+fmt = ".1f"
+round = "down"

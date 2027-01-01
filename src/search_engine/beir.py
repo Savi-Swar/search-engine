@@ -20,7 +20,7 @@ DATA_DIR = Path(__file__).resolve().parents[2] / "data" / "beir"
 
 Qrels = dict[str, dict[str, int]]
 
-# The 13 public BEIR datasets used in the roadmap, with their test splits and
+# The 13 BEIR datasets used in the roadmap, with their test splits and
 # approximate corpus sizes. MS MARCO (dev split) and CQADupStack (12 forums)
 # are the two that need special handling and are listed separately.
 DATASETS: dict[str, tuple[str, int]] = {
