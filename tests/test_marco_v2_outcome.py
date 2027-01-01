@@ -351,8 +351,16 @@ def test_the_three_whole_collection_builds_are_comparable_as_the_readme_says() -
     assert "7.0.0-1024" in norms["machine"]["platform"]
     assert (
         "They differ in the CPU (the first had an Intel Xeon), in the runner's kernel "
-        "(the third's was newer) and in the commit"
+        "(the third's was newer) and in the commit: "
+        # Read from the diffs of the three run commits (f788f4c, db69f73, ddfd14f).
+        # A shallow CI clone does not have them, so only the wording is pinned here.
+        "the code that builds and merges is the same in all three, apart from one equivalent "
+        "pattern in the stemmer and new search-time fields, set to empty or default values "
+        "when an index is constructed."
     ) in readme
+    for run in runs:
+        assert not re.search(r"rustc|toolchain|compiler", json.dumps(run), re.IGNORECASE)
+    assert "Which compiler each run used is unknown" in readme
     seconds = [r["build_summary"]["add_build_save_s"] for r in (norms, full, ties)]
     assert seconds == sorted(seconds)
     assert "took 2.9% longer, and the third, on the second's CPU model, 14.2% less." in readme
