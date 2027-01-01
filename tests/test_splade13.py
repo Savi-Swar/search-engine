@@ -361,7 +361,7 @@ def outcome_fragments(o: dict) -> dict[str, str]:
     assert d["touche2020"]["ci95_points"][1] < 0
     return {
         "small": f"+{o['long_small']:.2f} there against the short run's +{o['short_small']:.2f}",
-        "mean": f"+{o['mean13']:.2f} nDCG@10 points on the mean over the 13 public BEIR datasets "
+        "mean": f"+{o['mean13']:.2f} nDCG@10 points on the mean over 13 BEIR datasets "
         f"(paired bootstrap 95% interval +{lo:.2f} to +{hi:.2f})",
         "low_under_target": "lower end is below 4.0" if lo < 4.0 else "MISSING",
         "big7": f"average +{o['big7']:.2f}",

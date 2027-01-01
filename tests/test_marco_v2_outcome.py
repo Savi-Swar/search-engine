@@ -12,6 +12,8 @@ import pytest
 
 from search_engine.bench.marco_v2_outcome import held, outcome, rank_correlation, thirds
 
+ROOT = Path(__file__).resolve().parent.parent
+
 RESULTS = Path(__file__).resolve().parents[1] / "results"
 GIB = 2**30
 WORDS = {1: "One"}
@@ -307,3 +309,50 @@ def test_the_whole_collection_values_read_the_run() -> None:
         v["disk_free_after_merge_gb"]
         == run["disk"]["after_merge"]["paths"]["/"]["free_bytes"] / 1e9
     )
+
+
+def test_the_three_whole_collection_builds_are_comparable_as_the_readme_says() -> None:
+    """README prints the three 138M builds side by side; what it says they share
+    and how it says they differ must be in the run files."""
+    readme = " ".join((ROOT / "README.md").read_text().split())
+    runs = [
+        json.loads((ROOT / f"results/marco_v2_{n}.json").read_text())
+        for n in ("full", "ties", "norms")
+    ]
+    full, ties, norms = runs
+
+    def build_args(run: dict) -> list[str]:
+        argv = list(run["argv"])
+        del argv[argv.index("--out") : argv.index("--out") + 2]
+        # both act after the build: which rankings to score, how many queries to time
+        if "--time-queries" in argv:
+            del argv[argv.index("--time-queries") : argv.index("--time-queries") + 2]
+        return [a for a in argv if a != "--arms"]
+
+    for run in runs:
+        assert build_args(run) == build_args(full)
+        assert run["part_docs"] == full["part_docs"]
+        assert run["machine"]["cores"] == 4
+        assert f"{run['machine']['memory_gb']:.1f}" == "15.6"
+        assert run["machine"]["extension_build"] == "release"
+        assert run["index"] == full["index"] and run["index"]["docs"] == 138_364_198
+        assert run["corpus"]["last_pid"] == full["corpus"]["last_pid"]
+        assert run["corpus"]["text_chars"] == full["corpus"]["text_chars"]
+        assert run["corpus"]["fetched_during_build_s"] == 0
+    assert (
+        "All three were built with the same options on a 4-vCPU runner with 15.6 GiB of memory, "
+        "over the same passages, and every section of the three index files has the same size."
+    ) in readme
+
+    assert "Intel" in full["machine"]["cpu"]
+    assert ties["machine"]["cpu"] == norms["machine"]["cpu"] != full["machine"]["cpu"]
+    assert full["machine"]["platform"] == ties["machine"]["platform"]
+    assert "7.0.0-1020" in ties["machine"]["platform"]
+    assert "7.0.0-1024" in norms["machine"]["platform"]
+    assert (
+        "They differ in the CPU (the first had an Intel Xeon), in the runner's kernel "
+        "(the third's was newer) and in the commit"
+    ) in readme
+    seconds = [r["build_summary"]["add_build_save_s"] for r in (norms, full, ties)]
+    assert seconds == sorted(seconds)
+    assert "took 2.9% longer, and the third, on the second's CPU model, 14.2% less." in readme
