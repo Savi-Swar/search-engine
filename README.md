@@ -11,6 +11,7 @@
 | What | Result | Baseline |
 | --- | --- | --- |
 | BM25 on 13 BEIR datasets (nDCG@10) | within 0.4 points of Lucene on every dataset with Lucene's 1-byte length norms (mean gap +0.02) | Pyserini's Lucene BM25, `k1 = 0.9`, `b = 0.4` |
+| BM25 query time against Lucene itself, one thread, top 10, same runner and queries (MS MARCO v1's 8.8M passages and the first 50M of v2) | slower: Lucene's mean time is 0.72 to 0.80 of ours and its p99 0.56 to 0.62; the target, 1.2 times Lucene's speed, missed. Builds on 4 threads are level on v1 (0.99) and slower on v2 (0.88) | Anserini 2.4.0 (Lucene 10.5.0), index merged to one segment, on an `AMD EPYC 9V74` |
 | SPLADE (learned sparse) fine-tuned here from coCondenser on a free Kaggle T4, all 13 public BEIR datasets | +4.11 nDCG@10 over our BM25 on the mean (95% interval +3.33 to +4.86), the roadmap's +4 met on the mean; below BM25 on Touché-2020 (-19.04) | our BM25, same queries, paired bootstrap |
 | HNSW on 1,000,000 arXiv abstract vectors (the target scale), `ef = 40`, all cores of an Apple M4 | recall@10 0.9661 at 29,360 queries/s | hnswlib on the same 1M vectors: 0.9626 at 24,636 queries/s, but its macOS arm64 build has no NEON kernels, so this is not a fair speed comparison |
 | HNSW against hnswlib on x86, one thread per query at equal recall (100,000 vectors, four GitHub Actions jobs, three CPU models) | ahead on `AMD EPYC 9V74` (1.130x its queries/s) and `Xeon Platinum 8573C` (1.009x), behind on `Xeon 6975P-C` (0.931x): the prediction that ours is at or above hnswlib on every model drawn missed | hnswlib `0.8.0` built from source with `-march=native`, each query timed ours, hnswlib, hnswlib, ours in one process |
@@ -87,7 +88,7 @@ Mean gap to Lucene over the 13 datasets: -0.06 nDCG@10 points with exact documen
 
 Scripts: `RAYON_NUM_THREADS=1 uv run python -m search_engine.bench.beir_bm25 scifact nfcorpus fiqa --reference results/pyserini_bm25.json` measures the datasets named and merges them into `results/beir_bm25.json`; `python -m search_engine.bench.lucene_chars corpora --jar ANSERINI_FATJAR --label after DATASET...` counts the documents whose token streams differ from Lucene's (run with an older checkout's environment, it counts that checkout's analyzer), and `beir_bm25 --quality-only` recomputes the quality columns of committed rows.
 
-**Correction (2026-12-30): Lucene's length encoding.** Until PR 148, `lucene_norms` kept lengths up to 56 exact where Lucene keeps those up to 40 (it used 40 for the constant Lucene sets to 24), so most longer documents got the wrong one-byte length (Lucene scores a 167-token document as 152 tokens; we used 160). The Rust test now pins every decoded length as Lucene itself prints it (`SmallFloat.byte4ToInt` in Anserini 2.4.0's Lucene 10.5.0). The Lucene-norm column above, its mean gap and the headline are recomputed with the fix (before it the headline read "within 0.3 points" with a mean gap of -0.04; the old wording stays in the history) (`beir_bm25 --lucene-norms-only`: each row's `lucene_norms_run` names that run, and every other column is the original run's). Climate-FEVER and Touché-2020, the two largest gaps with the old encoding, are now within a hundredth of a point of Lucene (Climate-FEVER and FEVER match it to the fourth decimal); ArguAna's gap grew and is now the largest. Still from the old encoding: the Lucene-norm timing columns of the exact-pruning table below (its equality checks hold whatever the encoding), the MS MARCO dev row with one-byte norms and the scored claim on it (0.1838), the two parts-build claims that the merged NQ and MS MARCO files repeat the one-build runs with Lucene's norms (both runs used the old encoding, so the equality holds but the norm figures are old), and the norm arms of the MS MARCO v2 tie run; they are rerun when those collections are next built.
+**Correction (2026-12-30): Lucene's length encoding.** Until PR 148, `lucene_norms` kept lengths up to 56 exact where Lucene keeps those up to 40 (it used 40 for the constant Lucene sets to 24), so most longer documents got the wrong one-byte length (Lucene scores a 167-token document as 152 tokens; we used 160). The Rust test now pins every decoded length as Lucene itself prints it (`SmallFloat.byte4ToInt` in Anserini 2.4.0's Lucene 10.5.0). The Lucene-norm column above, its mean gap and the headline are recomputed with the fix (before it the headline read "within 0.3 points" with a mean gap of -0.04; the old wording stays in the history) (`beir_bm25 --lucene-norms-only`: each row's `lucene_norms_run` names that run, and every other column is the original run's). Climate-FEVER and Touché-2020, the two largest gaps with the old encoding, are now within a hundredth of a point of Lucene (Climate-FEVER and FEVER match it to the fourth decimal); ArguAna's gap grew and is now the largest. Still from the old encoding: the Lucene-norm timing columns of the exact-pruning table below (its equality checks hold whatever the encoding), the MS MARCO dev row with one-byte norms and the scored claim on it (0.1838; the corrected norms give 0.1835, `results/lucene_lanes_msmarco.json`), and the two parts-build claims that the merged NQ and MS MARCO files repeat the one-build runs with Lucene's norms (both runs used the old encoding, so the equality holds but the norm figures are old). The norm arms of the MS MARCO v2 tie run were also from the old encoding and were run again on 2026-12-31 (see "The norm arms again" below).
 
 **Correction (2026-12-31): the analyzer.** Item 3 used to say that ours matched Pyserini's analyzer on 1,992 of the first 2,000 SciFact documents and that every difference was a symbol token Lucene keeps and we drop, which never matches a query. Over whole corpora that was not all: run through Lucene's own analyzer, 229,933 of the 33,403,296 documents in the table above differed. Besides the symbols (`©`, `®`, `™` and emoji), the older analyzer dropped digits outside ASCII, split Thai and other Southeast Asian runs that Lucene keeps as one token, joined words across characters that Lucene's older Unicode tables treat as breaks (the cedilla in MS MARCO's mis-decoded text) and lowercased `İ` and a final `Σ` unlike Java. The analyzer now reads Lucene's tables. The BEIR table's quality columns are recomputed with it (`beir_bm25 --quality-only`; each row keeps the replaced values under `before_quality_run` and names its run under `quality_run`), which moved nDCG@10 by at most 0.012 points and added HotpotQA to the datasets that match Lucene to the fourth decimal with its norms; the build-time and latency columns are still the original runs', made with the older analyzer. Every other result in this README was measured with the older analyzer and is not rerun. The old wording stays in the history.
 
@@ -560,6 +561,37 @@ The first arm repeats the whole-collection run's MRR@100 to the last bit. Anseri
 | lucene_anserini R@1000 on dev2 is within 0.003 of Anserini's 0.5839 | 0.85 | 0.5841 | yes |
 <!-- END GENERATED: marco_v2_ties_claims -->
 
+**The norm arms again, with the corrected encoding (2026-12-31).** The rerun above used the one-byte length encoding that PR 148 corrected, so its two one-byte rows are superseded: all four arms ran once more on the whole collection with the fix (`results/marco_v2_norms_outcome.json`; the prediction, `results/marco_v2_norms_prediction.json`, was frozen first).
+
+<!-- BEGIN GENERATED: marco_v2_norms -->
+| Tie order | Lengths | MRR@100, dev | MRR@100, dev2 | Moved from the run above, dev / dev2 | R@1000, dev | R@1000, dev2 |
+|---|---|---:|---:|---:|---:|---:|
+| trec_eval's (highest id first) | exact | 0.06986 | 0.07773 | 0 / 0 | 0.57353 | 0.58413 |
+| Anserini's (lowest id first) | exact | 0.07182 | 0.07986 | 0 / 0 | 0.57353 | 0.58413 |
+| trec_eval's (highest id first) | Lucene's one byte | 0.06986 | 0.07787 | +0.000004 / +0.000026 | 0.57353 | 0.58390 |
+| Anserini's (lowest id first) | Lucene's one byte | 0.07185 | 0.07998 | +0.000040 / +0.000006 | 0.57353 | 0.58390 |
+| Anserini, published | | 0.0719 | 0.0802 | | 0.5733 | 0.5839 |
+<!-- END GENERATED: marco_v2_norms -->
+
+The row asked for Anserini's four published figures to their four decimals, and it is not met: two of the four are reproduced, MRR@100 on dev (barely: it is 0.00005 under, at the edge of what rounds to 0.0719) and R@1000 on dev2. MRR@100 on dev2 stays 0.0003 under, and R@1000 on dev is 0.0002 over. The old encoding was not the reason for the dev2 gap: correcting it moved that arm by less than 0.0001 on either set. What is left is still not explained; the analyzer of the time, which cut some tokens differently from Lucene, is a candidate that no claim here tests. The two arms with exact lengths repeated the earlier run to the last bit. Of the 12 claims, 9 held.
+
+<!-- BEGIN GENERATED: marco_v2_norms_claims -->
+| Claim, written before the rerun | Probability given | Measured | Held |
+|---|---:|---:|---|
+| exact_trec MRR@100 on dev is the tie run's 0.0698618376580107, to the last bit: the norm fix does not touch exact lengths | 0.95 | 0.06986 | yes |
+| exact_trec MRR@100 on dev2 is the tie run's 0.07773268353167283, to the last bit: the norm fix does not touch exact lengths | 0.95 | 0.07773 | yes |
+| exact_anserini MRR@100 on dev is the tie run's 0.07181603983949383, to the last bit: the norm fix does not touch exact lengths | 0.95 | 0.07182 | yes |
+| exact_anserini MRR@100 on dev2 is the tie run's 0.07985926147606613, to the last bit: the norm fix does not touch exact lengths | 0.95 | 0.07986 | yes |
+| lucene_trec MRR@100 on dev is within 0.0005 of exact_trec's: the corrected norms alone still do not close the gap | 0.85 | 0.06986 | yes |
+| lucene_trec MRR@100 on dev2 is within 0.0005 of exact_trec's: the corrected norms alone still do not close the gap | 0.85 | 0.07787 | yes |
+| lucene_anserini MRR@100 on dev is within 0.0001 of Anserini's 0.0719 | 0.60 | 0.07185 | yes |
+| lucene_anserini MRR@100 on dev2 is within 0.0001 of Anserini's 0.0802 | 0.50 | 0.07998 | **no** |
+| lucene_anserini MRR@100 on dev rounds to Anserini's 0.0719 at four decimals (strictly within 0.00005) | 0.45 | 0.07185 | yes |
+| lucene_anserini MRR@100 on dev2 rounds to Anserini's 0.0802 at four decimals (strictly within 0.00005) | 0.35 | 0.07998 | **no** |
+| lucene_anserini R@1000 on dev rounds to Anserini's 0.5733 at four decimals (strictly within 0.00005) | 0.60 | 0.57353 | **no** |
+| lucene_anserini R@1000 on dev2 rounds to Anserini's 0.5839 at four decimals (strictly within 0.00005) | 0.30 | 0.58390 | yes |
+<!-- END GENERATED: marco_v2_norms_claims -->
+
 Limits: the figures are the first run's, on an Intel Xeon Platinum 8370C runner; the second build, on another CPU, took 2.9% longer. Query time, 53.0 ms at 10 results, is one thread on the first 1,000 dev queries with the whole file in memory. The merge's memory with swap is a bound, not a reading, because the two peaks were sampled apart.
 
 ### What one query costs at 50M passages
@@ -706,6 +738,58 @@ The runners' CPUs differ: the hub was an AMD EPYC 9V74 and the shard runners an 
 #### 10,000 queries a second at 50M: not reachable on this account's free runners
 
 The account runs 20 jobs at once, of which about 15 runners of 4 vCPUs are budgeted for a cluster (DESIGN.md section 9), so at 10,000 queries a second each query gets 6.0 vCPU-ms in all, against 16.3 for the whole index on one runner (whose one-client p99 of 94.9 ms misses the target anyway) and 24.4 summed over the four shard runners above. Nor can the account gather a cluster in one region: at most 3 to 6 usable runners turned up in one region per attempt (`results/shard_hosts_runs.json`). Two unscored explorations on one 12.5M shard with its own statistics, not claims, point the same way. No exact floor (a start for each query's k-th score) can do better than about 1.36 times: starting each query at its own k-th score, the most a floor can do, took 0.740 of the shard's time. Other exact levers were not measured. Dropping the query terms found in more than 3% of the documents took 0.357 of the time at 0.960 of MRR@10, and it changes results. The plan, the cost model and every lever are in DESIGN.md section 9 ("Plan: 10k QPS at 50M"); the explorations' raw files are `results/qps10k_sizes_explore.json` and `results/qps10k_prune_explore.json`.
+
+### Against Lucene itself: slower per query, builds level at best
+
+`bench/lucene_ab.py` runs Anserini 2.4.0 (Lucene 10.5.0) and this engine on the same passages and queries on one free GitHub runner (`AMD EPYC 9V74`, 4 vCPUs). Query time is one thread, top 10, ours pinned to one vCPU and Lucene's JVM to both hyperthreads of that core (so its own threads need not share the query's vCPU, which favours Lucene, if anything), both warmed by untimed passes, Lucene's index merged to one segment and ours with Lucene's one-byte norms. The `paired` design times Lucene, ours, ours, Lucene inside each query; `blocks` times whole passes in that order; each has three rounds. Milliseconds below are the paired design's. The prediction was frozen before the runs (`results/lucene_lanes_prediction.json`) and asked for a mean and p99 at least 1.2 times as fast as Lucene's, and on MS MARCO v1 a build at least 1.5 times as fast. All three targets missed, and of the 16 claims 8 held (`results/lucene_lanes_outcome.json`).
+
+<!-- BEGIN GENERATED: lucene_lanes_latency -->
+| Collection | Queries | Statistic | Lucene ms | Ours ms | Lucene / ours, paired | Lucene / ours, blocks |
+|---|---:|---|---:|---:|---:|---:|
+| MS MARCO v1, 8.8M | 6,980 | p50 | 1.47 | 1.55 | 0.954 | 0.794 |
+| MS MARCO v1, 8.8M | 6,980 | mean | 2.57 | 3.22 | 0.800 | 0.724 |
+| MS MARCO v1, 8.8M | 6,980 | p99 | 12.55 | 21.60 | 0.581 | 0.565 |
+| MS MARCO v2, first 50M | 8,184 | p50 | 5.90 | 6.55 | 0.901 | 0.876 |
+| MS MARCO v2, first 50M | 8,184 | mean | 11.12 | 14.25 | 0.781 | 0.769 |
+| MS MARCO v2, first 50M | 8,184 | p99 | 58.90 | 93.96 | 0.626 | 0.617 |
+<!-- END GENERATED: lucene_lanes_latency -->
+
+Below 1, Lucene is faster. On the mean and the p99 it is faster on both collections, in both designs and in every single round. The medians are closer than the means, and the gap is widest at the p99, so ours loses most on its slowest queries. The gap may not carry over to another run: the one-round smoke of MS MARCO v1 that the prediction was written from, on an `AMD EPYC 7763`, had ours ahead on the mean, by 1.13 and 1.10 in the two designs, and the bands set around it missed low. The two runs differ in CPU, in rounds and in commit, so the cause is not separated.
+
+<!-- BEGIN GENERATED: lucene_lanes_builds -->
+| Collection | Threads | Anserini s (both builds) | Ours s (both builds) | Anserini / ours, medians |
+|---|---:|---:|---:|---:|
+| MS MARCO v1, 8.8M | 1 | 178.3 / 186.1 | 203.1 / 202.3 | 0.899 |
+| MS MARCO v1, 8.8M | 4 | 82.2 / 83.2 | 82.3 / 83.4 | 0.999 |
+| MS MARCO v2, first 50M | 4 | 435.3 / 473.4 | 534.5 / 491.4 | 0.885 |
+<!-- END GENERATED: lucene_lanes_builds -->
+
+On 4 threads the builds are level on MS MARCO v1; on one thread, and on 50M passages, Anserini is faster. Its times leave out merging its segments into one, as the prediction fixed: on v2 that took another 116 s, which would put its total above ours, whose build always ends in one file. No claim was written on that total.
+
+Once our file carries Lucene's average document length, rankings (up to ties) and scores agree wherever the two analyzers do: 475 of the 6,980 MS MARCO v1 queries and 408 of the 8,184 v2 queries still differ from Lucene, and every one of them lists a passage or has a term that the two analyzers cut differently. The analyzer has read Lucene's tables since then (item 3 under "Where the gap comes from"); these runs are from before, and query time with the newer one is not measured.
+
+<!-- BEGIN GENERATED: lucene_lanes_claims -->
+| Claim, written before the runs | Probability given | Measured | Held |
+|---|---:|---:|---|
+| MS MARCO v1 (8.8M): Lucene/ours is at least 1.2 for the mean and for the p99, in both designs (the row's target is met) | 0.03 | mean 0.800 / 0.724; p99 0.581 / 0.565 | **no** |
+| MS MARCO v2 first 50M: Lucene/ours is at least 1.2 for the mean and for the p99, in both designs | 0.02 | mean 0.781 / 0.769; p99 0.626 / 0.617 | **no** |
+| MS MARCO v1: Anserini's 4-thread build time over ours (medians) is at least 1.5 | 0.02 | 0.999 | **no** |
+| MS MARCO v1: the mean ratio is between 0.85 and 1.30 in both designs | 0.70 | 0.800 / 0.724 | **no** |
+| MS MARCO v1: the p99 ratio is between 0.75 and 1.15 in both designs | 0.70 | 0.581 / 0.565 | **no** |
+| v2 50M: the mean ratio is between 0.60 and 1.25 in both designs | 0.65 | 0.781 / 0.769 | yes |
+| v2 50M: the p99 ratio is between 0.40 and 1.10 in both designs | 0.65 | 0.626 / 0.617 | yes |
+| MS MARCO v1: the 4-thread build ratio is between 0.80 and 1.20 | 0.80 | 0.999 | yes |
+| MS MARCO v1: the 1-thread build ratio is between 0.70 and 1.00 | 0.80 | 0.899 | yes |
+| v2 50M: the 4-thread build ratio is between 0.90 and 1.50 | 0.60 | 0.885 | **no** |
+| in both jobs, the paired and blocks mean ratios are within 0.05 of each other | 0.80 | 0.076 / 0.012 | **no** |
+| MS MARCO v1: no query is flagged with Lucene's avgdl in our file and unattributed to a token stream | 0.90 | 0 | yes |
+| v2 50M: the same, 0 unexplained | 0.85 | 0 | yes |
+| MS MARCO v1: Lucene's avgdl clears at least 70% of the queries flagged as built | 0.80 | 0.859 | yes |
+| in both jobs, the input, Lucene's maxDoc and docCount and our index hold the planned number of documents | 0.95 | yes / no | **no** |
+| MS MARCO v1 dev MRR@10 (trec_eval tie order) is within 0.00005 of the smoke's: 0.18357 with Lucene's one-byte norms, 0.18420 with exact lengths | 0.95 | 0.18357 / 0.18420 | yes |
+<!-- END GENERATED: lucene_lanes_claims -->
+
+Limits: one scored run per collection, both on the same CPU model. One thread, a warm index and the top 10 only; throughput on several threads was not measured against Lucene. Ours reads the raw file on MS MARCO v1 and the packed one on v2, where the raw file would not fit the runner's memory. The `docs` claim missed by one passage: Lucene's count leaves out a passage with no indexed token.
 
 ### Hybrid fusion and reranking on BEIR (nDCG@10)
 
@@ -1492,6 +1576,7 @@ From the roadmap. The first block is this quarter's scope; the rest are later ro
 | Component | Target | Reference |
 | --- | --- | --- |
 | Inverted index + BM25 | within 1.0 nDCG@10 of Lucene on 5 BEIR datasets | Pyserini BM25 (`k1 = 0.9`, `b = 0.4`) |
+| BM25 speed against Lucene (later row) | mean and p99 query time at least 1.2 times as fast, build at least 1.5 times as fast | Anserini 2.4.0 on the same runner; not met (see "Against Lucene itself") |
 | HNSW (no FAISS, no hnswlib in serving) | recall@10 ≥ 0.95 on 1M vectors at 5k QPS, p99 < 20 ms | brute force; hnswlib for build time and memory |
 | Hybrid fusion + reranker | +5 nDCG@10 over BM25 | our BM25 |
 | Answer layer with citations | 90% citation precision on 200 questions | model judge, itself measured against public human labels (none ours) |
