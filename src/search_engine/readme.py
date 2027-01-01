@@ -2076,6 +2076,115 @@ def marco_v2_ties_claims() -> str:
     return "\n".join(rows)
 
 
+def marco_v2_norms() -> str:
+    """The tie rerun's four arms again with the corrected one-byte encoding."""
+    ref = J("marco_v2_norms_prediction")["reference"]
+    v = J("marco_v2_norms_outcome")["values"]
+    old = J("marco_v2_ties_outcome")["values"]
+    rows = [
+        "| Tie order | Lengths | MRR@100, dev | MRR@100, dev2 | Moved from the run above, "
+        "dev / dev2 | R@1000, dev | R@1000, dev2 |",
+        "|---|---|---:|---:|---:|---:|---:|",
+    ]
+    for arm, order, lengths in TIE_ARMS:
+        d, d2 = v[arm]["dev"], v[arm]["dev2"]
+        moved = [v[arm][s]["mrr100"] - old[arm][s]["mrr100"] for s in ("dev", "dev2")]
+        rows.append(
+            f"| {order} | {lengths} | {d['mrr100']:.5f} | {d2['mrr100']:.5f} "
+            f"| {' / '.join(f'{m:+.6f}' if m else '0' for m in moved)} "
+            f"| {d['r1000']:.5f} | {d2['r1000']:.5f} |"
+        )
+    rows.append(
+        f"| Anserini, published | | {ref['dev']['mrr100']:.4f} | {ref['dev2']['mrr100']:.4f} "
+        f"| | {ref['dev']['r1000']:.4f} | {ref['dev2']['r1000']:.4f} |"
+    )
+    return "\n".join(rows)
+
+
+def marco_v2_norms_claims() -> str:
+    rows = [
+        "| Claim, written before the rerun | Probability given | Measured | Held |",
+        "|---|---:|---:|---|",
+    ]
+    for c in J("marco_v2_norms_outcome")["claims"]:
+        held = {True: "yes", False: "**no**"}[c["held"]]
+        rows.append(f"| {c['claim']} | {c['p']:.2f} | {c['value']:.5f} | {held} |")
+    return "\n".join(rows)
+
+
+LANES = (("msmarco", "MS MARCO v1, 8.8M"), ("v2_50m", "MS MARCO v2, first 50M"))
+
+
+def lucene_lanes_latency() -> str:
+    """One-thread query time of Lucene and ours on the same queries, both designs."""
+    rows = [
+        "| Collection | Queries | Statistic | Lucene ms | Ours ms | Lucene / ours, paired "
+        "| Lucene / ours, blocks |",
+        "|---|---:|---|---:|---:|---:|---:|",
+    ]
+    for job, name in LANES:
+        r = J(f"lucene_lanes_{job}")
+        p, b = r["paired"], r["blocks"]
+        for stat in ("p50", "mean", "p99"):
+            lucene, ours = p[f"lucene_{stat}_ms"], p[f"ours_{stat}_ms"]
+            blocks = b[f"lucene_{stat}_ms"] / b[f"ours_{stat}_ms"]
+            rows.append(
+                f"| {name} | {r['queries']:,} | {stat} | {dn(lucene, '.2f')} | {up(ours, '.2f')} "
+                f"| {dn(lucene / ours, '.3f')} | {dn(blocks, '.3f')} |"
+            )
+    return "\n".join(rows)
+
+
+def lucene_lanes_builds() -> str:
+    """Build time at equal worker counts: both builds of each arm."""
+    rows = [
+        "| Collection | Threads | Anserini s (both builds) | Ours s (both builds) "
+        "| Anserini / ours, medians |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    for job, name in LANES:
+        b = J(f"lucene_lanes_{job}")["build_summary"]
+        for n in (1, 4):
+            if f"A{n}" not in b:
+                continue
+            lucene, ours = b[f"A{n}"], b[f"O{n}"]
+            rows.append(
+                f"| {name} | {n} | {' / '.join(dn(s, '.1f') for s in lucene['all_s'])} "
+                f"| {' / '.join(up(s, '.1f') for s in ours['all_s'])} "
+                f"| {dn(lucene['median_s'] / ours['median_s'], '.3f')} |"
+            )
+    return "\n".join(rows)
+
+
+def lucene_lanes_claims() -> str:
+    def shown(c: dict[str, Any]) -> str:
+        v, kind = c["value"], c["id"].split(":")[0]
+        if kind == "target":
+            return "; ".join(f"{s} {both(v[s])}" for s in ("mean", "p99"))
+        if kind == "designs_agree":
+            return " / ".join(up(v[j], ".3f") for j, _ in LANES)
+        if kind == "docs":
+            return " / ".join({True: "yes", False: "no"}[v[j]] for j, _ in LANES)
+        if kind == "quality":
+            return f"{v['lucene_norms']:.5f} / {v['exact']:.5f}"
+        if kind == "unexplained":
+            return str(v)
+        return both(v) if isinstance(v, dict) else dn(v, ".3f")
+
+    def both(v: dict[str, float]) -> str:
+        return f"{dn(v['paired'], '.3f')} / {dn(v['blocks'], '.3f')}"
+
+    text = {c["id"]: c["claim"] for c in J("lucene_lanes_prediction")["claims"]}
+    rows = [
+        "| Claim, written before the runs | Probability given | Measured | Held |",
+        "|---|---:|---:|---|",
+    ]
+    for c in J("lucene_lanes_outcome")["claims"]:
+        held = {True: "yes", False: "**no**"}[c["held"]]
+        rows.append(f"| {text[c['id']]} | {c['p']:.2f} | {shown(c)} | {held} |")
+    return "\n".join(rows)
+
+
 def packed_v3_repeat_claims() -> str:
     """The repeat plan's claims with what the repeat measured."""
     return packed_claim_rows(J("packed_v3_outcome")["repeat"]["claims"], "the repeat")
@@ -2217,6 +2326,11 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "shard_hosts": shard_hosts,
     "suggest_served": suggest_served,
     "marco_v2_ties_claims": marco_v2_ties_claims,
+    "marco_v2_norms": marco_v2_norms,
+    "marco_v2_norms_claims": marco_v2_norms_claims,
+    "lucene_lanes_latency": lucene_lanes_latency,
+    "lucene_lanes_builds": lucene_lanes_builds,
+    "lucene_lanes_claims": lucene_lanes_claims,
     "packed_v3_claims": packed_v3_claims,
     "packed_v3_repeat_claims": packed_v3_repeat_claims,
     "raw_path": raw_path,

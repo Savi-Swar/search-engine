@@ -10697,7 +10697,7 @@ fmt = ".4f"
 round = "down"
 
 [[n]]
-near = "the scored claim on it (0.1838)"
+near = "the scored claim on it (0.1838;"
 text = "0.1838"
 # as the scored claims table prints it: trec_eval tie order, the old encoding
 expr = "J('index_scale_msmarco')['quality']['lucene_norms']['mrr@10_trec_ties']"
@@ -10708,3 +10708,256 @@ round = "down"
 near = "the top four bits of the length minus 24, rounded down"
 kind = "definition"
 reason = "Lucene SmallFloat's free-value constant (NUM_FREE_VALUES), pinned as FREE in crates/searchcore/src/inverted_index.rs"
+
+# -- Against Lucene itself, and the norm arms again ------------------------------
+
+[[n]]
+near = "itself, one thread, top 10, same runner"
+kind = "definition"
+reason = "the number of results asked for, a parameter"
+
+[[n]]
+near = "(MS MARCO v1's 8.8M passages and the first 50M of v2) |"
+kind = "definition"
+reason = "collection sizes, labels"
+
+[[n]]
+near = "Lucene's mean time is 0.72 to 0.80 of ours and its p99 0.56 to 0.62;"
+text = "0.72"
+expr = "min(J(f'lucene_lanes_{j}')[d]['mean_ratio'] for j in ('msmarco', 'v2_50m') for d in ('paired', 'blocks'))"
+fmt = ".2f"
+round = "down"
+
+[[n]]
+near = "Lucene's mean time is 0.72 to 0.80 of ours and its p99 0.56 to 0.62;"
+text = "0.80"
+expr = "max(J(f'lucene_lanes_{j}')[d]['mean_ratio'] for j in ('msmarco', 'v2_50m') for d in ('paired', 'blocks'))"
+fmt = ".2f"
+round = "down"
+
+[[n]]
+near = "Lucene's mean time is 0.72 to 0.80 of ours and its p99 0.56 to 0.62;"
+text = "0.56"
+expr = "min(J(f'lucene_lanes_{j}')[d]['p99_ratio'] for j in ('msmarco', 'v2_50m') for d in ('paired', 'blocks'))"
+fmt = ".2f"
+round = "down"
+
+[[n]]
+near = "Lucene's mean time is 0.72 to 0.80 of ours and its p99 0.56 to 0.62;"
+text = "0.62"
+expr = "max(J(f'lucene_lanes_{j}')[d]['p99_ratio'] for j in ('msmarco', 'v2_50m') for d in ('paired', 'blocks'))"
+fmt = ".2f"
+round = "down"
+
+[[n]]
+near = "the target, 1.2 times Lucene's speed, missed."
+text = "1.2"
+expr = "J('lucene_lanes_prediction')['rules']['target_latency']"
+fmt = ".1f"
+round = "down"
+
+[[n]]
+near = "missed. Builds on 4 threads are level"
+kind = "definition"
+reason = "the worker count, a setting"
+
+[[n]]
+near = "are level on v1 (0.99)"
+text = "0.99"
+expr = "J('lucene_lanes_msmarco')['build_summary']['A4']['median_s'] / J('lucene_lanes_msmarco')['build_summary']['O4']['median_s']"
+fmt = ".2f"
+round = "down"
+
+[[n]]
+near = "and slower on v2 (0.88) |"
+text = "0.88"
+expr = "J('lucene_lanes_v2_50m')['build_summary']['A4']['median_s'] / J('lucene_lanes_v2_50m')['build_summary']['O4']['median_s']"
+fmt = ".2f"
+round = "down"
+
+[[n]]
+near = "| Anserini 2.4.0 (Lucene 10.5.0), index merged"
+kind = "definition"
+reason = "software versions"
+
+[[n]]
+near = "the corrected norms give 0.1835,"
+text = "0.1835"
+expr = "J('lucene_lanes_msmarco')['quality']['lucene_norms']['mrr@10']"
+fmt = ".4f"
+round = "down"
+
+[[n]]
+near = "were run again on 2026-12-31 (see"
+kind = "definition"
+reason = "a date"
+
+[[n]]
+near = "with the corrected encoding (2026-12-31).**"
+kind = "definition"
+reason = "a date"
+
+[[n]]
+near = "one-byte length encoding that PR 148 corrected, so all four"
+kind = "definition"
+reason = "a pull request number"
+
+[[n]]
+near = "at the edge of what rounds to 0.0719)"
+text = "0.0719"
+expr = "J('marco_v2_norms_prediction')['reference']['dev']['mrr100']"
+fmt = ".4f"
+round = "down"
+
+[[n]]
+near = "MRR@100 on dev2 stays 0.0003 under,"
+text = "0.0003"
+expr = "-J('marco_v2_norms_outcome')['values']['lucene_anserini']['dev2']['mrr100_minus_reference']"
+fmt = ".4f"
+round = "up"
+
+[[n]]
+near = "and R@1000 on dev is 0.0003 over."
+text = "0.0003"
+expr = "J('marco_v2_norms_outcome')['values']['lucene_anserini']['dev']['r1000_minus_reference']"
+fmt = ".4f"
+round = "up"
+
+[[n]]
+near = "correcting it moved that arm by less than 0.0001 on"
+text = "0.0001"
+expr = "(lambda m: 0.0001 if m < 0.0001 else float('nan'))(max(abs(x) for x in J('marco_v2_norms_outcome')['norm_arms_moved']['lucene_anserini'].values()))"
+fmt = ".4f"
+round = "down"
+
+[[n]]
+near = "Of the 12 claims, 9 held."
+text = "12"
+expr = "J('marco_v2_norms_outcome')['of']"
+fmt = "d"
+
+[[n]]
+near = "Of the 12 claims, 9 held."
+text = "9"
+expr = "J('marco_v2_norms_outcome')['held']"
+fmt = "d"
+
+[[n]]
+near = "runs Anserini 2.4.0 (Lucene 10.5.0) and this engine"
+kind = "definition"
+reason = "software versions"
+
+[[n]]
+near = "(`AMD EPYC 9V74`, 4 vCPUs). Query time is one thread, top 10, both engines"
+kind = "definition"
+reason = "the runner's size and the number of results asked for"
+
+[[n]]
+near = "asked for a mean and p99 at least 1.2 times as fast as Lucene's"
+text = "1.2"
+expr = "J('lucene_lanes_prediction')['rules']['target_latency']"
+fmt = ".1f"
+round = "down"
+
+[[n]]
+near = "on MS MARCO v1 a build at least 1.5 times as fast. All"
+text = "1.5"
+expr = "J('lucene_lanes_prediction')['rules']['target_build']"
+fmt = ".1f"
+round = "down"
+
+[[n]]
+near = "and of the 16 claims 8 held (`results/lucene"
+text = "16"
+expr = "J('lucene_lanes_outcome')['called']"
+fmt = "d"
+
+[[n]]
+near = "and of the 16 claims 8 held (`results/lucene"
+text = "8"
+expr = "J('lucene_lanes_outcome')['held']"
+fmt = "d"
+
+[[n]]
+near = "Below 1, Lucene is faster. On the mean"
+kind = "definition"
+reason = "the ratio at which both are equal"
+
+[[n]]
+near = "by 1.13 and 1.10 in the two designs"
+text = "1.13"
+expr = "float(J('lucene_lanes_prediction')['basis']['smokes']['msmarco'].split('mean ')[1].split(',')[0].split(' / ')[0])"
+fmt = ".2f"
+round = "down"
+
+[[n]]
+near = "by 1.13 and 1.10 in the two designs"
+text = "1.10"
+expr = "float(J('lucene_lanes_prediction')['basis']['smokes']['msmarco'].split('mean ')[1].split(',')[0].split(' / ')[1])"
+fmt = ".2f"
+round = "down"
+
+[[n]]
+near = "On 4 threads the builds are level on MS MARCO v1; on one thread, and on 50M passages,"
+kind = "definition"
+reason = "the worker count and the collection size"
+
+[[n]]
+near = "on v2 that took another 116 s, which"
+text = "116"
+expr = "J('lucene_lanes_v2_50m')['optimize']['ms'] / 1000"
+fmt = ".0f"
+round = "down"
+
+[[n]]
+near = "analyzers do: 475 of the 6,980 MS MARCO v1 queries and 408 of the 8,184 v2 queries"
+text = "475"
+expr = "J('lucene_lanes_msmarco')['avgdl']['flagged_patched']"
+fmt = "d"
+
+[[n]]
+near = "analyzers do: 475 of the 6,980 MS MARCO v1 queries and 408 of the 8,184 v2 queries"
+text = "6,980"
+expr = "J('lucene_lanes_msmarco')['queries']"
+fmt = ","
+
+[[n]]
+near = "analyzers do: 475 of the 6,980 MS MARCO v1 queries and 408 of the 8,184 v2 queries"
+text = "408"
+expr = "J('lucene_lanes_v2_50m')['avgdl']['flagged_patched']"
+fmt = "d"
+
+[[n]]
+near = "analyzers do: 475 of the 6,980 MS MARCO v1 queries and 408 of the 8,184 v2 queries"
+text = "8,184"
+expr = "J('lucene_lanes_v2_50m')['queries']"
+fmt = ","
+
+[[n]]
+near = "tables since then (item 3 under"
+kind = "definition"
+reason = "a list item"
+
+[[n]]
+near = "a warm index and the top 10 only;"
+kind = "definition"
+reason = "the number of results asked for, a parameter"
+
+[[n]]
+near = "| mean and p99 query time at least 1.2 times as fast,"
+text = "1.2"
+expr = "J('lucene_lanes_prediction')['rules']['target_latency']"
+fmt = ".1f"
+round = "down"
+
+[[n]]
+near = "build at least 1.5 times as fast | Anserini"
+text = "1.5"
+expr = "J('lucene_lanes_prediction')['rules']['target_build']"
+fmt = ".1f"
+round = "down"
+
+[[n]]
+near = "| Anserini 2.4.0 on the same runner; not met"
+kind = "definition"
+reason = "a software version"

@@ -259,3 +259,11 @@ none = "the label shown for a results file with no machine record"
 file = "docs/index.html"
 near = "(from hnswlib's build, not measured here)"
 contradicted_by = ["results/hnswlib_neon*.json", "results/hnsw_*neon*.json"]
+
+[[a]]
+near = "and query time with the newer one is not measured"
+contradicted_by = ["results/lucene_lanes_*analyzer*.json", "results/lucene_ab_*.json"]
+
+[[a]]
+near = "throughput on several threads was not measured against Lucene"
+contradicted_by = ["results/lucene_*throughput*.json", "results/lucene_*threads*.json"]

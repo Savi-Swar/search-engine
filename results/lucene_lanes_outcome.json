@@ -1,0 +1,174 @@
+{
+  "jobs": {
+    "msmarco": {
+      "problems": [],
+      "counts": true,
+      "cpu": "AMD EPYC 9V74 80-Core Processor"
+    },
+    "v2_50m": {
+      "problems": [],
+      "counts": true,
+      "cpu": "AMD EPYC 9V74 80-Core Processor"
+    }
+  },
+  "claims": [
+    {
+      "id": "target:msmarco",
+      "p": 0.03,
+      "value": {
+        "mean": {
+          "paired": 0.8001608995026249,
+          "blocks": 0.724801820270318
+        },
+        "p99": {
+          "paired": 0.5814597238187006,
+          "blocks": 0.5657058151506694
+        }
+      },
+      "held": false
+    },
+    {
+      "id": "target:v2_50m",
+      "p": 0.02,
+      "value": {
+        "mean": {
+          "paired": 0.7810073775073039,
+          "blocks": 0.7691600811156936
+        },
+        "p99": {
+          "paired": 0.6269565055081501,
+          "blocks": 0.6178013470030084
+        }
+      },
+      "held": false
+    },
+    {
+      "id": "target_build:msmarco",
+      "p": 0.02,
+      "value": 0.9992027701025933,
+      "held": false
+    },
+    {
+      "id": "band:mean:msmarco",
+      "p": 0.7,
+      "value": {
+        "paired": 0.8001608995026249,
+        "blocks": 0.724801820270318
+      },
+      "held": false
+    },
+    {
+      "id": "band:p99:msmarco",
+      "p": 0.7,
+      "value": {
+        "paired": 0.5814597238187006,
+        "blocks": 0.5657058151506694
+      },
+      "held": false
+    },
+    {
+      "id": "band:mean:v2_50m",
+      "p": 0.65,
+      "value": {
+        "paired": 0.7810073775073039,
+        "blocks": 0.7691600811156936
+      },
+      "held": true
+    },
+    {
+      "id": "band:p99:v2_50m",
+      "p": 0.65,
+      "value": {
+        "paired": 0.6269565055081501,
+        "blocks": 0.6178013470030084
+      },
+      "held": true
+    },
+    {
+      "id": "band:build4:msmarco",
+      "p": 0.8,
+      "value": 0.9992027701025933,
+      "held": true
+    },
+    {
+      "id": "band:build1:msmarco",
+      "p": 0.8,
+      "value": 0.8993763689037997,
+      "held": true
+    },
+    {
+      "id": "band:build4:v2_50m",
+      "p": 0.6,
+      "value": 0.8859987123156063,
+      "held": false
+    },
+    {
+      "id": "designs_agree",
+      "p": 0.8,
+      "value": {
+        "msmarco": 0.07535907923230689,
+        "v2_50m": 0.011847296391610307
+      },
+      "held": false
+    },
+    {
+      "id": "unexplained:msmarco",
+      "p": 0.9,
+      "value": 0,
+      "held": true
+    },
+    {
+      "id": "unexplained:v2_50m",
+      "p": 0.85,
+      "value": 0,
+      "held": true
+    },
+    {
+      "id": "avgdl_clears:msmarco",
+      "p": 0.8,
+      "value": 0.8590086078955179,
+      "held": true
+    },
+    {
+      "id": "docs",
+      "p": 0.95,
+      "value": {
+        "msmarco": true,
+        "v2_50m": false
+      },
+      "held": false
+    },
+    {
+      "id": "quality:msmarco",
+      "p": 0.95,
+      "value": {
+        "lucene_norms": 0.18357057579478794,
+        "exact": 0.1841972529221814
+      },
+      "held": true
+    }
+  ],
+  "held": 8,
+  "called": 16,
+  "not_called": [],
+  "targets_met": {
+    "target:msmarco": false,
+    "target:v2_50m": false,
+    "target_build:msmarco": false
+  },
+  "cleared_head": "064699a2e5b2ac78d6d81e2835562b643ef6b066",
+  "reading": [
+    "8 of 16 claims held and all three targets missed. Ratios are Lucene's time over ours, so below 1 Lucene is faster.",
+    "Query time, one thread: MS MARCO v1: mean 0.800 paired and 0.724 blocks, p99 0.581 and 0.565; v2 50M: mean 0.781 paired and 0.769 blocks, p99 0.626 and 0.617. Lucene is faster in every one of them. The ratios of single rounds of one design span at most 0.012 on the mean and 0.013 on the p99, far less than the distance to 1.",
+    "Both MS MARCO v1 latency bands missed low. They were set around the one-round smoke on an AMD EPYC 7763, where ours led on the mean (1.13 and 1.10); this run had an AMD EPYC 9V74 80-Core Processor. The runs differ in CPU and in rounds, so the cause of the difference is not separated here. designs_agree missed with them: on MS MARCO v1 the two designs' mean ratios are 0.076 apart.",
+    "Build time at 4 threads: 82.7 s (Anserini) and 82.9 s (ours) on MS MARCO v1, ratio 0.999; 454.4 s (Anserini) and 513.0 s (ours) on v2 50M, ratio 0.885, just under its band's 0.9. By the prediction's design Anserini's time leaves out merging its segments into one, which took 116 s more on v2 50M; ours writes one file.",
+    "Rankings: with Lucene's average length written into our file, 475 MS MARCO v1 and 408 v2 50M queries still differ from Lucene in ranking or score, and every one of them lists a document or has a term whose tokens the two analyzers cut differently: 0 unexplained.",
+    "docs missed by one passage: Lucene's docCount on v2 50M is 49,999,999, because it counts only documents with at least one indexed token, while its maxDoc and our index hold 50,000,000."
+  ],
+  "notes": [
+    "Pinned commit 064699a2e5b2ac78d6d81e2835562b643ef6b066 (tag lucene-lanes-pin); both jobs recorded it with a clean tree. Each job ran once and counts; no other scored run of either exists.",
+    "MS MARCO v1: offload 52941545959 (-L -t 170, 2026-12-31, returned 0 after 2,447 s, AMD EPYC 9V74 80-Core Processor). v2 50M: offload 52976858841 (-L -t 300, 2026-12-31, returned 0 after 7,489 s, AMD EPYC 9V74 80-Core Processor).",
+    "The command of each job, JOB being msmarco or v2_50m: pip install --user -q uv && export PATH=$HOME/.local/bin:$PATH && uv sync -q && df -h / /mnt | tail -2 && sudo mkdir -p /mnt/lab && sudo chown $(id -u) /mnt/lab && uv run --no-sync python -m search_engine.bench.lucene_ab run $(uv run --no-sync python -m search_engine.bench.lucene_lanes args JOB) --out-dir \"$OUT\" --work /mnt/lab/w --jar-cache \"$RUNNER_TEMP/anserini\"; rc=$?; df -h / /mnt | tail -2; exit $rc",
+    "Both runs used the analyzer as it was before PR 153, which reads Lucene's tokenizer tables; the prediction scores the code at the pin."
+  ]
+}

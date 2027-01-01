@@ -1,0 +1,261 @@
+{
+ "validity": {
+  "valid": true,
+  "problems": [],
+  "cleared_head": "ddfd14f9ccef8644632316bb1d9ee943d45decdc"
+ },
+ "counts": true,
+ "claims": [
+  {
+   "id": "exact_trec_dev_repeat",
+   "arm": "exact_trec",
+   "set": "dev",
+   "metric": "rr100",
+   "test": "equal",
+   "is": 0.0698618376580107,
+   "p": 0.95,
+   "claim": "exact_trec MRR@100 on dev is the tie run's 0.0698618376580107, to the last bit: the norm fix does not touch exact lengths",
+   "value": 0.0698618376580107,
+   "held": true
+  },
+  {
+   "id": "exact_trec_dev2_repeat",
+   "arm": "exact_trec",
+   "set": "dev2",
+   "metric": "rr100",
+   "test": "equal",
+   "is": 0.07773268353167283,
+   "p": 0.95,
+   "claim": "exact_trec MRR@100 on dev2 is the tie run's 0.07773268353167283, to the last bit: the norm fix does not touch exact lengths",
+   "value": 0.07773268353167283,
+   "held": true
+  },
+  {
+   "id": "exact_anserini_dev_repeat",
+   "arm": "exact_anserini",
+   "set": "dev",
+   "metric": "rr100",
+   "test": "equal",
+   "is": 0.07181603983949383,
+   "p": 0.95,
+   "claim": "exact_anserini MRR@100 on dev is the tie run's 0.07181603983949383, to the last bit: the norm fix does not touch exact lengths",
+   "value": 0.07181603983949383,
+   "held": true
+  },
+  {
+   "id": "exact_anserini_dev2_repeat",
+   "arm": "exact_anserini",
+   "set": "dev2",
+   "metric": "rr100",
+   "test": "equal",
+   "is": 0.07985926147606613,
+   "p": 0.95,
+   "claim": "exact_anserini MRR@100 on dev2 is the tie run's 0.07985926147606613, to the last bit: the norm fix does not touch exact lengths",
+   "value": 0.07985926147606613,
+   "held": true
+  },
+  {
+   "id": "lucene_trec_dev_shift",
+   "arm": "lucene_trec",
+   "set": "dev",
+   "metric": "rr100",
+   "test": "near_arm",
+   "near_arm": "exact_trec",
+   "tolerance": 0.0005,
+   "p": 0.85,
+   "claim": "lucene_trec MRR@100 on dev is within 0.0005 of exact_trec's: the corrected norms alone still do not close the gap",
+   "value": 0.06986027365915663,
+   "held": true
+  },
+  {
+   "id": "lucene_trec_dev2_shift",
+   "arm": "lucene_trec",
+   "set": "dev2",
+   "metric": "rr100",
+   "test": "near_arm",
+   "near_arm": "exact_trec",
+   "tolerance": 0.0005,
+   "p": 0.85,
+   "claim": "lucene_trec MRR@100 on dev2 is within 0.0005 of exact_trec's: the corrected norms alone still do not close the gap",
+   "value": 0.07787225518107953,
+   "held": true
+  },
+  {
+   "id": "lucene_anserini_dev_near",
+   "arm": "lucene_anserini",
+   "set": "dev",
+   "metric": "rr100",
+   "test": "near",
+   "reference": 0.0719,
+   "tolerance": 0.0001,
+   "p": 0.6,
+   "claim": "lucene_anserini MRR@100 on dev is within 0.0001 of Anserini's 0.0719",
+   "value": 0.07185095928479705,
+   "held": true
+  },
+  {
+   "id": "lucene_anserini_dev2_near",
+   "arm": "lucene_anserini",
+   "set": "dev2",
+   "metric": "rr100",
+   "test": "near",
+   "reference": 0.0802,
+   "tolerance": 0.0001,
+   "p": 0.5,
+   "claim": "lucene_anserini MRR@100 on dev2 is within 0.0001 of Anserini's 0.0802",
+   "value": 0.07997832527366554,
+   "held": false
+  },
+  {
+   "id": "lucene_anserini_dev_rounds",
+   "arm": "lucene_anserini",
+   "set": "dev",
+   "metric": "rr100",
+   "test": "rounds",
+   "reference": 0.0719,
+   "p": 0.45,
+   "claim": "lucene_anserini MRR@100 on dev rounds to Anserini's 0.0719 at four decimals (strictly within 0.00005)",
+   "value": 0.07185095928479705,
+   "held": true
+  },
+  {
+   "id": "lucene_anserini_dev2_rounds",
+   "arm": "lucene_anserini",
+   "set": "dev2",
+   "metric": "rr100",
+   "test": "rounds",
+   "reference": 0.0802,
+   "p": 0.35,
+   "claim": "lucene_anserini MRR@100 on dev2 rounds to Anserini's 0.0802 at four decimals (strictly within 0.00005)",
+   "value": 0.07997832527366554,
+   "held": false
+  },
+  {
+   "id": "lucene_anserini_dev_r1000_rounds",
+   "arm": "lucene_anserini",
+   "set": "dev",
+   "metric": "r1000",
+   "test": "rounds",
+   "reference": 0.5733,
+   "p": 0.6,
+   "claim": "lucene_anserini R@1000 on dev rounds to Anserini's 0.5733 at four decimals (strictly within 0.00005)",
+   "value": 0.5735331796054317,
+   "held": false
+  },
+  {
+   "id": "lucene_anserini_dev2_r1000_rounds",
+   "arm": "lucene_anserini",
+   "set": "dev2",
+   "metric": "r1000",
+   "test": "rounds",
+   "reference": 0.5839,
+   "p": 0.3,
+   "claim": "lucene_anserini R@1000 on dev2 rounds to Anserini's 0.5839 at four decimals (strictly within 0.00005)",
+   "value": 0.5838978431830569,
+   "held": true
+  }
+ ],
+ "held": 9,
+ "of": 12,
+ "missed": [
+  "lucene_anserini_dev2_near",
+  "lucene_anserini_dev2_rounds",
+  "lucene_anserini_dev_r1000_rounds"
+ ],
+ "row_decision": {
+  "name": "the v2 MRR@100 miss explained",
+  "met": false
+ },
+ "values": {
+  "exact_trec": {
+   "dev": {
+    "mrr100": 0.0698618376580107,
+    "r100": 0.33948244939789907,
+    "r1000": 0.5735331796054317,
+    "mrr100_minus_reference": -0.002038162341989308,
+    "r1000_minus_reference": 0.00023317960543167704
+   },
+   "dev2": {
+    "mrr100": 0.07773268353167283,
+    "r100": 0.3444678034727089,
+    "r1000": 0.5841314334657012,
+    "mrr100_minus_reference": -0.002467316468327166,
+    "r1000_minus_reference": 0.00023143346570120293
+   }
+  },
+  "exact_anserini": {
+   "dev": {
+    "mrr100": 0.07181603983949383,
+    "r100": 0.33973866256725593,
+    "r1000": 0.5735331796054317,
+    "mrr100_minus_reference": -8.396016050617183e-05,
+    "r1000_minus_reference": 0.00023317960543167704
+   },
+   "dev2": {
+    "mrr100": 0.07985926147606613,
+    "r100": 0.3454021646032859,
+    "r1000": 0.5841314334657012,
+    "mrr100_minus_reference": -0.0003407385239338617,
+    "r1000_minus_reference": 0.00023143346570120293
+   }
+  },
+  "lucene_trec": {
+   "dev": {
+    "mrr100": 0.06986027365915663,
+    "r100": 0.3389700230591852,
+    "r1000": 0.5735331796054317,
+    "mrr100_minus_reference": -0.002039726340843373,
+    "r1000_minus_reference": 0.00023317960543167704
+   },
+   "dev2": {
+    "mrr100": 0.07787225518107953,
+    "r100": 0.34470139375535314,
+    "r1000": 0.5838978431830569,
+    "mrr100_minus_reference": -0.002327744818920466,
+    "r1000_minus_reference": -2.1568169430441486e-06
+   }
+  },
+  "lucene_anserini": {
+   "dev": {
+    "mrr100": 0.07185095928479705,
+    "r100": 0.33948244939789907,
+    "r1000": 0.5735331796054317,
+    "mrr100_minus_reference": -4.904071520295261e-05,
+    "r1000_minus_reference": 0.00023317960543167704
+   },
+   "dev2": {
+    "mrr100": 0.07997832527366554,
+    "r100": 0.34563575488593007,
+    "r1000": 0.5838978431830569,
+    "mrr100_minus_reference": -0.00022167472633445595,
+    "r1000_minus_reference": -2.1568169430441486e-06
+   }
+  }
+ },
+ "norm_arms_moved": {
+  "lucene_trec": {
+   "dev": 3.999813515925821e-06,
+   "dev2": 2.5831184691169073e-05
+  },
+  "lucene_anserini": {
+   "dev": 4.000373519501277e-05,
+   "dev2": 5.603335481718652e-06
+  }
+ },
+ "build_s": 3267.905995953999,
+ "peak_gib": 14.401878356933594,
+ "cpu": "AMD EPYC 9V74 80-Core Processor",
+ "reading": [
+  "9 of 12 claims held and the row is not met: with Lucene's length encoding and Anserini's tie order, two of the four published figures are reproduced to their four decimals and two are not.",
+  "Reproduced: dev MRR@100, 0.07185 against 0.0719 (by 0.000001, a narrow hit), and dev2 R@1000, 0.58390 against 0.5839. Missed: dev2 MRR@100, 0.07998 against 0.0802, and dev R@1000, 0.57353 against 0.5733.",
+  "The corrected encoding moved this arm's MRR@100 by +0.000040 on dev and +0.000006 on dev2, and its R@1000 from 0.57328 to 0.57353 on dev and from 0.58413 to 0.58390 on dev2. The old encoding was therefore not the reason for the tie run's remainder on dev2, which is still unexplained.",
+  "The arms with exact lengths read no norm and repeated the tie run to the last bit."
+ ],
+ "limits": [
+  "One run. Anserini's tie order is emulated, not run, and the comparison is with its published averages. The run used the analyzer as it was before PR 153, whose token differences from Lucene are a candidate for the remainder that no claim separates."
+ ],
+ "run": [
+  "Offload 52939289643 (-L -t 200, 2026-12-31, returned 0 after 4,343 s, AMD EPYC 9V74 80-Core Processor) at the pinned commit ddfd14f9ccef8644632316bb1d9ee943d45decdc (tag marco-v2-norms-pin). It is the only scored run.",
+  "The job ran the prediction's command after `uv sync --frozen -q || exit 9;`, with lscpu, free, swapon and df printed before it and free, swapon, df, dmesg and ls after it, and returned the command's own code."
+ ]
+}

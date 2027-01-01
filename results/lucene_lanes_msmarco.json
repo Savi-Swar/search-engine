@@ -1,0 +1,819 @@
+{
+ "config": {
+  "cmd": "run",
+  "dataset": "msmarco",
+  "v2_limit": 0,
+  "ours_format": "raw",
+  "out": "lucene_lanes_msmarco",
+  "out_dir": "/home/runner/work/_temp/offload",
+  "work": "/mnt/lab/w",
+  "jar_cache": "/home/runner/work/_temp/anserini",
+  "files": 16,
+  "part_docs": 500000,
+  "build_order": "A1 O1 O4 A4 A4 O4 O1 A1",
+  "k": 10,
+  "warm": 2,
+  "warm_min": 20000,
+  "rounds": 3,
+  "limit_queries": 0,
+  "cpu": "2",
+  "jvm_cpu": "3"
+ },
+ "machine": {
+  "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+  "python": "3.12.16",
+  "machine": "x86_64",
+  "cpu_busy_at_start": 0.0,
+  "loadavg_at_start": [
+   0.95654296875,
+   0.3095703125,
+   0.10546875
+  ],
+  "rayon_threads": "all",
+  "extension_build": "release",
+  "cpu": "AMD EPYC 9V74 80-Core Processor",
+  "cores": 4,
+  "cpu_simd_flags": [
+   "sse4_2",
+   "avx",
+   "avx2",
+   "fma",
+   "avx512f",
+   "avx512bw",
+   "avx512vl"
+  ],
+  "memory_gb": 15.608406066894531,
+  "lscpu": {
+   "CPU(s)": "4",
+   "Model name": "AMD EPYC 9V74 80-Core Processor",
+   "Thread(s) per core": "2",
+   "Core(s) per socket": "2",
+   "Socket(s)": "1",
+   "Hypervisor vendor": "Microsoft",
+   "L1d cache": "64 KiB (2 instances)",
+   "L1i cache": "64 KiB (2 instances)",
+   "L2 cache": "2 MiB (2 instances)",
+   "L3 cache": "32 MiB (1 instance)"
+  },
+  "cpu_topology": [
+   "CPU NODE SOCKET CORE L1d:L1i:L2:L3 ONLINE",
+   "  0    0      0    0 0:0:0:0          yes",
+   "  1    0      0    0 0:0:0:0          yes",
+   "  2    0      0    1 1:1:1:0          yes",
+   "  3    0      0    1 1:1:1:0          yes"
+  ],
+  "swap_used_gb": 0.0,
+  "heavy_processes": []
+ },
+ "topology": {
+  "lscpu": {
+   "CPU(s)": "4",
+   "Model name": "AMD EPYC 9V74 80-Core Processor",
+   "Thread(s) per core": "2",
+   "Core(s) per socket": "2",
+   "Socket(s)": "1",
+   "Hypervisor vendor": "Microsoft",
+   "L1d cache": "64 KiB (2 instances)",
+   "L1i cache": "64 KiB (2 instances)",
+   "L2 cache": "2 MiB (2 instances)",
+   "L3 cache": "32 MiB (1 instance)"
+  },
+  "cpu_topology": [
+   "CPU NODE SOCKET CORE L1d:L1i:L2:L3 ONLINE",
+   "  0    0      0    0 0:0:0:0          yes",
+   "  1    0      0    0 0:0:0:0          yes",
+   "  2    0      0    1 1:1:1:0          yes",
+   "  3    0      0    1 1:1:1:0          yes"
+  ]
+ },
+ "commit": "064699a2e5b2ac78d6d81e2835562b643ef6b066",
+ "commit_source": "git rev-parse HEAD",
+ "commit_dirty": false,
+ "anserini": {
+  "version": "2.4.0",
+  "lucene": "10.5.0",
+  "url": "https://repo1.maven.org/maven2/io/anserini/anserini/2.4.0/anserini-2.4.0-fatjar.jar",
+  "bytes": 117264821,
+  "sha256": "f08cb2f36401899e59288620328a5f258b990bf9488ed11134ab4434633d7d90"
+ },
+ "bm25": {
+  "k1": 0.9,
+  "b": 0.4
+ },
+ "rules": {
+  "tie_rel": 1e-05,
+  "score_rel": 0.0001
+ },
+ "java": "openjdk version \"21.0.13.1\" 2026-11-17 LTS",
+ "queries": 6980,
+ "phase": "done",
+ "input": {
+  "docs": 8841823,
+  "files": 16,
+  "bytes": 3338767982,
+  "split_s": 38.793091882
+ },
+ "analyzer": {
+  "docs": {
+   "n": 8841823,
+   "differ": 130487,
+   "length_lucene_minus_ours": [
+    [
+     -2,
+     1
+    ],
+    [
+     -1,
+     2
+    ],
+    [
+     0,
+     3515
+    ],
+    [
+     1,
+     84731
+    ],
+    [
+     2,
+     27426
+    ],
+    [
+     3,
+     7189
+    ],
+    [
+     4,
+     4001
+    ],
+    [
+     5,
+     1406
+    ],
+    [
+     6,
+     1028
+    ],
+    [
+     7,
+     393
+    ],
+    [
+     8,
+     278
+    ],
+    [
+     9,
+     135
+    ],
+    [
+     10,
+     124
+    ],
+    [
+     11,
+     56
+    ],
+    [
+     12,
+     58
+    ],
+    [
+     13,
+     28
+    ],
+    [
+     14,
+     27
+    ],
+    [
+     15,
+     15
+    ],
+    [
+     16,
+     8
+    ],
+    [
+     17,
+     4
+    ],
+    [
+     18,
+     11
+    ],
+    [
+     19,
+     4
+    ],
+    [
+     20,
+     3
+    ],
+    [
+     21,
+     3
+    ],
+    [
+     22,
+     5
+    ],
+    [
+     23,
+     5
+    ],
+    [
+     24,
+     3
+    ],
+    [
+     25,
+     1
+    ],
+    [
+     26,
+     3
+    ],
+    [
+     27,
+     2
+    ],
+    [
+     28,
+     4
+    ],
+    [
+     30,
+     3
+    ],
+    [
+     31,
+     1
+    ],
+    [
+     34,
+     2
+    ],
+    [
+     39,
+     1
+    ],
+    [
+     40,
+     1
+    ],
+    [
+     41,
+     2
+    ],
+    [
+     42,
+     1
+    ],
+    [
+     43,
+     2
+    ],
+    [
+     44,
+     1
+    ],
+    [
+     64,
+     1
+    ],
+    [
+     69,
+     1
+    ],
+    [
+     77,
+     1
+    ],
+    [
+     91,
+     1
+    ]
+   ],
+   "only_lucene_top": [
+    [
+     "\u00ae",
+     98334
+    ],
+    [
+     "\u00a9",
+     95456
+    ],
+    [
+     "\u00e0",
+     4416
+    ],
+    [
+     "\u00ee",
+     3803
+    ],
+    [
+     "\u00f0",
+     3534
+    ],
+    [
+     "\u00f6",
+     1331
+    ],
+    [
+     "\u00e4",
+     1173
+    ],
+    [
+     "\u00e3",
+     910
+    ],
+    [
+     "\u00f1",
+     852
+    ],
+    [
+     "\u00ef",
+     743
+    ],
+    [
+     "\u00e1",
+     713
+    ],
+    [
+     "\u00e5",
+     501
+    ],
+    [
+     "\u00f0\u00ba\u00f0",
+     472
+    ],
+    [
+     "\u00e9",
+     444
+    ],
+    [
+     "\u00e6",
+     423
+    ],
+    [
+     "\u00e2",
+     272
+    ],
+    [
+     "\u00ec",
+     218
+    ],
+    [
+     "br\u00e3",
+     201
+    ],
+    [
+     "\u00eb",
+     162
+    ],
+    [
+     "nsted",
+     150
+    ],
+    [
+     "s\u00e3",
+     139
+    ],
+    [
+     "\u00ee\u00b5\u00ee",
+     136
+    ],
+    [
+     "\u00ee\u00b5\u00ef",
+     134
+    ],
+    [
+     "\u00ea",
+     132
+    ],
+    [
+     "\u00f8",
+     117
+    ],
+    [
+     "\u00b5\u00e0",
+     100
+    ],
+    [
+     "troms\u00e3",
+     99
+    ],
+    [
+     "\u00aa\u00e0",
+     93
+    ],
+    [
+     "\u00f5",
+     93
+    ],
+    [
+     "\u00f0\u00b5",
+     89
+    ]
+   ],
+   "only_ours_top": [
+    [
+     "\u00e0\u00b8",
+     3011
+    ],
+    [
+     "\u00ee\u00b8",
+     1080
+    ],
+    [
+     "\u00f6\u00b8",
+     913
+    ],
+    [
+     "\u00f0\u00b8\u00f0",
+     849
+    ],
+    [
+     "\u00f0\u00b8\u00f1",
+     791
+    ],
+    [
+     "\u00b8\u00e0",
+     745
+    ],
+    [
+     "\u00e4\u00b8",
+     712
+    ],
+    [
+     "\u00e1\u00b8",
+     616
+    ],
+    [
+     "\u00ee\u00b8\u00ee",
+     579
+    ],
+    [
+     "\u00ef\u00b8",
+     419
+    ],
+    [
+     "\u00e5\u00b8",
+     305
+    ],
+    [
+     "\u00e3\u00b8",
+     280
+    ],
+    [
+     "\u00b8\u00e3",
+     251
+    ],
+    [
+     "\u00ee\u00b8\u00ef",
+     250
+    ],
+    [
+     "\u00f0\u00b8",
+     245
+    ],
+    [
+     "\u00f0\u00ba\u00f0\u00b8\u00f0",
+     211
+    ],
+    [
+     "\u00ee\u00b8\u00e9",
+     205
+    ],
+    [
+     "\u00e4\u00b8\u00ad\u00e6",
+     183
+    ],
+    [
+     "\u00e6\u00b8",
+     173
+    ],
+    [
+     "\u00f6\u00b8\u00f6",
+     165
+    ],
+    [
+     "br\u00e3\u00b8nsted",
+     149
+    ],
+    [
+     "\u00f0\u00b8\u00ec",
+     137
+    ],
+    [
+     "\u00ee\u00b8\u00ee\u00b5\u00ee",
+     133
+    ],
+    [
+     "\u00ee\u00b8\u00ee\u00b5\u00ef",
+     131
+    ],
+    [
+     "\u00e4\u00b8\u00ad\u00e5",
+     112
+    ],
+    [
+     "\u00f0\u00b8\u00f0\u00ba\u00f0",
+     102
+    ],
+    [
+     "\u00e0\u00b8\u00ad\u00e0\u00b8",
+     96
+    ],
+    [
+     "troms\u00e3\u00b8",
+     94
+    ],
+    [
+     "\u00ea\u00b8",
+     79
+    ],
+    [
+     "\u00f0\u00ba\u00f0\u00b8",
+     71
+    ]
+   ]
+  },
+  "queries": {
+   "n": 6980,
+   "differ": 1,
+   "length_lucene_minus_ours": [
+    [
+     1,
+     1
+    ]
+   ],
+   "only_lucene_top": [
+    [
+     "\u00ae",
+     1
+    ]
+   ],
+   "only_ours_top": []
+  },
+  "s": 215.76553752799998
+ },
+ "builds": [
+  {
+   "arm": "A1",
+   "engine": "anserini",
+   "threads": 1,
+   "wall_s": 178.33385493700007,
+   "index_bytes": 633784149,
+   "segments": 1,
+   "log_tail": [
+    "2026-12-31 09:53:11,866 INFO  [main] index.AbstractIndexer (AbstractIndexer.java:293) - Indexing Complete! 8,841,823 documents indexed",
+    "2026-12-31 09:53:11,871 INFO  [main] index.AbstractIndexer (AbstractIndexer.java:302) - Total 8,841,823 documents indexed in 00:02:55"
+   ]
+  },
+  {
+   "arm": "O1",
+   "engine": "ours",
+   "threads": 1,
+   "wall_s": 203.04206897899985,
+   "parts_s": 191.59641345799992,
+   "merge_s": 11.445655520999935,
+   "part_files": 18,
+   "index_bytes": 830761048,
+   "merge": {
+    "parts": 18,
+    "docs": 8841823,
+    "terms": 2661745,
+    "postings": 266126090,
+    "blocks": 4646253,
+    "file_bytes": 830761048,
+    "longest_list": 1863902
+   }
+  },
+  {
+   "arm": "O4",
+   "engine": "ours",
+   "threads": 4,
+   "wall_s": 82.23637647400005,
+   "parts_s": 70.58341858500012,
+   "merge_s": 11.652957888999936,
+   "part_files": 20,
+   "index_bytes": 830761048,
+   "merge": {
+    "parts": 20,
+    "docs": 8841823,
+    "terms": 2661745,
+    "postings": 266126090,
+    "blocks": 4646253,
+    "file_bytes": 830761048,
+    "longest_list": 1863902
+   }
+  },
+  {
+   "arm": "A4",
+   "engine": "anserini",
+   "threads": 4,
+   "wall_s": 82.209970784,
+   "index_bytes": 652396096,
+   "segments": 4,
+   "log_tail": [
+    "2026-12-31 09:59:21,549 INFO  [main] index.AbstractIndexer (AbstractIndexer.java:293) - Indexing Complete! 8,841,823 documents indexed",
+    "2026-12-31 09:59:21,555 INFO  [main] index.AbstractIndexer (AbstractIndexer.java:302) - Total 8,841,823 documents indexed in 00:01:21"
+   ]
+  },
+  {
+   "arm": "A4",
+   "engine": "anserini",
+   "threads": 4,
+   "wall_s": 83.27749115400002,
+   "index_bytes": 652559604,
+   "segments": 4,
+   "log_tail": [
+    "2026-12-31 10:00:46,030 INFO  [main] index.AbstractIndexer (AbstractIndexer.java:293) - Indexing Complete! 8,841,823 documents indexed",
+    "2026-12-31 10:00:46,035 INFO  [main] index.AbstractIndexer (AbstractIndexer.java:302) - Total 8,841,823 documents indexed in 00:01:22"
+   ]
+  },
+  {
+   "arm": "O4",
+   "engine": "ours",
+   "threads": 4,
+   "wall_s": 83.38312228000018,
+   "parts_s": 71.7205568930001,
+   "merge_s": 11.662565387000086,
+   "part_files": 20,
+   "index_bytes": 830761048,
+   "merge": {
+    "parts": 20,
+    "docs": 8841823,
+    "terms": 2661745,
+    "postings": 266126090,
+    "blocks": 4646253,
+    "file_bytes": 830761048,
+    "longest_list": 1863902
+   }
+  },
+  {
+   "arm": "O1",
+   "engine": "ours",
+   "threads": 1,
+   "wall_s": 202.26596174600013,
+   "parts_s": 190.78384380300008,
+   "merge_s": 11.482117943000048,
+   "part_files": 18,
+   "index_bytes": 830761048,
+   "merge": {
+    "parts": 18,
+    "docs": 8841823,
+    "terms": 2661745,
+    "postings": 266126090,
+    "blocks": 4646253,
+    "file_bytes": 830761048,
+    "longest_list": 1863902
+   }
+  },
+  {
+   "arm": "A1",
+   "engine": "anserini",
+   "threads": 1,
+   "wall_s": 186.19061002400008,
+   "index_bytes": 633784149,
+   "segments": 1,
+   "log_tail": [
+    "2026-12-31 10:08:39,890 INFO  [main] index.AbstractIndexer (AbstractIndexer.java:293) - Indexing Complete! 8,841,823 documents indexed",
+    "2026-12-31 10:08:39,894 INFO  [main] index.AbstractIndexer (AbstractIndexer.java:302) - Total 8,841,823 documents indexed in 00:03:05"
+   ]
+  }
+ ],
+ "ours_file_sha256": "790e394ecd4f702c057a4bd0c963319c7ee62a63c0b4dc3708883fc5b507212a",
+ "build_summary": {
+  "A1": {
+   "median_s": 182.26223248050007,
+   "all_s": [
+    178.33385493700007,
+    186.19061002400008
+   ]
+  },
+  "O1": {
+   "median_s": 202.6540153625,
+   "all_s": [
+    203.04206897899985,
+    202.26596174600013
+   ]
+  },
+  "O4": {
+   "median_s": 82.80974937700012,
+   "all_s": [
+    82.23637647400005,
+    83.38312228000018
+   ]
+  },
+  "A4": {
+   "median_s": 82.74373096900001,
+   "all_s": [
+    82.209970784,
+    83.27749115400002
+   ]
+  }
+ },
+ "optimize": {
+  "ms": 51,
+  "segments_before": 1,
+  "segments_after": 1,
+  "codec": "Lucene104",
+  "index_bytes": 633784149
+ },
+ "convert": {
+  "s": 13.346246455000255,
+  "raw_bytes": 2476200688
+ },
+ "quality": {
+  "exact": {
+   "mrr@10": 0.1841972529221814,
+   "recall@1000": 0.852614613180516
+  },
+  "lucene_norms": {
+   "mrr@10": 0.18357057579478794,
+   "recall@1000": 0.852614613180516
+  }
+ },
+ "affinity": {
+  "builds": [
+   0,
+   1,
+   2,
+   3
+  ],
+  "ours_queries": [
+   2
+  ],
+  "jvm_queries": "2,3"
+ },
+ "lucene_reader": {
+  "docs": 8841823,
+  "segments": 1
+ },
+ "ranking": {
+  "queries": 6980,
+  "identical": 6257,
+  "tie_only": 344,
+  "mismatch": 379,
+  "score_not_ok": 3357,
+  "max_rel": 0.028948118709306307,
+  "analyzer": {
+   "flagged": 3713,
+   "mismatch_or_score": 3369,
+   "attributed": 996,
+   "not_attributed": 2373
+  }
+ },
+ "warm_passes": 3,
+ "paired": {
+  "rounds": 3,
+  "lucene_mean_ms": 2.5715740739255013,
+  "ours_mean_ms": 3.213821214613181,
+  "lucene_p99_ms": 12.558320575000002,
+  "ours_p99_ms": 21.597919960000002,
+  "mean_ratio": 0.8001608995026249,
+  "p99_ratio": 0.5814597238187006,
+  "lucene_p50_ms": 1.4759895,
+  "ours_p50_ms": 1.54584475
+ },
+ "blocks": {
+  "rounds": 3,
+  "lucene_mean_ms": 2.391802691260745,
+  "ours_mean_ms": 3.299940237965616,
+  "lucene_p99_ms": 12.211338095,
+  "ours_p99_ms": 21.586021865000003,
+  "mean_ratio": 0.724801820270318,
+  "p99_ratio": 0.5657058151506694,
+  "lucene_p50_ms": 1.3454075,
+  "ours_p50_ms": 1.693622
+ },
+ "avgdl": {
+  "lucene": {
+   "max_doc": 8841823,
+   "doc_count": 8841823,
+   "sum_total_term_freq": 352316036,
+   "avgdl_bits": 1109353179,
+   "avgdl": 39.84653854370117
+  },
+  "ours_bits": 1109347189,
+  "ours": 39.82368850708008,
+  "ours_docs": 8841823,
+  "ours_total_len": 352113997,
+  "ranking": {
+   "queries": 6980,
+   "identical": 6304,
+   "tie_only": 497,
+   "mismatch": 179,
+   "score_not_ok": 475,
+   "max_rel": 0.02914862591836585
+  },
+  "flagged_built": 3369,
+  "cleared_by_avgdl": 2894,
+  "token_attributed": 475,
+  "unexplained": 0,
+  "flagged_patched": 475
+ }
+}
