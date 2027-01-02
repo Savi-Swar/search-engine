@@ -1,0 +1,391 @@
+{
+  "generated_at": "2027-01-02T04:01:50+00:00",
+  "prediction": "results/rerank13_prediction.json",
+  "inputs": [
+    "results/rerank13_a_train.json",
+    "results/rerank13_a_rerank.json",
+    "results/rerank13_b_rerank.json",
+    "results/rerank13_c_rerank.json",
+    "results/splade13_outcome.json",
+    "results/bm25_by_query.json"
+  ],
+  "held": 16,
+  "of": 17,
+  "missed": [
+    "target"
+  ],
+  "row_met": false,
+  "claims": [
+    {
+      "id": "target",
+      "what": "mean over the 13 datasets, points over BM25 (the row: 7.0)",
+      "value": 5.93253464804827,
+      "op": "ge",
+      "bound": 7.0,
+      "held": false
+    },
+    {
+      "id": "mean13_low",
+      "what": "mean over the 13 datasets, points over BM25",
+      "value": 5.93253464804827,
+      "op": "ge",
+      "bound": 4.5,
+      "held": true
+    },
+    {
+      "id": "mean13_high",
+      "what": "mean over the 13 datasets, points over BM25",
+      "value": 5.93253464804827,
+      "op": "le",
+      "bound": 9.0,
+      "held": true
+    },
+    {
+      "id": "ci13_low",
+      "what": "lower end of the 13-dataset mean's 95% interval",
+      "value": 5.091936880668467,
+      "op": "gt",
+      "bound": 3.5,
+      "held": true
+    },
+    {
+      "id": "over_first_stage",
+      "what": "mean over 13, reranked minus SPLADE's own first stage",
+      "value": 1.80967948799191,
+      "op": "ge",
+      "bound": 1.5,
+      "held": true
+    },
+    {
+      "id": "datasets_above_bm25",
+      "what": "datasets whose reranked nDCG@10 is above BM25's",
+      "value": 11,
+      "op": "ge",
+      "bound": 10,
+      "held": true
+    },
+    {
+      "id": "nq",
+      "what": "NQ",
+      "value": 26.65914281964796,
+      "op": "ge",
+      "bound": 22.0,
+      "held": true
+    },
+    {
+      "id": "fever",
+      "what": "FEVER",
+      "value": 13.770995490242264,
+      "op": "ge",
+      "bound": 10.0,
+      "held": true
+    },
+    {
+      "id": "trec_covid",
+      "what": "TREC-COVID",
+      "value": 13.832775231195034,
+      "op": "ge",
+      "bound": 8.0,
+      "held": true
+    },
+    {
+      "id": "fiqa",
+      "what": "FiQA",
+      "value": 13.57222014824457,
+      "op": "ge",
+      "bound": 9.0,
+      "held": true
+    },
+    {
+      "id": "dbpedia",
+      "what": "DBPedia",
+      "value": 13.59319432147168,
+      "op": "ge",
+      "bound": 10.0,
+      "held": true
+    },
+    {
+      "id": "hotpotqa",
+      "what": "HotpotQA",
+      "value": 7.030340380863601,
+      "op": "ge",
+      "bound": 4.0,
+      "held": true
+    },
+    {
+      "id": "touche",
+      "what": "Touche-2020",
+      "value": -16.426006028448967,
+      "op": "le",
+      "bound": -8.0,
+      "held": true
+    },
+    {
+      "id": "arguana_vs_first",
+      "what": "ArguAna, reranked minus SPLADE's first stage",
+      "value": -18.080959408739236,
+      "op": "le",
+      "bound": 0.0,
+      "held": true
+    },
+    {
+      "id": "first_stage_repeat",
+      "what": "largest |first stage - splade13's SPLADE| nDCG@10",
+      "value": 0.0004237166977432705,
+      "op": "le",
+      "bound": 0.003,
+      "held": true
+    },
+    {
+      "id": "one_model",
+      "what": "rerank rows not from the trained model",
+      "value": 0,
+      "op": "eq",
+      "bound": 0,
+      "held": true
+    },
+    {
+      "id": "steps_done",
+      "what": "training steps done",
+      "value": 25000,
+      "op": "eq",
+      "bound": 25000,
+      "held": true
+    }
+  ],
+  "model_sha256": "25746e87a0ac0784405e49d533ff127b5b2bc6280b6f3657f6067fb4bec0d62d",
+  "mean13": 5.93253464804827,
+  "mean13_ci95": [
+    5.091936880668467,
+    6.752778867792172
+  ],
+  "first_stage_mean13": 4.12285516005636,
+  "first_stage_mean13_ci95": [
+    3.345844921789288,
+    4.874034614488451
+  ],
+  "datasets": [
+    {
+      "dataset": "scifact",
+      "queries": 300,
+      "baseline_ndcg@10": 0.6776773829324201,
+      "candidate_ndcg@10": 0.6912848256870645,
+      "delta_points": 1.3607442754644408,
+      "ci95_points": [
+        -1.9046180578517258,
+        4.657552121888826
+      ],
+      "queries_better": 64,
+      "queries_worse": 44,
+      "first_stage_delta_points": -2.146580026888419,
+      "first_stage_repeat": 0.0
+    },
+    {
+      "dataset": "nfcorpus",
+      "queries": 323,
+      "baseline_ndcg@10": 0.32064930019307614,
+      "candidate_ndcg@10": 0.34502243955459694,
+      "delta_points": 2.4373139361520657,
+      "ci95_points": [
+        0.9268923712343282,
+        4.033428799315042
+      ],
+      "queries_better": 112,
+      "queries_worse": 68,
+      "first_stage_delta_points": 1.5452103775730452,
+      "first_stage_repeat": 0.00028134541533264557
+    },
+    {
+      "dataset": "arguana",
+      "queries": 1406,
+      "baseline_ndcg@10": 0.4032136411612813,
+      "candidate_ndcg@10": 0.2888562313702989,
+      "delta_points": -11.435740979098256,
+      "ci95_points": [
+        -13.899190340827465,
+        -8.970924507268741
+      ],
+      "queries_better": 365,
+      "queries_worse": 656,
+      "first_stage_delta_points": 6.645218429640981,
+      "first_stage_repeat": 0.0004237166977432705
+    },
+    {
+      "dataset": "scidocs",
+      "queries": 1000,
+      "baseline_ndcg@10": 0.1498242879768623,
+      "candidate_ndcg@10": 0.16554341404835574,
+      "delta_points": 1.5719126071493343,
+      "ci95_points": [
+        0.7995221600887108,
+        2.3334432603797133
+      ],
+      "queries_better": 295,
+      "queries_worse": 220,
+      "first_stage_delta_points": 0.5049766840944332,
+      "first_stage_repeat": 0.0
+    },
+    {
+      "dataset": "fiqa",
+      "queries": 648,
+      "baseline_ndcg@10": 0.2353297867473428,
+      "candidate_ndcg@10": 0.3710519882297885,
+      "delta_points": 13.57222014824457,
+      "ci95_points": [
+        11.485335257169524,
+        15.694670573668624
+      ],
+      "queries_better": 288,
+      "queries_worse": 74,
+      "first_stage_delta_points": 8.399062107394332,
+      "first_stage_repeat": 0.00012388767106757959
+    },
+    {
+      "dataset": "trec-covid",
+      "queries": 50,
+      "baseline_ndcg@10": 0.5945845166676363,
+      "candidate_ndcg@10": 0.7329122689795866,
+      "delta_points": 13.832775231195034,
+      "ci95_points": [
+        6.585502580760704,
+        20.46991195964528
+      ],
+      "queries_better": 38,
+      "queries_worse": 10,
+      "first_stage_delta_points": 11.377839129009828,
+      "first_stage_repeat": 0.0001929049345584799
+    },
+    {
+      "dataset": "quora",
+      "queries": 10000,
+      "baseline_ndcg@10": 0.788849180335446,
+      "candidate_ndcg@10": 0.825366203651962,
+      "delta_points": 3.6517023316515087,
+      "ci95_points": [
+        3.132438985859713,
+        4.181073087500656
+      ],
+      "queries_better": 2477,
+      "queries_worse": 1627,
+      "first_stage_delta_points": 5.125177268139922,
+      "first_stage_repeat": 0.0
+    },
+    {
+      "dataset": "touche2020",
+      "queries": 49,
+      "baseline_ndcg@10": 0.4364366099543843,
+      "candidate_ndcg@10": 0.2721765496698946,
+      "delta_points": -16.426006028448967,
+      "ci95_points": [
+        -22.30975211154942,
+        -10.621723895495002
+      ],
+      "queries_better": 9,
+      "queries_worse": 40,
+      "first_stage_delta_points": -19.035354811379037,
+      "first_stage_repeat": 0.0
+    },
+    {
+      "dataset": "nq",
+      "queries": 3452,
+      "baseline_ndcg@10": 0.30640593003332994,
+      "candidate_ndcg@10": 0.5729973582298136,
+      "delta_points": 26.65914281964796,
+      "ci95_points": [
+        25.44684673558262,
+        27.855564377554927
+      ],
+      "queries_better": 2036,
+      "queries_worse": 344,
+      "first_stage_delta_points": 20.03830299592857,
+      "first_stage_repeat": 0.0
+    },
+    {
+      "dataset": "dbpedia-entity",
+      "queries": 400,
+      "baseline_ndcg@10": 0.3179862572612478,
+      "candidate_ndcg@10": 0.4539182004759644,
+      "delta_points": 13.59319432147168,
+      "ci95_points": [
+        11.483973338918178,
+        15.760243347748926
+      ],
+      "queries_better": 277,
+      "queries_worse": 83,
+      "first_stage_delta_points": 11.239414486278967,
+      "first_stage_repeat": 0.0
+    },
+    {
+      "dataset": "hotpotqa",
+      "queries": 7405,
+      "baseline_ndcg@10": 0.6332781901104352,
+      "candidate_ndcg@10": 0.7035815939190735,
+      "delta_points": 7.030340380863601,
+      "ci95_points": [
+        6.4497873036139275,
+        7.622081264828219
+      ],
+      "queries_better": 2835,
+      "queries_worse": 1503,
+      "first_stage_delta_points": 2.205103801597552,
+      "first_stage_repeat": 0.0
+    },
+    {
+      "dataset": "fever",
+      "queries": 6666,
+      "baseline_ndcg@10": 0.648343000166324,
+      "candidate_ndcg@10": 0.7860529550687584,
+      "delta_points": 13.770995490242264,
+      "ci95_points": [
+        12.878618657962187,
+        14.636659558578039
+      ],
+      "queries_better": 2606,
+      "queries_worse": 891,
+      "first_stage_delta_points": 3.324796975331546,
+      "first_stage_repeat": 0.0
+    },
+    {
+      "dataset": "climate-fever",
+      "queries": 1535,
+      "baseline_ndcg@10": 0.16128335535283161,
+      "candidate_ndcg@10": 0.23632691425375435,
+      "delta_points": 7.504355890092267,
+      "ci95_points": [
+        6.382149259993884,
+        8.63435168576073
+      ],
+      "queries_better": 620,
+      "queries_worse": 261,
+      "first_stage_delta_points": 4.373949664010952,
+      "first_stage_repeat": 0.0
+    }
+  ],
+  "pairs": 3323400,
+  "score_s": 1773.8779192519996,
+  "training": {
+    "steps_done": 25000,
+    "settings": {
+      "steps": 25000,
+      "probe": false,
+      "batch": 32,
+      "pairs_per_step": 64,
+      "max_len": 256,
+      "lr": 3e-05,
+      "warmup_steps": 1250,
+      "seed": 13,
+      "amp_float16": true,
+      "device": "cuda"
+    },
+    "base": "microsoft/MiniLM-L12-H384-uncased",
+    "base_revision": "44acabbec0ef496f6dbc93adadea57f376b7c0ec",
+    "train_s": 5941.962688789999,
+    "steps_per_s": 4.207364015793057,
+    "last_loss": 2.987632802724838
+  },
+  "reading": "The target is missed: our cross-encoder's order of SPLADE's top 100 beats our BM25 by +5.93 nDCG@10 points on the mean over 13 BEIR datasets (paired bootstrap 95% interval +5.09 to +6.75), against +7.0. The whole interval is below 7.0, so query sampling alone does not explain the miss. Against SPLADE's own order of the same lists the reranker adds +1.81 points on the mean and improves 11 of 13 datasets; it lowers Quora by 1.47 and ArguAna by 18.08. ArguAna's loss alone takes 1.39 points off the mean, more than the 1.07 the target was missed by. Against BM25, 11 of 13 datasets are ahead: 10 have an interval above zero and SciFact's includes zero. ArguAna (-11.44) and Touche-2020 (-16.43) are below BM25, with intervals below zero. NQ, at +26.66, carries much of the mean: without it the other twelve average +4.21.",
+  "against_my_expectations": "The prediction expected a mean of +6.42 and gave the target a 0.3 chance; the mean came in at +5.93, and the target is the only claim of 17 that missed. The largest gap to an expected value is ArguAna: -7.3 expected, -11.44 measured. It was expected to lose to BM25, as was Touche-2020 (-15.6 expected, -16.43 measured).",
+  "decisions": "By the decision rule the row stays open. The run counts: one model reranked every dataset, all 25,000 steps were done, and the first stage repeats splade13's SPLADE within 0.0005 nDCG@10 on every dataset. The next run the rule names is a larger cross-encoder (a pinned base-size model, same recipe and data) under its own prediction. No fusion with the first stage is tuned on these test sets, and choosing per dataset whether to rerank now that the scores are known would be the same kind of tuning, so neither is done here. The prediction, its dated addendum (session C's cap only; no claim, bound or rule changed) and the scorer are as tagged at rerank13-pin.",
+  "limits": "One training run: the intervals cover query sampling, not seed-to-seed variance. Pairs are cut to 256 tokens, while BM25 indexes each document in full. The reranker sees only SPLADE's top 100. BM25's per-query scores (results/bm25_by_query.json) were made before the 2026-12-31 analyzer correction, which moves BM25's nDCG@10 by at most 0.011 points on any of these datasets. The reranker is not served by the demo, and its latency is not claimed.",
+  "runs": "All on Kaggle, 2x T4, at 756eb10. Session A (search-engine-rerank13-train v1, 2026-12-29): training on one GPU, 25,000 steps in 1.65 h, while the other encoded the eight smaller datasets, then reranking them; 1.89 h. Session B (search-engine-rerank13-big v1, 2026-12-30): NQ, DBPedia and HotpotQA; 3.86 h. Session C (the same kernel's v2, 2027-01-02): FEVER and Climate-FEVER; 2.66 h. In total 8.41 h of session time by the kernel logs' last timestamps, after two unscored rehearsals. No scored session failed or was rerun. Every query's reranked list (document ids and scores, no text) is in results/rerank13_{a,b,c}_rerank_raw.json.gz. The reranker's weights stay in private Kaggle storage (MS MARCO terms)."
+}

@@ -183,6 +183,28 @@ def splade13() -> str:
     return "\n".join(rows)
 
 
+def rerank13() -> str:
+    o = J("rerank13_outcome")
+    rows = [
+        "| Dataset | Queries | BM25 (ours) | Reranked (ours) "
+        "| SPLADE's own order, points over BM25 | Reranked, points over BM25 (95% interval) |",
+        "|---|---:|---:|---:|---:|---:|",
+    ]
+    for r in o["datasets"]:
+        lo, hi = r["ci95_points"]
+        rows.append(
+            f"| {r['dataset']} | {r['queries']:,} | {up(r['baseline_ndcg@10'], '.4f')} "
+            f"| {dn(r['candidate_ndcg@10'], '.4f')} | {dn(r['first_stage_delta_points'], '+.2f')} "
+            f"| {dn(r['delta_points'], '+.2f')} ({dn(lo, '+.2f')} to {dn(hi, '+.2f')}) |"
+        )
+    lo, hi = o["mean13_ci95"]
+    rows.append(
+        f"| **mean of 13** | | | | {dn(o['first_stage_mean13'], '+.2f')} "
+        f"| **{dn(o['mean13'], '+.2f')}** ({dn(lo, '+.2f')} to {dn(hi, '+.2f')}) |"
+    )
+    return "\n".join(rows)
+
+
 def hnsw(name: str) -> str:
     h = J(name)
     rows = [
@@ -2265,6 +2287,7 @@ RENDERERS: dict[str, Callable[[], str]] = {
     "beir_hybrid": beir_hybrid,
     "hybrid_phase_a": hybrid_phase_a,
     "splade13": splade13,
+    "rerank13": rerank13,
     "reranker_finetune": reranker_finetune,
     "hnsw_100000": lambda: hnsw("hnsw_100000"),
     "hnsw_1000000": lambda: hnsw("hnsw_1000000"),

@@ -11024,3 +11024,225 @@ text = "14.2"
 expr = "100 - J('marco_v2_norms')['build_summary']['add_build_save_s'] / J('marco_v2_full')['build_summary']['add_build_save_s'] * 100"
 fmt = ".1f"
 round = "down"
+
+# -- our cross-encoder over SPLADE's top 100 (results/rerank13_outcome.json) --
+
+[[n]]
+near = "| The same SPLADE's top 100 reranked"
+text = "100"
+expr = "J('rerank13_a_rerank')['settings']['depth']"
+
+[[n]]
+near = "trained here on MS MARCO, 13 BEIR datasets"
+kind = "definition"
+reason = "the roadmap row's 13 BEIR datasets"
+
+[[n]]
+near = "13 BEIR datasets | +5.93 nDCG@10"
+text = "+5.93"
+expr = "J('rerank13_outcome')['mean13']"
+fmt = "+.2f"
+round = "down"
+
+[[n]]
+near = "our BM25 on the mean (95% interval +5.09"
+kind = "definition"
+reason = "the interval's confidence level"
+
+[[n]]
+near = "interval +5.09 to +6.75); the roadmap's"
+text = "+5.09"
+expr = "J('rerank13_outcome')['mean13_ci95'][0]"
+fmt = "+.2f"
+round = "down"
+
+[[n]]
+near = "to +6.75); the roadmap's"
+text = "+6.75"
+expr = "J('rerank13_outcome')['mean13_ci95'][1]"
+fmt = "+.2f"
+round = "down"
+
+[[n]]
+near = "the roadmap's +7 missed; below"
+kind = "target"
+reason = "roadmap target"
+
+[[n]]
+near = "### Reranking SPLADE's top 100 with"
+text = "100"
+expr = "J('rerank13_a_rerank')['settings']['depth']"
+
+[[n]]
+near = "cross-encoder: +7 not met\n"
+kind = "target"
+reason = "roadmap target"
+
+[[n]]
+near = "The target is 7 nDCG@10 points over"
+kind = "target"
+reason = "roadmap target"
+
+[[n]]
+near = "7 nDCG@10 points over our BM25 on the mean over 13 BEIR"
+kind = "definition"
+reason = "the roadmap row's 13 BEIR datasets"
+
+[[n]]
+near = "the mean is +5.93 points (paired"
+text = "+5.93"
+expr = "J('rerank13_outcome')['mean13']"
+fmt = "+.2f"
+round = "down"
+
+[[n]]
+near = "+5.93 points (paired bootstrap 95% interval"
+kind = "definition"
+reason = "the interval's confidence level"
+
+[[n]]
+near = "interval +5.09 to +6.75).**"
+text = "+5.09"
+expr = "J('rerank13_outcome')['mean13_ci95'][0]"
+fmt = "+.2f"
+round = "down"
+
+[[n]]
+near = "to +6.75).** The whole"
+text = "+6.75"
+expr = "J('rerank13_outcome')['mean13_ci95'][1]"
+fmt = "+.2f"
+round = "down"
+
+[[n]]
+near = "The whole interval is under 7.0,"
+kind = "target"
+reason = "roadmap target"
+
+[[n]]
+near = "MarginMSE for 25,000 steps of"
+text = "25,000"
+expr = "J('rerank13_a_train')['steps_done']"
+fmt = ","
+
+[[n]]
+near = "steps of 32 MS MARCO triples"
+text = "32"
+expr = "J('rerank13_a_train')['settings']['batch']"
+
+[[n]]
+near = "triples, 1.7 hours on one"
+text = "1.7"
+expr = "J('rerank13_a_train')['train_s'] / 3600"
+fmt = ".1f"
+round = "up"
+
+[[n]]
+near = "each query's SPLADE top 100, and"
+text = "100"
+expr = "J('rerank13_a_rerank')['settings']['depth']"
+
+[[n]]
+near = "the reranker adds +1.80 points"
+text = "+1.80"
+expr = "J('rerank13_outcome')['mean13'] - J('rerank13_outcome')['first_stage_mean13']"
+fmt = "+.2f"
+round = "down"
+
+[[n]]
+near = "and improves 11 of the 13 datasets"
+text = "11"
+expr = "sum(1 for r in J('rerank13_outcome')['datasets'] if r['delta_points'] > r['first_stage_delta_points'])"
+
+[[n]]
+near = "improves 11 of the 13 datasets"
+text = "13"
+expr = "len(J('rerank13_outcome')['datasets'])"
+
+[[n]]
+near = "lowers Quora by 1.5 points"
+text = "1.5"
+expr = "([r for r in J('rerank13_outcome')['datasets'] if r['dataset'] == 'quora'][0]['first_stage_delta_points'] - [r for r in J('rerank13_outcome')['datasets'] if r['dataset'] == 'quora'][0]['delta_points'])"
+fmt = ".1f"
+round = "up"
+
+[[n]]
+near = "and ArguAna by 18.1."
+text = "18.1"
+expr = "([r for r in J('rerank13_outcome')['datasets'] if r['dataset'] == 'arguana'][0]['first_stage_delta_points'] - [r for r in J('rerank13_outcome')['datasets'] if r['dataset'] == 'arguana'][0]['delta_points'])"
+fmt = ".1f"
+round = "up"
+
+[[n]]
+near = "ArguAna alone takes 1.4 points"
+text = "1.4"
+expr = "([r for r in J('rerank13_outcome')['datasets'] if r['dataset'] == 'arguana'][0]['first_stage_delta_points'] - [r for r in J('rerank13_outcome')['datasets'] if r['dataset'] == 'arguana'][0]['delta_points']) / 13"
+fmt = ".1f"
+round = "up"
+
+[[n]]
+near = "more than the 1.1 the target"
+text = "1.1"
+expr = "7 - J('rerank13_outcome')['mean13']"
+fmt = ".1f"
+round = "up"
+
+[[n]]
+near = "Against BM25, 11 of the 13 datasets are ahead"
+text = "11"
+expr = "sum(1 for r in J('rerank13_outcome')['datasets'] if r['delta_points'] > 0)"
+
+[[n]]
+near = "11 of the 13 datasets are ahead"
+text = "13"
+expr = "len(J('rerank13_outcome')['datasets'])"
+
+[[n]]
+near = "expected a mean of +6.42 and"
+text = "+6.42"
+expr = "J('rerank13_prediction')['expected']['mean13_points']"
+fmt = "+"
+
+[[n]]
+near = "gave the target a 0.3 chance"
+text = "0.3"
+expr = "J('rerank13_prediction')['expected']['chance_target_met']"
+
+[[n]]
+near = "chance. 16 of its 17"
+text = "16"
+expr = "J('rerank13_outcome')['held']"
+
+[[n]]
+near = "16 of its 17 claims held; the target"
+text = "17"
+expr = "J('rerank13_outcome')['of']"
+
+[[n]]
+near = "SPLADE table above within 0.0005"
+text = "0.0005"
+expr = "max(r['first_stage_repeat'] for r in J('rerank13_outcome')['datasets'])"
+fmt = ".4f"
+round = "up"
+
+[[n]]
+near = "analyzer correction of 2026-12-31, which moves"
+kind = "definition"
+reason = "the date of the analyzer correction"
+
+[[n]]
+near = "moves BM25 by at most 0.02 points"
+text = "0.02"
+expr = "max(abs({b['dataset']: b for b in J('beir_bm25')['results']}[r['dataset']]['ndcg@10'] - r['baseline_ndcg@10']) for r in J('rerank13_outcome')['datasets']) * 100"
+fmt = ".2f"
+round = "up"
+
+[[n]]
+near = "| +7 nDCG@10 over BM25 on 13 BEIR datasets |"
+kind = "target"
+reason = "roadmap target"
+
+[[n]]
+near = "(see \"Reranking SPLADE's top 100 with"
+text = "100"
+expr = "J('rerank13_a_rerank')['settings']['depth']"
