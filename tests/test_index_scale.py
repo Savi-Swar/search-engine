@@ -808,16 +808,17 @@ def test_the_figures_in_the_outcomes_decisions_come_from_the_scored_rules() -> N
 def test_readme_tables_read_each_corpus_from_its_own_run() -> None:
     from search_engine import readme
 
+    up = readme.up  # costs are rounded up, quality down (README rounding rule)
     rows = readme.index_scale().splitlines()[2:]
     assert [r.split("|")[1].strip() for r in rows] == ["NQ", "MS MARCO passage"]
     for row, name in zip(rows, ("index_scale_nq", "index_scale_msmarco"), strict=True):
         run = committed(name)
         assert f"| {run['index']['docs']:,} |" in row
         assert f"{run['index']['postings']:,}" in row
-        assert f"| {run['build_summary']['add_build_save_s']:.1f} |" in row
+        assert f"| {up(run['build_summary']['add_build_save_s'], '.1f')} |" in row
         assert run["machine"]["cpu"] in row
         p = run["packed_estimate"]["128"]
-        assert f"= {p['bits_per_posting']:.2f} |" in row
+        assert f"= {up(p['bits_per_posting'], '.2f')} |" in row
     quality = readme.index_scale_quality()
     assert "| Pyserini, published | 0.1840 | 0.8526 |" in quality
     claims = readme.packed_postings_claims().splitlines()[2:]
@@ -829,7 +830,9 @@ def test_readme_tables_read_each_corpus_from_its_own_run() -> None:
     assert readme.scale_value("msmarco_file", 2.5e9) == "2.50 GB"
     assert readme.scale_value("nq_postings", 118_640_084) == "118.6M"
     assert readme.scale_value("msmarco_mrr", None) == "not scored"
-    assert readme.scale_value("msmarco_build_s", 155.21) == "155.2 s"
+    assert readme.scale_value("msmarco_build_s", 155.21) == "155.3 s"  # a cost: up
+    assert readme.scale_value("msmarco_mrr", 0.18419) == "0.1841"  # quality: down
+    assert readme.scale_value("nq_peak", 2.001 * 2**30) == "2.01 GiB"
     assert readme.scale_value("nq_plan", 0.31234) == "0.312"
 
 

@@ -1,7 +1,7 @@
-"""Learned sparse retrieval on all 13 public BEIR datasets: the roadmap row.
+"""Learned sparse retrieval on 13 BEIR datasets: the roadmap row.
 
 The target is a SPLADE model trained here that beats our BM25 by 4 nDCG@10
-points on average over the 13 public BEIR datasets. Until now every model was
+points on average over 13 BEIR datasets. Until now every model was
 scored on the six smallest only (``SMALL``); the seven large corpora (``BIG``,
 0.38M to 5.4M documents) need their documents encoded on a GPU in slices
 (``bench/beir_splade.py --shard``) and scored slice by slice.

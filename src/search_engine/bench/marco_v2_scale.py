@@ -51,7 +51,7 @@ from search_engine.bench.tie_orders import (
     short_pid,
     short_score,
 )
-from search_engine.bench.util import machine
+from search_engine.bench.util import machine, run_commit
 from search_engine.evaluation import trec_order
 
 BASE = "https://msmarco.z22.web.core.windows.net/msmarcoranking/"
@@ -250,6 +250,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         "where": os.environ.get("SE_WHERE", "local"),
         "argv": sys.argv[1:],
         "machine": machine(),
+        **run_commit(),
         "disk": {"start": disk(watched)},
         "memory": {"start": memory()},
         "phases": {},

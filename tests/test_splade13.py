@@ -20,7 +20,12 @@ def basis_numbers() -> dict:
     """The prediction's basis, rebuilt from the committed files and the
     published table it quotes."""
     pub = PRED["basis"]["published_ndcg10"]
-    bm = {r["dataset"]: r["ndcg@10"] for r in load("beir_bm25")["results"]}
+    # the BM25 values the prediction was frozen from: the analyzer before
+    # 2026-12-31 (beir_bm25 --quality-only keeps them under before_quality_run)
+    bm = {
+        r["dataset"]: r.get("before_quality_run", r)["ndcg@10"]
+        for r in load("beir_bm25")["results"]
+    }
     pipe = {r["dataset"]: r["ndcg@10"] for r in load("beir_splade_reference")["results"]}
     ours = {r["dataset"]: r["ndcg@10"] for r in load(s.SHORT)["results"] if r["q_len"] == s.Q_LEN}
     ref = {d: round(pipe[d] * 100 if d in pipe else pub[d], 4) for d in s.ALL}
@@ -297,8 +302,10 @@ def test_bm25_by_query_covers_the_13_and_repeats_the_committed_bm25() -> None:
         r["dataset"]: r
         for r in json.loads((RESULTS_DIR / "bm25_by_query.json").read_text())["results"]
     }
+    # bm25_by_query.json was made with the analyzer before 2026-12-31, whose
+    # values beir_bm25 --quality-only keeps under before_quality_run
     bm25 = {
-        r["dataset"]: r["ndcg@10"]
+        r["dataset"]: r.get("before_quality_run", r)["ndcg@10"]
         for r in json.loads((RESULTS_DIR / "beir_bm25.json").read_text())["results"]
     }
     assert set(by_query) == set(s.ALL)
@@ -354,7 +361,7 @@ def outcome_fragments(o: dict) -> dict[str, str]:
     assert d["touche2020"]["ci95_points"][1] < 0
     return {
         "small": f"+{o['long_small']:.2f} there against the short run's +{o['short_small']:.2f}",
-        "mean": f"+{o['mean13']:.2f} nDCG@10 points on the mean over the 13 public BEIR datasets "
+        "mean": f"+{o['mean13']:.2f} nDCG@10 points on the mean over 13 BEIR datasets "
         f"(paired bootstrap 95% interval +{lo:.2f} to +{hi:.2f})",
         "low_under_target": "lower end is below 4.0" if lo < 4.0 else "MISSING",
         "big7": f"average +{o['big7']:.2f}",

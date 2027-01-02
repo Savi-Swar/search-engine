@@ -234,7 +234,7 @@ A related phrasing habit of the generator is noted, not split: 23 of the 400 new
 
 ## 3. Corpus plan
 
-- Evaluation: BEIR, loaded in its native format (`corpus.jsonl`, `queries.jsonl`, `qrels/test.tsv`) from the public mirror into a gitignored `data/` directory. Measured so far: SciFact, NFCorpus, FiQA-2018, ArguAna, SCIDOCS, TREC-COVID, Quora and Touché-2020. Pyserini references exist for all 13 public datasets; our runs on the five large ones (NQ, DBpedia, HotpotQA, FEVER, Climate-FEVER) need a quiet-machine slot.
+- Evaluation: BEIR, loaded in its native format (`corpus.jsonl`, `queries.jsonl`, `qrels/test.tsv`) from the public mirror into a gitignored `data/` directory. Measured so far: SciFact, NFCorpus, FiQA-2018, ArguAna, SCIDOCS, TREC-COVID, Quora and Touché-2020. Pyserini references exist for 13 BEIR datasets; our runs on the five large ones (NQ, DBpedia, HotpotQA, FEVER, Climate-FEVER) need a quiet-machine slot.
 - ANN evaluation: embeddings of arXiv CS abstracts from an open model (`sentence-transformers/all-MiniLM-L6-v2`, 384 dimensions, cosine), 100k then 1M vectors, 1k held-out queries, ground truth by exact brute-force search.
 - Demo: 2M arXiv abstracts from the arXiv metadata snapshot (Kaggle, CC0). The snapshot has far fewer `cs.*`-primary papers than that, so the demo corpus takes every `cs.*`-primary paper first and fills up with the rest of arXiv (`build_demo --fill-other`); benchmarks use `cs.*` papers only. The snapshot is downloaded once into `data/` and never committed.
 

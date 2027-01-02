@@ -6,6 +6,18 @@
 Builds our inverted index over ``title + " " + text``, runs the test queries,
 computes nDCG@10 and recall@100 with our trec_eval-compatible implementation,
 and reports index build time and per-query latency with a 5-run noise floor.
+
+``--lucene-norms-only`` recomputes only the two Lucene-norm columns of the
+named datasets' committed rows (no timing), recording the run that made them
+under ``lucene_norms_run``; every other key of a row stays as committed. It
+was added when the norm encoding was found wrong (lengths up to 56 were kept
+exact where Lucene keeps those up to 40, 2026-12-30).
+
+``--quality-only`` recomputes all four quality columns (nDCG@10 and
+recall@100, exact lengths and Lucene norms) and ``num_terms`` the same way,
+recording the run under ``quality_run``; build time, latency and the row's
+``machine`` stay the original run's. It was added when the analyzer was
+brought to Lucene's tokenizer tables (2026-12-31).
 """
 
 from __future__ import annotations
@@ -24,6 +36,7 @@ from search_engine.bench.util import (
     machine,
     percentiles,
     repeat,
+    run_commit,
     save,
     wait_for_quiet,
 )
@@ -93,6 +106,101 @@ def run_dataset(name: str, k: int = 100, repeats: int = 5, runs_dir: Path | None
     }
 
 
+NORM_KEYS = ("ndcg@10_lucene_norms", "recall@100_lucene_norms")
+
+
+def norms_dataset(name: str, k: int = 100) -> dict:
+    """The Lucene-norm columns of one dataset, as ``run_dataset`` computes
+    them (same build, queries, depth and query removal), and the run's facts."""
+    d = download(name)
+    queries, qrels = judged_queries(d, split_for(name))
+    info = machine()
+    ix = InvertedIndex(k1=0.9, b=0.4, lucene_norms=True)
+    for doc_id, text in iter_corpus(d):
+        ix.add(doc_id, text)
+    ix.build()
+    qids = list(queries)
+    hits = ix.search_batch([queries[q] for q in qids], k=k + 1)
+    run = remove_query(dict(zip(qids, hits, strict=True)))
+    return {
+        "dataset": name,
+        "ndcg@10_lucene_norms": ndcg_at_k(run, qrels, 10),
+        "recall@100_lucene_norms": recall_at_k(run, qrels, 100),
+        "lucene_norms_run": {"machine": info, **run_commit()},
+    }
+
+
+QUALITY_KEYS = ("ndcg@10", "recall@100", *NORM_KEYS, "num_terms")
+
+
+def quality_dataset(name: str, k: int = 100) -> dict:
+    """Every quality column of one dataset, as ``run_dataset`` computes them
+    (same build, queries, depth and query removal), and the run's facts."""
+    d = download(name)
+    queries, qrels = judged_queries(d, split_for(name))
+    info = machine()
+    ix = InvertedIndex(k1=0.9, b=0.4)
+    for doc_id, text in iter_corpus(d):
+        ix.add(doc_id, text)
+    ix.build()
+    qids = list(queries)
+    texts = [queries[q] for q in qids]
+    run = remove_query(dict(zip(qids, ix.search_batch(texts, k=k + 1), strict=True)))
+    ix.lucene_norms = True
+    run_ln = remove_query(dict(zip(qids, ix.search_batch(texts, k=k + 1), strict=True)))
+    return {
+        "dataset": name,
+        "num_terms": ix.num_terms,
+        "ndcg@10": ndcg_at_k(run, qrels, 10),
+        "recall@100": recall_at_k(run, qrels, 100),
+        "ndcg@10_lucene_norms": ndcg_at_k(run_ln, qrels, 10),
+        "recall@100_lucene_norms": recall_at_k(run_ln, qrels, 100),
+        "quality_run": {"machine": info, **run_commit()},
+    }
+
+
+def update_quality(old: list[dict], new: list[dict]) -> list[dict]:
+    """Rows of ``old`` with every quality column of ``new`` swapped in; the
+    replaced values move to ``before_quality_run``. Refuses a dataset with
+    no committed row."""
+    fresh = {r["dataset"]: r for r in new}
+    missing = sorted(set(fresh) - {r["dataset"] for r in old})
+    if missing:
+        raise SystemExit(f"no committed row for {missing}; run the full measurement")
+    out = []
+    for r in old:
+        if r["dataset"] in fresh:
+            n = fresh[r["dataset"]]
+            r = {
+                **r,
+                **{key: n[key] for key in QUALITY_KEYS},
+                "quality_run": n["quality_run"],
+                "before_quality_run": {key: r[key] for key in QUALITY_KEYS if key in r},
+            }
+        out.append(r)
+    return out
+
+
+def update_norms(old: list[dict], new: list[dict]) -> list[dict]:
+    """Rows of ``old`` with the norm columns of ``new`` swapped in. Refuses a
+    dataset with no committed row: a norms-only run never adds a row."""
+    fresh = {r["dataset"]: r for r in new}
+    missing = sorted(set(fresh) - {r["dataset"] for r in old})
+    if missing:
+        raise SystemExit(f"no committed row for {missing}; run the full measurement")
+    out = []
+    for r in old:
+        if r["dataset"] in fresh:
+            n = fresh[r["dataset"]]
+            r = {
+                **r,
+                **{key: n[key] for key in NORM_KEYS},
+                "lucene_norms_run": n["lucene_norms_run"],
+            }
+        out.append(r)
+    return out
+
+
 def merge_rows(old: list[dict], new: list[dict]) -> list[dict]:
     """Replace re-run datasets in place and append the ones not seen before.
 
@@ -146,10 +254,28 @@ def main() -> None:
         action="store_true",
         help="re-render results/beir_bm25.json against --reference without measuring",
     )
+    ap.add_argument(
+        "--lucene-norms-only",
+        action="store_true",
+        help="recompute only the Lucene-norm columns of the named datasets' rows",
+    )
+    ap.add_argument(
+        "--quality-only",
+        action="store_true",
+        help="recompute every quality column of the named datasets' rows (no timing)",
+    )
     args = ap.parse_args()
+    if args.quality_only and args.lucene_norms_only:
+        ap.error("--quality-only and --lucene-norms-only are separate runs")
     reference = json.loads(args.reference.read_text()) if args.reference else None
     results: list[dict] = []
-    if not args.table_only:
+    norms: list[dict] = []
+    quality: list[dict] = []
+    if args.lucene_norms_only:
+        norms = [norms_dataset(n) for n in args.datasets]
+    elif args.quality_only:
+        quality = [quality_dataset(n) for n in args.datasets]
+    elif not args.table_only:
         wait_for_quiet()  # each dataset's machine() records the gate
         results = [
             run_dataset(n, repeats=args.repeats, runs_dir=args.runs_dir) for n in args.datasets
@@ -161,6 +287,10 @@ def main() -> None:
         old = json.loads(previous.read_text())
         reference = {**(old.get("reference") or {}), **(reference or {})} or None
         results = merge_rows(old.get("results", []), results)
+        results = update_norms(results, norms)
+        results = update_quality(results, quality)
+    elif norms or quality:
+        raise SystemExit("--lucene-norms-only and --quality-only need results/beir_bm25.json")
     deltas = [
         (r["ndcg@10"] - reference[r["dataset"]]["ndcg@10"]) * 100
         for r in results

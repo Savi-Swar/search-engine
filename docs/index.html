@@ -4,12 +4,12 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>
-      search-engine: open-source search with cited AI answers, built from
-      scratch (live demo)
+      search-engine: open-source search built from the inverted index up
+      (live demo)
     </title>
     <meta
       name="description"
-      content="Live demo of a search engine written from the inverted index up: BM25 checked against Lucene on BEIR, a hand-written HNSW vector index, hybrid ranking, spelling correction, autocomplete and AI answers with citations (model-judged), over arXiv computer-science abstracts. Open source; every number on the page comes from a committed, reproducible results file."
+      content="Live demo of a search engine written from the inverted index up: BM25 checked against Lucene on BEIR, a hand-written HNSW vector index, hybrid ranking, spelling correction and autocomplete over arXiv abstracts (computer science first), plus an offline-evaluated answer layer with model-judged citations. Open source; every number on the page comes from a committed, reproducible results file."
     />
     <link rel="canonical" href="https://saviturswarup.com/search-engine/" />
     <meta property="og:type" content="website" />
@@ -20,7 +20,7 @@
     />
     <meta
       property="og:title"
-      content="search-engine: search with cited AI answers, built from scratch"
+      content="search-engine: search built from the inverted index up"
     />
     <meta
       property="og:description"
@@ -40,7 +40,7 @@
         "url": "https://saviturswarup.com/search-engine/",
         "applicationCategory": "SearchApplication",
         "operatingSystem": "Any (web browser)",
-        "description": "Search over arXiv computer-science abstracts with BM25, an HNSW vector index, hybrid ranking and AI answers with model-judged citations, built from scratch.",
+        "description": "Search over arXiv abstracts (computer science first) with BM25, an HNSW vector index and hybrid ranking, built from scratch; the answer layer with model-judged citations is evaluated offline.",
         "author": {
           "@type": "Person",
           "name": "Savitur Swarup",
@@ -300,7 +300,7 @@
     <main>
       <h1>search-engine</h1>
       <p class="sub">
-        Search over arXiv computer-science abstracts. The inverted index, BM25,
+        Search over arXiv abstracts, computer science first. The inverted index, BM25,
         HNSW vector index, fusion and the cited-answer layer are written from
         scratch and measured against Lucene and hnswlib; source, method and
         limits are in
@@ -340,7 +340,7 @@
           <b>Inverted index and BM25</b>, in Rust: a clone of Lucene's English
           analyzer (Porter stemmer included), postings with term frequencies,
           document-at-a-time scoring with Lucene's BM25 formula. Checked against
-          Lucene on the public BEIR datasets (<a
+          Lucene on BEIR datasets (<a
             href="https://github.com/Savi-Swar/search-engine/blob/main/crates/searchcore/src/inverted_index.rs"
             >source</a
           >).
@@ -380,8 +380,8 @@
       <h2>Measured results</h2>
       <p class="meta">
         Loaded from the committed results files in the repository (each table
-        names its file); the same files generate the README tables. Machine:
-        <span id="machine">…</span>.
+        names its file); the same files generate the README tables. Machine,
+        unless a table says otherwise: <span id="machine">…</span>.
       </p>
       <div id="results"><p class="meta">Loading…</p></div>
 
@@ -389,9 +389,11 @@
         <summary>About this page</summary>
         <p>
           The page is static (GitHub Pages). The live search API runs on a
-          laptop behind a free Cloudflare tunnel, so it is up only when the
-          laptop is; otherwise the page says so and shows searches recorded from
-          the same index. Point it at another API with
+          laptop behind a Tailscale Funnel (a free Cloudflare quick tunnel is
+          the fallback), so it is up only when the laptop is; otherwise the page
+          says so and shows searches recorded earlier from a smaller sample
+          index, not the live one. The live demo runs in public mode, which
+          does not serve cited answers. Point it at another API with
           <code>?api=https://host</code>.
         </p>
         <p>
@@ -436,6 +438,18 @@
         const fx = (x, d) => Number(x).toFixed(d);
         const int = (x) => Math.round(x).toLocaleString("en-US");
         const signed = (x, d) => (x >= 0 ? "+" : "") + fx(x, d);
+        // a quality score rounded down, as the README rounds it; float noise
+        // is snapped first (to d + 5 places), so a product that lands just
+        // under a whole number is not floored a whole unit
+        const fdn = (x, d) =>
+          (Math.floor(Number((Number(x) * 10 ** d).toFixed(5))) / 10 ** d).toFixed(d);
+        // where a run happened: its CPU, or the GPU of a Kaggle run
+        const ranOn = (d) => {
+          const m = d.machine || {};
+          if (m.cpu) return m.cpu;
+          const gpu = m.run_env && m.run_env.gpu;
+          return gpu ? `Kaggle ${gpu.split(",")[0].replace("Tesla ", "")}` : "not recorded";
+        };
         const day = (iso) => (iso || "").slice(0, 10);
 
         async function api(path, opts) {
@@ -533,9 +547,11 @@
           live = false;
           $("mode").disabled = true;
           $("answer-label").style.display = "none";
-          status.innerHTML = `<div class="banner"><b>Live demo offline.</b> The search API runs on a laptop and is not reachable right now (${esc(why)}). Below are searches recorded from the same BM25 index; pick one, or read the measured results further down.</div>`;
+          status.innerHTML = `<div class="banner"><b>Live demo offline.</b> The search API runs on a laptop and is not reachable right now (${esc(why)}). Below are searches recorded earlier from a smaller sample index<span id="rec-corpus"></span>, not the live one; pick one, or read the measured results further down.</div>`;
           try {
             recorded = await results("demo_examples");
+            if (recorded.corpus)
+              $("rec-corpus").textContent = ` (${recorded.corpus})`;
             $("examples").innerHTML =
               `<div class="chips">` +
               recorded.examples
@@ -869,7 +885,7 @@
                   ],
                   rows,
                 ) +
-                `<div class="meta">${int(d.n)} vectors of ${d.dim} dimensions. ${d.machine && d.machine.bg_work === false ? "Taken with the other sessions on the machine paused." : "Other work ran on the machine during this run, so QPS is pessimistic for both libraries."} The hnswlib arm64 build has no NEON distance kernels, so its QPS is not a fair picture of hnswlib.</div>` +
+                `<div class="meta">${int(d.n)} vectors of ${d.dim} dimensions. ${d.machine && d.machine.bg_work === false ? "Taken with the other sessions on the machine paused." : "Other work ran on the machine during this run, so QPS is pessimistic for both libraries."} The hnswlib arm64 build has no NEON distance kernels (from hnswlib's build, not measured here), so its QPS is not a fair picture of hnswlib.</div>` +
                 src("hnsw_100000", d)
               );
             },
@@ -882,18 +898,26 @@
                 "answer_eval_3b",
                 "answer_eval_probe20_3b_judge7b",
                 "answer_eval_probe20_7b",
+                "answer_eval_7b",
+                "answer_eval_7b_judge_llama8b",
               ];
               const ds = await Promise.all(names.map(results));
-              const model = (s) =>
-                (s.match(/qwen[\d.]+:(\d+)b/) || [])[1] + "B";
-              const rows = ds.map((d) => [
-                esc(model(d.llm)),
-                esc(model(d.judge)),
-                String(d.num_questions),
-                String(d.abstained),
-                String(d.cited_pairs),
-                fx(d.citation_precision_model_judged, 3),
-              ]);
+              const model = (s) => (s.match(/:(\d+)b/) || [])[1] + "B";
+              // The re-judge file holds only the judge's verdicts; its answers
+              // and questions are the full 7B run's.
+              const full = ds[names.indexOf("answer_eval_7b")];
+              const rows = ds.map((d) => {
+                const a = d.llm ? d : full;
+                return [
+                  esc(model(a.llm)),
+                  esc(model(d.judge)),
+                  String(a.num_questions),
+                  String(a.abstained),
+                  String(d.cited_pairs),
+                  fdn(d.citation_precision_model_judged, 3),
+                  esc(ranOn(d)),
+                ];
+              });
               return (
                 table(
                   [
@@ -903,10 +927,11 @@
                     "Abstained",
                     "Cited pairs",
                     "Precision",
+                    "Ran on",
                   ],
                   rows,
                 ) +
-                `<div class="meta">The first row's prompt contained a literal citation example that the model copied; the roadmap metric is human-judged and these are not.</div>` +
+                `<div class="meta">The first row's prompt contained a literal citation example that the model copied. The two probe rows used a small question set; the last two rows are the full run at the roadmap's question count, judged by the answer model and re-judged by a second model. The roadmap metric is human-judged and these are not.</div>` +
                 names.map((n, i) => src(n, ds[i])).join("")
               );
             },

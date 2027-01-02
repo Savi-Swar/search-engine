@@ -3,6 +3,8 @@
     uv run python -m search_engine.bench.marco_v2_outcome        # the 50M prefix
     uv run python -m search_engine.bench.marco_v2_outcome full   # the whole collection
     uv run python -m search_engine.bench.marco_v2_outcome ties   # its rerun with the arms
+    uv run python -m search_engine.bench.marco_v2_outcome norms --cleared-head SHA
+        # the arms with PR 148's norms
 
 reads ``results/<name>_prediction.json`` and ``results/<name>.json``
 (``marco_v2_scale``, ``marco_v2_full`` or ``marco_v2_ties``) and writes the computed part of
@@ -12,8 +14,11 @@ existing file.
 
 from __future__ import annotations
 
+import argparse
 import gzip
 import json
+import re
+import shlex
 import sys
 from collections.abc import Callable
 from typing import Any
@@ -229,8 +234,11 @@ def outcome(prediction: dict[str, Any], run: dict[str, Any], full: bool = False)
 
 def main(argv: list[str] | None = None) -> None:
     args = sys.argv[1:] if argv is None else argv
+    if args[:1] == ["norms"]:
+        norms_main(args[1:])
+        return
     if args not in ([], ["full"], ["ties"]):
-        raise SystemExit("usage: marco_v2_outcome [full | ties]")
+        raise SystemExit("usage: marco_v2_outcome [full | ties | norms --cleared-head SHA]")
     which = args[0] if args else ""
     name = {"": "marco_v2_scale", "full": "marco_v2_full", "ties": "marco_v2_ties"}[which]
     prediction = json.loads((RESULTS / f"{name}_prediction.json").read_text())
@@ -396,6 +404,121 @@ def ties_outcome(
         "cpu": run["machine"]["cpu"],
         "full_run_cpu": full["machine"]["cpu"],
     }
+
+
+# ---------------------------------------------------------------- the norm rerun
+
+NORMS = "marco_v2_norms"
+NORM_ARMS = ("lucene_trec", "lucene_anserini")
+ROUNDS = 0.00005
+
+
+def norm_claim_held(c: dict[str, Any], arms: dict[str, Any]) -> tuple[float, bool]:
+    """One claim of results/marco_v2_norms_prediction.json on a run's arms."""
+    value = arms[c["arm"]][c["set"]][c["metric"]]
+    test = c["test"]
+    if test == "equal":
+        return value, value == c["is"]
+    if test == "near":
+        return value, abs(value - c["reference"]) <= c["tolerance"]
+    if test == "near_arm":
+        return value, abs(value - arms[c["near_arm"]][c["set"]][c["metric"]]) <= c["tolerance"]
+    if test == "rounds":
+        return value, abs(value - c["reference"]) < ROUNDS
+    raise ValueError(f"unknown test {test!r} in claim {c['id']}")
+
+
+def norms_validity(
+    prediction: dict[str, Any], run: dict[str, Any], cleared_head: str
+) -> dict[str, Any]:
+    """Whether the run counts: finished, the frozen command's arguments, at
+    the cleared head with a clean tree."""
+    if not re.fullmatch(r"[0-9a-f]{40}", cleared_head):
+        raise ValueError("--cleared-head must be a full 40-character lowercase SHA")
+    frozen = shlex.split(
+        prediction["command"].split(" -m search_engine.bench.marco_v2_scale ", 1)[1]
+    )
+    problems = []
+    if run.get("phase") != "done" or "arms" not in run:
+        problems.append("the run did not finish its arms")
+    if run.get("argv") != frozen:
+        problems.append(f"argv {run.get('argv')} is not the frozen command's {frozen}")
+    if run.get("commit") != cleared_head:
+        problems.append(f"commit {run.get('commit')} is not the cleared head {cleared_head}")
+    if run.get("commit_dirty") is not False:
+        problems.append(f"commit_dirty is {run.get('commit_dirty')}, not false")
+    return {"valid": not problems, "problems": problems, "cleared_head": cleared_head}
+
+
+def norms_outcome(
+    prediction: dict[str, Any], run: dict[str, Any], ties: dict[str, Any], cleared_head: str
+) -> dict[str, Any]:
+    """The computed part of results/marco_v2_norms_outcome.json. A run that
+    does not count scores nothing."""
+    validity = norms_validity(prediction, run, cleared_head)
+    if not validity["valid"]:
+        return {
+            "validity": validity,
+            "counts": False,
+            "claims": [],
+            "held": 0,
+            "of": 0,
+            "missed": [],
+        }
+    claims = []
+    for c in prediction["claims"]:
+        value, ok = norm_claim_held(c, run["arms"])
+        claims.append({**c, "value": value, "held": ok})
+    by_id = {c["id"]: c for c in claims}
+    row = prediction["row"]
+    ref = prediction["reference"]
+    return {
+        "validity": validity,
+        "counts": True,
+        "claims": claims,
+        "held": sum(c["held"] for c in claims),
+        "of": len(claims),
+        "missed": [c["id"] for c in claims if not c["held"]],
+        "row_decision": {"name": row["name"], "met": all(by_id[i]["held"] for i in row["met_if"])},
+        "values": {
+            arm: {
+                s: {
+                    "mrr100": m["rr100"],
+                    "r100": m["r100"],
+                    "r1000": m["r1000"],
+                    "mrr100_minus_reference": m["rr100"] - ref[s]["mrr100"],
+                    "r1000_minus_reference": m["r1000"] - ref[s]["r1000"],
+                }
+                for s, m in sets.items()
+            }
+            for arm, sets in run["arms"].items()
+        },
+        "norm_arms_moved": {
+            arm: {
+                s: run["arms"][arm][s]["rr100"] - ties["arms"][arm][s]["rr100"]
+                for s in ("dev", "dev2")
+            }
+            for arm in NORM_ARMS
+        },
+        "build_s": run["build_summary"]["add_build_save_s"],
+        "peak_gib": run["build_summary"]["peak_rss_bytes"] / GIB,
+        "cpu": run["machine"]["cpu"],
+    }
+
+
+def norms_main(args: list[str]) -> None:
+    ap = argparse.ArgumentParser(prog="marco_v2_outcome norms")
+    ap.add_argument("--cleared-head", required=True)
+    ns = ap.parse_args(args)
+    prediction = json.loads((RESULTS / f"{NORMS}_prediction.json").read_text())
+    run = json.loads((RESULTS / f"{NORMS}.json").read_text())
+    ties = json.loads((RESULTS / "marco_v2_ties.json").read_text())
+    path = RESULTS / f"{NORMS}_outcome.json"
+    notes = json.loads(path.read_text()) if path.exists() else {}
+    computed = norms_outcome(prediction, run, ties, ns.cleared_head)
+    out = {**computed, **{k: v for k, v in notes.items() if k not in computed}}
+    path.write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n")
+    print(f"counts {out['counts']}; {out['held']} of {out['of']} held; missed {out['missed']}")
 
 
 if __name__ == "__main__":

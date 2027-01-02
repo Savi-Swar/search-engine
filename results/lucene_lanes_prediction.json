@@ -1,0 +1,216 @@
+{
+ "written_at": "2026-12-31T07:10Z",
+ "written_before": "any scored lane job. Three unscored smokes ran first (NQ 52802822931 at 693bb78; MS MARCO v1 8.8M 52808632318 and MS MARCO v2 3M 52808606740 at 9febefc) and the avgdl check (52874222922 at 9febefc); all are read below. Nothing scored has run.",
+ "row": "Lanes 1 and 2 against Lucene (Anserini 2.4.0, Lucene 10.5.0): one-thread query latency and build time at equal threads, on MS MARCO v1 passage (8,841,823) and the first 50M MS MARCO v2 passages, the two collections the approved design named. Targets: mean and p99 at least 1.2x Lucene in both designs; build at least 1.5x at 4 threads on MS MARCO v1. The smokes say both latency targets and the build target will most likely be missed; a miss is published.",
+ "design": {
+  "harness": "python -m search_engine.bench.lucene_ab run, with python -m search_engine.bench.lucene_lanes args JOB, at the pinned commit. Lucene: Anserini's IndexCollection (JsonCollection, DefaultLuceneDocumentGenerator, 16 input files), forceMerge(1) before queries, BM25Similarity(0.9, 0.4), BagOfWordsQueryGenerator and IndexSearcher.search(q, 10) timed with System.nanoTime in bench/lucene/LuceneTimer.java. Ours: lucene_norms, norm table, prefetch 8 (maxscore+nt+pf8), profile_batch([q], 10).",
+  "latency": "One thread each, both processes pinned to vCPU 2 (the JVM's own threads on vCPU 3) only after the builds. Warm-up: max(2, ceil(20,000 / queries)) untimed passes. Paired: L, O, O, L inside each query. Blocks: L, O, O, L passes. Three rounds each; a query's time is the mean of its reps in a round, then the median over rounds. Ratio = Lucene's statistic over ours (mean and p99 over queries).",
+  "build": "Unpinned; equal worker counts. Anserini wall time without optimize; ours one build (1) or 4 part workers plus merge_files (4). MS MARCO v1 order A1 O1 O4 A4 A4 O4 O1 A1; v2 50M A4 O4 O4 A4 (1-thread builds at 50M do not fit the job). Ratio = Anserini median / ours median.",
+  "files": "MS MARCO v1: our raw (version 2) file, converted untimed after the builds. v2 50M: our packed (version 3) file as built: raw would be about 21 GB, more than the runner's memory, while Lucene's index (about 5 GB) fits.",
+  "queries": "MS MARCO v1: the 6,980 dev queries. v2 50M: all 8,184 dev and dev2 queries (the design's set; the count with a judged passage in the prefix is reported).",
+  "rankings": "Each query's top 10 compared (ours divided by k1 + 1): identical, tie-only (order free inside groups within 1e-5 relative) or mismatch; scores within 1e-4 relative. After the timed rounds our file's header avgdl is set to Lucene's (LuceneTimer stats: sumTotalTermFreq / docCount as BM25Similarity computes it) and every query is ranked again. A query still flagged is token-attributed when a listed document or a query term has a different token stream in the two analyzers, else unexplained."
+ },
+ "rules": {
+  "jobs": {
+   "msmarco": {
+    "dataset": "msmarco",
+    "v2_limit": 0,
+    "ours_format": "raw",
+    "build_order": "A1 O1 O4 A4 A4 O4 O1 A1",
+    "rounds": 3,
+    "k": 10,
+    "warm": 2,
+    "warm_min": 20000,
+    "limit_queries": 0,
+    "files": 16,
+    "part_docs": 500000,
+    "cpu": "2",
+    "jvm_cpu": "3"
+   },
+   "v2_50m": {
+    "dataset": "msmarco-v2",
+    "v2_limit": 50000000,
+    "ours_format": "packed",
+    "build_order": "A4 O4 O4 A4",
+    "rounds": 3,
+    "k": 10,
+    "warm": 2,
+    "warm_min": 20000,
+    "limit_queries": 0,
+    "files": 16,
+    "part_docs": 500000,
+    "cpu": "2",
+    "jvm_cpu": "3"
+   }
+  },
+  "queries": {
+   "msmarco": 6980,
+   "v2_50m": 8184
+  },
+  "docs": {
+   "msmarco": 8841823,
+   "v2_50m": 50000000
+  },
+  "target_latency": 1.2,
+  "target_build": 1.5,
+  "bands": {
+   "mean:msmarco": [
+    0.85,
+    1.3
+   ],
+   "p99:msmarco": [
+    0.75,
+    1.15
+   ],
+   "mean:v2_50m": [
+    0.6,
+    1.25
+   ],
+   "p99:v2_50m": [
+    0.4,
+    1.1
+   ],
+   "build4:msmarco": [
+    0.8,
+    1.2
+   ],
+   "build1:msmarco": [
+    0.7,
+    1.0
+   ],
+   "build4:v2_50m": [
+    0.9,
+    1.5
+   ]
+  },
+  "design_gap": 0.05,
+  "avgdl_clears": 0.7,
+  "quality": {
+   "lucene_norms": [
+    0.18357057579478794,
+    5e-05
+   ],
+   "exact": [
+    0.1841972529221814,
+    5e-05
+   ]
+  },
+  "claims": {
+   "target:msmarco": 0.03,
+   "target:v2_50m": 0.02,
+   "target_build:msmarco": 0.02,
+   "band:mean:msmarco": 0.7,
+   "band:p99:msmarco": 0.7,
+   "band:mean:v2_50m": 0.65,
+   "band:p99:v2_50m": 0.65,
+   "band:build4:msmarco": 0.8,
+   "band:build1:msmarco": 0.8,
+   "band:build4:v2_50m": 0.6,
+   "designs_agree": 0.8,
+   "unexplained:msmarco": 0.9,
+   "unexplained:v2_50m": 0.85,
+   "avgdl_clears:msmarco": 0.8,
+   "docs": 0.95,
+   "quality:msmarco": 0.95
+  }
+ },
+ "claims": [
+  {
+   "id": "target:msmarco",
+   "claim": "MS MARCO v1 (8.8M): Lucene/ours is at least 1.2 for the mean and for the p99, in both designs (the row's target is met)",
+   "p": 0.03
+  },
+  {
+   "id": "target:v2_50m",
+   "claim": "MS MARCO v2 first 50M: Lucene/ours is at least 1.2 for the mean and for the p99, in both designs",
+   "p": 0.02
+  },
+  {
+   "id": "target_build:msmarco",
+   "claim": "MS MARCO v1: Anserini's 4-thread build time over ours (medians) is at least 1.5",
+   "p": 0.02
+  },
+  {
+   "id": "band:mean:msmarco",
+   "claim": "MS MARCO v1: the mean ratio is between 0.85 and 1.30 in both designs",
+   "p": 0.7
+  },
+  {
+   "id": "band:p99:msmarco",
+   "claim": "MS MARCO v1: the p99 ratio is between 0.75 and 1.15 in both designs",
+   "p": 0.7
+  },
+  {
+   "id": "band:mean:v2_50m",
+   "claim": "v2 50M: the mean ratio is between 0.60 and 1.25 in both designs",
+   "p": 0.65
+  },
+  {
+   "id": "band:p99:v2_50m",
+   "claim": "v2 50M: the p99 ratio is between 0.40 and 1.10 in both designs",
+   "p": 0.65
+  },
+  {
+   "id": "band:build4:msmarco",
+   "claim": "MS MARCO v1: the 4-thread build ratio is between 0.80 and 1.20",
+   "p": 0.8
+  },
+  {
+   "id": "band:build1:msmarco",
+   "claim": "MS MARCO v1: the 1-thread build ratio is between 0.70 and 1.00",
+   "p": 0.8
+  },
+  {
+   "id": "band:build4:v2_50m",
+   "claim": "v2 50M: the 4-thread build ratio is between 0.90 and 1.50",
+   "p": 0.6
+  },
+  {
+   "id": "designs_agree",
+   "claim": "in both jobs, the paired and blocks mean ratios are within 0.05 of each other",
+   "p": 0.8
+  },
+  {
+   "id": "unexplained:msmarco",
+   "claim": "MS MARCO v1: no query is flagged with Lucene's avgdl in our file and unattributed to a token stream",
+   "p": 0.9
+  },
+  {
+   "id": "unexplained:v2_50m",
+   "claim": "v2 50M: the same, 0 unexplained",
+   "p": 0.85
+  },
+  {
+   "id": "avgdl_clears:msmarco",
+   "claim": "MS MARCO v1: Lucene's avgdl clears at least 70% of the queries flagged as built",
+   "p": 0.8
+  },
+  {
+   "id": "docs",
+   "claim": "in both jobs, the input, Lucene's maxDoc and docCount and our index hold the planned number of documents",
+   "p": 0.95
+  },
+  {
+   "id": "quality:msmarco",
+   "claim": "MS MARCO v1 dev MRR@10 (trec_eval tie order) is within 0.00005 of the smoke's: 0.18357 with Lucene's one-byte norms, 0.18420 with exact lengths",
+   "p": 0.95
+  }
+ ],
+ "basis": {
+  "smokes": {
+   "nq": "NQ 2.68M, offload 52802822931, AMD EPYC 9V74: mean ratio 0.71 paired / 0.66 blocks, p99 0.47 / 0.46; builds A1 77.0 s, O1 87.8 s, A4 36.1 s, O4 35.5 s (4-thread ratio 1.02).",
+   "msmarco": "MS MARCO v1 8.8M, offload 52808632318, AMD EPYC 7763, 1 round: mean 1.13 / 1.10, p99 0.95 / 0.96; builds A1 217.0, O1 257.8, A4 105.8, O4 112.8 s (4-thread 0.94, 1-thread 0.84); dev MRR@10 0.18357 (norms) and 0.18420 (exact).",
+   "v2_3m": "MS MARCO v2 first 3M, offload 52808606740, Intel Xeon 6975P-C, 438 queries: mean 0.72 / 0.71, p99 0.54 / 0.52; builds A4 26.0, O4 21.3 s (1.22).",
+   "avgdl": "offload 52874222922 (MS MARCO v1, EPYC 7763): Lucene's avgdl in our file cleared all 2,373 queries the token check did not attribute and 521 of the 996 it did (2,894 of 3,369, 86%); the 475 left all touch a differing token stream; Lucene's sumTotalTermFreq is our total plus the 202,039 tokens the analyzer check counts."
+  },
+  "reading": "The ratios depend on the collection and on the runner's CPU, and the three smokes ran on three CPU models. Ours led on MS MARCO v1's mean (1.10 to 1.13) and trailed on both 2.7M-to-3M collections (0.66 to 0.72), with p99 below 1 everywhere (0.46 to 0.96). So the bands are wide, the MS MARCO v1 mean band sits around 1.1 and under the 1.2 target, the p99 bands sit below 1, and the v2 50M bands lean toward the 3M prefix's loss with room for the gain MS MARCO v1 showed at larger size. Builds were level at 4 threads (0.94 to 1.22) and Anserini led at 1 thread (0.84), far from 1.5. The ranking claims rest on the avgdl check: every disagreement at 8.8M was a token-stream difference or the avgdl shift those differences cause.",
+  "targets": "target:msmarco needs four ratios at 1.2 or more; the p99 read 0.95 on the smoke, so 0.03. target:v2_50m 0.02. target_build:msmarco 0.02."
+ },
+ "plan": {
+  "jobs": "Two offload jobs at once on the pinned commit, each: pip install --user uv; uv sync; then uv run --no-sync python -m search_engine.bench.lucene_ab run $(uv run --no-sync python -m search_engine.bench.lucene_lanes args JOB) --out-dir \"$OUT\" --work /mnt/lab/w --jar-cache \"$RUNNER_TEMP/anserini\". JOB msmarco with -L -t 170; JOB v2_50m with -L -t 300.",
+  "time": "msmarco: the smoke took 43 min with one round; two more rounds of both designs and the avgdl pass add about 10, so about 55 min, and 170 is three times that. v2_50m: scaled from the 3M smoke (split 45 s, analyzer 64 s, A4 26 s, O4 21 s, 438 queries) to 50M passages and 8,184 queries, about 140 min; 300 is over twice that.",
+  "reruns": "A job whose file does not count (lucene_lanes.problems: phase not done, a config or commit difference, a dirty tree, the wrong query count, fewer than 3 rounds, no CPU model, no avgdl phase) may be rerun at the same pinned commit up to twice; the first counting file is scored. A job that ends under its cap with a counting file is never rerun.",
+  "score": "python -m search_engine.bench.lucene_lanes outcome --cleared-head PIN into results/lucene_lanes_outcome.json. A claim on a job with no counting file is not called, and its target is not met."
+ },
+ "not_claimed": "Multi-thread query throughput, cold-cache latency, Lucene's default multi-segment index (merged to one segment before queries), and anything about MS MARCO v2 beyond the first 50M. The analyzer differences (pictographic symbols, Thai runs, Java's dotted-I lowercasing) are fixed in a later PR with its own run; this prediction scores the code as it stands."
+}
