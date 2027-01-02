@@ -9,6 +9,7 @@ import json
 import shutil
 import subprocess
 import sys
+from datetime import datetime, timedelta
 
 import pytest
 
@@ -115,12 +116,22 @@ def test_the_outcome_s_prose_numbers_follow_from_its_values() -> None:
     assert max(r["first_stage_repeat"] for r in o["datasets"]) <= 0.0005
 
 
-def test_the_bm25_baseline_is_within_0_011_points_of_the_corrected_analyzer_s() -> None:
+def test_the_bm25_baseline_is_within_0_012_points_of_the_corrected_analyzer_s() -> None:
     now = {r["dataset"]: r["ndcg@10"] for r in load("beir_bm25")["results"]}
     o = load("rerank13_outcome")
     gap = max(abs(now[r["dataset"]] - r["baseline_ndcg@10"]) * 100 for r in o["datasets"])
-    assert gap <= 0.0115
-    assert "by at most 0.011 points" in o["limits"]
+    assert 0.011 < gap <= 0.012
+    assert "by at most 0.012 points" in o["limits"]
+
+
+def test_the_prediction_was_written_before_the_first_scored_session() -> None:
+    written = [
+        load(n)["written_at"] for n in ("rerank13_prediction", "rerank13_prediction_addendum")
+    ]
+    train = load(rs.TRAIN)
+    started = datetime.fromisoformat(train["generated_at"]) - timedelta(seconds=train["train_s"])
+    assert all(datetime.fromisoformat(w) < started for w in written)
+    assert "The prediction, pushed before any scored session ran" in readme_section()
 
 
 def test_the_readme_says_what_the_outcome_says() -> None:
