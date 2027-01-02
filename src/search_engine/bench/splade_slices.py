@@ -43,6 +43,8 @@ from __future__ import annotations
 
 import argparse
 import faulthandler
+import gzip
+import hashlib
 import json
 import os
 import statistics
@@ -56,7 +58,7 @@ import numpy as np
 
 from search_engine.beir import download, iter_corpus, judged_queries, split_for
 from search_engine.bench.beir_bm25 import remove_query
-from search_engine.bench.util import RESULTS_DIR, machine, save
+from search_engine.bench.util import RESULTS_DIR, machine, save, write_atomic
 from search_engine.evaluation import ndcg_at_k, ndcg_by_query, recall_at_k
 from search_engine.splade import SparseBatch, SparseIndex, Splade
 
@@ -442,6 +444,8 @@ def run_group(names: list[str], model_dir: str, args: dict, check: set[str]) -> 
                 checked = check_one_index(ids, whole, vocab, qvec, qids, hits, k)
             metas = [m for m, _ in parts]
             row = score_row(name, qids, hits, qrels, k)
+            if args.get("hits_out"):
+                row["hits_file"] = save_hits(Path(args["hits_out"]), name, qids, hits, k)
             row.update(
                 {
                     "q_len": args["q_len"],
@@ -471,6 +475,31 @@ def run_group(names: list[str], model_dir: str, args: dict, check: set[str]) -> 
                 row["slice_check"] = checked
             rows.append(row)
     return rows
+
+
+def save_hits(out_dir: Path, name: str, qids: list[str], hits, k: int) -> dict:
+    """Each query's top ``k`` as scored (the query's own id removed, as in
+    ``score_row``), for a later stage to rerank: ``{qid: [[doc id, score],
+    ...]}`` in rank order, gzip without a name or time in the header. Ids and
+    scores only, no text. Returns the file's name, query count and sha256."""
+    run = remove_query(dict(zip(qids, hits, strict=True)))
+    data = {q: [[d, s] for d, s in h[:k]] for q, h in run.items()}
+    blob = gzip.compress(json.dumps(data, separators=(",", ":")).encode(), mtime=0)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = out_dir / f"{name}.hits.json.gz"
+    write_atomic(path, blob)
+    return {
+        "file": path.name,
+        "queries": len(data),
+        "k": k,
+        "sha256": hashlib.sha256(blob).hexdigest(),
+    }
+
+
+def load_hits(path: Path) -> dict[str, list[tuple[str, float]]]:
+    """A ``save_hits`` file back as ``{qid: [(doc id, score), ...]}``."""
+    data = json.loads(gzip.decompress(path.read_bytes()))
+    return {q: [(d, float(s)) for d, s in h] for q, h in data.items()}
 
 
 def score_row(name, qids, hits, qrels, k) -> dict:
@@ -513,6 +542,9 @@ def main() -> None:
         "--check", nargs="*", default=[], help="datasets also searched as one index, compared"
     )
     ap.add_argument("--out", default="beir_splade_slices")
+    ap.add_argument(
+        "--hits-out", default=None, help="directory for each dataset's top-100 (ids and scores)"
+    )
     a = ap.parse_args()
     faulthandler.enable()
     stop = threading.Event()
@@ -531,6 +563,7 @@ def main() -> None:
         "amp": a.amp and dev == "cuda",
         "device": dev,
         "k": 100,
+        "hits_out": a.hits_out,
     }
     sha = _weights_sha256(Path(a.model))
     bm25 = {
@@ -572,7 +605,7 @@ def main() -> None:
             "doc_top_k": args["doc_top_k"],
             "doc_max_length": args["max_length"],
             "amp_float16": args["amp"],
-            "settings": {k: v for k, v in args.items() if k != "device"},
+            "settings": {k: v for k, v in args.items() if k not in ("device", "hits_out")},
             "results": rows,
         }
         payload.update(shard_check(rows))

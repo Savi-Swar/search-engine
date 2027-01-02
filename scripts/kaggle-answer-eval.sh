@@ -62,12 +62,17 @@ case "$KIND" in
   splade-ref) SLUG=search-engine-splade-reference SCRIPT=scripts/kaggle_splade_reference.py ;;
   splade-eval) SLUG=search-engine-splade-eval SCRIPT=scripts/kaggle_splade_eval.py ;;
   rerank-ft) SLUG=search-engine-reranker SCRIPT=scripts/kaggle_reranker.py ;;
+  rerank13)
+    [[ ${PHASE:-} == rehearse || ${PHASE:-} == train || ${PHASE:-} == big ]] ||
+      { echo "KIND=rerank13 needs PHASE=rehearse, PHASE=train or PHASE=big" >&2; exit 2; }
+    SLUG=search-engine-rerank13-$PHASE SCRIPT=scripts/kaggle_rerank13.py
+    ;;
   answer-v2)
     [[ ${PHASE:-} == questions || ${PHASE:-} == answers || ${PHASE:-} == judges ]] ||
       { echo "KIND=answer-v2 needs PHASE=questions, PHASE=answers or PHASE=judges" >&2; exit 2; }
     SLUG=search-engine-answer-v2-$PHASE SCRIPT=scripts/kaggle_answer_v2.py
     ;;
-  *) echo "KIND must be answer, judge, judge2, judge3, splade, splade-ref, splade-eval, rerank-ft or answer-v2" >&2; exit 2 ;;
+  *) echo "KIND must be answer, judge, judge2, judge3, splade, splade-ref, splade-eval, rerank-ft, rerank13 or answer-v2" >&2; exit 2 ;;
 esac
 # SUFFIX names a separate kernel of the same kind (search-engine-splade-eval-<SUFFIX>),
 # so shards of one evaluation can run side by side.
@@ -92,6 +97,32 @@ case "${1:-}" in
       [[ -n ${DATASET:-} ]] || { echo "KIND=splade-eval needs DATASET=owner/slug" >&2; exit 2; }
       SOURCES="\"$DATASET\""
     fi
+    KSOURCES=""
+    if [[ $KIND == rerank13 ]]; then
+      [[ -n ${DATASET:-} ]] || { echo "KIND=rerank13 needs DATASET=owner/slug (the SPLADE model)" >&2; exit 2; }
+      SOURCES="\"$DATASET\""
+      if [[ $PHASE == big ]]; then
+        [[ -n ${RERANKER_KERNEL:-} ]] || { echo "PHASE=big needs RERANKER_KERNEL=owner/slug" >&2; exit 2; }
+        KSOURCES="\"$RERANKER_KERNEL\""
+      fi
+      if [[ $PHASE != rehearse ]]; then
+        # a scored session must be the prediction's session, with its cap
+        [[ ${SESSION:-} =~ ^[ABC]$ ]] || { echo "PHASE=$PHASE needs SESSION=A, B or C (results/rerank13_prediction.json)" >&2; exit 2; }
+        PLAN=$(mktemp -d "${TMPDIR:-/tmp}/rerank13-plan.XXXXXX")
+        git show "$SHA:results/rerank13_prediction.json" >"$PLAN/prediction.json" ||
+          { echo "$SHA has no results/rerank13_prediction.json" >&2; exit 1; }
+        ADDENDUM=()
+        if git cat-file -e "$SHA:results/rerank13_prediction_addendum.json" 2>/dev/null; then
+          git show "$SHA:results/rerank13_prediction_addendum.json" >"$PLAN/addendum.json"
+          ADDENDUM=("$PLAN/addendum.json")
+        fi
+        CAP_S=$(uv run --no-sync python -m search_engine.bench.rerank13_score session "$SESSION" \
+          "$PLAN/prediction.json" ${ADDENDUM[@]+"${ADDENDUM[@]}"} --phase "$PHASE" --eval "${EVAL:-}" \
+          --result "${RESULT:-}" --kernel "$KERNEL" --steps "${STEPS:-0}" --slices="${SLICES:-}" \
+          ${CAP_S:+--cap "$CAP_S"}) || exit 2
+        echo "session $SESSION: CAP_S $CAP_S from the plan at $SHA"
+      fi
+    fi
     if [[ $KIND == splade && -n ${RESUME:-} ]]; then
       [[ -n ${DATASET:-} ]] || { echo "RESUME=1 needs DATASET=owner/slug" >&2; exit 2; }
       SOURCES="\"$DATASET\""
@@ -101,7 +132,7 @@ case "${1:-}" in
       uv run --no-sync python -c "import sys; from search_engine.pins import revision_for as r; sys.exit(r('$BASE') is None)" ||
         { echo "BASE=$BASE is not a pinned repo (search_engine/pins.py)" >&2; exit 2; }
     fi
-    DIR=$(mktemp -d -t kaggle-answer-eval)
+    DIR=$(mktemp -d "${TMPDIR:-/tmp}/kaggle-answer-eval.XXXXXX")
     sed -e "s/__SHA__/$SHA/" -e "s/__QWEN__/$(pin OLLAMA_ANSWER model)/" \
       -e "s/__QWEN_DIGEST__/$(pin OLLAMA_ANSWER digest)/" -e "s/__LLAMA__/$(pin OLLAMA_JUDGE model)/" \
       -e "s/__LLAMA_DIGEST__/$(pin OLLAMA_JUDGE digest)/" -e "s/__JUDGE_SET__/${SET:-public}/" \
@@ -113,7 +144,7 @@ case "${1:-}" in
       -e "s/__MAX_LENS__/${MAX_LENS:-256}/" -e "s/__RESULT__/${RESULT:-beir_splade_eval}/" \
       -e "s/__TRAIN_JSON__/${TRAIN_JSON:-splade_train}/" -e "s|__SHARD__|${SHARD:-}|" -e "s|__SLICES__|${SLICES:-}|" \
       -e "s/__EPOCHS__/${EPOCHS:-2}/" -e "s/__MAX_TRAIN_S__/${MAX_TRAIN_S:-0}/" \
-      -e "s/__POS_IN_POOL__/${POS_IN_POOL:-0}/" -e "s/__V2_PHASE__/${PHASE:-}/" \
+      -e "s/__POS_IN_POOL__/${POS_IN_POOL:-0}/" -e "s/__V2_PHASE__/${PHASE:-}/" -e "s/__CAP_S__/${CAP_S:-0}/" \
       "$SCRIPT" >"$DIR/run.py"
     grep -q "__[A-Z_]*__\"" "$DIR/run.py" && { echo "unfilled placeholder in run.py" >&2; exit 1; }
     cat >"$DIR/kernel-metadata.json" <<EOF
@@ -128,7 +159,7 @@ case "${1:-}" in
   "enable_internet": true,
   $SHAPE
   "dataset_sources": [$SOURCES],
-  "kernel_sources": [],
+  "kernel_sources": [$KSOURCES],
   "competition_sources": [],
   "model_sources": []
 }
@@ -147,7 +178,7 @@ EOF
     kaggle kernels status "$KERNEL"
     ;;
   fetch)
-    DIR=$(mktemp -d -t kaggle-answer-eval-out)
+    DIR=$(mktemp -d "${TMPDIR:-/tmp}/kaggle-answer-eval-out.XXXXXX")
     kaggle kernels output "$KERNEL" -p "$DIR" >/dev/null
     find "$DIR" -maxdepth 2 -type f | sort
     for f in "$DIR"/out/answer_eval_7b*.json "$DIR"/answer_eval_7b*.json \

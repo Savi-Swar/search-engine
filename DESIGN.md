@@ -272,6 +272,7 @@ Later roadmap rows built early (README "Targets" has the same list):
 | Live index          | updates visible within 60 s                         | built and measured at 120k documents           |
 | Interleaving        | click-trained ranker wins 55% or more of pairs      | harness and click-trained ranker built; simulated users only |
 | Learned sparse      | +4 nDCG@10 over BM25 on BEIR                        | met on the 13-dataset mean (results/splade13_outcome.json) |
+| SPLADE + our reranker | +7 nDCG@10 over BM25 on BEIR                      | built; not met on the 13-dataset mean (results/rerank13_outcome.json) |
 | Answer layer v2     | 95% citation precision, under 2% unsupported claims | built; evaluation with model judges            |
 | Distributed index   | 50M documents, 10k QPS, p99 under 50 ms             | coordinators and a shard server compiled; measured across processes on one machine only |
 
@@ -286,7 +287,7 @@ Later roadmap rows built early (README "Targets" has the same list):
 
 ## 7. Out of scope this quarter
 
-Built ahead of schedule and no longer out of scope: sharding and replication, query understanding, click logging with interleaving, incremental (live) index updates, and the public-demo path. Still open: the fine-tuned reranker, learning to rank from real (not simulated) clicks, which needs real traffic, product quantisation, the 50M-document corpus (needs more than one machine) and the 100M-vector point (section 8).
+Built ahead of schedule and no longer out of scope: sharding and replication, query understanding, click logging with interleaving, incremental (live) index updates, and the public-demo path. Still open: a fine-tuned reranker that meets its +7 row (the first one misses it, results/rerank13_outcome.json), learning to rank from real (not simulated) clicks, which needs real traffic, product quantisation, the 50M-document corpus (needs more than one machine) and the 100M-vector point (section 8).
 
 ## 8. The 100M-vector study, scaled to this machine
 

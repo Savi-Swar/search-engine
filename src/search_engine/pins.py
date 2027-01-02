@@ -16,6 +16,13 @@ CROSS_ENCODER = {
     "repo": "cross-encoder/ms-marco-MiniLM-L-6-v2",
     "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
 }
+# The base of our own cross-encoder reranker (bench/train_reranker.py):
+# MiniLM-L12-H384 (Wang et al., 2020), a distilled BERT with no relevance
+# training, the base the published MS MARCO MiniLM cross-encoders started from.
+MINILM_L12 = {
+    "repo": "microsoft/MiniLM-L12-H384-uncased",
+    "revision": "44acabbec0ef496f6dbc93adadea57f376b7c0ec",
+}
 # A published SPLADE checkpoint, evaluated through our own pipeline to check
 # the pipeline against its published BEIR numbers and to give a ceiling.
 # coCondenser (Gao and Callan, 2022): BERT-base further pretrained on the MS MARCO
@@ -166,7 +173,7 @@ OLLAMA_JUDGE = {
 
 def revision_for(name: str) -> str | None:
     """The pinned revision of a Hugging Face repo id, if it is one we pin."""
-    for pin in (DISTILBERT, COCONDENSER, CROSS_ENCODER, SPLADE_REFERENCE):
+    for pin in (DISTILBERT, COCONDENSER, CROSS_ENCODER, SPLADE_REFERENCE, MINILM_L12):
         if pin["repo"] == name:
             return pin["revision"]
     return None
